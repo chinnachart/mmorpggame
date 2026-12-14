@@ -7,6 +7,7 @@ import {
   initUI, setGameData, setInv, setMe, setMap, openShop, closeWindows, anyWindowOpen, toggleBag, toggleKin, openWin, closeWin, winKind,
   setQuests, questMarks, onTrade, onWin, openPlayerMenu, showInvite, setBanner, bestPotion, el,
 } from './ui.js';
+import { initTips, updateTips, restartTips } from './guide.js';
 
 const $ = (id) => document.getElementById(id);
 const unIso = (sx, sy) => {
@@ -91,6 +92,7 @@ initUI(sendMsg, {
   },
   cancelPlace,
   myRace: () => myRace,
+  restartTips,
 });
 let invCache = [];
 const S_id = (i) => invCache[i] && invCache[i].id;
@@ -109,6 +111,7 @@ function onMsg(m) {
       myId = m.id; mobInfo = m.mobs; items = m.items; events = m.events; myRace = race;
       $('login').classList.add('hidden'); $('hud').classList.remove('hidden');
       setGameData(m);
+      initTips($('name').value.trim());
       setTimeout(() => $('help').classList.add('hidden'), 12000);
       break;
     case 'map':
@@ -129,7 +132,7 @@ function onMsg(m) {
     case 'dialog': openDialog(m); break;
     case 'shop': closeDialog(); openShop(m); break;
     case 'inv': invCache = m.inv; setInv(m.inv, m.eq); break;
-    case 'quests': setQuests(m); break;
+    case 'quests': questCount = m.list.length; setQuests(m); break;
     case 'invite': showInvite(m); break;
     case 'trade': onTrade(m); break;
     case 'craft': closeDialog(); openWin('craft'); break;
@@ -178,7 +181,10 @@ function onSnap(s) {
   me = s.me;
   updateHud();
   setMe(me);
+  const mine = players.get(myId);
+  updateTips({ me, pos: mine && { x: mine.x, y: mine.y }, win: winKind(), quests: questCount });
 }
+let questCount = 0;
 
 function onFx(f) {
   const now = performance.now();
@@ -362,6 +368,7 @@ window.addEventListener('keydown', (e) => {
   else if (e.key === 'k' || e.key === 'K') toggleKin();
   else if (e.key === 'q' || e.key === 'Q') $('btnQuest').click();
   else if (e.key === 'm' || e.key === 'M') $('btnMenu').click();
+  else if (e.key === 'a' || e.key === 'A') $('btnAuto').click();
   else if (e.key === 'Tab') { e.preventDefault(); targetNearest(); }
 });
 

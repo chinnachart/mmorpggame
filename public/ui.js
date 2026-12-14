@@ -53,6 +53,7 @@ export function initUI(send, hooks) {
   $('btnKin').onclick = toggleKin;
   $('btnQuest').onclick = () => toggleWin('quests');
   $('btnMenu').onclick = () => toggleWin('menu');
+  $('btnAuto').onclick = () => send(S.me && S.me.auto ? { t: 'auto', q: null } : { t: 'auto' });
   $('btnHp').onclick = () => send({ t: 'use', id: bestPotion('hp') });
   $('btnMp').onclick = () => send({ t: 'use', id: bestPotion('mp') });
   for (let i = 0; i < 6; i++) $('btnSkill' + i).onclick = () => send({ t: 'skill', i });
@@ -157,8 +158,13 @@ export function setMe(me) {
     const pk = JSON.stringify(me.party);
     if (pk !== lastPartyKey) { lastPartyKey = pk; renderParty(me.party); }
   }
+  $('btnAuto').classList.toggle('on', !!me.auto);
   if (me.link) setBanner(`💞 Soul Linked inside ${me.link}`, 'End link', () => S.send({ t: 'unlink' }));
   else if (S.bannerKind === 'link') setBanner(null);
+  else if (me.auto && S.bannerKind !== 'place') {
+    const q = S.quests.list.find((x) => x.id === me.auto);
+    setBanner(me.auto === 'train' ? '🧭 Auto: ฝึกเลเวล' : `🧭 Auto: ${q ? q.name : 'quest'}`, 'Stop', () => S.send({ t: 'auto', q: null }), 'auto');
+  } else if (!me.auto && S.bannerKind === 'auto') setBanner(null);
   if (S.win && S.win.kind === 'char' && prev && (prev.lvl !== me.lvl || JSON.stringify(prev.life) !== JSON.stringify(me.life))) renderWin();
 }
 
@@ -378,6 +384,49 @@ function renderWin() {
   $('gwin').scrollTop = keepScroll;
 }
 
+const GUIDE = [
+  ['👋 เริ่มต้น', [
+    'แตะพื้นเพื่อเดิน แตะมอนสเตอร์เพื่อโจมตี แตะ NPC เพื่อคุย แตะผู้เล่นคนอื่นเพื่อชวนเล่นด้วยกัน',
+    'NPC ที่มี ❗ มีเควสให้รับ ส่วน ❓ คือเควสพร้อมส่ง เริ่มจาก Elder Tomo กลางหมู่บ้าน',
+    'กด 🧭 ให้ตัวละครเดินทำเควสเอง: เดินไปหา NPC รับ/ส่งเควส ตีมอนสเตอร์ เก็บของ และดื่มยาเมื่อ HP ต่ำ แตะพื้นเมื่อไหร่ก็หยุด',
+  ]],
+  ['⚔️ การต่อสู้', [
+    'ปุ่มวงกลมใหญ่ขวาล่างคือสกิล (คีย์บอร์ด 1–6) ใช้ MP และมีคูลดาวน์ สกิลใหม่ปลดล็อกที่ Lv 4 และ 8',
+    '🍯 ยา HP และ 🍵 ยา MP (คีย์ H / J) ซื้อได้ที่ Elder Tomo ไปหา Nurse Pia เพื่อรักษาฟรี',
+    'มอนสเตอร์บางตัว (เช่น Thornboar, Duskwing) จะเข้ามาตีเองเมื่อเดินใกล้ ระวังโดนรุม!',
+    'ตายแล้วจะฟื้นที่หมู่บ้าน ไม่เสียของ',
+  ]],
+  ['🗺️ แผนที่', [
+    'Brightwell Village: เมืองปลอดภัย มีร้านค้าและ NPC ทั้งหมด',
+    'Whisperleaf Meadow (Lv 1–8): ออกประตูวาร์ปฝั่งตะวันออกของเมือง',
+    'Crystal Cavern (Lv 10–15): ทางเหนือของทุ่ง มีบอส Crystal Warden',
+    'Sunken Ruins (Lv 18+): ดันเจี้ยนในถ้ำ แยกห้องตามปาร์ตี้ · Starfall Highlands (Lv 25+): ประตูเหนือของเมือง',
+  ]],
+  ['🎒 ไอเทมและอุปกรณ์', [
+    'กด 🎒 แล้วแตะอาวุธ/เกราะเพื่อสวมใส่ อุปกรณ์ที่ดีกว่าซื้อได้ที่ Smith Garo หรือดรอปจากมอนสเตอร์',
+    'ขายของที่ไม่ใช้กับร้านไหนก็ได้ (แท็บ Sell)',
+  ]],
+  ['🐾 คู่หู Kin', [
+    'ซื้อ 🥚 ไข่ Kin (150 ทอง) จาก Elder Tomo แล้วกดใช้ในกระเป๋าเพื่อฟัก',
+    'Kin ช่วยสู้ มีสกิลของตัวเอง ตั้ง AI ได้ในหน้าต่าง 🐾 และวิวัฒนาการที่ Lv 15',
+  ]],
+  ['⛏️ อาชีพสายชีวิต', [
+    'แตะสายแร่เพื่อขุด แตะพุ่มสมุนไพรเพื่อเก็บ แตะน้ำในบ่อเพื่อตกปลา',
+    'นำวัตถุดิบไปคราฟต์ยาและอุปกรณ์กับ Artisan Lumi',
+  ]],
+  ['👥 เล่นกับเพื่อน', [
+    'แตะผู้เล่นคนอื่น: 🤝 ปาร์ตี้ (ได้ EXP เพิ่ม), 💱 เทรด, 🏰 กิลด์, 💞 Soul Link (เข้าไปอยู่ในตัวเพื่อนเพื่อเพิ่มพลังให้)',
+    'แชต: พิมพ์ปกติ = ทุกคนในแผนที่ · /p ปาร์ตี้ · /g กิลด์ · /w ชื่อ ข้อความ = กระซิบ',
+  ]],
+  ['✨ ระบบพิเศษ', [
+    '🏝️ Sky Isle: Captain Bo พาไปเกาะส่วนตัว วางเฟอร์นิเจอร์และปลูกพืช',
+    '🎎 Shop Puppet: เปิดแผงขายของในเมือง ขายต่อแม้ออฟไลน์',
+    '🪆 Doll: ไอเทมแปลงร่างเป็นมอนสเตอร์ มอนสเตอร์ทั่วไปจะไม่สนใจคุณ',
+    '🎖️ Lv 20 และ 40 ไปหา Master Kael เพื่อเลื่อนขั้นอาชีพและรับสกิลใหม่',
+    '🏮 อีเวนต์ตามฤดูกาล และ 🎁 รางวัลล็อกอินทุกวัน',
+  ]],
+];
+
 const RENDER = {
   menu(body, d, title) {
     title('☰ Menu');
@@ -388,6 +437,7 @@ const RENDER = {
       btn('🏰 Guild', () => { S.send({ t: 'guild', a: 'info' }); openWin('guild', { pending: true }); }),
       btn('🏆 Ranking', () => { S.send({ t: 'rank' }); openWin('rank', { pending: true }); }),
       btn('🏝️ My Sky Isle', () => { S.send({ t: 'chat', text: '/isle' }); closeWin(); }),
+      btn('📖 คู่มือเกม', go('guide')), btn('💡 เริ่มคำแนะนำใหม่', () => { closeWin(); S.hooks.restartTips?.(); }),
       btn('❓ Help', go('help'))));
   },
   help(body, d, title) {
@@ -400,20 +450,29 @@ const RENDER = {
       '🏝️ Captain Bo flies you to your own Sky Isle. Place furniture and plant seeds there.',
       '🎎 Use a Shop Puppet in the village to open a stall that sells while you are offline.',
       '🎖️ At Lv 20 and Lv 40, Master Kael opens your next job path with new skills.',
-      '⌨️ Keys: 1-6 skills · H/J potions · Tab target · I bag · K Kin · Q quests · M menu · Enter chat',
+      '⌨️ Keys: 1-6 skills · H/J potions · Tab target · I bag · K Kin · Q quests · A auto quest · M menu · Enter chat',
       '💬 /p party · /g guild · /w name text · /guild create Name · /isle name · /leave',
     ];
     for (const l of lines) body.append(el('p', { textContent: l }));
   },
+  guide(body, d, title) {
+    title('📖 คู่มือเกม');
+    const box = el('div', { class: 'guide' });
+    for (const [h, lines] of GUIDE) { box.append(el('h4', { textContent: h })); for (const l of lines) box.append(el('p', { textContent: l })); }
+    body.append(box);
+  },
   quests(body, d, title) {
     title('📜 Quests');
     const q = S.quests;
-    if (!q.list.length) body.append(el('p', { textContent: 'No active quests. Look for NPCs with a yellow ❗ above their head.' }));
+    if (!q.list.length) body.append(el('p', { textContent: 'No active quests. Look for NPCs with a yellow ❗ above their head — or tap 🧭 to let your character find one.' }),
+      btn('🧭 Find a quest for me', () => { S.send({ t: 'auto' }); closeWin(); }));
     for (const x of q.list) {
       body.append(el('div', { class: 'q' },
         el('b', { textContent: `${x.ch ? `Ch.${x.ch} · ` : x.job ? '🎖️ ' : '⭐ '}${x.name}` }),
         el('div', { class: x.ready ? 'ok' : '', textContent: x.ready ? `✅ Ready! Return to ${x.to}` : objText(x) }),
-        el('small', { textContent: x.text })));
+        el('small', { textContent: x.text }),
+        el('div', {}, el('button', { class: 'auto', textContent: S.me && S.me.auto === x.id ? '⏹ Stop auto' : '🧭 Auto quest',
+          onclick: () => { S.send(S.me && S.me.auto === x.id ? { t: 'auto', q: null } : { t: 'auto', q: x.id }); closeWin(); } }))));
     }
     body.append(el('p', { textContent: `Completed quests: ${q.done}`, style: 'opacity:.7;font-size:12px' }));
   },

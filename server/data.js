@@ -259,6 +259,16 @@ export const MOBS = {
     drops: [['drake_scale', 1], ['drake_armor', 0.3], ['drake_eye', 0.3], ['star_crown', 0.1], ...wl('drake').map((id) => [id, 0.12])] },
 };
 
+// Difficulty: monsters get tougher (HP) and hit harder (ATK); a little more EXP to compensate.
+// DIFFICULTY=1 restores the original balance, higher values make the game harder.
+export const DIFFICULTY = Math.max(0.5, Math.min(3, Number(globalThis.process?.env?.DIFFICULTY) || 1.25));
+for (const m of Object.values(MOBS)) {
+  m.hp = Math.round(m.hp * (1 + (DIFFICULTY - 1) * 1.2));
+  m.atk = Math.round(m.atk * DIFFICULTY);
+  m.exp = Math.round(m.exp * (1 + (DIFFICULTY - 1) * 0.4));
+}
+
+
 // Doll Form transformations (stat multipliers while transformed)
 export const DOLLS = {
   jellopop: { hp: 1.4, def: 1.3, speed: 0.85 },

@@ -685,7 +685,7 @@ function sendQuests(p) {
   send(p, { t: 'quests', list, done: p.qdone.length, marks: questMarks(p) });
 }
 
-function talkNpc(p, npc) {
+function talkNpc(p, npc, quiet = false) {
   p.npc = null;
   // finishing "talk to" objectives
   for (const [id, st] of Object.entries(p.quests)) if (QUESTS[id].obj.talk === npc.id && !st.c) { st.c = 1; p.qDirty = true; }
@@ -702,6 +702,7 @@ function talkNpc(p, npc) {
     fx(p.map, { k: 'heal', x: r1(p.x), y: r1(p.y), v: 0 });
     text = 'May the light keep you safe! I have restored your HP and MP.';
   }
+  if (quiet) return; // auto quest: progress only, no pop-up windows
   if (npc.shop) opts.push({ k: 'shop', label: npc.kind === 'isle' ? '🪑 Furniture shop' : '🛒 Shop' });
   if (npc.kind === 'craft') opts.push({ k: 'craft', label: '🔨 Craft' });
   if (npc.kind === 'isle') opts.push({ k: 'isle', label: '🏝️ Fly to my Sky Isle' });
@@ -753,7 +754,7 @@ function npcOption(p, nid, k) {
     if (q.obj.visit && (q.obj.visit === p.map || (q.obj.visit === 'isle' && maps[p.map].isle))) p.quests[id].c = 1;
     p.qDirty = true; markSave(p);
     sysMsg(p, `📜 Quest accepted: ${q.name}`);
-    return talkNpc(p, npc);
+    return talkNpc(p, npc, !!p.auto);
   }
   if (kind === 'qt' && q.turnin === npc.id && questState(p, id) === 'ready') {
     const r = q.reward || {};
@@ -778,6 +779,199 @@ function npcOption(p, nid, k) {
     if (q.ch === 2 && id === 'c2_5') broadcast({ t: 'chat', sys: true, text: `📖 ${p.name} finished Chapter 2: Stars over the Highlands!` });
     p.qDirty = true; markSave(p);
     return send(p, { t: 'dialog', npc: npc.name, nid: npc.id, text: q.done, opts: [] });
+  }
+}
+
+
+// ---------------------------------------------------------------- auto quest
+// The player picks a quest (or lets the server pick one) and the character walks,
+// fights, gathers, accepts and hands in by itself. Any manual action stops it.
+const RUINS_SPAWNS = buildRuins('ruins#tpl').spawns;
+const baseMap = (id) => String(id).split('#')[0];
+function spawnsOf(mapId) { return mapId === 'ruins' ? RUINS_SPAWNS : (maps[mapId]?.spawns || []); }
+function npcHome(id) {
+  for (const m of Object.values(maps)) if (!m.instance) { const n = m.npcs.find((x) => x.id === id); if (n) return { map: m, npc: n }; }
+  return null;
+}
+// next portal on the shortest route between maps (instance portals lead to "ruins")
+function routeTo(p, dest) {
+  const start = baseMap(p.map);
+  if (start === dest) return { here: true };
+  const prev = new Map([[start, null]]), q = [start];
+  while (q.length) {
+    const cur = q.shift();
+    const m = cur === baseMap(p.map) ? maps[p.map] : maps[cur];
+    if (!m) continue;
+    for (const pt of m.portals) {
+      const to = pt.instance ? 'ruins' : pt.to;
+      if (!to || prev.has(to)) continue;
+      prev.set(to, { from: cur, pt });
+      if (to === dest) {
+        let step = prev.get(to), need = 0;
+        for (let k = step; k; k = prev.get(k.from)) { need = Math.max(need, k.pt.minLvl || 0); if (k.from === start) { step = k; break; } }
+        if (need > p.lvl) return { blocked: need };
+        return { pt: step.pt };
+      }
+      q.push(to);
+    }
+  }
+  return null;
+}
+function autoStop(p, text) {
+  if (!p.auto) return;
+  p.auto = null;
+  if (text) sysMsg(p, text);
+}
+function pickAutoQuest(p) {
+  const ids = Object.keys(QUESTS);
+  const rank = (id) => (QUESTS[id].ch ? 0 : QUESTS[id].side ? 1 : 2);
+  const active = ids.filter((id) => p.quests[id]).sort((a, b) => rank(a) - rank(b));
+  if (active.length) return active[0];
+  const avail = ids.filter((id) => questState(p, id) === 'available' && QUESTS[id].obj.visit !== 'isle').sort((a, b) => rank(a) - rank(b) || QUESTS[a].lvl - QUESTS[b].lvl);
+  return avail[0] || null;
+}
+function startAuto(p, id) {
+  if (p.dead || p.link) return;
+  if (!id) id = pickAutoQuest(p);
+  const st = id && questState(p, id);
+  if (!id || !QUESTS[id] || st === 'done' || st === 'none') return startTraining(p);
+  if (st === 'locked') return sysMsg(p, `🧭 "${QUESTS[id].name}" needs level ${QUESTS[id].lvl}.`);
+  p.auto = { q: id, t: 0, wait: 0 };
+  sysMsg(p, `🧭 Auto quest: ${QUESTS[id].name}. Tap the ground or a button to take control again.`);
+}
+// nothing to do at this level: hunt fitting monsters until a quest unlocks
+function trainingMob(p) {
+  let best = null;
+  for (const [type, d] of Object.entries(MOBS)) {
+    if (d.boss || d.lvl > p.lvl + 1) continue;
+    if (!mapWith((id) => spawnsOf(id).some((sp) => sp.type === type && !sp.event))) continue;
+    const r = routeTo(p, mapWith((id) => spawnsOf(id).some((sp) => sp.type === type && !sp.event)));
+    if (!r || r.blocked) continue;
+    if (!best || d.lvl > MOBS[best].lvl) best = type;
+  }
+  return best;
+}
+function startTraining(p) {
+  const mob = trainingMob(p);
+  if (!mob) { if (p.auto) autoStop(p, '🧭 Auto quest finished — nothing left to do right now.'); else sysMsg(p, '🧭 Nothing to do right now.'); return; }
+  const was = p.auto && p.auto.train;
+  p.auto = { q: null, train: mob, t: 0, wait: 0 };
+  if (was !== mob) sysMsg(p, `🧭 No quest for your level yet — auto-training on ${MOBS[mob].name} until a new quest unlocks.`);
+}
+// how to get the item a collect quest needs
+function itemSource(p, item) {
+  for (const [code, node] of Object.entries(NODES)) {
+    if (node.drops.some(([id]) => id === item) && p.life[node.skill].l >= node.lvl) return { node: Number(code) };
+  }
+  if (FISHING.drops.some(([id]) => id === item)) return { fish: true };
+  const mob = Object.entries(MOBS).filter(([, m]) => m.drops.some(([id]) => id === item)).sort((a, b) => a[1].lvl - b[1].lvl)[0];
+  return mob ? { kill: mob[0] } : null;
+}
+function mapWith(test) {
+  const order = ['meadow', 'cave', 'ruins', 'highlands', 'town'];
+  return order.find(test) || null;
+}
+// walk somewhere on another map, or return false when already there
+function autoTravel(p, dest) {
+  const r = routeTo(p, dest);
+  if (!r) { autoStop(p, '🧭 Auto quest: cannot find the way.'); return true; }
+  if (r.blocked) { autoStop(p, `🧭 Auto quest stopped: the way needs level ${r.blocked}.`); return true; }
+  if (r.here) return false;
+  if (!p.path.length) p.path = findPath(maps[p.map], p.x, p.y, r.pt.x + 0.5, r.pt.y + 0.5, 4000) || [];
+  if (!p.path.length) autoStop(p, '🧭 Auto quest: cannot reach the gate.');
+  return true;
+}
+function autoNpc(p, nid, then) {
+  const home = npcHome(nid);
+  if (!home) { autoStop(p, '🧭 Auto quest: that person is not around right now.'); return; }
+  if (autoTravel(p, home.map.id)) return;
+  const npc = home.npc;
+  if (dist(p, npc) <= 2.2) { p.path = []; then(npc); return; }
+  if (!p.path.length) p.path = pathNextTo(maps[p.map], p, Math.floor(npc.x), Math.floor(npc.y)) || [];
+}
+function autoHunt(p, type) {
+  const dest = mapWith((id) => spawnsOf(id).some((sp) => sp.type === type && (!sp.event || eventActive(sp.event))));
+  if (!dest) { autoStop(p, '🧭 Auto quest: that monster cannot be found right now.'); return; }
+  if (autoTravel(p, dest)) return;
+  const cur = p.target && mobs.get(p.target);
+  if (cur && cur.map === p.map) return;
+  let best = null, bd = Infinity;
+  for (const m of mobs.values()) if (m.map === p.map && m.type === type) { const d = dist(p, m); if (d < bd) { bd = d; best = m; } }
+  if (best) { p.target = best.id; p.repath = 0; return; }
+  // none alive yet: wait in their area
+  const sp = spawnsOf(baseMap(p.map)).find((x) => x.type === type);
+  if (sp && sp.area && !p.path.length) {
+    const [ax, ay, aw, ah] = sp.area;
+    p.path = findPath(maps[p.map], p.x, p.y, ax + aw / 2, ay + ah / 2, 4000) || [];
+  }
+}
+function autoGatherNode(p, code) {
+  const dest = mapWith((id) => maps[id] && maps[id].obj.some((row) => row.includes(code)));
+  if (!dest) { autoStop(p, '🧭 Auto quest: nothing to gather.'); return; }
+  if (autoTravel(p, dest)) return;
+  const map = maps[p.map];
+  let best = null, bd = Infinity;
+  for (let y = 0; y < map.h; y++) for (let x = 0; x < map.w; x++) {
+    if (map.obj[y][x] !== code || map.dep?.has(y * map.w + x)) continue;
+    const d = Math.hypot(x + 0.5 - p.x, y + 0.5 - p.y);
+    if (d < bd) { bd = d; best = [x, y]; }
+  }
+  if (best) startGatherAt(p, best[0], best[1]);
+}
+function tickAuto(p, dt) {
+  const a = p.auto;
+  if (!a || p.dead || p.link) return;
+  if (p.trade || p.gather || p.act) return;
+  a.t -= dt;
+  if (a.t > 0) return;
+  a.t = 0.4;
+  const s = stats(p);
+  // drink a potion when low
+  if (p.hp < s.maxHp * 0.35 && p.potCd <= 0) {
+    const pot = ['hi_hp_potion', 'hp_potion'].map((id) => p.inv.findIndex((x) => x.id === id)).find((i) => i >= 0);
+    if (pot !== undefined) useItem(p, pot);
+  }
+  // fight back against anything attacking us
+  if (!p.target) {
+    for (const m of mobs.values()) if (m.map === p.map && m.target === p.id && dist(p, m) < 6) { p.target = m.id; p.repath = 0; return; }
+  } else {
+    const m = mobs.get(p.target);
+    if (m && m.map === p.map) {
+      const sk = JOBS[p.job].skills.findIndex((k, i) => i === 0 && p.skillCds[0] <= 0 && p.mp >= k.mp);
+      if (sk === 0 && dist(p, m) <= s.range + 0.3) useSkill(p, 0);
+      return;
+    }
+  }
+  if (!a.q) {
+    const nq = pickAutoQuest(p);
+    if (nq) { a.q = nq; a.train = null; sysMsg(p, `🧭 New quest unlocked: ${QUESTS[nq].name}`); return; }
+    const mob = trainingMob(p);
+    if (mob && mob !== a.train) { a.train = mob; sysMsg(p, `🧭 Training on ${MOBS[mob].name} now.`); }
+    if (!mob) return autoStop(p, '🧭 Auto quest finished — nothing left to do right now.');
+    return autoHunt(p, mob);
+  }
+  const id = a.q, q = QUESTS[id], st = questState(p, id);
+  if (st === 'done') {
+    const next = Object.keys(QUESTS).find((k) => QUESTS[k].prev === id && questState(p, k) === 'available');
+    if (next) { a.q = next; sysMsg(p, `🧭 Next quest: ${QUESTS[next].name}`); return; }
+    const other = pickAutoQuest(p);
+    if (other && other !== id) { a.q = other; sysMsg(p, `🧭 Next quest: ${QUESTS[other].name}`); return; }
+    return startTraining(p);
+  }
+  if (st === 'locked') return startTraining(p);
+  if (st === 'available') return autoNpc(p, q.giver, (npc) => npcOption(p, npc.id, 'qy:' + id));
+  if (st === 'ready') return autoNpc(p, q.turnin, (npc) => npcOption(p, npc.id, 'qt:' + id));
+  const o = q.obj;
+  if (o.talk) return autoNpc(p, o.talk, (npc) => talkNpc(p, npc, true));
+  if (o.kill) return autoHunt(p, o.kill);
+  if (o.visit === 'isle') return autoNpc(p, 'n5', (npc) => npcOption(p, npc.id, 'isle'));
+  if (o.visit) { if (!autoTravel(p, o.visit)) { /* arriving completes it */ } return; }
+  if (o.collect) {
+    const src = itemSource(p, o.collect);
+    if (!src) return autoStop(p, '🧭 Auto quest: I do not know where to find that item.');
+    if (src.node) return autoGatherNode(p, src.node);
+    if (src.kill) return autoHunt(p, src.kill);
+    if (src.fish) { if (!autoTravel(p, 'meadow')) startGatherAt(p, 26, 9); return; }
   }
 }
 
@@ -1341,6 +1535,7 @@ function handle(conn, msg) {
   switch (msg.t) {
     case 'move': {
       if (p.dead) return;
+      autoStop(p);
       const x = Number(msg.x), y = Number(msg.y);
       if (!Number.isFinite(x) || !Number.isFinite(y)) return;
       p.target = null; p.npc = null; p.act = null; stopGather(p);
@@ -1348,11 +1543,13 @@ function handle(conn, msg) {
       break;
     }
     case 'atk': {
+      autoStop(p);
       const m = mobs.get(msg.id);
       if (m && m.map === p.map && !p.dead) { p.target = m.id; p.npc = null; p.act = null; stopGather(p); p.repath = 0; }
       break;
     }
     case 'npc': {
+      autoStop(p);
       const npc = npcById(p, msg.id);
       if (!npc || p.dead) return;
       p.target = null; p.npc = npc.id; p.act = null; stopGather(p);
@@ -1374,7 +1571,8 @@ function handle(conn, msg) {
     case 'buy': if (typeof msg.id === 'string') buy(p, msg.id, msg.n); break;
     case 'sell': if (!p.trade) sell(p, idx(msg.i), msg.n); break;
     case 'craft': if (!p.trade) craft(p, idx(msg.r), msg.n); break;
-    case 'gather': startGatherAt(p, msg.x, msg.y); break;
+    case 'gather': autoStop(p); startGatherAt(p, msg.x, msg.y); break;
+    case 'auto': if (msg.q === null || msg.q === false) autoStop(p, '🧭 Auto quest off.'); else startAuto(p, typeof msg.q === 'string' ? msg.q : null); break;
     case 'place': if (!p.trade) placeOnIsle(p, idx(msg.i), msg.x, msg.y); break;
     case 'pickup': pickupOnIsle(p, msg.x, msg.y); break;
     case 'kin': {
@@ -1702,6 +1900,7 @@ function tickPlayer(p, dt) {
       }
     }
   }
+  tickAuto(p, dt);
   moveAlong(p, s.speed, dt);
   const tm = p.target && mobs.get(p.target);
   if (tm && dist(p, tm) <= s.range) p.path = [];
@@ -1753,7 +1952,7 @@ function tickMob(m, dt) {
   if (!p && def.aggro && !m.goal) {
     for (const o of players.values()) {
       // Doll Form disguises you from non-boss monsters
-      if (o.map === m.map && !o.dead && !o.link && !(dollOf(o) && !def.boss) && dist(o, m) < (def.boss ? 6 : 4.5)) { m.target = o.id; p = o; break; }
+      if (o.map === m.map && !o.dead && !o.link && !(dollOf(o) && !def.boss) && dist(o, m) < (def.boss ? 6.5 : 5.5)) { m.target = o.id; p = o; break; }
     }
   }
   if (p) {
@@ -1823,7 +2022,7 @@ function tick() {
         ...base,
         me: {
           hp: p.hp, mh: s.maxHp, mp: p.mp, mm: s.maxMp, lvl: p.lvl, exp: p.exp, need: expToNext(p.lvl), gold: p.gold, tier: p.tier,
-          tg: p.target, cds: p.skillCds.map(r1), pcd: r1(p.potCd), dead: p.dead ? 1 : 0, atk: s.atk, def: s.def, buffs,
+          tg: p.target, auto: p.auto ? (p.auto.q || 'train') : null, cds: p.skillCds.map(r1), pcd: r1(p.potCd), dead: p.dead ? 1 : 0, atk: s.atk, def: s.def, buffs,
           kin: p.kin ? { type: p.kin.type, lvl: p.kin.lvl, exp: p.kin.exp, need: kinExpToNext(p.kin.lvl), out: p.kin.out, evo: p.kin.evo, ai: p.kin.ai } : null,
           life: p.life, guild: p.guild, link: p.link ? players.get(p.link)?.name : null, linked: p.linkedBy ? players.get(p.linkedBy)?.name : null,
           party: sendParty ? partyInfo(p) : undefined, gm: isGm(p) ? 1 : 0, vendor: vendors.has(p.key) ? 1 : 0,

@@ -274,8 +274,11 @@ try {
   if (!(b.last.cast && b.last.cast.label === 'Fishing…')) console.log('debug', JSON.stringify(meOf(b)), b.chats.slice(-4).map((c) => c.text));
   await wait(() => b.snap.me.life.fishing.e > 0, 6000);
   check(b.snap.me.life.fishing.e > 0, 'Fishing skill gains experience');
-  b.send({ t: 'gather', x: 6, y: 10 });
-  await wait(() => b.snap.me.life.herb.e > 0, 30000);
+  for (let i = 0; i < 3 && !(b.snap.me.life.herb.e > 0); i++) { // mobs may interrupt the cast
+    b.send({ t: 'gather', x: 6, y: 10 });
+    await wait(() => b.snap.me.life.herb.e > 0, 15000);
+  }
+  if (!(b.snap.me.life.herb.e > 0)) console.log('debug herb', JSON.stringify(meOf(b)), b.chats.slice(-6).map((c) => c.text), JSON.stringify(b.last.cast));
   check(b.snap.me.life.herb.e > 0 && (count(b, 'sunpetal') + count(b, 'mooncap_herb')) > 0, 'herb bush gathered');
   if (!(b.snap.me.life.herb.e > 0)) console.log('debug herb', JSON.stringify(meOf(b)), b.chats.slice(-4).map((c) => c.text));
 
@@ -498,6 +501,17 @@ try {
   check(await wait(() => count(g2, 'lantern_hat') === 1 && count(g2, 'event_token') === 2), `exchanged 10 tokens for a Lantern Hat (hat ${count(g2, 'lantern_hat')}, tokens ${count(g2, 'event_token')})`);
   g2.send({ t: 'equip', i: slot(g2, 'lantern_hat') });
   check(await wait(() => meOf(g2).cs === 'lantern_hat'), 'cosmetic hat is worn and visible');
+
+  section('auto quest');
+  const au = await bot('autorun', 'swordsman');
+  au.send({ t: 'auto' });
+  check(await wait(() => au.snap.me && au.snap.me.auto, 3000), 'auto quest starts and picks a quest');
+  check(await wait(() => au.snap.me.auto === 'c1_2', 40000), 'auto walks to NPCs, finishes the first quest and chains to the next');
+  check(await wait(() => au.map.id === 'meadow', 40000), 'auto travels through the portal to the hunting map');
+  check(await wait(() => au.snap.me.auto && meOf(au) && au.snap.m.some((m) => m.k === 'jellopop'), 5000), 'auto keeps running in the meadow');
+  au.send({ t: 'move', x: meOf(au).x + 1, y: meOf(au).y });
+  check(await wait(() => !au.snap.me.auto, 3000), 'manual move cancels auto quest');
+  au.ws.close();
 
   section('ranking, moderation, persistence');
   g2.send({ t: 'rank' });

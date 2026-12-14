@@ -188,3 +188,19 @@ input { width: 100%; padding: 10px 12px; border-radius: 10px; border: 1px solid 
   .act.small { width: 38px; height: 38px; font-size: 15px; }
 }
 @media (min-width: 701px) and (min-height: 501px) { #btnChat { display: none; } }
+
+/* auto quest + new-player tips */
+.act.small.on { box-shadow: 0 0 0 2px #ffd36b, 0 0 14px #ffd36b; animation: autoPulse 1.4s ease-in-out infinite; }
+@keyframes autoPulse { 50% { box-shadow: 0 0 0 2px #ffd36b, 0 0 4px #ffd36b; } }
+#tip { left: 50%; top: calc(88px + env(safe-area-inset-top)); transform: translateX(-50%); width: min(340px, 72vw); z-index: 5; font-size: 14px; line-height: 1.45; border: 1px solid rgba(255,211,107,.6); background: rgba(28,22,44,.94); }
+#tip .row { display: flex; gap: 6px; justify-content: flex-end; margin-top: 6px; }
+#tip button { padding: 4px 10px; border-radius: 8px; border: 1px solid rgba(255,255,255,.3); background: rgba(255,255,255,.1); color: #fff; font-size: 12px; }
+#tip button:first-child { background: rgba(255,211,107,.35); }
+.guide h4 { margin: 12px 0 4px; color: #ffe48a; } .guide p { margin: 3px 0; line-height: 1.45; }
+.q .auto { margin-top: 4px; padding: 4px 10px; border-radius: 8px; border: 1px solid rgba(255,211,107,.6); background: rgba(255,211,107,.25); color: #fff; }
+@media (max-width: 700px) { #tip { top: calc(150px + env(safe-area-inset-top)); font-size: 13px; } }
+/* phones: keep the banner (auto quest, placing) under the status panel instead of on top of it */
+@media (max-width: 700px) and (min-height: 501px) {
+  #banner { top: calc(112px + env(safe-area-inset-top)); white-space: nowrap; padding: 6px 10px; }
+  #tip { top: calc(162px + env(safe-area-inset-top)); }
+}
