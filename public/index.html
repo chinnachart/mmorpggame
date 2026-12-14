@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#2b2140">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<title>Lumina Tales Online</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<canvas id="game"></canvas>
+
+<!-- Login / character creation -->
+<div id="login" class="overlay">
+  <div class="card">
+    <h1>Lumina Tales <span>Online</span></h1>
+    <p class="sub">Phase 0 prototype</p>
+    <canvas id="preview" width="160" height="150"></canvas>
+    <label>Name <input id="name" maxlength="14" autocomplete="username" placeholder="3-14 letters"></label>
+    <label>Password <input id="pass" type="password" maxlength="64" autocomplete="current-password" placeholder="at least 4 characters"></label>
+    <div class="pick-title">Race <small>(new characters only)</small></div>
+    <div class="pick" id="races"></div>
+    <div class="pick-title">Job</div>
+    <div class="pick" id="jobs"></div>
+    <p id="jobInfo" class="info"></p>
+    <button id="play" class="primary">Enter World</button>
+    <p id="loginErr" class="err"></p>
+  </div>
+</div>
+
+<!-- HUD -->
+<div id="hud" class="hidden">
+  <div id="status" class="panel">
+    <div class="row"><b id="sName"></b> <span id="sLvl"></span></div>
+    <div class="bar hp"><i id="bHp"></i><span id="tHp"></span></div>
+    <div class="bar mp"><i id="bMp"></i><span id="tMp"></span></div>
+    <div class="bar xp"><i id="bXp"></i><span id="tXp"></span></div>
+    <div class="row small"><span id="sGold"></span> <span id="sStats"></span></div>
+  </div>
+  <div id="mapName" class="panel"></div>
+  <canvas id="minimap" width="120" height="120" class="panel"></canvas>
+  <div id="targetFrame" class="panel hidden"><b id="tgName"></b><div class="bar hp"><i id="tgHp"></i></div></div>
+
+  <div id="chat">
+    <div id="chatLog"></div>
+    <form id="chatForm"><input id="chatInput" maxlength="120" placeholder="Say something… (Enter)" autocomplete="off"></form>
+  </div>
+
+  <div id="actions">
+    <button id="btnChat" class="act small" title="Chat">💬</button>
+    <button id="btnZoomOut" class="act small" title="Zoom out">－</button>
+    <button id="btnZoomIn" class="act small" title="Zoom in">＋</button>
+    <button id="btnTarget" class="act" title="Target nearest (Tab)">🎯<small>Target</small></button>
+    <button id="btnPotion" class="act" title="Potion (2)">🍯<small id="potCount">0</small></button>
+    <button id="btnSkill" class="act big" title="Skill (1)"><span id="skillIcon">⚔️</span><small id="skillName"></small><div id="skillCd"></div></button>
+  </div>
+
+  <div id="dialog" class="panel hidden">
+    <b id="dlgName"></b>
+    <p id="dlgText"></p>
+    <div id="dlgOpts"></div>
+    <button id="dlgClose">Close</button>
+  </div>
+
+  <div id="deadBox" class="panel hidden">
+    <p>You have fallen…</p>
+    <button id="btnRespawn" class="primary">Return to Village</button>
+  </div>
+  <div id="help" class="panel">Tap/click ground to walk · tap a monster to attack · tap NPCs to talk</div>
+</div>
+<div id="conn" class="hidden">Disconnected – <a href="">reload</a></div>
+<script type="module" src="game.js"></script>
+</body>
+</html>
