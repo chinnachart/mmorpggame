@@ -18,7 +18,7 @@
 <div id="login" class="overlay">
   <div class="card">
     <h1>Lumina Tales <span>Online</span></h1>
-    <p class="sub">Phase 1 · Vertical slice</p>
+    <p class="sub">Phases 0–4 · Full world</p>
     <canvas id="preview" width="160" height="150"></canvas>
     <label>Name <input id="name" maxlength="14" autocomplete="username" placeholder="3-14 letters"></label>
     <label>Password <input id="pass" type="password" maxlength="64" autocomplete="current-password" placeholder="at least 4 characters"></label>
@@ -51,22 +51,31 @@
   </div>
 
   <div id="buffs"></div>
+  <div id="party" class="panel hidden"></div>
+  <div id="tracker" class="hidden"></div>
   <div id="sideBtns">
+    <button id="btnMenu" class="act small" title="Menu (M)">☰</button>
     <button id="btnBag" class="act small" title="Bag (I)">🎒</button>
     <button id="btnKin" class="act small" title="Kin (K)">🐾</button>
+    <button id="btnQuest" class="act small" title="Quests (Q)">📜</button>
     <button id="btnChat" class="act small" title="Chat">💬</button>
     <button id="btnZoomIn" class="act small" title="Zoom in">＋</button>
     <button id="btnZoomOut" class="act small" title="Zoom out">－</button>
   </div>
 
   <div id="actions">
-    <button id="btnHp" class="act" title="Honey Potion (4)">🍯<small id="hpCount">0</small><div class="cd"></div></button>
-    <button id="btnMp" class="act" title="Moon Tea (5)">🍵<small id="mpCount">0</small><div class="cd"></div></button>
+    <button id="btnHp" class="act" title="Honey Potion (H)">🍯<small id="hpCount">0</small><div class="cd"></div></button>
+    <button id="btnMp" class="act" title="Moon Tea (J)">🍵<small id="mpCount">0</small><div class="cd"></div></button>
+    <button id="btnSkill5" class="act skill" data-i="5"><span class="ic"></span><small></small><div class="cd"></div><b class="key">6</b></button>
+    <button id="btnSkill4" class="act skill" data-i="4"><span class="ic"></span><small></small><div class="cd"></div><b class="key">5</b></button>
+    <button id="btnSkill3" class="act skill" data-i="3"><span class="ic"></span><small></small><div class="cd"></div><b class="key">4</b></button>
     <button id="btnSkill2" class="act skill" data-i="2"><span class="ic"></span><small></small><div class="cd"></div><b class="key">3</b></button>
     <button id="btnTarget" class="act" title="Target nearest (Tab)">🎯<small>Target</small></button>
     <button id="btnSkill1" class="act skill" data-i="1"><span class="ic"></span><small></small><div class="cd"></div><b class="key">2</b></button>
     <button id="btnSkill0" class="act skill big" data-i="0"><span class="ic"></span><small></small><div class="cd"></div><b class="key">1</b></button>
   </div>
+  <div id="castBar" class="panel hidden"><span id="castLabel"></span><div class="bar xp"><i id="castFill"></i></div></div>
+  <div id="banner" class="panel hidden"></div>
 
   <div id="bag" class="panel window hidden">
     <div class="wtitle">🎒 Bag <span id="bagGold"></span><button class="x" data-close="bag">✕</button></div>
@@ -74,6 +83,7 @@
       <div class="eslot" data-slot="weapon"><i>Weapon</i></div>
       <div class="eslot" data-slot="armor"><i>Armor</i></div>
       <div class="eslot" data-slot="acc"><i>Accessory</i></div>
+      <div class="eslot" data-slot="cos"><i>Cosmetic</i></div>
       <div id="charStats"></div>
     </div>
     <div id="bagGrid" class="grid"></div>
@@ -92,17 +102,26 @@
     <div id="kinBody"></div>
   </div>
 
+  <div id="gwin" class="panel window hidden">
+    <div class="wtitle"><span id="gwTitle"></span><button class="x" id="gwClose">✕</button></div>
+    <div id="gwBody"></div>
+  </div>
+
   <div id="dialog" class="panel hidden">
     <b id="dlgName"></b>
+    <p id="dlgQuest" class="qname"></p>
     <p id="dlgText"></p>
+    <div id="dlgOpts"></div>
     <button id="dlgClose">Close</button>
   </div>
+  <div id="pmenu" class="panel hidden"></div>
+  <div id="inviteBox" class="panel hidden"><p id="inviteText"></p><button id="inviteYes" class="primary">Accept</button><button id="inviteNo">Decline</button></div>
 
   <div id="deadBox" class="panel hidden">
     <p>You have fallen…</p>
     <button id="btnRespawn" class="primary">Return to Village</button>
   </div>
-  <div id="help" class="panel">Tap ground to walk · tap monsters to attack · tap NPCs to talk/shop · 🎒 bag · 🐾 Kin</div>
+  <div id="help" class="panel">Tap ground to walk · tap monsters to attack · tap NPCs/players to interact · tap ore, herbs or water to gather · ☰ menu</div>
 </div>
 <div id="conn" class="hidden">Disconnected – <a href="">reload</a></div>
 <script type="module" src="game.js"></script>

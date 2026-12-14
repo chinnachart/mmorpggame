@@ -1,0 +1,261 @@
+// Map generation for Lumina Tales Online. Every map is generated from a seed,
+// so the server and the tests always see the same layout.
+
+// ground codes
+export const G = { GRASS: 0, DIRT: 1, WATER: 2, STONE: 3, FLOWER: 4, CAVE: 5, CHASM: 6, SAND: 7, SOIL: 8, VOID: 9, SNOW: 10 };
+// object codes: 1-5 scenery, 6-9 gathering nodes, 10 pillar, 20-27 furniture, 30-31 crops
+export const O = {
+  NONE: 0, TREE: 1, ROCK: 2, WALL: 3, LAMP: 4, CRYSTAL: 5,
+  COPPER: 6, SILVER: 7, HERB: 8, STARSTONE: 9, PILLAR: 10,
+  RUG: 26, SPROUT: 30, CROP: 31,
+};
+export const WALKABLE_OBJ = new Set([O.NONE, O.RUG]);
+
+function rng(seed) {
+  return () => {
+    seed |= 0; seed = (seed + 0x6d2b79f5) | 0;
+    let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+const grid = (w, h, v) => Array.from({ length: h }, () => new Array(w).fill(v));
+function rect(g, x, y, w, h, v) {
+  for (let j = y; j < y + h; j++) for (let i = x; i < x + w; i++) g[j][i] = v;
+}
+function border(obj, w, h, gaps, v = O.TREE) {
+  for (let i = 0; i < w; i++) { obj[0][i] = v; obj[h - 1][i] = v; }
+  for (let j = 0; j < h; j++) { obj[j][0] = v; obj[j][w - 1] = v; }
+  for (const [x, y] of gaps) obj[y][x] = O.NONE;
+}
+const portal2 = (x, y, dx, dy, to, tx, ty, tdx, tdy, extra = {}) => [
+  { x, y, to, tx, ty, ...extra }, { x: x + dx, y: y + dy, to, tx: tx + tdx, ty: ty + tdy, ...extra },
+];
+
+function makeTown() {
+  const w = 32, h = 32, r = rng(7);
+  const ground = grid(w, h, G.GRASS), obj = grid(w, h, O.NONE);
+  for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) if (r() < 0.06) ground[j][i] = G.FLOWER;
+  rect(ground, 10, 10, 12, 12, G.STONE);
+  rect(ground, 22, 15, 10, 2, G.DIRT);
+  rect(ground, 15, 22, 2, 6, G.DIRT);
+  rect(ground, 15, 0, 2, 10, G.DIRT);
+  rect(ground, 15, 15, 2, 2, G.WATER); // fountain
+  border(obj, w, h, [[31, 15], [31, 16], [15, 0], [16, 0]]);
+  for (const [x, y] of [[4, 4], [24, 4], [4, 24], [24, 23], [8, 3]]) rect(obj, x, y, 4, 3, O.WALL);
+  for (const [x, y] of [[10, 10], [21, 10], [10, 21], [21, 21]]) obj[y][x] = O.LAMP;
+  for (const [x, y] of [[6, 14], [7, 18], [26, 12], [27, 19], [19, 26], [9, 27]]) obj[y][x] = O.TREE;
+  return {
+    id: 'town', name: 'Brightwell Village', w, h, ground, obj, safe: true,
+    spawn: { x: 16.5, y: 19.5 },
+    portals: [
+      ...portal2(31, 15, 0, 1, 'meadow', 2.5, 19.5, 0, 1),
+      ...portal2(15, 0, 1, 0, 'highlands', 21.5, 41.5, 1, 0, { minLvl: 25 }),
+    ],
+    npcs: [
+      { id: 'n1', name: 'Elder Tomo', kind: 'shop', shop: 'general', x: 12.5, y: 13.5, look: { job: 'mage', hair: '#d8d8d8', body: '#6b4fa0' },
+        text: 'Welcome, traveller! Potions, Moon Tea, and Kin Eggs — a Kin will be your loyal partner out in the wilds.' },
+      { id: 'n2', name: 'Nurse Pia', kind: 'healer', x: 19.5, y: 13.5, look: { job: 'cleric', hair: '#ff9ab8', body: '#f4f4f4' } },
+      { id: 'n3', name: 'Smith Garo', kind: 'shop', shop: 'smith', x: 12.5, y: 19.5, look: { job: 'swordsman', hair: '#c2602a', body: '#5a4a3a' },
+        text: 'Hah! Need a better blade? Or bring me the loot you found — I buy anything.' },
+      { id: 'n4', name: 'Artisan Lumi', kind: 'craft', x: 19.5, y: 19.5, look: { job: 'archer', hair: '#8ad8b0', body: '#3a7a5a' },
+        text: 'Ore from the veins, herbs from the bushes, fish from the pond — bring them here and we will make something lovely.' },
+      { id: 'n5', name: 'Captain Bo', kind: 'isle', shop: 'furniture', x: 22.5, y: 13.5, look: { job: 'swordsman', hair: '#3a6ad0', body: '#e8e0c8' },
+        text: 'My airship flies to the floating Sky Isles. Every adventurer gets one — come and decorate yours!' },
+      { id: 'n6', name: 'Master Kael', kind: 'job', x: 16.5, y: 11.5, look: { job: 'swordsman', hair: '#f0f0f0', body: '#7a2a3a' },
+        text: 'Strength is not just levels. Prove yourself and I will guide you to the next path of your job.' },
+      { id: 'n7', name: 'Festival Host Mimi', kind: 'event', event: 'lantern', x: 13.5, y: 11.5, look: { job: 'cleric', hair: '#ff7a4a', body: '#d03a3a' },
+        text: 'The Lantern Festival is here! Bring me Lantern Tokens from the wisps in Whisperleaf Meadow.' },
+    ],
+    spawns: [],
+  };
+}
+
+function makeMeadow() {
+  const w = 40, h = 40, r = rng(42);
+  const ground = grid(w, h, G.GRASS), obj = grid(w, h, O.NONE);
+  for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) if (r() < 0.09) ground[j][i] = G.FLOWER;
+  rect(ground, 0, 19, 14, 2, G.DIRT);
+  rect(ground, 20, 0, 2, 19, G.DIRT); // north trail to the cavern
+  rect(ground, 14, 19, 8, 2, G.DIRT);
+  for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) {
+    const dx = (i - 29) / 5, dy = (j - 9) / 3.5;
+    if (dx * dx + dy * dy < 1) ground[j][i] = G.WATER;
+  }
+  border(obj, w, h, [[0, 19], [0, 20], [20, 0], [21, 0]]);
+  for (let j = 1; j < h - 1; j++) for (let i = 1; i < w - 1; i++) {
+    if (ground[j][i] !== G.GRASS && ground[j][i] !== G.FLOWER) continue;
+    if (i < 6 && j > 15 && j < 24) continue;
+    const v = r();
+    if (v < 0.05) obj[j][i] = O.TREE;
+    else if (v < 0.07) obj[j][i] = O.ROCK;
+  }
+  // gathering nodes, placed on free tiles next to the paths
+  for (const [x, y] of [[8, 17], [11, 23], [16, 16], [24, 24], [18, 30]]) { ground[y][x] = G.GRASS; obj[y][x] = O.COPPER; }
+  for (const [x, y] of [[6, 10], [12, 7], [9, 30], [25, 17], [33, 28], [23, 7]]) { ground[y][x] = G.FLOWER; obj[y][x] = O.HERB; }
+  return {
+    id: 'meadow', name: 'Whisperleaf Meadow', w, h, ground, obj, safe: false,
+    spawn: { x: 2.5, y: 19.5 },
+    portals: [
+      ...portal2(0, 19, 0, 1, 'town', 29.5, 15.5, 0, 1),
+      ...portal2(20, 0, 1, 0, 'cave', 17.5, 33.5, 1, 0),
+    ],
+    npcs: [],
+    spawns: [
+      { type: 'jellopop', count: 10, area: [4, 4, 14, 34] },
+      { type: 'capling', count: 7, area: [14, 22, 14, 14] },
+      { type: 'hopkin', count: 6, area: [23, 14, 10, 10] },
+      { type: 'thornboar', count: 5, area: [30, 18, 8, 18] },
+      { type: 'lantern_wisp', count: 8, area: [4, 22, 20, 14], event: 'lantern' },
+    ],
+  };
+}
+
+function makeCave() {
+  const w = 36, h = 36, r = rng(99);
+  const ground = grid(w, h, G.CAVE), obj = grid(w, h, O.NONE);
+  for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) {
+    const a = (i - 8) / 4, b = (j - 10) / 3, c = (i - 27) / 3, d = (j - 22) / 5;
+    if (a * a + b * b < 1 || c * c + d * d < 1) ground[j][i] = G.CHASM;
+  }
+  rect(ground, 17, 26, 2, 10, G.DIRT);
+  rect(ground, 30, 16, 6, 3, G.DIRT); // east tunnel to the Sunken Ruins
+  border(obj, w, h, [[17, 35], [18, 35], [35, 16], [35, 17]], O.ROCK);
+  for (let j = 1; j < h - 1; j++) for (let i = 1; i < w - 1; i++) {
+    if (ground[j][i] !== G.CAVE) continue;
+    if (j > 27 && i > 13 && i < 22) continue;
+    if (Math.hypot(i - 18, j - 7) < 5) continue; // boss arena
+    const v = r();
+    if (v < 0.04) obj[j][i] = O.CRYSTAL;
+    else if (v < 0.08) obj[j][i] = O.ROCK;
+  }
+  for (const [x, y] of [[14, 30], [22, 29], [12, 20], [25, 12], [29, 30]]) { ground[y][x] = G.CAVE; obj[y][x] = O.SILVER; }
+  return {
+    id: 'cave', name: 'Crystal Cavern', w, h, ground, obj, safe: false, dark: true,
+    spawn: { x: 17.5, y: 33.5 },
+    portals: [
+      ...portal2(17, 35, 1, 0, 'meadow', 20.5, 1.5, 1, 0),
+      ...portal2(35, 16, 0, 1, 'ruins', 2.5, 14.5, 0, 1, { minLvl: 16, instance: true }),
+    ],
+    npcs: [],
+    spawns: [
+      { type: 'duskwing', count: 7, area: [3, 16, 12, 16] },
+      { type: 'duskwing', count: 4, area: [22, 4, 10, 10] },
+      { type: 'pebblor', count: 7, area: [20, 14, 12, 18] },
+      { type: 'warden', count: 1, area: [17, 6, 2, 2] },
+    ],
+  };
+}
+
+// Sunken Ruins: an instanced dungeon. Each party gets its own copy; monsters do not respawn.
+function makeRuins() {
+  const w = 30, h = 30, r = rng(1234);
+  const ground = grid(w, h, G.SAND), obj = grid(w, h, O.NONE);
+  for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) {
+    if (r() < 0.12) ground[j][i] = G.STONE;
+    const a = (i - 9) / 3, b = (j - 6) / 2.5, c = (i - 20) / 3.5, d = (j - 23) / 2.5;
+    if (a * a + b * b < 1 || c * c + d * d < 1) ground[j][i] = G.WATER;
+  }
+  rect(ground, 0, 14, 8, 2, G.STONE);
+  rect(ground, 19, 3, 8, 8, G.STONE); // boss hall
+  border(obj, w, h, [[0, 14], [0, 15]], O.WALL);
+  for (let j = 2; j < h - 2; j += 4) for (let i = 4; i < w - 2; i += 5) {
+    if (ground[j][i] === G.SAND && !(i > 17 && j < 12) && !(j > 12 && j < 17 && i < 9)) obj[j][i] = O.PILLAR;
+  }
+  return {
+    id: 'ruins', name: 'Sunken Ruins', w, h, ground, obj, safe: false, dark: true, template: true,
+    spawn: { x: 2.5, y: 14.5 },
+    portals: portal2(0, 14, 0, 1, 'cave', 33.5, 16.5, 0, 1),
+    npcs: [],
+    spawns: [
+      { type: 'ruin_crab', count: 7, area: [6, 17, 14, 10], noRespawn: true },
+      { type: 'ruin_crab', count: 4, area: [3, 2, 12, 9], noRespawn: true },
+      { type: 'drowned_knight', count: 6, area: [12, 10, 14, 8], noRespawn: true },
+      { type: 'tidecaller', count: 1, area: [22, 5, 2, 2], noRespawn: true },
+    ],
+  };
+}
+
+function makeHighlands() {
+  const w = 44, h = 44, r = rng(2077);
+  const ground = grid(w, h, G.GRASS), obj = grid(w, h, O.NONE);
+  for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) {
+    const v = r();
+    if (j < 14 && v < 0.5) ground[j][i] = G.SNOW;
+    else if (v < 0.06) ground[j][i] = G.FLOWER;
+    const a = (i - 10) / 4, b = (j - 24) / 5, c = (i - 33) / 5, d = (j - 30) / 3;
+    if (a * a + b * b < 1 || c * c + d * d < 1) ground[j][i] = G.VOID; // cliffs into the sky
+  }
+  rect(ground, 21, 30, 2, 14, G.DIRT);
+  rect(ground, 17, 32, 10, 6, G.STONE); // camp
+  rect(ground, 21, 12, 2, 18, G.DIRT);
+  border(obj, w, h, [[21, 43], [22, 43]], O.ROCK);
+  for (let j = 1; j < h - 1; j++) for (let i = 1; i < w - 1; i++) {
+    if (ground[j][i] !== G.GRASS && ground[j][i] !== G.SNOW && ground[j][i] !== G.FLOWER) continue;
+    if (i > 15 && i < 28 && j > 30) continue;
+    if (Math.hypot(i - 22, j - 7) < 6) continue; // drake nest
+    const v = r();
+    if (v < 0.04) obj[j][i] = O.TREE;
+    else if (v < 0.07) obj[j][i] = O.ROCK;
+  }
+  for (const [x, y] of [[8, 34], [30, 20], [15, 14], [36, 12], [6, 8]]) { ground[y][x] = G.STONE; obj[y][x] = O.STARSTONE; }
+  for (const [x, y] of [[28, 38], [13, 38], [35, 22]]) { ground[y][x] = G.FLOWER; obj[y][x] = O.HERB; }
+  return {
+    id: 'highlands', name: 'Starfall Highlands', w, h, ground, obj, safe: false, minLvl: 25,
+    spawn: { x: 21.5, y: 41.5 },
+    portals: portal2(21, 43, 1, 0, 'town', 15.5, 1.5, 1, 0),
+    npcs: [
+      { id: 'h1', name: 'Skykeeper Ren', kind: 'shop', shop: 'sky', x: 19.5, y: 34.5, look: { job: 'archer', hair: '#e8f0ff', body: '#4a5ab0' },
+        text: 'Few climb this high. Stars fall here every night — and something feeds on them.' },
+    ],
+    spawns: [
+      { type: 'star_sprite', count: 8, area: [4, 28, 14, 12] },
+      { type: 'cliff_golem', count: 6, area: [26, 14, 14, 12] },
+      { type: 'sky_wyvern', count: 6, area: [4, 4, 14, 12] },
+      { type: 'starfall_drake', count: 1, area: [21, 6, 2, 2] },
+    ],
+  };
+}
+
+// A personal Sky Isle. `isle` = { furn: [{o, x, y}], plots: [{x, y, until}] }
+export const ISLE_W = 18, ISLE_H = 18;
+export function makeIsle(ownerKey, ownerName, isle) {
+  const w = ISLE_W, h = ISLE_H;
+  const ground = grid(w, h, G.VOID), obj = grid(w, h, O.NONE);
+  for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) {
+    const dx = (i - 8.5) / 7.6, dy = (j - 8.5) / 7.6;
+    if (dx * dx + dy * dy < 1) ground[j][i] = (i + j) % 7 === 0 ? G.FLOWER : G.GRASS;
+  }
+  rect(ground, 4, 11, 4, 3, G.SOIL); // garden
+  rect(ground, 8, 14, 2, 3, G.STONE); // dock
+  for (const f of isle.furn || []) if (ground[f.y]?.[f.x] !== undefined) obj[f.y][f.x] = f.o;
+  for (const pl of isle.plots || []) if (ground[pl.y]?.[pl.x] === G.SOIL) obj[pl.y][pl.x] = pl.until <= Date.now() ? O.CROP : O.SPROUT;
+  return {
+    id: 'isle:' + ownerKey, name: `${ownerName}'s Sky Isle`, w, h, ground, obj, safe: true, isle: true, owner: ownerKey,
+    spawn: { x: 8.5, y: 13.5 },
+    portals: [{ x: 8, y: 16, to: 'town', tx: 22.5, ty: 15.5 }, { x: 9, y: 16, to: 'town', tx: 23.5, ty: 15.5 }],
+    npcs: [], spawns: [],
+  };
+}
+
+export function addBlocked(m) {
+  m.blocked = (x, y) => {
+    const i = Math.floor(x), j = Math.floor(y);
+    if (i < 0 || j < 0 || i >= m.w || j >= m.h) return true;
+    const g = m.ground[j][i];
+    if (g === G.WATER || g === G.CHASM || g === G.VOID) return true;
+    return !WALKABLE_OBJ.has(m.obj[j][i]);
+  };
+  return m;
+}
+
+export function buildMaps() {
+  const maps = { town: makeTown(), meadow: makeMeadow(), cave: makeCave(), highlands: makeHighlands() };
+  for (const m of Object.values(maps)) addBlocked(m);
+  return maps;
+}
+export function buildRuins(instId) {
+  const m = addBlocked(makeRuins());
+  m.id = instId; m.template = false; m.instance = true;
+  return m;
+}

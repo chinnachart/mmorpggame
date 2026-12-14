@@ -1,0 +1,12 @@
+services:
+  - type: web
+    name: lumina-tales-online
+    runtime: docker
+    plan: starter
+    envVars:
+      - key: GM_NAMES
+        sync: false
+    disk:
+      name: game-data
+      mountPath: /data
+      sizeGB: 1

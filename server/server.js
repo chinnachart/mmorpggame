@@ -7,27 +7,35 @@ import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { WebSocketServer } from 'ws';
 import {
-  TICK_MS, INV_SLOTS, STACK_MAX, RACES, JOBS, ITEMS, SHOPS, STARTER_WEAPON, MOBS, KINS,
-  expToNext, kinExpToNext, buildMaps,
+  TICK_MS, INV_SLOTS, STACK_MAX, PARTY_MAX, GUILD_COST, RACES, JOBS, jobName, TIER_MULT, ITEMS, SHOPS, STARTER_WEAPON,
+  RECIPES, LIFE, lifeExpToNext, NODES, FISHING, MOBS, DOLLS, DOLL_TIME, KINS, KIN_EVOLVE, KIN_AI_DEFAULT,
+  expToNext, kinExpToNext, EVENTS, DAILY, ITEM_ALIASES,
 } from './data.js';
+import { G, O, buildMaps, buildRuins, makeIsle, addBlocked } from './maps.js';
+import { QUESTS, questState, questReady, questProgress, countItem } from './quests.js';
 import { openDb } from './db.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const PUBLIC = path.join(ROOT, 'public');
 const DATA_DIR = process.env.DATA_DIR || path.join(ROOT, 'data');
 const PORT = Number(process.env.PORT) || 3000;
+const GM_NAMES = new Set(String(process.env.GM_NAMES || '').split(',').map((s) => s.trim().toLowerCase()).filter(Boolean));
 const POTION_CD = 1.5;
+const NPC_RANGE = 3.5;
+const INSTANCE_TTL = 60; // seconds an empty instance / isle is kept
 
 const db = openDb(DATA_DIR);
 
-// ---------------------------------------------------------------- helpers
-const maps = buildMaps();
-const players = new Map(); // id -> player
-const mobs = new Map();    // id -> mob
+// ---------------------------------------------------------------- world state
+const maps = buildMaps();          // id -> map (static maps + live instances and isles)
+const players = new Map();         // id -> player
+const mobs = new Map();            // id -> mob
+const parties = new Map();         // id -> { id, leader, members: [playerId] }
+const vendors = new Map();         // owner key -> vendor
+for (const v of db.getVendors()) vendors.set(v.owner, v);
 let nextId = 1;
 const fxByMap = {};
-for (const id of Object.keys(maps)) fxByMap[id] = [];
-const fx = (mapId, e) => fxByMap[mapId].push(e);
+const fx = (mapId, e) => (fxByMap[mapId] ||= []).push(e);
 
 const clock = () => Date.now() / 1000;
 const rand = (a, b) => a + Math.random() * (b - a);
@@ -35,75 +43,123 @@ const randi = (a, b) => Math.floor(rand(a, b + 1));
 const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
 const r1 = (v) => Math.round(v * 100) / 100;
 const hashPass = (pass, salt) => crypto.scryptSync(pass, salt, 32).toString('hex');
+const isGm = (p) => GM_NAMES.has(p.key);
 
+// ---------------------------------------------------------------- live events
+const eventOverride = {}; // name -> true/false set by a GM; undefined = follow the calendar
+function eventActive(name) {
+  if (eventOverride[name] !== undefined) return eventOverride[name];
+  const ev = EVENTS[name];
+  if (!ev) return false;
+  const d = new Date(), md = (d.getMonth() + 1) * 100 + d.getDate();
+  const from = ev.from[0] * 100 + ev.from[1], to = ev.to[0] * 100 + ev.to[1];
+  return from <= to ? md >= from && md <= to : md >= from || md <= to;
+}
+const activeEvents = () => Object.keys(EVENTS).filter(eventActive);
+
+// ---------------------------------------------------------------- stats
 function buffMult(p, key) {
   let m = 1;
   const t = clock();
   for (const b of Object.values(p.buffs)) if (b.until > t && b.mod[key]) m *= b.mod[key];
   return m;
 }
+const dollOf = (p) => (p.doll && p.doll.until > clock() ? DOLLS[p.doll.type] : null);
 
 function stats(p) {
-  const j = JOBS[p.job], r = RACES[p.race], l = p.lvl - 1;
+  const j = JOBS[p.job], r = RACES[p.race], l = p.lvl - 1, tm = TIER_MULT[p.tier] || 1;
   const e = { atk: 0, def: 0, hp: 0, mp: 0 };
   for (const id of Object.values(p.eq)) {
     const it = id && ITEMS[id];
     if (it) for (const k of Object.keys(e)) e[k] += it[k] || 0;
   }
+  const d = dollOf(p) || {};
+  const link = p.linkedBy ? 1.15 : 1;
   return {
-    maxHp: Math.round((j.hp + j.grow.hp * l) * r.hp) + e.hp,
-    maxMp: Math.round((j.mp + j.grow.mp * l) * r.mp) + e.mp,
-    atk: Math.round(((j.atk + j.grow.atk * l) * r.atk + e.atk) * buffMult(p, 'atk')),
-    def: Math.round(((j.def + j.grow.def * l) * r.def + e.def) * buffMult(p, 'def')),
+    maxHp: Math.round(((j.hp + j.grow.hp * l) * r.hp * tm + e.hp) * (d.hp || 1)),
+    maxMp: Math.round((j.mp + j.grow.mp * l) * r.mp * tm) + e.mp,
+    atk: Math.round(((j.atk + j.grow.atk * l) * r.atk * tm + e.atk) * buffMult(p, 'atk') * (d.atk || 1) * link),
+    def: Math.round(((j.def + j.grow.def * l) * r.def * tm + e.def) * buffMult(p, 'def') * (d.def || 1) * link),
     range: j.range,
-    aspd: j.aspd * r.aspd * buffMult(p, 'aspd'),
-    speed: 3.6 * r.speed * buffMult(p, 'speed'),
+    aspd: j.aspd * r.aspd * buffMult(p, 'aspd') * (d.aspd || 1),
+    speed: 3.6 * r.speed * buffMult(p, 'speed') * (d.speed || 1),
   };
 }
-
 function clampVitals(p) {
   const s = stats(p);
   p.hp = Math.min(p.hp, s.maxHp);
   p.mp = Math.min(p.mp, s.maxMp);
 }
+const skillUnlocked = (p, sk) => p.lvl >= sk.lvl && (p.tier || 1) >= (sk.tier || 1);
 
-// ---------------------------------------------------------------- inventory
-function addItem(p, id, n = 1) {
+// ---------------------------------------------------------------- inventory (pure helpers work on any inv array)
+function invAdd(inv, id, n) {
   const it = ITEMS[id];
-  if (!it) return 0;
+  if (!it || n <= 0) return 0;
   let left = n;
   if (it.type !== 'equip') {
-    for (const s of p.inv) {
+    for (const s of inv) {
       if (s.id !== id || s.n >= STACK_MAX) continue;
       const k = Math.min(left, STACK_MAX - s.n);
       s.n += k; left -= k;
       if (!left) break;
     }
   }
-  while (left > 0 && p.inv.length < INV_SLOTS) {
+  while (left > 0 && inv.length < INV_SLOTS) {
     const k = it.type === 'equip' ? 1 : Math.min(left, STACK_MAX);
-    p.inv.push({ id, n: k }); left -= k;
+    inv.push({ id, n: k }); left -= k;
   }
-  if (left !== n) markInv(p);
   return n - left;
+}
+function invTake(inv, id, n) {
+  if (inv.filter((s) => s.id === id).reduce((a, s) => a + s.n, 0) < n) return false;
+  for (let i = inv.length - 1; i >= 0 && n > 0; i--) {
+    if (inv[i].id !== id) continue;
+    const k = Math.min(n, inv[i].n);
+    inv[i].n -= k; n -= k;
+    if (!inv[i].n) inv.splice(i, 1);
+  }
+  return true;
+}
+function addItem(p, id, n = 1) {
+  const got = invAdd(p.inv, id, n);
+  if (got) markInv(p);
+  return got;
+}
+function takeItem(p, id, n = 1) {
+  const ok = invTake(p.inv, id, n);
+  if (ok) markInv(p);
+  return ok;
 }
 function takeFromSlot(p, i, n = 1) {
   const s = p.inv[i];
-  if (!s || s.n < n) return false;
+  if (!s || n < 1 || s.n < n) return false;
   s.n -= n;
   if (s.n <= 0) p.inv.splice(i, 1);
   markInv(p);
   return true;
 }
-function markInv(p) { p.invDirty = true; markSave(p); }
+function giveOrDrop(p, id, n) {
+  const got = addItem(p, id, n);
+  if (got < n) sysMsg(p, `Your bag is full! ${n - got} × ${ITEMS[id].name} was lost.`);
+  return got;
+}
+function markInv(p) { p.invDirty = true; p.qDirty = true; markSave(p); }
 
 // ---------------------------------------------------------------- persistence
 const toSave = new Set();
 function markSave(p) { toSave.add(p); }
 function charRecord(p) {
+  const onStatic = maps[p.map] && !maps[p.map].instance && !maps[p.map].isle;
   return {
-    race: p.race, job: p.job, lvl: p.lvl, exp: p.exp, gold: p.gold, map: p.map, x: p.x, y: p.y, hp: p.hp, mp: p.mp,
-    inv: p.inv, eq: p.eq, kin: p.kin ? { type: p.kin.type, lvl: p.kin.lvl, exp: p.kin.exp, mode: p.kin.mode, out: p.kin.out } : null,
+    race: p.race, job: p.job, lvl: p.lvl, exp: p.exp, gold: p.gold,
+    map: onStatic ? p.map : 'town', x: onStatic ? p.x : 16.5, y: onStatic ? p.y : 19.5, hp: p.hp, mp: p.mp,
+    inv: p.inv, eq: p.eq,
+    kin: p.kin ? { type: p.kin.type, lvl: p.kin.lvl, exp: p.kin.exp, out: p.kin.out, evo: p.kin.evo, ai: p.kin.ai } : null,
+    extra: {
+      tier: p.tier, life: p.life, quests: p.quests, qdone: p.qdone, guild: p.guild, isle: p.isle,
+      daily: p.daily, muteUntil: p.muteUntil,
+    },
   };
 }
 function flushSaves() {
@@ -113,9 +169,12 @@ function flushSaves() {
   try { db.saveMany(list); } catch (e) { console.error('save failed', e); }
 }
 setInterval(flushSaves, 20000);
+const log = (kind, actor, data) => { try { db.log(kind, actor, data); } catch (e) { console.error('log failed', e); } };
 
 // ---------------------------------------------------------------- mobs
 function spawnMob(map, sp) {
+  if (!maps[map.id] || maps[map.id] !== map) return; // instance closed
+  if (sp.event && !eventActive(sp.event)) { setTimeout(() => spawnMob(map, sp), 30000); return; }
   const def = MOBS[sp.type];
   const [ax, ay, aw, ah] = sp.area;
   let x, y, tries = 0;
@@ -127,7 +186,13 @@ function spawnMob(map, sp) {
   };
   mobs.set(m.id, m);
 }
-for (const map of Object.values(maps)) for (const sp of map.spawns) for (let i = 0; i < sp.count; i++) spawnMob(map, sp);
+function spawnAll(map) { for (const sp of map.spawns) for (let i = 0; i < sp.count; i++) spawnMob(map, sp); }
+for (const map of Object.values(maps)) spawnAll(map);
+
+// remove event monsters once their event ends
+setInterval(() => {
+  for (const m of [...mobs.values()]) if (m.sp.event && !eventActive(m.sp.event)) { mobs.delete(m.id); fx(m.map, { k: 'die', id: m.id }); setTimeout(() => spawnMob(maps[m.map], m.sp), 30000); }
+}, 10000);
 
 // ---------------------------------------------------------------- pathfinding (A*, 8 dirs, no corner cutting)
 function findPath(map, sx, sy, tx, ty, maxNodes = 4000) {
@@ -164,39 +229,112 @@ function findPath(map, sx, sy, tx, ty, maxNodes = 4000) {
   }
   return null;
 }
+// path to any free tile next to (tx, ty), nearest first
+function pathNextTo(map, p, tx, ty, r = 1) {
+  const opts = [];
+  for (let dx = -r; dx <= r; dx++) for (let dy = -r; dy <= r; dy++) {
+    if ((dx || dy) && Math.hypot(dx, dy) <= Math.max(1.5, r) && !map.blocked(tx + dx, ty + dy)) opts.push([tx + dx, ty + dy]);
+  }
+  opts.sort((a, b) => Math.hypot(a[0] + 0.5 - p.x, a[1] + 0.5 - p.y) - Math.hypot(b[0] + 0.5 - p.x, b[1] + 0.5 - p.y));
+  for (const [x, y] of opts.slice(0, 4)) {
+    if (Math.floor(p.x) === x && Math.floor(p.y) === y) return [];
+    const path = findPath(map, p.x, p.y, x, y, 2500);
+    if (path) return path;
+  }
+  return null;
+}
 
 // ---------------------------------------------------------------- messaging
-function send(p, msg) { if (p.ws.readyState === 1) p.ws.send(JSON.stringify(msg)); }
+function send(p, msg) { if (p.ws && p.ws.readyState === 1) p.ws.send(JSON.stringify(msg)); }
 function broadcast(msg, filter = () => true) {
   const s = JSON.stringify(msg);
   for (const p of players.values()) if (filter(p) && p.ws.readyState === 1) p.ws.send(s);
 }
 const sysMsg = (p, text) => send(p, { t: 'chat', sys: true, text });
+const toMap = (mapId, msg) => broadcast(msg, (o) => o.map === mapId);
+const findPlayer = (name) => [...players.values()].find((o) => o.key === String(name || '').toLowerCase());
 
+function npcsFor(map) {
+  return map.npcs.filter((n) => !n.event || eventActive(n.event));
+}
+function vendorList() {
+  return [...vendors.values()].map((v) => ({ id: v.owner, name: v.name, title: v.title, x: v.x, y: v.y }));
+}
 function mapPayload(map) {
   return {
     id: map.id, name: map.name, w: map.w, h: map.h, ground: map.ground, obj: map.obj, dark: !!map.dark,
-    portals: map.portals.map(({ x, y }) => ({ x, y })),
-    npcs: map.npcs.map(({ id, name, kind, x, y, look }) => ({ id, name, kind, x, y, look })), safe: map.safe,
+    isle: !!map.isle, owner: map.owner || null, instance: !!map.instance,
+    portals: map.portals.map(({ x, y, minLvl }) => ({ x, y, minLvl })),
+    npcs: npcsFor(map).map(({ id, name, kind, x, y, look }) => ({ id, name, kind, x, y, look })), safe: map.safe,
+    dep: [...(map.dep?.keys() || [])], vendors: map.id === 'town' ? vendorList() : [],
   };
 }
 
+// ---------------------------------------------------------------- maps, instances and isles
+function getIsle(ownerKey) {
+  const id = 'isle:' + ownerKey;
+  if (maps[id]) return maps[id];
+  const owner = [...players.values()].find((o) => o.key === ownerKey);
+  let isle, name;
+  if (owner) { isle = owner.isle; name = owner.name; } else {
+    const c = db.getCharacter(ownerKey), acc = db.getAccount(ownerKey);
+    if (!c || !acc) return null;
+    isle = c.extra.isle || { furn: [], plots: [] }; name = acc.name;
+  }
+  const m = addBlocked(makeIsle(ownerKey, name, isle));
+  m.isleData = isle;
+  maps[id] = m;
+  return m;
+}
+function getRuins(p) {
+  const party = p.party && parties.get(p.party);
+  const id = 'ruins#' + (party ? 'p' + party.id : p.id);
+  if (!maps[id]) { maps[id] = buildRuins(id); spawnAll(maps[id]); }
+  return maps[id];
+}
+// close instances and isles that have been empty for a while
+setInterval(() => {
+  const t = clock();
+  for (const [id, m] of Object.entries(maps)) {
+    if (!m.instance && !m.isle) continue;
+    if ([...players.values()].some((p) => p.map === id)) { m.emptySince = 0; continue; }
+    if (!m.emptySince) { m.emptySince = t; continue; }
+    if (t - m.emptySince > INSTANCE_TTL) {
+      delete maps[id]; delete fxByMap[id];
+      for (const mob of [...mobs.values()]) if (mob.map === id) mobs.delete(mob.id);
+    }
+  }
+}, 10000);
+
 function enterMap(p, mapId, x, y) {
   const map = maps[mapId];
+  if (!map) return;
+  const prev = p.map;
   p.map = mapId; p.x = x ?? map.spawn.x; p.y = y ?? map.spawn.y;
   if (x === undefined) {
     const ox = p.x + rand(-1.2, 1.2), oy = p.y + rand(-0.8, 0.8);
     if (!map.blocked(ox, oy)) { p.x = ox; p.y = oy; }
   }
-  p.path = []; p.target = null; p.npc = null; p.shop = null;
+  p.lastSafe = { x: p.x, y: p.y };
+  p.path = []; p.target = null; p.npc = null; p.shop = null; p.craftAt = null; p.act = null; stopGather(p);
+  if (p.trade) cancelTrade(p, 'Trade cancelled.');
   if (p.kin) { p.kin.x = p.x - 0.6; p.kin.y = p.y + 0.6; p.kin.target = null; }
   send(p, { t: 'map', map: mapPayload(map) });
-  markSave(p);
+  // a Soul Linked partner travels inside the host
+  if (p.linkedBy) {
+    const l = players.get(p.linkedBy);
+    if (l && l.map !== mapId) { l.map = mapId; l.x = p.x; l.y = p.y; send(l, { t: 'map', map: mapPayload(map) }); }
+  }
+  for (const [id, st] of Object.entries(p.quests)) {
+    const v = QUESTS[id]?.obj.visit;
+    if (v && !st.c && (v === mapId || (v === 'isle' && map.isle))) { st.c = 1; p.qDirty = true; sysMsg(p, `Quest updated: ${QUESTS[id].name}`); }
+  }
+  if (prev !== mapId) markSave(p);
 }
 
 // ---------------------------------------------------------------- progression
 function gainExp(p, amount) {
-  p.exp += amount;
+  p.exp += Math.round(amount);
   let up = false;
   while (p.exp >= expToNext(p.lvl)) { p.exp -= expToNext(p.lvl); p.lvl++; up = true; }
   if (up) {
@@ -204,19 +342,31 @@ function gainExp(p, amount) {
     p.hp = s.maxHp; p.mp = s.maxMp;
     fx(p.map, { k: 'lvl', id: p.id });
     broadcast({ t: 'chat', sys: true, text: `✨ ${p.name} reached level ${p.lvl}!` });
-    for (const sk of JOBS[p.job].skills) if (sk.lvl === p.lvl) sysMsg(p, `New skill unlocked: ${sk.name}!`);
+    for (const sk of JOBS[p.job].skills) if (sk.lvl === p.lvl && skillUnlocked(p, sk)) sysMsg(p, `New skill unlocked: ${sk.name}!`);
+    for (const [id, q] of Object.entries(QUESTS)) if (q.lvl === p.lvl && questState(p, id) === 'available') sysMsg(p, `New quest available: ${q.name}`);
+    p.qDirty = true;
     markSave(p);
   }
 }
 function gainKinExp(p, amount) {
   const k = p.kin;
   if (!k || !k.out) return;
-  k.exp += amount;
+  k.exp += Math.round(amount);
   while (k.exp >= kinExpToNext(k.lvl)) {
     k.exp -= kinExpToNext(k.lvl); k.lvl++;
     fx(p.map, { k: 'klvl', id: p.id });
-    sysMsg(p, `Your ${KINS[k.type].name} grew to level ${k.lvl}!`);
+    if (k.lvl >= KIN_EVOLVE && !k.evo) {
+      k.evo = true;
+      broadcast({ t: 'chat', sys: true, text: `🌟 ${p.name}'s ${KINS[k.type].name} evolved into a Grand ${KINS[k.type].name}!` });
+    } else sysMsg(p, `Your ${KINS[k.type].name} grew to level ${k.lvl}!`);
   }
+  markSave(p);
+}
+function gainLife(p, skill, amount) {
+  const l = p.life[skill];
+  l.e += amount;
+  while (l.e >= lifeExpToNext(l.l)) { l.e -= lifeExpToNext(l.l); l.l++; sysMsg(p, `🌟 ${LIFE[skill]} reached level ${l.l}!`); }
+  markSave(p);
 }
 
 // ---------------------------------------------------------------- combat
@@ -232,50 +382,109 @@ function damageMob(p, m, mult, opts = {}) {
   if (m.hp <= 0) killMob(p, m);
 }
 
+function partyMembers(p) {
+  const party = p.party && parties.get(p.party);
+  return party ? party.members.map((id) => players.get(id)).filter(Boolean) : [p];
+}
+
 function killMob(p, m) {
   const def = MOBS[m.type];
+  if (!mobs.has(m.id)) return;
   mobs.delete(m.id);
   fx(m.map, { k: 'die', id: m.id });
   const gold = randi(...def.gold);
   p.gold += gold;
-  const loot = [`+${def.exp} EXP`, `+${gold} gold`];
+  const loot = [`+${gold} gold`];
   for (const [id, chance] of def.drops) {
     if (Math.random() >= chance) continue;
     if (addItem(p, id, 1)) loot.push(`${ITEMS[id].icon} ${ITEMS[id].name}`);
     else sysMsg(p, `Your bag is full! ${ITEMS[id].name} was lost.`);
   }
-  sysMsg(p, `Defeated ${def.name}: ${loot.join(', ')}`);
+  // EXP is shared by party members nearby (+10% per extra member)
+  const near = partyMembers(p).filter((o) => o.map === m.map && !o.dead && (o === p || dist(o, m) < 15));
+  const share = Math.ceil((def.exp * (1 + 0.1 * (near.length - 1))) / near.length);
+  sysMsg(p, `Defeated ${def.name}: +${share} EXP, ${loot.join(', ')}`);
   if (def.boss) broadcast({ t: 'chat', sys: true, text: `🏆 ${p.name} defeated the ${def.name}!` });
-  for (const o of players.values()) {
-    if (o !== p && o.map === m.map && !o.dead && dist(o, m) < 8) gainExp(o, Math.ceil(def.exp * 0.3));
+  for (const o of near) {
+    gainExp(o, share);
+    if (o !== p) sysMsg(o, `Party: +${share} EXP`);
+    const l = o.linkedBy && players.get(o.linkedBy);
+    if (l) gainExp(l, Math.ceil(share * 0.5));
+    for (const [id, st] of Object.entries(o.quests)) {
+      const q = QUESTS[id];
+      if (q.obj.kill === m.type && st.c < q.obj.n) {
+        st.c++; o.qDirty = true;
+        if (st.c >= q.obj.n) sysMsg(o, `✅ Quest ready to hand in: ${q.name}`);
+      }
+    }
   }
-  gainExp(p, def.exp);
+  // other players nearby still get a small bonus for helping
+  for (const o of players.values()) {
+    if (!near.includes(o) && o.map === m.map && !o.dead && !o.link && dist(o, m) < 8) gainExp(o, Math.ceil(def.exp * 0.3));
+  }
   if (p.kin && p.kin.out && dist(p.kin, m) < 10) gainKinExp(p, Math.ceil(def.exp * 0.6));
   markSave(p);
   for (const o of players.values()) if (o.target === m.id) o.target = null;
-  setTimeout(() => spawnMob(maps[m.map], m.sp), (def.respawn || 12) * 1000);
+  for (const o of players.values()) if (o.kin && o.kin.target === m.id) o.kin.target = null;
+  if (!m.sp.noRespawn) setTimeout(() => spawnMob(maps[m.map], m.sp), (def.respawn || 12) * 1000);
+}
+
+function hurtPlayer(p, dmg, srcName) {
+  if (p.dead) return;
+  // a Soul Linked partner absorbs part of the damage
+  const l = p.linkedBy && players.get(p.linkedBy);
+  if (l) {
+    const share = Math.round(dmg * 0.25);
+    dmg -= share; l.hp -= share;
+    if (l.hp < 1) { l.hp = 1; breakLink(l, 'Your soul was pushed out — the link broke!'); }
+  }
+  p.hp -= dmg; p.combatT = 4;
+  fx(p.map, { k: 'dmg', x: r1(p.x), y: r1(p.y), v: dmg, to: 'p' });
+  if (p.hp <= 0) {
+    p.hp = 0; p.dead = true; p.path = []; p.target = null; p.act = null; stopGather(p);
+    if (p.linkedBy) breakLink(players.get(p.linkedBy), 'Your host fell — the Soul Link broke.');
+    p.exp = Math.max(0, p.exp - Math.floor(expToNext(p.lvl) * 0.05));
+    sysMsg(p, `You were defeated by ${srcName}. You lost a little EXP.`);
+    for (const m of mobs.values()) if (m.target === p.id) m.target = null;
+    markSave(p);
+  }
 }
 
 function useSkill(p, i) {
   const sk = JOBS[p.job].skills[i];
-  if (!sk || p.dead || p.lvl < sk.lvl || p.skillCds[i] > 0 || p.mp < sk.mp) return;
+  if (!sk || p.dead || p.link || !skillUnlocked(p, sk) || p.skillCds[i] > 0 || p.mp < sk.mp) return;
+  if (dollOf(p)) return sysMsg(p, 'You cannot use skills in Doll Form.');
   const s = stats(p);
   const t = clock();
-  const pay = () => { p.mp -= sk.mp; p.skillCds[i] = sk.cd; p.combatT = 4; };
+  const pay = () => { p.mp -= sk.mp; p.skillCds[i] = sk.cd; p.combatT = 4; stopGather(p); };
+  const near = (r) => [...players.values()].filter((o) => o.map === p.map && !o.link && dist(o, p) <= r);
   if (sk.kind === 'heal') {
     pay();
-    for (const o of players.values()) {
-      if (o.map !== p.map || o.dead || dist(o, p) > sk.radius) continue;
-      const amt = Math.round(stats(o).maxHp * sk.pct);
-      o.hp = Math.min(stats(o).maxHp, o.hp + amt);
+    for (const o of near(sk.radius)) {
+      if (o.dead) continue;
+      const os = stats(o), amt = Math.round(os.maxHp * sk.pct);
+      o.hp = Math.min(os.maxHp, o.hp + amt);
       fx(p.map, { k: 'heal', x: r1(o.x), y: r1(o.y), v: amt });
+    }
+    fx(p.map, { k: 'skill', s: sk.id, id: p.id });
+    return;
+  }
+  if (sk.kind === 'revive') {
+    const fallen = near(sk.radius).filter((o) => o.dead);
+    if (!fallen.length) return sysMsg(p, 'No fallen allies nearby.');
+    pay();
+    for (const o of fallen) {
+      const os = stats(o);
+      o.dead = false; o.hp = Math.round(os.maxHp * 0.5); o.mp = Math.round(os.maxMp * 0.3);
+      fx(p.map, { k: 'heal', x: r1(o.x), y: r1(o.y), v: o.hp });
+      sysMsg(o, `${p.name} revived you!`);
     }
     fx(p.map, { k: 'skill', s: sk.id, id: p.id });
     return;
   }
   if (sk.kind === 'buff' || sk.kind === 'pbuff') {
     pay();
-    const targets = sk.kind === 'buff' ? [p] : [...players.values()].filter((o) => o.map === p.map && !o.dead && dist(o, p) <= sk.radius);
+    const targets = sk.kind === 'buff' ? [p] : near(sk.radius).filter((o) => !o.dead);
     for (const o of targets) {
       o.buffs[sk.id] = { mod: sk.buff, until: t + sk.dur, name: sk.name };
       if (o !== p) sysMsg(o, `${p.name} cast ${sk.name} on you!`);
@@ -288,6 +497,11 @@ function useSkill(p, i) {
     pay();
     fx(p.map, { k: 'skill', s: sk.id, id: p.id, tx: r1(p.x), ty: r1(p.y) });
     for (const o of hit) if (mobs.has(o.id)) damageMob(p, o, sk.mult, { atk: s.atk, slow: sk.slow, slowDur: sk.slowDur });
+    if (sk.healSelf && !p.dead) {
+      const amt = Math.round(s.maxHp * sk.healSelf);
+      p.hp = Math.min(s.maxHp, p.hp + amt);
+      fx(p.map, { k: 'heal', x: r1(p.x), y: r1(p.y), v: amt });
+    }
     return;
   }
   const m = mobs.get(p.target);
@@ -304,46 +518,97 @@ function useSkill(p, i) {
     const cx = m.x, cy = m.y;
     for (const o of [...mobs.values()]) {
       if (o.map === p.map && Math.hypot(o.x - cx, o.y - cy) <= sk.radius && mobs.has(o.id)) {
-        damageMob(p, o, o === m ? sk.mult : sk.mult * 0.7, { atk: s.atk });
+        damageMob(p, o, o === m ? sk.mult : sk.mult * 0.7, { atk: s.atk, slow: sk.slow, slowDur: sk.slowDur });
       }
     }
+  } else if (sk.kind === 'chain') {
+    const hit = [m];
+    let cur = m;
+    for (let j = 0; j < sk.jumps; j++) {
+      let best = null, bd = 4;
+      for (const o of mobs.values()) {
+        if (o.map !== p.map || hit.includes(o)) continue;
+        const d = dist(o, cur);
+        if (d < bd) { bd = d; best = o; }
+      }
+      if (!best) break;
+      hit.push(best); cur = best;
+    }
+    fx(p.map, { k: 'chain', pts: hit.map((o) => [r1(o.x), r1(o.y)]), id: p.id });
+    hit.forEach((o, j) => { if (mobs.has(o.id)) damageMob(p, o, sk.mult * Math.pow(0.8, j), { atk: s.atk }); });
   }
 }
 
 // ---------------------------------------------------------------- items
 function useItem(p, i) {
   const slot = p.inv[i];
-  if (!slot || p.dead) return;
+  if (!slot || p.dead || p.link) return;
   const it = ITEMS[slot.id];
   if (it.type === 'equip') return equip(p, i);
+  if (it.type === 'furn' || it.type === 'seed') return sysMsg(p, 'Place this on your Sky Isle (ask Captain Bo in Brightwell).');
   if (it.type !== 'use') return;
   const s = stats(p);
-  if (it.use.kin) {
+  const u = it.use;
+  if (u.kin) {
     if (p.kin) return sysMsg(p, 'You already have a Kin companion.');
     const types = Object.keys(KINS);
     const type = types[Math.floor(Math.random() * types.length)];
     takeFromSlot(p, i);
-    p.kin = { type, lvl: 1, exp: 0, mode: 'attack', out: true, x: p.x - 0.6, y: p.y + 0.6, cd: 0, healCd: 0, dir: 1, target: null };
+    p.kin = newKin(type, p);
     fx(p.map, { k: 'hatch', id: p.id });
     broadcast({ t: 'chat', sys: true, text: `🥚 ${p.name}'s egg hatched into a ${KINS[type].name}!` });
     markSave(p);
     return;
   }
+  if (u.kinExp) {
+    if (!p.kin) return sysMsg(p, 'You need a Kin to give this treat to.');
+    if (!p.kin.out) return sysMsg(p, 'Summon your Kin first.');
+    takeFromSlot(p, i);
+    gainKinExp(p, kinExpToNext(p.kin.lvl) * u.kinExp);
+    fx(p.map, { k: 'hatch', id: p.id });
+    return;
+  }
+  if (u.home) {
+    if (p.trade) return;
+    takeFromSlot(p, i);
+    fx(p.map, { k: 'puff2', x: r1(p.x), y: r1(p.y) });
+    enterMap(p, 'town');
+    return;
+  }
+  if (u.doll) {
+    takeFromSlot(p, i);
+    p.doll = { type: u.doll, until: clock() + DOLL_TIME };
+    p.target = null;
+    fx(p.map, { k: 'puff2', x: r1(p.x), y: r1(p.y) });
+    sysMsg(p, `You took the form of a ${MOBS[u.doll].name}! (type /undoll or tap the buff to end it)`);
+    return;
+  }
+  if (u.vendor) {
+    if (p.map !== 'town') return sysMsg(p, 'Set up your Shop Puppet in Brightwell Village.');
+    if (vendors.has(p.key)) return sysMsg(p, 'You already have a stall. Close it first.');
+    const err = vendorSpotError(p);
+    if (err) return sysMsg(p, err);
+    send(p, { t: 'vsetup' });
+    return;
+  }
   if (p.potCd > 0) return;
-  const needHp = it.use.hp && p.hp < s.maxHp, needMp = it.use.mp && p.mp < s.maxMp;
+  const needHp = u.hp && p.hp < s.maxHp, needMp = u.mp && p.mp < s.maxMp;
   if (!needHp && !needMp) return;
   takeFromSlot(p, i);
   p.potCd = POTION_CD;
-  if (it.use.hp) {
-    const amt = Math.round(s.maxHp * it.use.hp);
+  if (u.hp) {
+    const amt = Math.round(s.maxHp * u.hp);
     p.hp = Math.min(s.maxHp, p.hp + amt);
     fx(p.map, { k: 'heal', x: r1(p.x), y: r1(p.y), v: amt });
   }
-  if (it.use.mp) {
-    const amt = Math.round(s.maxMp * it.use.mp);
+  if (u.mp) {
+    const amt = Math.round(s.maxMp * u.mp);
     p.mp = Math.min(s.maxMp, p.mp + amt);
     fx(p.map, { k: 'mana', x: r1(p.x), y: r1(p.y), v: amt });
   }
+}
+function newKin(type, p) {
+  return { type, lvl: 1, exp: 0, out: true, evo: false, ai: { ...KIN_AI_DEFAULT }, x: p.x - 0.6, y: p.y + 0.6, cd: 0, skCd: 0, healCd: 0, dir: 1, target: null };
 }
 
 function equip(p, i) {
@@ -351,7 +616,7 @@ function equip(p, i) {
   const it = slot && ITEMS[slot.id];
   if (!it || it.type !== 'equip') return;
   if (p.lvl < it.lvl) return sysMsg(p, `You need level ${it.lvl} to equip ${it.name}.`);
-  if (it.wtype && it.wtype !== JOBS[p.job].weapon) return sysMsg(p, `A ${JOBS[p.job].name} cannot use ${it.name}.`);
+  if (it.wtype && it.wtype !== JOBS[p.job].weapon) return sysMsg(p, `A ${jobName(p.job, p.tier)} cannot use ${it.name}.`);
   const old = p.eq[it.slot];
   p.inv.splice(i, 1);
   if (old) p.inv.splice(i, 0, { id: old, n: 1 });
@@ -359,7 +624,6 @@ function equip(p, i) {
   clampVitals(p);
   markInv(p);
 }
-
 function unequip(p, slotName) {
   const id = p.eq[slotName];
   if (!id) return;
@@ -370,10 +634,13 @@ function unequip(p, slotName) {
   markInv(p);
 }
 
-function shopNpc(p) {
-  const npc = p.shop && maps[p.map].npcs.find((n) => n.id === p.shop);
-  return npc && dist(p, npc) <= 3.5 ? npc : null;
+// ---------------------------------------------------------------- NPCs, shops, quests
+const npcById = (p, id) => npcsFor(maps[p.map]).find((n) => n.id === id);
+function nearNpc(p, id) {
+  const npc = npcById(p, id);
+  return npc && dist(p, npc) <= NPC_RANGE ? npc : null;
 }
+function shopNpc(p) { const n = p.shop && nearNpc(p, p.shop); return n && n.shop ? n : null; }
 function buy(p, id, n) {
   const npc = shopNpc(p);
   if (!npc || !SHOPS[npc.shop].includes(id)) return;
@@ -399,17 +666,666 @@ function sell(p, i, n) {
   markSave(p);
 }
 
-// ---------------------------------------------------------------- npcs
+function questMarks(p) {
+  const marks = {};
+  for (const [id, q] of Object.entries(QUESTS)) {
+    const st = questState(p, id);
+    if (st === 'ready') marks[q.turnin] = '?';
+    else if (st === 'available' && !marks[q.giver]) marks[q.giver] = '!';
+  }
+  return marks;
+}
+function sendQuests(p) {
+  p.qDirty = false;
+  const list = Object.keys(p.quests).filter((id) => QUESTS[id]).map((id) => {
+    const q = QUESTS[id];
+    const npc = Object.values(maps).flatMap((m) => m.npcs || []).find((n) => n.id === q.turnin);
+    return { id, name: q.name, ch: q.ch || 0, side: !!q.side, job: !!q.job, text: q.text, progress: questProgress(p, id), ready: questReady(p, id), to: npc ? npc.name : '', obj: q.obj };
+  });
+  send(p, { t: 'quests', list, done: p.qdone.length, marks: questMarks(p) });
+}
+
 function talkNpc(p, npc) {
+  p.npc = null;
+  // finishing "talk to" objectives
+  for (const [id, st] of Object.entries(p.quests)) if (QUESTS[id].obj.talk === npc.id && !st.c) { st.c = 1; p.qDirty = true; }
+  const opts = [];
+  for (const [id, q] of Object.entries(QUESTS)) {
+    const st = questState(p, id);
+    if (q.turnin === npc.id && st === 'ready') opts.push({ k: 'qt:' + id, label: `✅ ${q.name}` });
+    if (q.giver === npc.id && st === 'available') opts.push({ k: 'qa:' + id, label: `❗ ${q.name}` });
+  }
+  let text = npc.text || '';
   const s = stats(p);
   if (npc.kind === 'healer') {
     p.hp = s.maxHp; p.mp = s.maxMp;
     fx(p.map, { k: 'heal', x: r1(p.x), y: r1(p.y), v: 0 });
-    send(p, { t: 'dialog', npc: npc.name, text: 'May the light keep you safe! I have restored your HP and MP.' });
-  } else if (npc.kind === 'shop') {
-    p.shop = npc.id;
-    send(p, { t: 'shop', npc: npc.name, text: npc.text, items: SHOPS[npc.shop] });
+    text = 'May the light keep you safe! I have restored your HP and MP.';
   }
+  if (npc.shop) opts.push({ k: 'shop', label: npc.kind === 'isle' ? '🪑 Furniture shop' : '🛒 Shop' });
+  if (npc.kind === 'craft') opts.push({ k: 'craft', label: '🔨 Craft' });
+  if (npc.kind === 'isle') opts.push({ k: 'isle', label: '🏝️ Fly to my Sky Isle' });
+  if (npc.kind === 'event') opts.push({ k: 'event', label: '🏮 Exchange tokens' });
+  if (npc.kind === 'job') {
+    const next = (p.tier || 1) + 1;
+    if (next <= 3) text += ` Your path: ${jobName(p.job, p.tier)} → ${jobName(p.job, next)} (Lv ${next === 2 ? 20 : 40}).`;
+    else text = `You have walked every path, ${jobName(p.job, 3)}. There is nothing more I can teach you.`;
+  }
+  // with only a shop and nothing else to say, open the shop right away
+  if (npc.kind === 'shop' && opts.length === 1) return openShop(p, npc);
+  send(p, { t: 'dialog', npc: npc.name, nid: npc.id, text, opts });
+}
+function openShop(p, npc) {
+  p.shop = npc.id;
+  send(p, { t: 'shop', npc: npc.name, text: npc.text, items: SHOPS[npc.shop] });
+}
+
+function npcOption(p, nid, k) {
+  const npc = nearNpc(p, nid);
+  if (!npc || typeof k !== 'string') return;
+  if (k === 'shop' && npc.shop) return openShop(p, npc);
+  if (k === 'craft' && npc.kind === 'craft') { p.craftAt = npc.id; return send(p, { t: 'craft' }); }
+  if (k === 'isle' && npc.kind === 'isle') { const m = getIsle(p.key); if (m) enterMap(p, m.id); return; }
+  if (k === 'event' && npc.kind === 'event') {
+    return send(p, { t: 'dialog', npc: npc.name, nid: npc.id, text: `You have ${countItem(p, 'event_token')} 🏮 Lantern Tokens.`,
+      opts: EVENTS[npc.event].exchange.map((e, i) => ({ k: 'ex:' + i, label: `${ITEMS[e.id].icon} ${ITEMS[e.id].name} ×${e.n} — ${e.cost} 🏮` })) });
+  }
+  if (k.startsWith('ex:') && npc.kind === 'event') {
+    const e = EVENTS[npc.event].exchange[Number(k.slice(3))];
+    if (!e) return;
+    if (countItem(p, 'event_token') < e.cost) return sysMsg(p, 'Not enough Lantern Tokens.');
+    const test = p.inv.map((s) => ({ ...s }));
+    invTake(test, 'event_token', e.cost);
+    if (invAdd(test, e.id, e.n) < e.n) return sysMsg(p, 'Your bag is full.');
+    takeItem(p, 'event_token', e.cost); addItem(p, e.id, e.n);
+    sysMsg(p, `Exchanged ${e.cost} tokens for ${ITEMS[e.id].name} ×${e.n}.`);
+    return npcOption(p, nid, 'event');
+  }
+  const [kind, id] = k.split(':');
+  const q = QUESTS[id];
+  if (!q) return;
+  if (kind === 'qa' && q.giver === npc.id && questState(p, id) === 'available') {
+    return send(p, { t: 'dialog', npc: npc.name, nid: npc.id, text: q.text, quest: q.name, opts: [{ k: 'qy:' + id, label: '👍 Accept' }] });
+  }
+  if (kind === 'qy' && q.giver === npc.id && questState(p, id) === 'available') {
+    p.quests[id] = { c: 0 };
+    if (q.obj.talk === npc.id) p.quests[id].c = 1;
+    if (q.obj.visit && (q.obj.visit === p.map || (q.obj.visit === 'isle' && maps[p.map].isle))) p.quests[id].c = 1;
+    p.qDirty = true; markSave(p);
+    sysMsg(p, `📜 Quest accepted: ${q.name}`);
+    return talkNpc(p, npc);
+  }
+  if (kind === 'qt' && q.turnin === npc.id && questState(p, id) === 'ready') {
+    const r = q.reward || {};
+    const test = p.inv.map((s) => ({ ...s }));
+    if (q.obj.collect) invTake(test, q.obj.collect, q.obj.n);
+    for (const [iid, n] of r.items || []) if (invAdd(test, iid, n) < n) return sysMsg(p, 'Make some room in your bag first.');
+    if (q.obj.collect) takeItem(p, q.obj.collect, q.obj.n);
+    delete p.quests[id];
+    p.qdone.push(id);
+    if (r.gold) p.gold += r.gold;
+    for (const [iid, n] of r.items || []) addItem(p, iid, n);
+    if (q.tier) {
+      p.tier = q.tier;
+      const s = stats(p); p.hp = s.maxHp; p.mp = s.maxMp;
+      fx(p.map, { k: 'lvl', id: p.id });
+      broadcast({ t: 'chat', sys: true, text: `🎖️ ${p.name} became a ${jobName(p.job, p.tier)}!` });
+      send(p, { t: 'job', tier: p.tier, name: jobName(p.job, p.tier) });
+    }
+    if (r.exp) gainExp(p, r.exp);
+    sysMsg(p, `🎉 Quest complete: ${q.name}${r.exp ? ` (+${r.exp} EXP)` : ''}${r.gold ? ` (+${r.gold} gold)` : ''}`);
+    if (q.ch === 1 && id === 'c1_6') broadcast({ t: 'chat', sys: true, text: `📖 ${p.name} finished Chapter 1: The Glowing Cavern!` });
+    if (q.ch === 2 && id === 'c2_5') broadcast({ t: 'chat', sys: true, text: `📖 ${p.name} finished Chapter 2: Stars over the Highlands!` });
+    p.qDirty = true; markSave(p);
+    return send(p, { t: 'dialog', npc: npc.name, nid: npc.id, text: q.done, opts: [] });
+  }
+}
+
+// ---------------------------------------------------------------- crafting & gathering
+function craft(p, r, n) {
+  const rec = RECIPES[r];
+  if (!rec || !p.craftAt || !nearNpc(p, p.craftAt)) return;
+  if (p.life.craft.l < rec.lvl) return sysMsg(p, `You need Crafting level ${rec.lvl}.`);
+  n = Math.max(1, Math.min(20, Math.floor(Number(n) || 1)));
+  let made = 0;
+  for (let k = 0; k < n; k++) {
+    if (Object.entries(rec.ing).some(([id, c]) => countItem(p, id) < c)) break;
+    const test = p.inv.map((s) => ({ ...s }));
+    for (const [id, c] of Object.entries(rec.ing)) invTake(test, id, c);
+    if (invAdd(test, rec.out, rec.n) < rec.n) { sysMsg(p, 'Your bag is full.'); break; }
+    for (const [id, c] of Object.entries(rec.ing)) takeItem(p, id, c);
+    addItem(p, rec.out, rec.n);
+    gainLife(p, 'craft', 6 + rec.lvl * 4);
+    made++;
+  }
+  if (!made) return sysMsg(p, 'You are missing materials.');
+  fx(p.map, { k: 'craft', id: p.id });
+  sysMsg(p, `🔨 Crafted ${ITEMS[rec.out].name} ×${rec.n * made}.`);
+}
+
+function stopGather(p) {
+  if (p.gather) { p.gather = null; send(p, { t: 'cast', dur: 0 }); }
+}
+function gatherKind(map, x, y) {
+  const o = map.obj[y]?.[x];
+  if (o === undefined) return null;
+  if (NODES[o]) return 'node';
+  if (o === O.CROP && map.isle) return 'harvest';
+  if (map.ground[y][x] === G.WATER && !map.isle) return 'fish';
+  return null;
+}
+function startGatherAt(p, x, y) {
+  const map = maps[p.map];
+  x = Math.floor(Number(x)); y = Math.floor(Number(y));
+  const kind = gatherKind(map, x, y);
+  if (!kind || p.dead || p.link) return;
+  if (kind === 'harvest' && map.owner !== p.key) return sysMsg(p, 'Only the owner can harvest this garden.');
+  p.target = null; p.npc = null;
+  p.act = { kind, x, y, reach: kind === 'fish' ? 3.6 : 1.8 };
+  if (Math.hypot(p.x - (x + 0.5), p.y - (y + 0.5)) <= p.act.reach) { p.path = []; return; }
+  const path = pathNextTo(map, p, x, y, kind === 'fish' ? 3 : 1);
+  if (!path) { p.act = null; return sysMsg(p, 'You cannot reach that.'); }
+  p.path = path;
+}
+function beginGather(p) {
+  const a = p.act, map = maps[p.map];
+  p.act = null;
+  if (gatherKind(map, a.x, a.y) !== a.kind) return;
+  const key = a.y * map.w + a.x;
+  if (a.kind === 'node') {
+    const node = NODES[map.obj[a.y][a.x]];
+    if (map.dep?.has(key)) return sysMsg(p, `This ${node.name} is depleted. It will regrow soon.`);
+    if (p.life[node.skill].l < node.lvl) return sysMsg(p, `You need ${LIFE[node.skill]} level ${node.lvl}.`);
+  }
+  const dur = a.kind === 'fish' ? 3 : a.kind === 'harvest' ? 1 : 2;
+  p.gather = { ...a, until: clock() + dur, dur };
+  p.dir = a.x + 0.5 - (a.y + 0.5) - (p.x - p.y) >= 0 ? 1 : -1;
+  const label = a.kind === 'fish' ? 'Fishing…' : a.kind === 'harvest' ? 'Harvesting…' : NODES[map.obj[a.y][a.x]].skill === 'herb' ? 'Gathering…' : 'Mining…';
+  send(p, { t: 'cast', dur, label });
+  fx(p.map, { k: 'gather', id: p.id, g: a.kind === 'node' ? NODES[map.obj[a.y][a.x]].skill : a.kind });
+}
+function rollDrops(p, drops) {
+  const got = [];
+  for (const [id, a, b, chance] of drops) {
+    if (Math.random() >= chance) continue;
+    const n = randi(a, b);
+    if (giveOrDrop(p, id, n)) got.push(`${ITEMS[id].icon} ${ITEMS[id].name} ×${n}`);
+  }
+  return got;
+}
+function finishGather(p) {
+  const g = p.gather, map = maps[p.map];
+  p.gather = null;
+  if (gatherKind(map, g.x, g.y) !== g.kind) return;
+  const key = g.y * map.w + g.x;
+  let got = [];
+  if (g.kind === 'node') {
+    if (map.dep?.has(key)) return;
+    const node = NODES[map.obj[g.y][g.x]];
+    got = rollDrops(p, node.drops);
+    gainLife(p, node.skill, node.exp);
+    (map.dep ||= new Map()).set(key, clock() + node.respawn);
+    toMap(p.map, { t: 'dep', list: [...map.dep.keys()] });
+  } else if (g.kind === 'fish') {
+    const lvl = p.life.fishing.l;
+    if (lvl >= FISHING.rare[1] && Math.random() < FISHING.rare[2]) got = rollDrops(p, [[FISHING.rare[0], 1, 1, 1]]);
+    else if (Math.random() < 0.75) got = rollDrops(p, FISHING.drops);
+    gainLife(p, 'fishing', FISHING.exp);
+    if (!got.length) sysMsg(p, '🎣 The fish got away…');
+  } else if (g.kind === 'harvest') {
+    map.obj[g.y][g.x] = O.NONE;
+    map.isleData.plots = map.isleData.plots.filter((pl) => !(pl.x === g.x && pl.y === g.y));
+    toMap(p.map, { t: 'tile', x: g.x, y: g.y, o: 0 });
+    got = rollDrops(p, [['sunpetal', 2, 3, 1], ['mooncap_herb', 1, 3, 0.8], ['sky_seed', 1, 1, 0.5]]);
+    gainLife(p, 'herb', 15);
+  }
+  if (got.length) sysMsg(p, `Gathered ${got.join(', ')}`);
+  markSave(p);
+}
+// regrow gathering nodes and crops
+setInterval(() => {
+  const t = clock(), now = Date.now();
+  for (const map of Object.values(maps)) {
+    if (map.dep?.size) {
+      let changed = false;
+      for (const [k, until] of map.dep) if (until <= t) { map.dep.delete(k); changed = true; }
+      if (changed) toMap(map.id, { t: 'dep', list: [...map.dep.keys()] });
+    }
+    if (map.isle) {
+      for (const pl of map.isleData.plots) {
+        if (pl.until <= now && map.obj[pl.y][pl.x] === O.SPROUT) { map.obj[pl.y][pl.x] = O.CROP; toMap(map.id, { t: 'tile', x: pl.x, y: pl.y, o: O.CROP }); }
+      }
+    }
+  }
+}, 1000);
+
+// ---------------------------------------------------------------- Sky Isle housing
+function placeOnIsle(p, i, x, y) {
+  const map = maps[p.map];
+  const slot = p.inv[i], it = slot && ITEMS[slot.id];
+  if (!map?.isle || map.owner !== p.key || !it) return;
+  x = Math.floor(Number(x)); y = Math.floor(Number(y));
+  if (!(y >= 0 && y < map.h && x >= 0 && x < map.w)) return;
+  const g = map.ground[y][x];
+  if (map.obj[y][x] !== O.NONE || g === G.VOID || g === G.WATER) return sysMsg(p, 'You cannot place it there.');
+  if (map.portals.some((o) => o.x === x && o.y === y)) return sysMsg(p, 'Keep the dock clear.');
+  if (it.type === 'seed') {
+    if (g !== G.SOIL) return sysMsg(p, 'Seeds go in the garden soil.');
+    takeFromSlot(p, i);
+    map.obj[y][x] = O.SPROUT;
+    map.isleData.plots.push({ x, y, until: Date.now() + 5 * 60 * 1000 });
+  } else if (it.type === 'furn') {
+    if (g === G.SOIL) return sysMsg(p, 'Keep the garden soil for seeds.');
+    if (map.isleData.furn.length >= 40) return sysMsg(p, 'Your isle is full of furniture.');
+    if (it.obj !== O.RUG && [...players.values()].some((o) => o.map === map.id && Math.floor(o.x) === x && Math.floor(o.y) === y)) return sysMsg(p, 'Someone is standing there.');
+    takeFromSlot(p, i);
+    map.obj[y][x] = it.obj;
+    map.isleData.furn.push({ o: it.obj, x, y });
+  } else return;
+  toMap(map.id, { t: 'tile', x, y, o: map.obj[y][x] });
+  markSave(p);
+}
+function pickupOnIsle(p, x, y) {
+  const map = maps[p.map];
+  if (!map?.isle || map.owner !== p.key) return;
+  x = Math.floor(Number(x)); y = Math.floor(Number(y));
+  const o = map.obj[y]?.[x];
+  const id = Object.keys(ITEMS).find((k) => ITEMS[k].type === 'furn' && ITEMS[k].obj === o);
+  if (!id) return;
+  if (!addItem(p, id, 1)) return sysMsg(p, 'Your bag is full.');
+  map.obj[y][x] = O.NONE;
+  map.isleData.furn = map.isleData.furn.filter((f) => !(f.x === x && f.y === y));
+  toMap(map.id, { t: 'tile', x, y, o: 0 });
+  markSave(p);
+}
+
+// ---------------------------------------------------------------- Shop Puppet vendors
+function vendorSpotError(p) {
+  const map = maps.town;
+  if (vendors.size >= 16) return 'The market is full right now.';
+  if (map.npcs.some((n) => dist(n, p) < 2.5)) return 'Too close to a villager — move a little further away.';
+  if ([...vendors.values()].some((v) => dist(v, p) < 2)) return 'Too close to another stall.';
+  if (map.portals.some((o) => Math.hypot(o.x + 0.5 - p.x, o.y + 0.5 - p.y) < 3)) return 'Do not block the gate.';
+  return null;
+}
+function createVendor(p, msg) {
+  if (p.map !== 'town' || vendors.has(p.key) || p.dead || p.trade) return;
+  const pi = p.inv.findIndex((s) => s.id === 'shop_puppet');
+  if (pi < 0) return;
+  const err = vendorSpotError(p);
+  if (err) return sysMsg(p, err);
+  const title = String(msg.title || '').replace(/[\u0000-\u001f]/g, '').trim().slice(0, 24) || `${p.name}'s stall`;
+  const want = Array.isArray(msg.items) ? msg.items.slice(0, 8) : [];
+  const seen = new Set(), list = [];
+  for (const e of want) {
+    const i = Number(e.i), n = Math.floor(Number(e.n)), price = Math.floor(Number(e.price));
+    const s = p.inv[i];
+    if (!s || seen.has(i) || s.id === 'shop_puppet' || !(n >= 1 && n <= s.n) || !(price >= 1 && price <= 10000000)) continue;
+    seen.add(i); list.push({ i, id: s.id, n, price });
+  }
+  if (!list.length) return sysMsg(p, 'Choose at least one item to sell.');
+  // take items by id so slot shifts cannot confuse us
+  for (const e of list) invTake(p.inv, e.id, e.n);
+  invTake(p.inv, 'shop_puppet', 1);
+  markInv(p);
+  const v = { owner: p.key, name: p.name, title, x: Math.floor(p.x) + 0.5, y: Math.floor(p.y) + 0.5, items: list.map(({ id, n, price }) => ({ id, n, price })), earnings: 0 };
+  vendors.set(p.key, v);
+  db.saveVendor(v); markSave(p); flushSaves();
+  log('vendor_open', p.key, { items: v.items });
+  toMap('town', { t: 'vendors', list: vendorList() });
+  sysMsg(p, '🎎 Your Shop Puppet is open for business — even while you are offline!');
+}
+function vendorView(p, owner) {
+  const v = vendors.get(owner);
+  if (!v || p.map !== 'town') return;
+  if (v.owner !== p.key && dist(v, p) > NPC_RANGE) return;
+  send(p, { t: 'vshop', owner: v.owner, name: v.name, title: v.title, items: v.items, mine: v.owner === p.key, earnings: v.owner === p.key ? v.earnings : undefined });
+}
+function vendorBuy(p, owner, k, n) {
+  const v = vendors.get(owner);
+  if (!v || p.map !== 'town' || dist(v, p) > NPC_RANGE || v.owner === p.key || p.dead) return;
+  const e = v.items[Number(k)];
+  n = Math.floor(Number(n) || 1);
+  if (!e || n < 1 || n > e.n) return;
+  const cost = e.price * n;
+  if (p.gold < cost) return sysMsg(p, 'Not enough gold.');
+  const test = p.inv.map((s) => ({ ...s }));
+  if (invAdd(test, e.id, n) < n) return sysMsg(p, 'Your bag is full.');
+  addItem(p, e.id, n);
+  p.gold -= cost;
+  e.n -= n;
+  if (!e.n) v.items.splice(Number(k), 1);
+  v.earnings += cost;
+  db.tx(() => { db.saveVendor(v); db.saveCharacter(p.key, charRecord(p)); });
+  toSave.delete(p);
+  log('vendor_buy', p.key, { from: v.owner, id: e.id, n, cost });
+  sysMsg(p, `Bought ${n} × ${ITEMS[e.id].name} for ${cost} gold.`);
+  const o = [...players.values()].find((x) => x.key === v.owner);
+  if (o) sysMsg(o, `🎎 Your stall sold ${n} × ${ITEMS[e.id].name} for ${cost} gold!`);
+  vendorView(p, owner);
+}
+function vendorClose(p) {
+  const v = vendors.get(p.key);
+  if (!v) return;
+  const test = p.inv.map((s) => ({ ...s }));
+  for (const e of [...v.items, { id: 'shop_puppet', n: 1 }]) if (invAdd(test, e.id, e.n) < e.n) return sysMsg(p, 'Make room in your bag to take back your goods.');
+  for (const e of v.items) addItem(p, e.id, e.n);
+  addItem(p, 'shop_puppet', 1);
+  p.gold += v.earnings;
+  vendors.delete(p.key);
+  db.tx(() => { db.deleteVendor(p.key); db.saveCharacter(p.key, charRecord(p)); });
+  toSave.delete(p);
+  log('vendor_close', p.key, { earnings: v.earnings });
+  sysMsg(p, `🎎 Stall closed. You collected ${v.earnings} gold.`);
+  toMap('town', { t: 'vendors', list: vendorList() });
+  send(p, { t: 'vshop', closed: true });
+}
+
+// ---------------------------------------------------------------- parties, guilds, invites
+let nextParty = 1;
+function partyInfo(p) {
+  const party = p.party && parties.get(p.party);
+  if (!party) return null;
+  return {
+    leader: party.leader, members: party.members.map((id) => players.get(id)).filter(Boolean).map((o) => {
+      const s = stats(o);
+      return { id: o.id, n: o.name, l: o.lvl, j: o.job, hp: o.hp, mh: s.maxHp, mp: o.mp, mm: s.maxMp, map: maps[o.map]?.name || '', same: o.map === p.map, dead: o.dead ? 1 : 0 };
+    }),
+  };
+}
+function leaveParty(p, quiet) {
+  const party = p.party && parties.get(p.party);
+  p.party = null;
+  if (!party) return;
+  party.members = party.members.filter((id) => id !== p.id);
+  if (!quiet) for (const id of party.members) { const o = players.get(id); if (o) sysMsg(o, `${p.name} left the party.`); }
+  if (party.members.length <= 1) {
+    for (const id of party.members) { const o = players.get(id); if (o) { o.party = null; sysMsg(o, 'The party was disbanded.'); } }
+    parties.delete(party.id);
+  } else if (party.leader === p.id) party.leader = party.members[0];
+}
+function invite(p, target, kind) {
+  if (!target || target === p) return;
+  if (target.invite && target.invite.until > clock()) return sysMsg(p, `${target.name} is busy.`);
+  target.invite = { kind, from: p.id, until: clock() + 30 };
+  const text = {
+    party: `${p.name} invites you to a party.`,
+    guild: `${p.name} invites you to the guild «${p.guild}».`,
+    trade: `${p.name} wants to trade with you.`,
+    link: `${p.name} wants to Soul Link into you. Their soul will travel inside you, making you stronger.`,
+  }[kind];
+  send(target, { t: 'invite', kind, from: p.name, text });
+  sysMsg(p, `Request sent to ${target.name}.`);
+}
+function answerInvite(p, yes) {
+  const inv = p.invite;
+  p.invite = null;
+  if (!inv || inv.until < clock()) return;
+  const from = players.get(inv.from);
+  if (!from) return sysMsg(p, 'They are no longer online.');
+  if (!yes) return sysMsg(from, `${p.name} declined.`);
+  if (inv.kind === 'party') {
+    if (p.party) leaveParty(p);
+    let party = from.party && parties.get(from.party);
+    if (!party) { party = { id: nextParty++, leader: from.id, members: [from.id] }; parties.set(party.id, party); from.party = party.id; }
+    if (party.members.length >= PARTY_MAX) return sysMsg(p, 'That party is full.');
+    party.members.push(p.id); p.party = party.id;
+    for (const id of party.members) { const o = players.get(id); if (o) sysMsg(o, `🤝 ${p.name} joined the party.`); }
+  } else if (inv.kind === 'guild') {
+    if (p.guild || !from.guild || !db.getGuild(from.guild)) return;
+    p.guild = from.guild; markSave(p); flushSaves();
+    guildMsg(p.guild, `🏰 ${p.name} joined the guild!`);
+  } else if (inv.kind === 'trade') {
+    if (p.trade || from.trade) return sysMsg(p, 'Already trading.');
+    if (from.map !== p.map || dist(from, p) > 8) return sysMsg(p, 'Too far away to trade.');
+    const t = { a: from.id, b: p.id, offer: { [from.id]: { items: [], gold: 0, ok: false }, [p.id]: { items: [], gold: 0, ok: false } } };
+    from.trade = t; p.trade = t;
+    sendTrade(t);
+  } else if (inv.kind === 'link') {
+    // `from` becomes the linker, `p` is the host
+    if (from.link || from.linkedBy || p.link || p.linkedBy || from.dead || p.dead) return sysMsg(p, 'A Soul Link is not possible right now.');
+    if (from.map !== p.map || dist(from, p) > 5) return sysMsg(p, 'Too far apart to link.');
+    from.link = p.id; p.linkedBy = from.id;
+    from.path = []; from.target = null; from.act = null; stopGather(from);
+    if (from.kin) from.kin.out = false;
+    fx(p.map, { k: 'link', id: p.id, from: from.id });
+    sysMsg(p, `💞 ${from.name} linked their soul with you! ATK and DEF +15%.`);
+    sysMsg(from, `💞 You are Soul Linked with ${p.name}. You share half of their EXP and soften the blows they take.`);
+  }
+}
+function breakLink(l, why) {
+  if (!l || !l.link) return;
+  const host = players.get(l.link);
+  l.link = null;
+  if (host) { host.linkedBy = null; clampVitals(host); if (why) sysMsg(host, `💔 The Soul Link with ${l.name} ended.`); }
+  if (host) { l.x = host.x + 0.6; l.y = host.y + 0.6; if (maps[l.map].blocked(l.x, l.y)) { l.x = host.x; l.y = host.y; } }
+  fx(l.map, { k: 'puff2', x: r1(l.x), y: r1(l.y) });
+  if (why) sysMsg(l, why);
+}
+function guildMsg(name, text) {
+  broadcast({ t: 'chat', sys: true, text }, (o) => o.guild && o.guild.toLowerCase() === name.toLowerCase());
+}
+const GUILD_RE = /^[\p{L}\p{M}\p{N} ]{3,16}$/u;
+function guildCommand(p, args) {
+  const [sub, ...rest] = args;
+  if (sub === 'create') {
+    const name = rest.join(' ').trim();
+    if (p.guild) return sysMsg(p, 'You are already in a guild.');
+    if (!GUILD_RE.test(name)) return sysMsg(p, 'Guild names are 3-16 letters, numbers or spaces.');
+    if (db.getGuild(name)) return sysMsg(p, 'That guild name is taken.');
+    if (p.gold < GUILD_COST) return sysMsg(p, `Founding a guild costs ${GUILD_COST} gold.`);
+    p.gold -= GUILD_COST;
+    db.createGuild(name, p.key);
+    p.guild = name; markSave(p); flushSaves();
+    log('guild_create', p.key, { name });
+    broadcast({ t: 'chat', sys: true, text: `🏰 ${p.name} founded the guild «${name}»!` });
+  } else if (sub === 'leave') {
+    if (!p.guild) return;
+    const g = db.getGuild(p.guild), name = p.guild;
+    p.guild = null; markSave(p);
+    if (g && g.leader === p.key) {
+      db.deleteGuild(g.name);
+      for (const o of players.values()) if (o.guild && o.guild.toLowerCase() === name.toLowerCase()) { o.guild = null; markSave(o); }
+      broadcast({ t: 'chat', sys: true, text: `🏰 The guild «${name}» was disbanded.` });
+    } else guildMsg(name, `🏰 ${p.name} left the guild.`);
+    flushSaves();
+    sysMsg(p, `You left «${name}».`);
+  } else if (sub === 'info' || !sub) {
+    if (!p.guild) return sysMsg(p, `Not in a guild. Create one: /guild create <name> (${GUILD_COST} gold)`);
+    flushSaves();
+    const g = db.getGuild(p.guild);
+    const members = db.guildMembers(p.guild).map((m) => ({ ...m, online: !!findPlayer(m.name) }));
+    send(p, { t: 'guild', name: p.guild, leader: g ? db.getAccount(g.leader)?.name : '', members });
+  }
+}
+
+// ---------------------------------------------------------------- trading
+function sendTrade(t) {
+  for (const id of [t.a, t.b]) {
+    const p = players.get(id), o = players.get(id === t.a ? t.b : t.a);
+    if (!p || !o) continue;
+    send(p, { t: 'trade', with: o.name, mine: t.offer[id], theirs: t.offer[o.id] });
+  }
+}
+function cancelTrade(p, why) {
+  const t = p.trade;
+  if (!t) return;
+  for (const id of [t.a, t.b]) {
+    const o = players.get(id);
+    if (!o) continue;
+    o.trade = null;
+    send(o, { t: 'trade', closed: true });
+    if (why) sysMsg(o, why);
+  }
+}
+function tradeOffer(p, msg) {
+  const t = p.trade;
+  if (!t) return;
+  const items = [];
+  const used = new Map();
+  for (const e of (Array.isArray(msg.items) ? msg.items : []).slice(0, 8)) {
+    const s = p.inv[Number(e.i)], n = Math.floor(Number(e.n));
+    if (!s || !(n >= 1)) continue;
+    const have = countItem(p, s.id) - (used.get(s.id) || 0);
+    const k = Math.min(n, have);
+    if (k < 1) continue;
+    used.set(s.id, (used.get(s.id) || 0) + k);
+    const ex = items.find((x) => x.id === s.id);
+    if (ex) ex.n += k; else items.push({ id: s.id, n: k });
+  }
+  const gold = Math.max(0, Math.min(p.gold, Math.floor(Number(msg.gold) || 0)));
+  t.offer[p.id] = { items, gold, ok: false };
+  for (const id of [t.a, t.b]) t.offer[id].ok = false;
+  sendTrade(t);
+}
+function tradeConfirm(p) {
+  const t = p.trade;
+  if (!t) return;
+  t.offer[p.id].ok = true;
+  sendTrade(t);
+  if (!t.offer[t.a].ok || !t.offer[t.b].ok) return;
+  const A = players.get(t.a), B = players.get(t.b);
+  if (!A || !B) return cancelTrade(p, 'Trade cancelled.');
+  if (A.map !== B.map || dist(A, B) > 8) return cancelTrade(p, 'Trade cancelled: you moved too far apart.');
+  const oa = t.offer[A.id], ob = t.offer[B.id];
+  // simulate both inventories first; only commit if everything fits
+  const ia = A.inv.map((s) => ({ ...s })), ib = B.inv.map((s) => ({ ...s }));
+  const okTake = oa.items.every((e) => invTake(ia, e.id, e.n)) && ob.items.every((e) => invTake(ib, e.id, e.n));
+  if (!okTake || A.gold < oa.gold || B.gold < ob.gold) return cancelTrade(p, 'Trade cancelled: items or gold changed.');
+  const okAdd = ob.items.every((e) => invAdd(ia, e.id, e.n) === e.n) && oa.items.every((e) => invAdd(ib, e.id, e.n) === e.n);
+  if (!okAdd) return cancelTrade(p, 'Trade cancelled: not enough bag space.');
+  A.inv = ia; B.inv = ib;
+  A.gold += ob.gold - oa.gold; B.gold += oa.gold - ob.gold;
+  markInv(A); markInv(B);
+  db.tx(() => { db.saveCharacter(A.key, charRecord(A)); db.saveCharacter(B.key, charRecord(B)); });
+  toSave.delete(A); toSave.delete(B);
+  log('trade', A.key, { with: B.key, gave: oa, got: ob });
+  A.trade = null; B.trade = null;
+  for (const o of [A, B]) { send(o, { t: 'trade', closed: true }); sysMsg(o, '🤝 Trade complete!'); }
+}
+
+// ---------------------------------------------------------------- chat & commands
+function chat(p, raw) {
+  const now = Date.now();
+  const text = String(raw || '').replace(/[\u0000-\u001f]/g, '').trim().slice(0, 120);
+  if (!text) return;
+  if (text.startsWith('/')) return command(p, text); // commands are covered by the per-socket rate limit
+  if (now - p.lastChat < 700) return sysMsg(p, 'You are chatting too fast — wait a moment.');
+  p.lastChat = now;
+  if (p.muteUntil > now) return sysMsg(p, 'You are muted.');
+  broadcast({ t: 'chat', id: p.id, from: p.name, map: p.map, text });
+}
+function command(p, text) {
+  const [cmd, ...args] = text.slice(1).split(/\s+/);
+  const rest = text.slice(cmd.length + 2).trim();
+  const muted = p.muteUntil > Date.now();
+  switch (cmd.toLowerCase()) {
+    case 'p': case 'party': {
+      if (muted) return sysMsg(p, 'You are muted.');
+      if (!p.party) return sysMsg(p, 'You are not in a party.');
+      for (const o of partyMembers(p)) send(o, { t: 'chat', from: p.name, text: rest, ch: 'p' });
+      return;
+    }
+    case 'g': {
+      if (muted) return sysMsg(p, 'You are muted.');
+      if (!p.guild) return sysMsg(p, 'You are not in a guild.');
+      broadcast({ t: 'chat', from: p.name, text: rest, ch: 'g' }, (o) => o.guild && o.guild.toLowerCase() === p.guild.toLowerCase());
+      return;
+    }
+    case 'w': case 'whisper': {
+      if (muted) return sysMsg(p, 'You are muted.');
+      const o = findPlayer(args[0]);
+      const body = args.slice(1).join(' ');
+      if (!o || !body) return sysMsg(p, 'Usage: /w <name> <message> (player must be online)');
+      send(o, { t: 'chat', from: p.name, text: body, ch: 'w' });
+      send(p, { t: 'chat', from: `→ ${o.name}`, text: body, ch: 'w' });
+      return;
+    }
+    case 'guild': return guildCommand(p, args);
+    case 'leave': return leaveParty(p);
+    case 'isle': {
+      const name = args[0] ? String(args[0]).toLowerCase() : p.key;
+      if (maps[p.map].instance || p.dead || p.link) return sysMsg(p, 'You cannot fly from here.');
+      if (p.map !== 'town' && !maps[p.map].isle) return sysMsg(p, 'Airships leave from Brightwell Village.');
+      const m = getIsle(name);
+      if (!m) return sysMsg(p, 'No such Sky Isle.');
+      return enterMap(p, m.id);
+    }
+    case 'undoll': if (p.doll) { p.doll = null; clampVitals(p); sysMsg(p, 'You returned to your own form.'); } return;
+    case 'unlink': if (p.link) breakLink(p, 'You ended the Soul Link.'); else if (p.linkedBy) breakLink(players.get(p.linkedBy), 'Your host ended the Soul Link.'); return;
+    case 'help':
+      return sysMsg(p, 'Commands: /p party chat · /g guild chat · /w name msg · /guild create|leave|info · /leave party · /isle [name] · /undoll · /unlink');
+  }
+  if (!isGm(p)) return sysMsg(p, 'Unknown command. Try /help');
+  return gmCommand(p, cmd.toLowerCase(), args, rest);
+}
+
+function gmCommand(p, cmd, args, rest) {
+  log('gm', p.key, { cmd, args });
+  const target = () => findPlayer(args[0]);
+  switch (cmd) {
+    case 'give': {
+      const id = args[0], n = Math.max(1, Math.min(999, Number(args[1]) || 1));
+      if (!ITEMS[id]) return sysMsg(p, 'Unknown item.');
+      return sysMsg(p, `Gave ${giveOrDrop(p, id, n)} × ${ITEMS[id].name}.`);
+    }
+    case 'gold': p.gold = Math.max(0, p.gold + (Number(args[0]) || 0)); markSave(p); return;
+    case 'level': {
+      const l = Math.max(1, Math.min(99, Number(args[0]) || 1));
+      p.lvl = l; p.exp = 0; const s = stats(p); p.hp = s.maxHp; p.mp = s.maxMp; p.qDirty = true; markSave(p);
+      return sysMsg(p, `Level set to ${l}.`);
+    }
+    case 'tier': p.tier = Math.max(1, Math.min(3, Number(args[0]) || 1)); send(p, { t: 'job', tier: p.tier, name: jobName(p.job, p.tier) }); markSave(p); return;
+    case 'heal': { const s = stats(p); p.hp = s.maxHp; p.mp = s.maxMp; return; }
+    case 'tp': {
+      const m = maps[args[0]];
+      if (!m || m.instance) return sysMsg(p, 'Maps: ' + Object.keys(maps).filter((k) => !maps[k].instance).join(', '));
+      const x = Number(args[1]), y = Number(args[2]);
+      return Number.isFinite(x) && Number.isFinite(y) && !m.blocked(x, y) ? enterMap(p, m.id, x, y) : enterMap(p, m.id);
+    }
+    case 'summon': { const o = target(); if (o) { if (o.link) breakLink(o); enterMap(o, p.map, p.x, p.y); } return; }
+    case 'announce': return broadcast({ t: 'chat', sys: true, text: `📢 ${args.join(' ')}` });
+    case 'kick': { const o = target(); if (o) { sysMsg(o, 'You were kicked by a GM.'); o.ws.close(); } return; }
+    case 'ban': {
+      const key = String(args[0] || '').toLowerCase();
+      if (!db.getAccount(key)) return sysMsg(p, 'No such account.');
+      const hours = Math.max(0, Number(args[1]) || 24);
+      db.ban(key, Date.now() + hours * 3600 * 1000);
+      log('ban', p.key, { key, hours });
+      const o = findPlayer(key); if (o) { sysMsg(o, 'You were banned.'); o.ws.close(); }
+      return sysMsg(p, `Banned ${key} for ${hours} hours.`);
+    }
+    case 'unban': db.ban(String(args[0] || '').toLowerCase(), 0); return sysMsg(p, 'Unbanned.');
+    case 'mute': {
+      const o = target(); if (!o) return;
+      o.muteUntil = Date.now() + Math.max(1, Number(args[1]) || 10) * 60000; markSave(o);
+      sysMsg(o, 'You were muted by a GM.'); return sysMsg(p, `Muted ${o.name}.`);
+    }
+    case 'unmute': { const o = target(); if (o) { o.muteUntil = 0; markSave(o); } return; }
+    case 'spawn': {
+      const type = args[0];
+      if (!MOBS[type]) return sysMsg(p, 'Unknown monster.');
+      const n = Math.max(1, Math.min(10, Number(args[1]) || 1));
+      for (let i = 0; i < n; i++) spawnMob(maps[p.map], { type, count: 1, area: [p.x - 2, p.y - 2, 4, 4], noRespawn: true });
+      return;
+    }
+    case 'event': {
+      const name = args[0];
+      if (!EVENTS[name]) return sysMsg(p, 'Events: ' + Object.keys(EVENTS).join(', '));
+      eventOverride[name] = args[1] === 'on' ? true : args[1] === 'off' ? false : undefined;
+      broadcast({ t: 'chat', sys: true, text: eventActive(name) ? `🏮 ${EVENTS[name].name} has begun! ${EVENTS[name].desc}` : `${EVENTS[name].name} has ended.` });
+      broadcast({ t: 'events', list: activeEvents() });
+      for (const o of players.values()) if (o.map === 'town') send(o, { t: 'npcs', npcs: mapPayload(maps.town).npcs });
+      if (eventActive(name)) for (const map of Object.values(maps)) for (const sp of map.spawns) if (sp.event === name) {
+        const have = [...mobs.values()].filter((m) => m.sp === sp).length;
+        for (let i = have; i < sp.count; i++) spawnMob(map, sp);
+      }
+      return;
+    }
+    case 'logs': return send(p, { t: 'chat', sys: true, text: JSON.stringify(db.getLogs(args[0] || 'trade', 5)) });
+    case 'who': return sysMsg(p, [...players.values()].map((o) => `${o.name}(${o.map})`).join(', '));
+  }
+  sysMsg(p, 'GM: /give id n · /gold n · /level n · /tier n · /heal · /tp map [x y] · /summon name · /announce text · /kick name · /ban name hours · /unban name · /mute name min · /unmute name · /spawn mob n · /event name on|off|auto · /logs kind · /who');
 }
 
 // ---------------------------------------------------------------- message handling
@@ -420,29 +1336,32 @@ function handle(conn, msg) {
   if (!p) return;
   const map = maps[p.map];
   const idx = (v) => (Number.isInteger(v) ? v : -1);
+  const other = () => { const o = players.get(msg.id); return o && o !== p && o.map === p.map && !o.link ? o : null; };
+  if (p.link && !['chat', 'unlink', 'answer', 'rank', 'quests', 'kin', 'equip', 'unequip', 'discard'].includes(msg.t)) return;
   switch (msg.t) {
     case 'move': {
       if (p.dead) return;
       const x = Number(msg.x), y = Number(msg.y);
       if (!Number.isFinite(x) || !Number.isFinite(y)) return;
-      p.target = null; p.npc = null;
+      p.target = null; p.npc = null; p.act = null; stopGather(p);
       p.path = findPath(map, p.x, p.y, x, y) || [];
       break;
     }
     case 'atk': {
       const m = mobs.get(msg.id);
-      if (m && m.map === p.map && !p.dead) { p.target = m.id; p.npc = null; p.repath = 0; }
+      if (m && m.map === p.map && !p.dead) { p.target = m.id; p.npc = null; p.act = null; stopGather(p); p.repath = 0; }
       break;
     }
     case 'npc': {
-      const npc = map.npcs.find((n) => n.id === msg.id);
+      const npc = npcById(p, msg.id);
       if (!npc || p.dead) return;
-      p.target = null; p.npc = npc.id;
-      if (dist(p, npc) <= 2.2) { p.path = []; p.npc = null; talkNpc(p, npc); } else {
-        p.path = findPath(map, p.x, p.y, npc.x, npc.y + 1) || findPath(map, p.x, p.y, npc.x + 1, npc.y) || [];
+      p.target = null; p.npc = npc.id; p.act = null; stopGather(p);
+      if (dist(p, npc) <= 2.2) { p.path = []; talkNpc(p, npc); } else {
+        p.path = pathNextTo(map, p, Math.floor(npc.x), Math.floor(npc.y)) || [];
       }
       break;
     }
+    case 'opt': npcOption(p, msg.npc, msg.k); break;
     case 'skill': useSkill(p, idx(msg.i)); break;
     case 'use': {
       const i = typeof msg.id === 'string' ? p.inv.findIndex((s) => s.id === msg.id) : idx(msg.i);
@@ -450,16 +1369,26 @@ function handle(conn, msg) {
       break;
     }
     case 'equip': equip(p, idx(msg.i)); break;
-    case 'unequip': if (['weapon', 'armor', 'acc'].includes(msg.slot)) unequip(p, msg.slot); break;
-    case 'discard': if (p.inv[idx(msg.i)]) takeFromSlot(p, idx(msg.i), p.inv[idx(msg.i)].n); break;
+    case 'unequip': if (['weapon', 'armor', 'acc', 'cos'].includes(msg.slot)) unequip(p, msg.slot); break;
+    case 'discard': if (p.inv[idx(msg.i)] && !p.trade) takeFromSlot(p, idx(msg.i), p.inv[idx(msg.i)].n); break;
     case 'buy': if (typeof msg.id === 'string') buy(p, msg.id, msg.n); break;
-    case 'sell': sell(p, idx(msg.i), msg.n); break;
+    case 'sell': if (!p.trade) sell(p, idx(msg.i), msg.n); break;
+    case 'craft': if (!p.trade) craft(p, idx(msg.r), msg.n); break;
+    case 'gather': startGatherAt(p, msg.x, msg.y); break;
+    case 'place': if (!p.trade) placeOnIsle(p, idx(msg.i), msg.x, msg.y); break;
+    case 'pickup': pickupOnIsle(p, msg.x, msg.y); break;
     case 'kin': {
       if (!p.kin) return;
-      if (msg.a === 'mode') p.kin.mode = p.kin.mode === 'attack' ? 'follow' : 'attack';
       if (msg.a === 'out') {
+        if (p.link) return;
         p.kin.out = !p.kin.out; p.kin.x = p.x - 0.6; p.kin.y = p.y + 0.6; p.kin.target = null;
         fx(p.map, { k: 'hatch', id: p.id });
+      }
+      if (msg.a === 'ai') {
+        const ai = p.kin.ai;
+        if (['attack', 'assist', 'follow'].includes(msg.mode)) ai.mode = msg.mode;
+        if (['always', 'boss', 'never'].includes(msg.skill)) ai.skill = msg.skill;
+        if (Number.isFinite(msg.healAt)) ai.healAt = Math.max(10, Math.min(95, Math.round(msg.healAt)));
       }
       markSave(p);
       break;
@@ -471,19 +1400,78 @@ function handle(conn, msg) {
       enterMap(p, 'town');
       break;
     }
-    case 'chat': {
-      const now = Date.now();
-      if (now - p.lastChat < 700) return;
-      p.lastChat = now;
-      const text = String(msg.text || '').replace(/[\u0000-\u001f]/g, '').trim().slice(0, 120);
-      if (!text) return;
-      broadcast({ t: 'chat', id: p.id, from: p.name, map: p.map, text });
+    case 'chat': chat(p, msg.text); break;
+    // social
+    case 'pinvite': {
+      const o = other();
+      if (!o) return;
+      const party = p.party && parties.get(p.party);
+      if (party && party.leader !== p.id) return sysMsg(p, 'Only the party leader can invite.');
+      if (party && party.members.length >= PARTY_MAX) return sysMsg(p, 'Your party is full.');
+      if (o.party && o.party === p.party) return;
+      invite(p, o, 'party');
+      break;
+    }
+    case 'pleave': leaveParty(p); break;
+    case 'pkick': {
+      const party = p.party && parties.get(p.party);
+      const o = players.get(msg.id);
+      if (party && party.leader === p.id && o && o.party === party.id && o !== p) { sysMsg(o, 'You were removed from the party.'); leaveParty(o); }
+      break;
+    }
+    case 'ginvite': {
+      const o = other();
+      if (!o || !p.guild) return;
+      if (o.guild) return sysMsg(p, `${o.name} is already in a guild.`);
+      invite(p, o, 'guild');
+      break;
+    }
+    case 'tinvite': { const o = other(); if (o && !p.trade && !p.dead) { if (dist(o, p) > 8) return sysMsg(p, 'Get closer to trade.'); invite(p, o, 'trade'); } break; }
+    case 'linvite': {
+      const o = other();
+      if (!o || p.dead || o.dead) return;
+      if (p.link || p.linkedBy || o.link || o.linkedBy) return sysMsg(p, 'One of you is already Soul Linked.');
+      if (dist(o, p) > 5) return sysMsg(p, 'Get closer to Soul Link.');
+      invite(p, o, 'link');
+      break;
+    }
+    case 'unlink': if (p.link) breakLink(p, 'You ended the Soul Link.'); else if (p.linkedBy) breakLink(players.get(p.linkedBy), 'Your host ended the Soul Link.'); break;
+    case 'answer': answerInvite(p, !!msg.yes); break;
+    case 'toffer': tradeOffer(p, msg); break;
+    case 'tok': tradeConfirm(p); break;
+    case 'tcancel': cancelTrade(p, 'Trade cancelled.'); break;
+    case 'inspect': {
+      const o = players.get(msg.id);
+      if (!o || o.map !== p.map) return;
+      send(p, { t: 'inspect', id: o.id, n: o.name, l: o.lvl, race: o.race, job: o.job, tier: o.tier, guild: o.guild, eq: o.eq, isle: !maps[o.map].instance });
+      break;
+    }
+    case 'guild': guildCommand(p, [msg.a]); break;
+    case 'visit': { // visit another player's Sky Isle
+      const o = players.get(msg.id);
+      if (o) command(p, '/isle ' + o.key);
+      break;
+    }
+    // vendors
+    case 'vcreate': createVendor(p, msg); break;
+    case 'vopen': if (typeof msg.owner === 'string') vendorView(p, msg.owner); break;
+    case 'vbuy': if (typeof msg.owner === 'string') vendorBuy(p, msg.owner, msg.k, msg.n); break;
+    case 'vclose': vendorClose(p); break;
+    case 'undoll': command(p, '/undoll'); break;
+    case 'rank': {
+      if (clock() - (p.rankT || 0) < 2) return;
+      p.rankT = clock();
+      flushSaves();
+      send(p, { t: 'rank', list: db.ranking(20) });
       break;
     }
   }
 }
 
 const NAME_RE = /^[\p{L}\p{M}\p{N}_]{3,14}$/u;
+const dayStr = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+const fixId = (id) => (id && ITEM_ALIASES[id]) || id;
+
 function login(conn, msg) {
   if (conn.player) return;
   const name = String(msg.name || '').trim();
@@ -496,9 +1484,11 @@ function login(conn, msg) {
   let c;
   if (acc) {
     if (hashPass(pass, acc.salt) !== acc.hash) return fail('Wrong password for this name.');
+    if (acc.banned_until > Date.now()) return fail(`This account is banned until ${new Date(acc.banned_until).toLocaleString()}.`);
     // kick an existing session first and save it, so no progress is lost
     for (const o of players.values()) {
       if (o.key !== key) continue;
+      cleanupPlayer(o);
       db.saveCharacter(key, charRecord(o));
       toSave.delete(o); o.kicked = true; players.delete(o.id);
       sysMsg(o, 'Logged in from another place.'); o.ws.close();
@@ -513,28 +1503,69 @@ function login(conn, msg) {
   if (!c) {
     c = {
       race: msg.race, job: msg.job, lvl: 1, exp: 0, gold: 30, map: 'town',
-      inv: [{ id: 'hp_potion', n: 5 }, { id: 'mp_potion', n: 3 }], eq: { weapon: STARTER_WEAPON[msg.job], armor: 'cloth_tunic', acc: null }, kin: null,
+      inv: [{ id: 'hp_potion', n: 5 }, { id: 'mp_potion', n: 3 }], eq: { weapon: STARTER_WEAPON[msg.job], armor: 'cloth_tunic', acc: null, cos: null }, kin: null, extra: {},
     };
   }
-
+  const x = c.extra || {};
+  const eq = { weapon: null, armor: null, acc: null, cos: null };
+  for (const [k, v] of Object.entries(c.eq || {})) if (k in eq && ITEMS[fixId(v)]) eq[k] = fixId(v);
+  let kin = null;
+  if (c.kin && KINS[c.kin.type]) {
+    const oldMode = c.kin.mode === 'follow' ? 'follow' : 'assist';
+    kin = { ...newKin(c.kin.type, { x: 0, y: 0 }), lvl: c.kin.lvl, exp: c.kin.exp, out: c.kin.out !== false, evo: !!c.kin.evo || c.kin.lvl >= KIN_EVOLVE, ai: { ...KIN_AI_DEFAULT, ...(c.kin.ai || { mode: oldMode }) } };
+  }
+  const life = {};
+  for (const k of Object.keys(LIFE)) life[k] = { l: x.life?.[k]?.l || 1, e: x.life?.[k]?.e || 0 };
   const p = {
-    id: 'p' + nextId++, key, ws: conn.ws, name: acc.name, race: c.race, job: c.job, lvl: c.lvl, exp: c.exp, gold: c.gold,
-    inv: c.inv.filter((s) => ITEMS[s.id]), eq: { weapon: null, armor: null, acc: null, ...c.eq },
-    kin: c.kin && KINS[c.kin.type] ? { ...c.kin, x: 0, y: 0, cd: 0, healCd: 0, dir: 1, target: null } : null,
-    hp: 0, mp: 0, map: 'town', x: 0, y: 0, dir: 1, path: [], target: null, npc: null, shop: null,
+    id: 'p' + nextId++, key, ws: conn.ws, name: acc.name, race: c.race, job: c.job, tier: x.tier || 1, lvl: c.lvl, exp: c.exp, gold: c.gold,
+    inv: (c.inv || []).map((s) => ({ id: fixId(s.id), n: s.n })).filter((s) => ITEMS[s.id] && s.n > 0), eq, kin,
+    life, quests: x.quests || {}, qdone: x.qdone || [], guild: x.guild || null, isle: x.isle || { furn: [], plots: [] },
+    daily: x.daily || { last: '', streak: 0 }, muteUntil: x.muteUntil || 0,
+    hp: 0, mp: 0, map: 'town', x: 0, y: 0, dir: 1, path: [], target: null, npc: null, shop: null, craftAt: null, act: null, gather: null,
     atkCd: 0, skillCds: JOBS[c.job].skills.map(() => 0), potCd: 0, combatT: 0, regenT: 0, repath: 0,
-    dead: false, lastChat: 0, buffs: {}, invDirty: true,
+    dead: false, lastChat: 0, buffs: {}, invDirty: true, qDirty: true, party: null, trade: null, invite: null, link: null, linkedBy: null, doll: null,
   };
+  for (const id of Object.keys(p.quests)) if (!QUESTS[id]) delete p.quests[id];
+  if (p.guild && !db.getGuild(p.guild)) p.guild = null;
+  if (maps['isle:' + key]) p.isle = maps['isle:' + key].isleData; // someone is visiting the isle right now
   const s = stats(p);
   p.hp = c.hp > 0 ? Math.min(s.maxHp, c.hp) : s.maxHp;
   p.mp = Math.min(s.maxMp, c.mp ?? s.maxMp);
   conn.player = p;
   players.set(p.id, p);
   db.saveCharacter(key, charRecord(p));
-  const okPos = c.map && maps[c.map] && Number.isFinite(c.x) && !maps[c.map].blocked(c.x, c.y);
-  send(p, { t: 'welcome', id: p.id, job: p.job, skills: JOBS[p.job].skills, items: ITEMS, kins: KINS, mobs: Object.fromEntries(Object.entries(MOBS).map(([k, v]) => [k, { name: v.name, lvl: v.lvl, boss: !!v.boss, scale: v.scale || 1 }])) });
+  const okPos = c.map && maps[c.map] && !maps[c.map].instance && !maps[c.map].isle && Number.isFinite(c.x) && !maps[c.map].blocked(c.x, c.y);
+  send(p, {
+    t: 'welcome', id: p.id, job: p.job, tier: p.tier, jobNames: JOBS[p.job].names, skills: JOBS[p.job].skills, items: ITEMS, kins: KINS,
+    recipes: RECIPES, life: LIFE, events: activeEvents(), gm: isGm(p), kinEvolve: KIN_EVOLVE,
+    mobs: Object.fromEntries(Object.entries(MOBS).map(([k, v]) => [k, { name: v.name, lvl: v.lvl, boss: !!v.boss, scale: v.scale || 1, flying: !!v.flying }])),
+  });
   enterMap(p, okPos ? c.map : 'town', okPos ? c.x : undefined, okPos ? c.y : undefined);
   broadcast({ t: 'chat', sys: true, text: `${p.name} joined the world.` });
+  for (const ev of activeEvents()) sysMsg(p, `🏮 ${EVENTS[ev].name}: ${EVENTS[ev].desc}`);
+  dailyReward(p);
+  if (p.guild) guildMsg(p.guild, `🏰 ${p.name} is online.`);
+}
+
+function dailyReward(p) {
+  const now = new Date(), today = dayStr(now);
+  if (p.daily.last === today) return;
+  const y = new Date(now); y.setDate(y.getDate() - 1);
+  p.daily.streak = p.daily.last === dayStr(y) ? p.daily.streak + 1 : 1;
+  p.daily.last = today;
+  const r = DAILY[(p.daily.streak - 1) % DAILY.length];
+  p.gold += r.gold;
+  for (const [id, n] of r.items) giveOrDrop(p, id, n);
+  markSave(p);
+  send(p, { t: 'daily', day: p.daily.streak, gold: r.gold, items: r.items, week: DAILY });
+}
+
+// tidy up all the social state a player holds (disconnect or kick)
+function cleanupPlayer(p) {
+  if (p.trade) cancelTrade(p, 'Trade cancelled: your partner left.');
+  if (p.link) breakLink(p);
+  if (p.linkedBy) breakLink(players.get(p.linkedBy), 'Your host left the world — the Soul Link ended.');
+  leaveParty(p);
 }
 
 // ---------------------------------------------------------------- simulation
@@ -549,7 +1580,6 @@ function moveAlong(e, speed, dt) {
     }
   }
 }
-
 function steer(e, mapId, tx, ty, speed, dt) {
   const map = maps[mapId];
   const dx = tx - e.x, dy = ty - e.y, d = Math.hypot(dx, dy);
@@ -563,36 +1593,66 @@ function steer(e, mapId, tx, ty, speed, dt) {
   return d <= step;
 }
 
+function kinAtk(p) {
+  const k = p.kin, def = KINS[k.type];
+  return Math.round((def.atk + def.grow * (k.lvl - 1) + stats(p).atk * 0.15) * (k.evo ? 1.3 : 1));
+}
 function tickKin(p, dt) {
   const k = p.kin;
-  if (!k || !k.out || p.dead) return;
-  const def = KINS[k.type];
+  if (!k || !k.out || p.dead || p.link) return;
+  const def = KINS[k.type], ai = k.ai;
   k.cd = Math.max(0, k.cd - dt);
+  k.skCd = Math.max(0, k.skCd - dt);
   k.healCd = Math.max(0, k.healCd - dt);
-  if (dist(k, p) > 9) { k.x = p.x - 0.6; k.y = p.y + 0.6; }
-  // support heal
+  if (dist(k, p) > 9 || k.map !== p.map) { k.x = p.x - 0.6; k.y = p.y + 0.6; k.map = p.map; }
   const s = stats(p);
-  if (def.heal && k.healCd <= 0 && p.hp < s.maxHp * 0.7) {
+  const hurt = p.hp < (s.maxHp * ai.healAt) / 100;
+  // healer Kin: passive heal and Bloom skill when the owner drops below the AI threshold
+  if (def.heal && k.healCd <= 0 && hurt) {
     k.healCd = 8;
-    const amt = Math.round(s.maxHp * def.heal);
+    const amt = Math.round(s.maxHp * def.heal * (k.evo ? 1.3 : 1));
     p.hp = Math.min(s.maxHp, p.hp + amt);
     fx(p.map, { k: 'heal', x: r1(p.x), y: r1(p.y), v: amt });
   }
-  // pick a target: the owner's target, or whatever is attacking the owner
+  if (def.skill.kind === 'heal' && ai.skill !== 'never' && k.skCd <= 0 && hurt) {
+    k.skCd = def.skill.cd;
+    const amt = Math.round(s.maxHp * def.skill.pct);
+    p.hp = Math.min(s.maxHp, p.hp + amt);
+    fx(p.map, { k: 'kskill', id: p.id, s: k.type, tx: r1(p.x), ty: r1(p.y) });
+    fx(p.map, { k: 'heal', x: r1(p.x), y: r1(p.y), v: amt });
+  }
+  // pick a target based on the AI mode
   let m = null;
-  if (k.mode === 'attack') {
+  if (ai.mode !== 'follow') {
     m = mobs.get(p.target);
     if (!m) for (const o of mobs.values()) if (o.map === p.map && o.target === p.id) { m = o; break; }
-    if (m && (m.map !== p.map || dist(m, p) > 8)) m = null;
+    if (!m && ai.mode === 'attack') {
+      m = mobs.get(k.target);
+      if (!m) {
+        let bd = 5;
+        for (const o of mobs.values()) if (o.map === p.map && dist(o, p) < bd) { bd = dist(o, p); m = o; }
+      }
+    }
+    if (m && (m.map !== p.map || dist(m, p) > 9)) m = null;
   }
+  k.target = m ? m.id : null;
   if (m) {
     if (dist(k, m) > def.range) steer(k, p.map, m.x, m.y, 4.2, dt);
-    else if (k.cd <= 0) {
-      k.cd = def.aspd;
+    else {
       k.dir = m.x - m.y - (k.x - k.y) >= 0 ? 1 : -1;
-      const atk = Math.round(def.atk + def.grow * (k.lvl - 1) + s.atk * 0.15);
-      fx(p.map, { k: 'katk', id: p.id, tx: r1(m.x), ty: r1(m.y), r: def.range > 2 ? 1 : 0 });
-      damageMob(p, m, 1, { atk });
+      const useSk = def.skill.kind !== 'heal' && k.skCd <= 0 && (ai.skill === 'always' || (ai.skill === 'boss' && MOBS[m.type].boss));
+      if (useSk) {
+        k.skCd = def.skill.cd; k.cd = def.aspd;
+        fx(p.map, { k: 'kskill', id: p.id, s: k.type, tx: r1(m.x), ty: r1(m.y) });
+        const atk = kinAtk(p);
+        if (def.skill.kind === 'aoe') {
+          for (const o of [...mobs.values()]) if (o.map === p.map && dist(o, m) <= def.skill.radius && mobs.has(o.id)) damageMob(p, o, def.skill.mult, { atk });
+        } else damageMob(p, m, def.skill.mult, { atk });
+      } else if (k.cd <= 0) {
+        k.cd = def.aspd;
+        fx(p.map, { k: 'katk', id: p.id, tx: r1(m.x), ty: r1(m.y), r: def.range > 2 ? 1 : 0 });
+        damageMob(p, m, 1, { atk: kinAtk(p) });
+      }
     }
   } else {
     const fxp = p.x - 0.7, fyp = p.y + 0.7;
@@ -601,14 +1661,27 @@ function tickKin(p, dt) {
 }
 
 function tickPlayer(p, dt) {
-  const map = maps[p.map], s = stats(p);
+  const map = maps[p.map];
+  if (!map) { enterMap(p, 'town'); return; }
+  const s = stats(p);
   p.atkCd = Math.max(0, p.atkCd - dt);
   for (let i = 0; i < p.skillCds.length; i++) p.skillCds[i] = Math.max(0, p.skillCds[i] - dt);
   p.potCd = Math.max(0, p.potCd - dt);
   p.combatT = Math.max(0, p.combatT - dt);
   const t = clock();
   for (const [id, b] of Object.entries(p.buffs)) if (b.until <= t) { delete p.buffs[id]; clampVitals(p); }
+  if (p.doll && p.doll.until <= t) { p.doll = null; clampVitals(p); sysMsg(p, 'Your Doll Form wore off.'); }
+  if (p.invite && p.invite.until < t) p.invite = null;
   if (p.dead) return;
+
+  // Soul Linked: ride along inside the host
+  if (p.link) {
+    const h = players.get(p.link);
+    if (!h || h.dead) { breakLink(p, 'The Soul Link ended.'); return; }
+    p.x = h.x; p.y = h.y; p.dir = h.dir;
+    regen(p, s, map, dt);
+    return;
+  }
 
   if (p.target) {
     const m = mobs.get(p.target);
@@ -634,15 +1707,32 @@ function tickPlayer(p, dt) {
   if (tm && dist(p, tm) <= s.range) p.path = [];
 
   if (p.npc) {
-    const npc = map.npcs.find((n) => n.id === p.npc);
-    if (npc && dist(p, npc) <= 2.2) { p.path = []; p.npc = null; talkNpc(p, npc); } else if (!p.path.length) p.npc = null;
+    const npc = npcById(p, p.npc);
+    if (npc && dist(p, npc) <= 2.2) { p.path = []; talkNpc(p, npc); } else if (!npc || !p.path.length) p.npc = null;
   }
+  if (p.act && !p.path.length) {
+    if (Math.hypot(p.x - (p.act.x + 0.5), p.y - (p.act.y + 0.5)) <= p.act.reach) beginGather(p); else p.act = null;
+  }
+  if (p.gather && p.gather.until <= t) finishGather(p);
 
   const portal = map.portals.find((o) => o.x === Math.floor(p.x) && o.y === Math.floor(p.y));
-  if (portal) { enterMap(p, portal.to, portal.tx, portal.ty); return; }
+  if (portal) {
+    if (portal.minLvl && p.lvl < portal.minLvl) {
+      p.x = p.lastSafe.x; p.y = p.lastSafe.y; p.path = [];
+      if (t - (p.portalMsgT || 0) > 3) { p.portalMsgT = t; sysMsg(p, `🔒 You need level ${portal.minLvl} to go this way.`); }
+    } else if (p.trade) {
+      p.x = p.lastSafe.x; p.y = p.lastSafe.y; p.path = [];
+    } else {
+      const dest = portal.instance ? getRuins(p).id : portal.to;
+      enterMap(p, dest, portal.tx, portal.ty);
+      return;
+    }
+  } else p.lastSafe = { x: p.x, y: p.y };
 
   tickKin(p, dt);
-
+  regen(p, s, map, dt);
+}
+function regen(p, s, map, dt) {
   p.regenT += dt;
   if (p.regenT >= 1) {
     p.regenT = 0;
@@ -654,14 +1744,16 @@ function tickPlayer(p, dt) {
 
 function tickMob(m, dt) {
   const def = MOBS[m.type];
+  if (!maps[m.map]) { mobs.delete(m.id); return; }
   const t = clock();
   const speedMul = m.slowUntil > t ? m.slow : 1;
   m.cd = Math.max(0, m.cd - dt);
   let p = m.target ? players.get(m.target) : null;
-  if (p && (p.dead || p.map !== m.map || Math.hypot(m.x - m.hx, m.y - m.hy) > 12)) { m.target = null; p = null; m.goal = { x: m.hx, y: m.hy }; }
+  if (p && (p.dead || p.link || p.map !== m.map || Math.hypot(m.x - m.hx, m.y - m.hy) > (def.boss ? 16 : 12))) { m.target = null; p = null; m.goal = { x: m.hx, y: m.hy }; }
   if (!p && def.aggro && !m.goal) {
     for (const o of players.values()) {
-      if (o.map === m.map && !o.dead && dist(o, m) < (def.boss ? 6 : 4.5)) { m.target = o.id; p = o; break; }
+      // Doll Form disguises you from non-boss monsters
+      if (o.map === m.map && !o.dead && !o.link && !(dollOf(o) && !def.boss) && dist(o, m) < (def.boss ? 6 : 4.5)) { m.target = o.id; p = o; break; }
     }
   }
   if (p) {
@@ -670,16 +1762,9 @@ function tickMob(m, dt) {
       m.cd = def.aspd;
       const ps = stats(p);
       const dmg = Math.max(1, Math.round(def.atk * rand(0.85, 1.15) - ps.def * 0.5));
-      p.hp -= dmg; p.combatT = 4;
       fx(m.map, { k: 'matk', id: m.id });
-      fx(m.map, { k: 'dmg', x: r1(p.x), y: r1(p.y), v: dmg, to: 'p' });
-      if (p.hp <= 0) {
-        p.hp = 0; p.dead = true; p.path = []; p.target = null;
-        p.exp = Math.max(0, p.exp - Math.floor(expToNext(p.lvl) * 0.05));
-        sysMsg(p, `You were defeated by ${def.name}. You lost a little EXP.`);
-        m.target = null;
-        markSave(p);
-      }
+      hurtPlayer(p, dmg, def.name);
+      if (p.gather) stopGather(p);
     }
     return;
   }
@@ -695,39 +1780,53 @@ function tickMob(m, dt) {
   }
 }
 
-const tier = (id) => (id && ITEMS[id] ? ITEMS[id].tier : 0);
-let last = Date.now();
+const tier = (id) => (id && ITEMS[id] ? ITEMS[id].tier || 0 : 0);
+let last = Date.now(), partyT = 0;
 function tick() {
   const now = Date.now(), dt = Math.min(0.25, (now - last) / 1000);
   last = now;
-  for (const p of players.values()) tickPlayer(p, dt);
-  for (const m of mobs.values()) tickMob(m, dt);
+  for (const p of [...players.values()]) tickPlayer(p, dt);
+  for (const m of [...mobs.values()]) tickMob(m, dt);
   const t = clock();
+  partyT += dt;
+  const sendParty = partyT >= 0.5;
+  if (sendParty) partyT = 0;
 
+  const byMap = {};
+  for (const p of players.values()) (byMap[p.map] ||= []).push(p);
+  const mobsByMap = {};
+  for (const m of mobs.values()) (mobsByMap[m.map] ||= []).push(m);
   for (const mapId of Object.keys(maps)) {
-    const ps = [...players.values()].filter((p) => p.map === mapId);
-    if (!ps.length) { fxByMap[mapId] = []; continue; }
+    const ps = byMap[mapId];
+    if (!ps) { fxByMap[mapId] = []; continue; }
     const snapP = ps.map((p) => ({
-      id: p.id, n: p.name, r: p.race, j: p.job, l: p.lvl, x: r1(p.x), y: r1(p.y), d: p.dir,
+      id: p.id, n: p.name, r: p.race, j: p.job, tr: p.tier, l: p.lvl, x: r1(p.x), y: r1(p.y), d: p.dir,
       hp: p.hp, mh: stats(p).maxHp, mv: p.path.length ? 1 : 0, dead: p.dead ? 1 : 0,
-      w: tier(p.eq.weapon), a: tier(p.eq.armor), b: Object.keys(p.buffs).length ? 1 : 0,
-      k: p.kin && p.kin.out ? { t: p.kin.type, x: r1(p.kin.x), y: r1(p.kin.y), l: p.kin.lvl, d: p.kin.dir } : null,
+      w: tier(p.eq.weapon), a: tier(p.eq.armor), b: Object.keys(p.buffs).length || p.linkedBy ? 1 : 0,
+      g: p.guild || 0, cs: p.eq.cos || 0, dl: dollOf(p) ? p.doll.type : 0, ln: p.link ? 1 : 0, pt: p.party || 0,
+      ga: p.gather ? 1 : 0,
+      k: p.kin && p.kin.out && !p.link ? { t: p.kin.type, x: r1(p.kin.x), y: r1(p.kin.y), l: p.kin.lvl, d: p.kin.dir, e: p.kin.evo ? 1 : 0 } : null,
     }));
-    const snapM = [...mobs.values()].filter((m) => m.map === mapId).map((m) => ({
+    const snapM = (mobsByMap[mapId] || []).map((m) => ({
       id: m.id, k: m.type, x: r1(m.x), y: r1(m.y), d: m.dir || 1, hp: m.hp, mh: m.maxHp, sl: m.slowUntil > t ? 1 : 0,
     }));
-    const base = { t: 's', p: snapP, m: snapM, fx: fxByMap[mapId] };
+    const base = { t: 's', p: snapP, m: snapM, fx: fxByMap[mapId] || [] };
     fxByMap[mapId] = [];
     for (const p of ps) {
       if (p.invDirty) { p.invDirty = false; send(p, { t: 'inv', inv: p.inv, eq: p.eq }); }
+      if (p.qDirty) sendQuests(p);
       const s = stats(p);
+      const buffs = Object.entries(p.buffs).map(([id, b]) => ({ id, name: b.name, left: Math.ceil(b.until - t) }));
+      if (dollOf(p)) buffs.push({ id: 'doll', name: `${MOBS[p.doll.type].name} Form`, left: Math.ceil(p.doll.until - t) });
+      if (p.linkedBy) buffs.push({ id: 'link', name: 'Soul Link', left: 0 });
       send(p, {
         ...base,
         me: {
-          hp: p.hp, mh: s.maxHp, mp: p.mp, mm: s.maxMp, lvl: p.lvl, exp: p.exp, need: expToNext(p.lvl), gold: p.gold,
-          tg: p.target, cds: p.skillCds.map(r1), pcd: r1(p.potCd), dead: p.dead ? 1 : 0, atk: s.atk, def: s.def,
-          buffs: Object.entries(p.buffs).map(([id, b]) => ({ id, name: b.name, left: Math.ceil(b.until - t) })),
-          kin: p.kin ? { type: p.kin.type, lvl: p.kin.lvl, exp: p.kin.exp, need: kinExpToNext(p.kin.lvl), mode: p.kin.mode, out: p.kin.out } : null,
+          hp: p.hp, mh: s.maxHp, mp: p.mp, mm: s.maxMp, lvl: p.lvl, exp: p.exp, need: expToNext(p.lvl), gold: p.gold, tier: p.tier,
+          tg: p.target, cds: p.skillCds.map(r1), pcd: r1(p.potCd), dead: p.dead ? 1 : 0, atk: s.atk, def: s.def, buffs,
+          kin: p.kin ? { type: p.kin.type, lvl: p.kin.lvl, exp: p.kin.exp, need: kinExpToNext(p.kin.lvl), out: p.kin.out, evo: p.kin.evo, ai: p.kin.ai } : null,
+          life: p.life, guild: p.guild, link: p.link ? players.get(p.link)?.name : null, linked: p.linkedBy ? players.get(p.linkedBy)?.name : null,
+          party: sendParty ? partyInfo(p) : undefined, gm: isGm(p) ? 1 : 0, vendor: vendors.has(p.key) ? 1 : 0,
         },
       });
     }
@@ -751,7 +1850,7 @@ const server = http.createServer((req, res) => {
   });
 });
 
-const wss = new WebSocketServer({ server, path: '/ws', maxPayload: 4096 });
+const wss = new WebSocketServer({ server, path: '/ws', maxPayload: 8192 });
 wss.on('connection', (ws) => {
   const conn = { ws, player: null, msgs: 0, window: Date.now() };
   ws.on('message', (raw) => {
@@ -765,6 +1864,7 @@ wss.on('connection', (ws) => {
   ws.on('close', () => {
     const p = conn.player;
     if (!p || p.kicked) return;
+    try { cleanupPlayer(p); } catch (e) { console.error('cleanup failed', e); }
     toSave.delete(p);
     try { db.saveCharacter(p.key, charRecord(p)); } catch (e) { console.error('save failed', e); }
     players.delete(p.id);

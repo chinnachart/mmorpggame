@@ -35,18 +35,58 @@ export function openDb(dir) {
       kin     TEXT,            -- JSON {type, lvl, exp, mode, out} or NULL
       updated INTEGER NOT NULL
     );
+    CREATE TABLE IF NOT EXISTS guilds (
+      name    TEXT PRIMARY KEY,
+      leader  TEXT NOT NULL,
+      created INTEGER NOT NULL
+    );
+    CREATE TABLE IF NOT EXISTS vendors (
+      owner    TEXT PRIMARY KEY REFERENCES accounts(key) ON DELETE CASCADE,
+      name     TEXT NOT NULL,
+      title    TEXT NOT NULL,
+      x        REAL NOT NULL,
+      y        REAL NOT NULL,
+      items    TEXT NOT NULL,   -- JSON [{id, n, price}]
+      earnings INTEGER NOT NULL DEFAULT 0
+    );
+    CREATE TABLE IF NOT EXISTS logs (
+      id    INTEGER PRIMARY KEY AUTOINCREMENT,
+      ts    INTEGER NOT NULL,
+      kind  TEXT NOT NULL,
+      actor TEXT NOT NULL,
+      data  TEXT NOT NULL
+    );
   `);
+  // Phase 2+ columns (added in place so older databases keep working)
+  const cols = db.prepare('PRAGMA table_info(characters)').all().map((c) => c.name);
+  if (!cols.includes('extra')) db.exec("ALTER TABLE characters ADD COLUMN extra TEXT NOT NULL DEFAULT '{}'");
+  const acols = db.prepare('PRAGMA table_info(accounts)').all().map((c) => c.name);
+  if (!acols.includes('banned_until')) db.exec('ALTER TABLE accounts ADD COLUMN banned_until INTEGER NOT NULL DEFAULT 0');
 
   const q = {
     getAcc: db.prepare('SELECT * FROM accounts WHERE key = ?'),
     addAcc: db.prepare('INSERT INTO accounts (key, name, salt, hash, created) VALUES (?, ?, ?, ?, ?)'),
     getChar: db.prepare('SELECT * FROM characters WHERE account = ?'),
     putChar: db.prepare(`
-      INSERT INTO characters (account, race, job, lvl, exp, gold, map, x, y, hp, mp, inv, eq, kin, updated)
-      VALUES (:account, :race, :job, :lvl, :exp, :gold, :map, :x, :y, :hp, :mp, :inv, :eq, :kin, :updated)
+      INSERT INTO characters (account, race, job, lvl, exp, gold, map, x, y, hp, mp, inv, eq, kin, extra, updated)
+      VALUES (:account, :race, :job, :lvl, :exp, :gold, :map, :x, :y, :hp, :mp, :inv, :eq, :kin, :extra, :updated)
       ON CONFLICT(account) DO UPDATE SET race=excluded.race, job=excluded.job, lvl=excluded.lvl, exp=excluded.exp,
         gold=excluded.gold, map=excluded.map, x=excluded.x, y=excluded.y, hp=excluded.hp, mp=excluded.mp,
-        inv=excluded.inv, eq=excluded.eq, kin=excluded.kin, updated=excluded.updated`),
+        inv=excluded.inv, eq=excluded.eq, kin=excluded.kin, extra=excluded.extra, updated=excluded.updated`),
+    ban: db.prepare('UPDATE accounts SET banned_until = ? WHERE key = ?'),
+    getGuild: db.prepare('SELECT * FROM guilds WHERE name = ? COLLATE NOCASE'),
+    addGuild: db.prepare('INSERT INTO guilds (name, leader, created) VALUES (?, ?, ?)'),
+    delGuild: db.prepare('DELETE FROM guilds WHERE name = ?'),
+    setGuildLeader: db.prepare('UPDATE guilds SET leader = ? WHERE name = ?'),
+    vendors: db.prepare('SELECT * FROM vendors'),
+    putVendor: db.prepare(`INSERT INTO vendors (owner, name, title, x, y, items, earnings) VALUES (:owner, :name, :title, :x, :y, :items, :earnings)
+      ON CONFLICT(owner) DO UPDATE SET name=excluded.name, title=excluded.title, x=excluded.x, y=excluded.y, items=excluded.items, earnings=excluded.earnings`),
+    delVendor: db.prepare('DELETE FROM vendors WHERE owner = ?'),
+    log: db.prepare('INSERT INTO logs (ts, kind, actor, data) VALUES (?, ?, ?, ?)'),
+    logs: db.prepare('SELECT * FROM logs WHERE kind = ? ORDER BY id DESC LIMIT ?'),
+    ranking: db.prepare(`SELECT a.name, c.race, c.job, c.lvl, c.exp, c.extra FROM characters c JOIN accounts a ON a.key = c.account
+      ORDER BY c.lvl DESC, c.exp DESC LIMIT ?`),
+    guildMembers: db.prepare("SELECT a.name, c.lvl, c.job FROM characters c JOIN accounts a ON a.key = c.account WHERE json_extract(c.extra, '$.guild') = ? COLLATE NOCASE"),
   };
 
   const api = {
@@ -55,19 +95,35 @@ export function openDb(dir) {
     getCharacter(key) {
       const row = q.getChar.get(key);
       if (!row) return null;
-      return { ...row, inv: JSON.parse(row.inv), eq: JSON.parse(row.eq), kin: row.kin ? JSON.parse(row.kin) : null };
+      return { ...row, inv: JSON.parse(row.inv), eq: JSON.parse(row.eq), kin: row.kin ? JSON.parse(row.kin) : null, extra: JSON.parse(row.extra || '{}') };
     },
     saveCharacter(key, c) {
       q.putChar.run({
         account: key, race: c.race, job: c.job, lvl: c.lvl, exp: c.exp, gold: c.gold, map: c.map,
         x: c.x, y: c.y, hp: c.hp, mp: c.mp, inv: JSON.stringify(c.inv), eq: JSON.stringify(c.eq),
-        kin: c.kin ? JSON.stringify(c.kin) : null, updated: Date.now(),
+        kin: c.kin ? JSON.stringify(c.kin) : null, extra: JSON.stringify(c.extra || {}), updated: Date.now(),
       });
     },
     saveMany(list) {
-      db.exec('BEGIN');
-      try { for (const [key, c] of list) api.saveCharacter(key, c); db.exec('COMMIT'); } catch (e) { db.exec('ROLLBACK'); throw e; }
+      api.tx(() => { for (const [key, c] of list) api.saveCharacter(key, c); });
     },
+    // run fn inside one transaction (used for trades so both sides are saved together)
+    tx(fn) {
+      db.exec('BEGIN');
+      try { const r = fn(); db.exec('COMMIT'); return r; } catch (e) { db.exec('ROLLBACK'); throw e; }
+    },
+    ban: (key, until) => q.ban.run(until, key),
+    getGuild: (name) => q.getGuild.get(name) || null,
+    createGuild: (name, leader) => q.addGuild.run(name, leader, Date.now()),
+    deleteGuild: (name) => q.delGuild.run(name),
+    setGuildLeader: (name, leader) => q.setGuildLeader.run(leader, name),
+    guildMembers: (name) => q.guildMembers.all(name),
+    getVendors: () => q.vendors.all().map((v) => ({ ...v, items: JSON.parse(v.items) })),
+    saveVendor: (v) => q.putVendor.run({ owner: v.owner, name: v.name, title: v.title, x: v.x, y: v.y, items: JSON.stringify(v.items), earnings: v.earnings }),
+    deleteVendor: (owner) => q.delVendor.run(owner),
+    log: (kind, actor, data) => q.log.run(Date.now(), kind, actor, JSON.stringify(data)),
+    getLogs: (kind, n = 50) => q.logs.all(kind, n).map((r) => ({ ...r, data: JSON.parse(r.data) })),
+    ranking: (n = 20) => q.ranking.all(n).map((r) => ({ name: r.name, race: r.race, job: r.job, lvl: r.lvl, exp: r.exp, tier: JSON.parse(r.extra || '{}').tier || 1 })),
     close: () => db.close(),
   };
 

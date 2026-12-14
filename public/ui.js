@@ -1,26 +1,29 @@
-// HUD windows: hotbar, bag/equipment, shop, Kin panel.
-import { drawKin, SKILL_ICON } from './art.js';
+// HUD windows: hotbar, bag/equipment, shop, Kin, quests, crafting, social, trading, vendors, ranking.
+import { drawKin, drawChar, SKILL_ICON, JOB_LOOK } from './art.js';
 
 const $ = (id) => document.getElementById(id);
 const WEAPON_JOB = { sword: 'Swordsman', bow: 'Archer', staff: 'Mage', mace: 'Cleric' };
 const JOB_WEAPON = { swordsman: 'sword', archer: 'bow', mage: 'staff', cleric: 'mace' };
-const SLOT_NAME = { weapon: 'Weapon', armor: 'Armor', acc: 'Accessory' };
+const SLOT_NAME = { weapon: 'Weapon', armor: 'Armor', acc: 'Accessory', cos: 'Cosmetic' };
+const INV_SLOTS = 40;
 
 const S = {
-  send: () => {}, items: {}, kins: {}, skills: [], job: null,
+  send: () => {}, hooks: {}, items: {}, kins: {}, skills: [], job: null, jobNames: [], recipes: [], life: {}, kinEvolve: 15,
   inv: [], eq: {}, me: null, shop: null, tab: 'buy', sel: null, confirmDiscard: false,
+  win: null, quests: { list: [], marks: {} }, map: null, myName: '',
 };
 
-function el(tag, props = {}, ...kids) {
+export function el(tag, props = {}, ...kids) {
   const e = document.createElement(tag);
   for (const [k, v] of Object.entries(props)) {
     if (k === 'class') e.className = v;
     else if (k.startsWith('on')) e.addEventListener(k.slice(2), v);
     else e[k] = v;
   }
-  for (const k of kids) if (k != null) e.append(k);
+  for (const k of kids) if (k != null && k !== false) e.append(k);
   return e;
 }
+const btn = (text, onclick, cls = '') => el('button', { textContent: text, onclick, class: cls });
 
 function statText(it) {
   const parts = [];
@@ -35,49 +38,65 @@ function reqText(it) {
   return out;
 }
 function describe(it) {
-  if (it.type === 'equip') return el('span', {}, `${SLOT_NAME[it.slot]} · ${statText(it)} · `, ...reqText(it));
+  if (it.type === 'equip') return el('span', {}, `${SLOT_NAME[it.slot]}${statText(it) ? ' · ' + statText(it) : ''} · `, ...reqText(it), it.desc ? ` · ${it.desc}` : '');
   return it.desc || '';
 }
-const tierClass = (it) => (it.tier >= 3 ? 't3' : it.tier === 2 ? 't2' : '');
+const tierClass = (it) => (it.tier ? 't' + Math.min(5, it.tier) : '');
+const count = (id) => S.inv.filter((s) => s.id === id).reduce((a, s) => a + s.n, 0);
+const jobTitle = () => S.jobNames[Math.max(0, ((S.me && S.me.tier) || 1) - 1)] || '';
 
 // ------------------------------------------------------------------ setup
-export function initUI(send) {
-  S.send = send;
+export function initUI(send, hooks) {
+  S.send = send; S.hooks = hooks;
   document.querySelectorAll('[data-close]').forEach((b) => (b.onclick = () => hide(b.dataset.close)));
   $('btnBag').onclick = toggleBag;
   $('btnKin').onclick = toggleKin;
-  $('btnHp').onclick = () => send({ t: 'use', id: 'hp_potion' });
-  $('btnMp').onclick = () => send({ t: 'use', id: 'mp_potion' });
-  for (let i = 0; i < 3; i++) $('btnSkill' + i).onclick = () => send({ t: 'skill', i });
+  $('btnQuest').onclick = () => toggleWin('quests');
+  $('btnMenu').onclick = () => toggleWin('menu');
+  $('btnHp').onclick = () => send({ t: 'use', id: bestPotion('hp') });
+  $('btnMp').onclick = () => send({ t: 'use', id: bestPotion('mp') });
+  for (let i = 0; i < 6; i++) $('btnSkill' + i).onclick = () => send({ t: 'skill', i });
   $('tabBuy').onclick = () => { S.tab = 'buy'; renderShop(); };
   $('tabSell').onclick = () => { S.tab = 'sell'; renderShop(); };
+  $('gwClose').onclick = closeWin;
+  $('inviteYes').onclick = () => { send({ t: 'answer', yes: true }); hide('inviteBox'); };
+  $('inviteNo').onclick = () => { send({ t: 'answer', yes: false }); hide('inviteBox'); };
+}
+// use the small potion first, the strong one when the small one runs out
+export function bestPotion(kind) {
+  const ids = kind === 'hp' ? ['hp_potion', 'hi_hp_potion'] : ['mp_potion', 'hi_mp_potion'];
+  return ids.find((id) => count(id) > 0) || ids[0];
 }
 
 export function setGameData(w) {
-  S.items = w.items; S.kins = w.kins; S.skills = w.skills; S.job = w.job;
+  S.items = w.items; S.kins = w.kins; S.skills = w.skills; S.job = w.job; S.jobNames = w.jobNames; S.recipes = w.recipes; S.life = w.life; S.kinEvolve = w.kinEvolve;
   S.skills.forEach((sk, i) => {
     const b = $('btnSkill' + i);
     b.querySelector('.ic').textContent = SKILL_ICON[sk.id] || '⭐';
     b.querySelector('small').textContent = sk.name;
-    b.title = `${sk.name} (${i + 1}) · ${sk.mp} MP · unlocks at Lv ${sk.lvl}`;
+    b.classList.toggle('tier', !!sk.tier);
+    b.title = `${sk.name} (${i + 1}) · ${sk.mp} MP · unlocks at Lv ${sk.lvl}${sk.tier ? ` as ${S.jobNames[sk.tier - 1]}` : ''}`;
   });
 }
+export function setMap(map, myName) { S.map = map; S.myName = myName; S.hooks.cancelPlace?.(); }
 
 const hide = (id) => $(id).classList.add('hidden');
+const show = (id) => $(id).classList.remove('hidden');
 const isOpen = (id) => !$(id).classList.contains('hidden');
-export function closeWindows() { for (const id of ['bag', 'shop', 'kinPanel']) hide(id); S.shop = null; }
-export function anyWindowOpen() { return ['bag', 'shop', 'kinPanel'].some(isOpen); }
+export function closeWindows() { for (const id of ['bag', 'shop', 'kinPanel', 'pmenu']) hide(id); S.shop = null; closeWin(); }
+export function anyWindowOpen() { return ['bag', 'shop', 'kinPanel', 'gwin'].some(isOpen); }
 
 export function toggleBag() {
   if (isOpen('bag')) return hide('bag');
   hide('kinPanel');
-  $('bag').classList.remove('hidden');
+  if (S.win && !['trade', 'vsetup'].includes(S.win.kind)) closeWin();
+  show('bag');
   S.sel = null; renderBag();
 }
 export function toggleKin() {
   if (isOpen('kinPanel')) return hide('kinPanel');
-  hide('bag'); hide('shop');
-  $('kinPanel').classList.remove('hidden');
+  hide('bag'); hide('shop'); closeWin();
+  show('kinPanel');
   renderKin(true);
 }
 
@@ -85,22 +104,31 @@ export function toggleKin() {
 export function setInv(inv, eq) {
   S.inv = inv; S.eq = eq;
   if (S.sel !== null && S.sel.i !== undefined && !inv[S.sel.i]) S.sel = null;
-  const count = (id) => inv.filter((s) => s.id === id).reduce((a, s) => a + s.n, 0);
-  $('hpCount').textContent = count('hp_potion');
-  $('mpCount').textContent = count('mp_potion');
-  $('btnHp').classList.toggle('off', !count('hp_potion'));
-  $('btnMp').classList.toggle('off', !count('mp_potion'));
+  const hp = count('hp_potion') + count('hi_hp_potion'), mp = count('mp_potion') + count('hi_mp_potion');
+  $('hpCount').textContent = hp; $('mpCount').textContent = mp;
+  $('btnHp').firstChild.textContent = count('hp_potion') || !count('hi_hp_potion') ? '🍯' : '🍮';
+  $('btnMp').firstChild.textContent = count('mp_potion') || !count('hi_mp_potion') ? '🍵' : '🧋';
+  $('btnHp').classList.toggle('off', !hp);
+  $('btnMp').classList.toggle('off', !mp);
   if (isOpen('bag')) renderBag();
   if (isOpen('shop') && S.tab === 'sell') renderShop();
+  if (S.win && ['craft', 'trade', 'vsetup', 'char'].includes(S.win.kind)) renderWin();
 }
 
-let lastKinKey = '';
+let lastKinKey = '', lastPartyKey = '', lastHotbar = '';
 export function setMe(me) {
-  const prevLvl = S.me && S.me.lvl;
+  const prev = S.me;
   S.me = me;
+  const tier = me.tier || 1;
+  const hb = `${tier}`;
+  if (hb !== lastHotbar) {
+    lastHotbar = hb;
+    $('actions').classList.toggle('base', tier < 2);
+    $('actions').classList.toggle('t2', tier === 2);
+  }
   S.skills.forEach((sk, i) => {
     const b = $('btnSkill' + i);
-    const locked = me.lvl < sk.lvl;
+    const locked = me.lvl < sk.lvl || tier < (sk.tier || 1);
     b.classList.toggle('locked', locked);
     b.classList.toggle('off', !locked && me.mp < sk.mp);
     b.querySelector('small').textContent = locked ? `Lv ${sk.lvl}` : sk.name;
@@ -110,17 +138,75 @@ export function setMe(me) {
   $('btnHp').querySelector('.cd').style.height = pcd;
   $('btnMp').querySelector('.cd').style.height = pcd;
   const bf = $('buffs');
-  const html = me.buffs.map((b) => `${SKILL_ICON[b.id] || '⭐'} ${b.left}s`).join('|');
+  const html = me.buffs.map((b) => `${b.id} ${b.left}`).join('|');
   if (bf.dataset.v !== html) {
     bf.dataset.v = html; bf.innerHTML = '';
-    for (const b of me.buffs) bf.append(el('span', { textContent: `${SKILL_ICON[b.id] || '⭐'} ${b.name} ${b.left}s` }));
+    for (const b of me.buffs) {
+      const span = el('span', { textContent: `${SKILL_ICON[b.id] || '⭐'} ${b.name}${b.left ? ' ' + b.left + 's' : ''}` });
+      if (b.id === 'doll') { span.className = 'click'; span.title = 'Tap to end'; span.onclick = () => S.send({ t: 'undoll' }); }
+      if (b.id === 'link') { span.className = 'click'; span.title = 'Tap to end'; span.onclick = () => S.send({ t: 'unlink' }); }
+      bf.append(span);
+    }
   }
   $('bagGold').textContent = `💰 ${me.gold}`;
   $('shopGold').textContent = `💰 ${me.gold}`;
-  if (isOpen('bag') && prevLvl !== me.lvl) renderBag();
+  if (isOpen('bag') && prev && (prev.lvl !== me.lvl || prev.atk !== me.atk || prev.def !== me.def || prev.mh !== me.mh)) renderBag();
   const kk = JSON.stringify(me.kin);
   if (isOpen('kinPanel') && kk !== lastKinKey) { lastKinKey = kk; renderKin(); }
+  if (me.party !== undefined) {
+    const pk = JSON.stringify(me.party);
+    if (pk !== lastPartyKey) { lastPartyKey = pk; renderParty(me.party); }
+  }
+  if (me.link) setBanner(`💞 Soul Linked inside ${me.link}`, 'End link', () => S.send({ t: 'unlink' }));
+  else if (S.bannerKind === 'link') setBanner(null);
+  if (S.win && S.win.kind === 'char' && prev && (prev.lvl !== me.lvl || JSON.stringify(prev.life) !== JSON.stringify(me.life))) renderWin();
 }
+
+export function setBanner(text, label, onclick, kind = 'link') {
+  const b = $('banner');
+  if (!text) { hide('banner'); S.bannerKind = null; return; }
+  if (S.bannerKind === kind && b.dataset.t === text) return;
+  S.bannerKind = kind; b.dataset.t = text;
+  b.innerHTML = '';
+  b.append(text, label ? btn(label, onclick) : '');
+  show('banner');
+}
+
+// ------------------------------------------------------------------ party frame & quest tracker
+function renderParty(party) {
+  const box = $('party');
+  if (!party) { hide('party'); return; }
+  box.innerHTML = '';
+  box.append(el('b', { textContent: '🤝 Party' }));
+  for (const m of party.members) {
+    box.append(el('div', { class: 'pm' + (m.same ? '' : ' far') },
+      el('b', { textContent: `${m.id === party.leader ? '👑' : ''}${m.n} Lv${m.l}${m.dead ? ' 💀' : ''}` }),
+      m.same ? '' : el('small', { textContent: ` · ${m.map}` }),
+      el('div', { class: 'bar hp' }, el('i', { style: `width:${(100 * m.hp) / m.mh}%` })),
+      el('div', { class: 'bar mp' }, el('i', { style: `width:${(100 * m.mp) / m.mm}%` }))));
+  }
+  box.append(btn('Leave party', () => S.send({ t: 'pleave' })));
+  show('party');
+}
+export function setQuests(q) {
+  S.quests = q;
+  const tr = $('tracker');
+  tr.innerHTML = '';
+  for (const x of q.list.slice(0, 4)) {
+    tr.append(el('div', { class: x.ready ? 'ready' : '' }, el('b', { textContent: x.name }), el('br'), x.ready ? `✅ Return to ${x.to}` : objText(x)));
+  }
+  tr.classList.toggle('hidden', !q.list.length);
+  if (S.win && S.win.kind === 'quests') renderWin();
+}
+function objText(q) {
+  const o = q.obj, it = (id) => (S.items[id] ? S.items[id].name : id);
+  if (o.kill) return `Defeat ${o.kill.replace(/_/g, ' ')} ${q.progress}`;
+  if (o.collect) return `Collect ${it(o.collect)} ${q.progress}`;
+  if (o.visit) return `Travel to ${o.visit === 'isle' ? 'your Sky Isle' : o.visit}`;
+  if (o.talk) return `Talk to ${q.to}`;
+  return q.progress;
+}
+export const questMarks = () => S.quests.marks || {};
 
 // ------------------------------------------------------------------ bag
 function renderBag() {
@@ -130,13 +216,13 @@ function renderBag() {
     slotEl.innerHTML = '';
     slotEl.append(it ? it.icon : '', el('i', { textContent: SLOT_NAME[slot] }));
     slotEl.classList.toggle('full', !!it);
-    slotEl.classList.toggle('sel', S.sel && S.sel.slot === slot);
+    slotEl.classList.toggle('sel', !!(S.sel && S.sel.slot === slot));
     slotEl.onclick = () => { S.sel = it ? { slot } : null; S.confirmDiscard = false; renderBag(); };
   }
-  if (me) $('charStats').innerHTML = `ATK <b>${me.atk}</b><br>DEF <b>${me.def}</b><br>HP ${me.mh}<br>MP ${me.mm}`;
+  if (me) $('charStats').innerHTML = `<b>${jobTitle()}</b><br>ATK <b>${me.atk}</b> · DEF <b>${me.def}</b><br>HP ${me.mh} · MP ${me.mm}`;
   const grid = $('bagGrid');
   grid.innerHTML = '';
-  for (let i = 0; i < 30; i++) {
+  for (let i = 0; i < INV_SLOTS; i++) {
     const s = S.inv[i], it = s && S.items[s.id];
     const c = el('div', { class: 'cell' + (it ? ' ' + tierClass(it) : '') + (S.sel && S.sel.i === i ? ' sel' : '') });
     if (it) {
@@ -153,19 +239,22 @@ function renderBag() {
 function renderItemInfo() {
   const box = $('itemInfo');
   box.innerHTML = '';
-  if (!S.sel) { box.textContent = 'Tap an item to see details.'; return; }
+  if (!S.sel) { box.textContent = `Tap an item to see details. (${S.inv.length}/${INV_SLOTS})`; return; }
   if (S.sel.slot) {
     const it = S.items[S.eq[S.sel.slot]];
+    if (!it) return;
     box.append(el('b', { textContent: `${it.icon} ${it.name}` }), el('div', {}, describe(it)),
-      el('div', { class: 'btns' }, el('button', { textContent: 'Unequip', onclick: () => { S.send({ t: 'unequip', slot: S.sel.slot }); S.sel = null; } })));
+      el('div', { class: 'btns' }, btn('Unequip', () => { S.send({ t: 'unequip', slot: S.sel.slot }); S.sel = null; })));
     return;
   }
   const i = S.sel.i, s = S.inv[i], it = s && S.items[s.id];
   if (!it) return;
   const btns = el('div', { class: 'btns' });
-  if (it.type === 'equip') btns.append(el('button', { textContent: 'Equip', onclick: () => { S.send({ t: 'equip', i }); S.sel = null; } }));
-  if (it.type === 'use') btns.append(el('button', { textContent: it.use.kin ? 'Hatch' : 'Use', onclick: () => S.send({ t: 'use', i }) }));
-  if (S.shop && it.sell) btns.append(el('button', { textContent: `Sell (${it.sell * s.n}g)`, onclick: () => S.send({ t: 'sell', i, n: s.n }) }));
+  const onMyIsle = S.map && S.map.isle && S.map.owner === S.myName.toLowerCase();
+  if (it.type === 'equip') btns.append(btn('Equip', () => { S.send({ t: 'equip', i }); S.sel = null; }));
+  if (it.type === 'use') btns.append(btn(it.use.kin ? 'Hatch' : it.use.vendor ? 'Set up stall' : 'Use', () => S.send({ t: 'use', i })));
+  if ((it.type === 'furn' || it.type === 'seed') && onMyIsle) btns.append(btn(it.type === 'seed' ? 'Plant' : 'Place', () => { hide('bag'); S.hooks.startPlace(i, it); }));
+  if (S.shop && it.sell) btns.append(btn(`Sell (${it.sell * s.n}g)`, () => S.send({ t: 'sell', i, n: s.n })));
   btns.append(el('button', {
     class: 'danger', textContent: S.confirmDiscard ? 'Really discard?' : 'Discard',
     onclick: () => {
@@ -174,19 +263,18 @@ function renderItemInfo() {
     },
   }));
   box.append(el('b', { textContent: `${it.icon} ${it.name}${s.n > 1 ? ' ×' + s.n : ''}` }), el('div', {}, describe(it)),
-    el('div', { textContent: it.sell ? `Sells for ${it.sell} gold` : '', style: 'opacity:.6;font-size:11px' }), btns);
+    el('div', { textContent: it.sell ? `Sells for ${it.sell} gold` : 'Cannot be sold to shops', style: 'opacity:.6;font-size:11px' }), btns);
 }
 
 // ------------------------------------------------------------------ shop
 export function openShop(m) {
   S.shop = m; S.tab = 'buy';
-  hide('kinPanel');
+  hide('kinPanel'); closeWin();
   $('shopName').textContent = m.npc;
   $('shopText').textContent = m.text;
-  $('shop').classList.remove('hidden');
+  show('shop');
   renderShop();
 }
-
 function renderShop() {
   if (!S.shop) return;
   $('tabBuy').classList.toggle('on', S.tab === 'buy');
@@ -196,8 +284,8 @@ function renderShop() {
   if (S.tab === 'buy') {
     for (const id of S.shop.items) {
       const it = S.items[id];
-      const btns = [el('button', { textContent: `${it.price}g`, onclick: () => S.send({ t: 'buy', id, n: 1 }) })];
-      if (it.type === 'use' && !it.use.kin) btns.push(el('button', { textContent: `×5`, onclick: () => S.send({ t: 'buy', id, n: 5 }) }));
+      const btns = [btn(`${it.price}g`, () => S.send({ t: 'buy', id, n: 1 }))];
+      if ((it.type === 'use' && !it.use.kin && !it.use.vendor) || it.type === 'seed') btns.push(btn('×5', () => S.send({ t: 'buy', id, n: 5 })));
       list.append(el('div', { class: 'item' }, el('span', { class: 'ic', textContent: it.icon }),
         el('span', { class: 'nm' }, it.name, el('small', {}, describe(it))), ...btns));
     }
@@ -206,8 +294,8 @@ function renderShop() {
     S.inv.forEach((s, i) => {
       const it = S.items[s.id];
       if (!it.sell) return;
-      const btns = [el('button', { textContent: `Sell ${it.sell}g`, onclick: () => S.send({ t: 'sell', i, n: 1 }) })];
-      if (s.n > 1) btns.push(el('button', { textContent: `All ${it.sell * s.n}g`, onclick: () => S.send({ t: 'sell', i, n: s.n }) }));
+      const btns = [btn(`Sell ${it.sell}g`, () => S.send({ t: 'sell', i, n: 1 }))];
+      if (s.n > 1) btns.push(btn(`All ${it.sell * s.n}g`, () => S.send({ t: 'sell', i, n: s.n })));
       list.append(el('div', { class: 'item' }, el('span', { class: 'ic', textContent: it.icon }),
         el('span', { class: 'nm' }, `${it.name}${s.n > 1 ? ' ×' + s.n : ''}`, el('small', {}, it.type === 'equip' ? statText(it) : it.desc || '')), ...btns));
     });
@@ -223,28 +311,294 @@ function renderKin(force) {
   body.innerHTML = '';
   if (!k) {
     body.append(el('p', { textContent: 'You do not have a Kin yet.' }),
-      el('p', { textContent: 'Buy a 🥚 Kin Egg from Elder Tomo in Brightwell Village and hatch it from your bag. A Kin follows you, fights your target and grows stronger with you.' }));
+      el('p', { textContent: 'Buy a 🥚 Kin Egg from Elder Tomo in Brightwell Village and hatch it from your bag. A Kin follows you, fights, uses its own skill and grows stronger with you.' }));
     return;
   }
   const def = S.kins[k.type];
   const cv = el('canvas', { width: 90, height: 80 });
   const pct = Math.floor((100 * k.exp) / k.need);
+  const ai = k.ai;
+  const sel = (key, val, opts) => {
+    const s = el('select', { onchange: (e) => S.send({ t: 'kin', a: 'ai', [key]: key === 'healAt' ? Number(e.target.value) : e.target.value }) });
+    for (const [v, label] of opts) s.append(el('option', { value: v, textContent: label, selected: String(v) === String(val) }));
+    return s;
+  };
   body.append(
     el('div', { class: 'kinhead' }, cv, el('div', {},
-      el('b', { textContent: `${def.name}  Lv ${k.lvl}` }),
+      el('b', { textContent: `${k.evo ? 'Grand ' : ''}${def.name}  Lv ${k.lvl}` }),
       el('div', { textContent: def.desc, style: 'font-size:12px;opacity:.85;margin-top:3px' }),
       el('div', { class: 'bar xp', style: 'margin-top:6px' }, el('i', { style: `width:${pct}%` })),
-      el('div', { textContent: `Growth ${pct}% · Mode: ${k.mode === 'attack' ? '⚔️ Attack' : '🕊️ Follow only'} · ${k.out ? 'Summoned' : 'Resting'}`, style: 'font-size:11px;margin-top:3px;opacity:.8' }))),
+      el('div', { textContent: `Growth ${pct}% · Skill: ${def.skill.name} · ${k.out ? 'Summoned' : 'Resting'}${k.evo ? ' · 🌟 Evolved' : ` · evolves at Lv ${S.kinEvolve}`}`, style: 'font-size:11px;margin-top:3px;opacity:.8' }))),
+    el('h4', { textContent: '🧠 Kin AI', style: 'margin:10px 0 4px;color:#ffe48a' }),
+    el('div', { class: 'row2', style: 'display:flex;gap:6px;flex-wrap:wrap;align-items:center;font-size:12px' },
+      'Behaviour', sel('mode', ai.mode, [['attack', '⚔️ Attack anything near'], ['assist', '🤝 Assist me only'], ['follow', '🕊️ Follow only']]),
+      'Skill', sel('skill', ai.skill, [['always', 'Always'], ['boss', 'Bosses only'], ['never', 'Never']]),
+      'Heal me below', sel('healAt', ai.healAt, [[30, '30% HP'], [50, '50% HP'], [70, '70% HP'], [90, '90% HP']])),
     el('div', { class: 'btns' },
-      el('button', { textContent: k.mode === 'attack' ? 'Set: Follow only' : 'Set: Attack', onclick: () => S.send({ t: 'kin', a: 'mode' }) }),
-      el('button', { textContent: k.out ? 'Dismiss' : 'Summon', onclick: () => S.send({ t: 'kin', a: 'out' }) })));
+      btn(k.out ? 'Dismiss' : 'Summon', () => S.send({ t: 'kin', a: 'out' })),
+      count('kin_treat') ? btn(`🍪 Give treat (${count('kin_treat')})`, () => S.send({ t: 'use', id: 'kin_treat' })) : ''));
   const g = cv.getContext('2d');
   const id = ++kinAnim;
   const loop = (t) => {
     if (id !== kinAnim || !isOpen('kinPanel')) return;
     g.clearRect(0, 0, 90, 80);
-    g.save(); g.translate(45, 66); g.scale(2.2, 2.2); drawKin(g, 0, 0, k.type, t / 1000, 1); g.restore();
+    g.save(); g.translate(45, 66); g.scale(2, 2); drawKin(g, 0, 0, k.type, t / 1000, 1, k.evo); g.restore();
     requestAnimationFrame(loop);
   };
   requestAnimationFrame(loop);
+}
+
+// ------------------------------------------------------------------ generic window
+export function openWin(kind, data) {
+  hide('shop'); hide('kinPanel'); hide('pmenu');
+  if (!['trade', 'vsetup'].includes(kind)) hide('bag');
+  S.win = { kind, data: data || {} };
+  show('gwin');
+  renderWin();
+}
+export function closeWin() {
+  if (S.win && S.win.kind === 'trade' && S.win.data && !S.win.data.closed) S.send({ t: 'tcancel' });
+  S.win = null; hide('gwin');
+}
+function toggleWin(kind) {
+  if (S.win && S.win.kind === kind) return closeWin();
+  openWin(kind);
+}
+export const winKind = () => S.win && S.win.kind;
+
+function renderWin() {
+  const w = S.win;
+  if (!w) return;
+  const body = $('gwBody');
+  const keepScroll = $('gwin').scrollTop;
+  body.innerHTML = '';
+  const title = (t) => ($('gwTitle').textContent = t);
+  const R = RENDER[w.kind];
+  if (R) R(body, w.data, title);
+  $('gwin').scrollTop = keepScroll;
+}
+
+const RENDER = {
+  menu(body, d, title) {
+    title('☰ Menu');
+    const go = (k) => () => openWin(k);
+    body.append(el('div', { class: 'menu' },
+      btn('📜 Quests', go('quests')), btn('🧝 Character', go('char')),
+      btn('🎒 Bag', () => { closeWin(); toggleBag(); }), btn('🐾 Kin', () => { closeWin(); toggleKin(); }),
+      btn('🏰 Guild', () => { S.send({ t: 'guild', a: 'info' }); openWin('guild', { pending: true }); }),
+      btn('🏆 Ranking', () => { S.send({ t: 'rank' }); openWin('rank', { pending: true }); }),
+      btn('🏝️ My Sky Isle', () => { S.send({ t: 'chat', text: '/isle' }); closeWin(); }),
+      btn('❓ Help', go('help'))));
+  },
+  help(body, d, title) {
+    title('❓ How to play');
+    const lines = [
+      '👆 Tap the ground to walk, monsters to attack, NPCs to talk.',
+      '👥 Tap another player for party, trade, guild, Soul Link and more.',
+      '⛏️ Tap ore veins, herb bushes or water to gather. Craft with Artisan Lumi.',
+      '📜 Yellow ❗ marks NPCs with quests, ❓ marks quests ready to hand in.',
+      '🏝️ Captain Bo flies you to your own Sky Isle. Place furniture and plant seeds there.',
+      '🎎 Use a Shop Puppet in the village to open a stall that sells while you are offline.',
+      '🎖️ At Lv 20 and Lv 40, Master Kael opens your next job path with new skills.',
+      '⌨️ Keys: 1-6 skills · H/J potions · Tab target · I bag · K Kin · Q quests · M menu · Enter chat',
+      '💬 /p party · /g guild · /w name text · /guild create Name · /isle name · /leave',
+    ];
+    for (const l of lines) body.append(el('p', { textContent: l }));
+  },
+  quests(body, d, title) {
+    title('📜 Quests');
+    const q = S.quests;
+    if (!q.list.length) body.append(el('p', { textContent: 'No active quests. Look for NPCs with a yellow ❗ above their head.' }));
+    for (const x of q.list) {
+      body.append(el('div', { class: 'q' },
+        el('b', { textContent: `${x.ch ? `Ch.${x.ch} · ` : x.job ? '🎖️ ' : '⭐ '}${x.name}` }),
+        el('div', { class: x.ready ? 'ok' : '', textContent: x.ready ? `✅ Ready! Return to ${x.to}` : objText(x) }),
+        el('small', { textContent: x.text })));
+    }
+    body.append(el('p', { textContent: `Completed quests: ${q.done}`, style: 'opacity:.7;font-size:12px' }));
+  },
+  char(body, d, title) {
+    const me = S.me;
+    title('🧝 Character');
+    const cv = el('canvas', { width: 90, height: 100 });
+    body.append(el('div', { class: 'kinhead', style: 'display:flex;gap:10px;align-items:center' }, cv,
+      el('div', {}, el('b', { textContent: `${S.myName} · ${jobTitle()}` }), el('br'),
+        `Level ${me.lvl} · EXP ${me.exp}/${me.need}`, el('br'), `ATK ${me.atk} · DEF ${me.def} · HP ${me.mh} · MP ${me.mm}`, el('br'),
+        `💰 ${me.gold}${me.guild ? ` · 🏰 ${me.guild}` : ''}`, el('br'),
+        el('small', { textContent: `Job path: ${S.jobNames.join(' → ')}`, style: 'opacity:.7' }))));
+    const g = cv.getContext('2d');
+    g.save(); g.translate(45, 92); g.scale(1.3, 1.3);
+    drawChar(g, 0, 0, { race: S.hooks.myRace(), job: S.job, dir: 1, tier: me.tier, weapon: S.items[S.eq.weapon]?.tier || 0, armor: S.items[S.eq.armor]?.tier || 0, cos: S.eq.cos }, 0);
+    g.restore();
+    body.append(el('h4', { textContent: '🌿 Life skills' }));
+    const life = el('div', { class: 'life' });
+    const icons = { mining: '⛏️', herb: '🌿', fishing: '🎣', craft: '🔨' };
+    for (const [k, name] of Object.entries(S.life)) {
+      const l = me.life[k], need = Math.floor(30 * Math.pow(l.l, 1.5));
+      life.append(el('div', {}, `${icons[k]} ${name} Lv ${l.l}`, el('div', { class: 'bar xp' }, el('i', { style: `width:${(100 * l.e) / need}%` }))));
+    }
+    body.append(life);
+    body.append(el('h4', { textContent: '✨ Skills' }));
+    for (const sk of S.skills) {
+      const locked = me.lvl < sk.lvl || (me.tier || 1) < (sk.tier || 1);
+      body.append(el('p', { class: locked ? 'bad' : '', textContent: `${SKILL_ICON[sk.id] || '⭐'} ${sk.name} — ${sk.mp} MP, ${sk.cd}s${locked ? ` (Lv ${sk.lvl}${sk.tier ? ', ' + S.jobNames[sk.tier - 1] : ''})` : ''}` }));
+    }
+  },
+  craft(body, d, title) {
+    title('🔨 Crafting with Artisan Lumi');
+    const lvl = S.me.life.craft.l;
+    body.append(el('p', { textContent: `Crafting Lv ${lvl}. Materials come from monsters, ore veins, herb bushes and fishing.`, style: 'opacity:.8' }));
+    S.recipes.forEach((r, i) => {
+      const out = S.items[r.out];
+      const can = lvl >= r.lvl && Object.entries(r.ing).every(([id, n]) => count(id) >= n);
+      const ing = Object.entries(r.ing).map(([id, n]) => el('span', { class: count(id) >= n ? 'ok' : 'bad', textContent: `${S.items[id].icon}${S.items[id].name} ${count(id)}/${n}  ` }));
+      body.append(el('div', { class: 'item', style: 'display:flex;gap:8px;align-items:center;padding:6px;border-radius:9px;background:rgba(255,255,255,.06);margin-bottom:5px' },
+        el('span', { textContent: out.icon, style: 'font-size:24px' }),
+        el('span', { style: 'flex:1;font-size:12px' }, el('b', { textContent: `${out.name} ×${r.n}` }), lvl < r.lvl ? el('span', { class: 'bad', textContent: ` (Craft Lv ${r.lvl})` }) : '', el('br'), ...ing),
+        el('button', { textContent: 'Craft', disabled: !can, onclick: () => S.send({ t: 'craft', r: i, n: 1 }) }),
+        el('button', { textContent: '×5', disabled: !can, class: 'ghost', onclick: () => S.send({ t: 'craft', r: i, n: 5 }) })));
+    });
+  },
+  guild(body, d, title) {
+    title('🏰 Guild');
+    if (d.pending) { body.append(el('p', { textContent: 'Loading…' })); return; }
+    if (!d.name) {
+      const inp = el('input', { placeholder: 'Guild name', maxLength: 16 });
+      body.append(el('p', { textContent: 'You are not in a guild. Found one for 500 gold, or ask a guild member to invite you (tap them).' }),
+        el('div', { class: 'row2' }, inp, btn('Found guild', () => { S.send({ t: 'chat', text: '/guild create ' + inp.value }); setTimeout(() => S.send({ t: 'guild', a: 'info' }), 600); })));
+      return;
+    }
+    body.append(el('p', {}, el('b', { textContent: `«${d.name}»` }), ` · Leader: ${d.leader}`));
+    const tb = el('table', {}, el('tr', {}, el('th', { textContent: 'Member' }), el('th', { textContent: 'Lv' }), el('th', { textContent: 'Job' }), el('th', { textContent: '' })));
+    for (const m of d.members) tb.append(el('tr', {}, el('td', { textContent: m.name }), el('td', { textContent: m.lvl }), el('td', { textContent: JOB_LOOK[m.job]?.label || m.job }), el('td', { textContent: m.online ? '🟢' : '⚪' })));
+    body.append(tb, el('p', { textContent: 'Guild chat: start a message with /g', style: 'opacity:.7;font-size:12px' }),
+      btn('Leave guild', () => { S.send({ t: 'chat', text: '/guild leave' }); closeWin(); }, 'danger'));
+  },
+  rank(body, d, title) {
+    title('🏆 Ranking');
+    if (d.pending) { body.append(el('p', { textContent: 'Loading…' })); return; }
+    const tb = el('table', {}, el('tr', {}, el('th', { textContent: '#' }), el('th', { textContent: 'Name' }), el('th', { textContent: 'Lv' }), el('th', { textContent: 'Job' })));
+    d.list.forEach((r, i) => tb.append(el('tr', {}, el('td', { textContent: ['🥇', '🥈', '🥉'][i] || i + 1 }), el('td', { textContent: r.name }), el('td', { textContent: r.lvl }), el('td', { textContent: `${JOB_LOOK[r.job]?.icon || ''} ${JOB_LOOK[r.job]?.label || r.job}${r.tier > 1 ? ` (T${r.tier})` : ''}` }))));
+    body.append(tb);
+  },
+  inspect(body, d, title) {
+    title(`👤 ${d.n}`);
+    body.append(el('p', { textContent: `Lv ${d.l} ${JOB_LOOK[d.job]?.label || ''} (tier ${d.tier})${d.guild ? ` · 🏰 ${d.guild}` : ''}` }));
+    for (const [slot, id] of Object.entries(d.eq)) if (id && S.items[id]) body.append(el('p', { textContent: `${SLOT_NAME[slot]}: ${S.items[id].icon} ${S.items[id].name}` }));
+  },
+  daily(body, d, title) {
+    title('🎁 Daily login reward');
+    body.append(el('p', { textContent: `Day ${d.day} in a row! You received:` }),
+      el('p', { style: 'font-size:16px' }, `💰 ${d.gold} gold`, ...d.items.map(([id, n]) => ` · ${S.items[id].icon} ${S.items[id].name} ×${n}`)));
+    const row = el('div', { style: 'display:grid;grid-template-columns:repeat(7,1fr);gap:4px;margin-top:8px' });
+    d.week.forEach((r, i) => row.append(el('div', {
+      style: `text-align:center;padding:6px 2px;border-radius:8px;font-size:11px;background:${(d.day - 1) % 7 === i ? 'rgba(255,211,107,.35)' : 'rgba(255,255,255,.07)'}`,
+    }, `Day ${i + 1}`, el('br'), S.items[r.items[0][0]].icon, el('br'), `${r.gold}g`)));
+    body.append(row, el('p', { textContent: 'Log in every day to keep your streak!', style: 'opacity:.7;font-size:12px' }), btn('Thanks!', closeWin));
+  },
+  trade(body, d, title) {
+    title(`🤝 Trade with ${d.with}`);
+    if (!d.picks) d.picks = [];
+    const offerList = (o) => el('div', {}, ...(o.items.length ? o.items.map((e) => el('div', { textContent: `${S.items[e.id].icon} ${S.items[e.id].name} ×${e.n}` })) : [el('div', { textContent: '—', style: 'opacity:.5' })]),
+      el('div', { textContent: `💰 ${o.gold}` }), el('div', { class: o.ok ? 'ok' : '', textContent: o.ok ? '✅ Confirmed' : '…' }));
+    body.append(el('div', { class: 'cols' },
+      el('div', {}, el('b', { textContent: 'You give' }), offerList(d.mine)),
+      el('div', {}, el('b', { textContent: `${d.with} gives` }), offerList(d.theirs))));
+    const sendOffer = () => S.send({ t: 'toffer', gold: Number(gold.value) || 0, items: d.picks.map((p) => ({ i: S.inv.findIndex((s) => s.id === p.id), n: p.n })) });
+    const gold = el('input', { type: 'number', min: 0, value: d.mine.gold, style: 'width:110px' });
+    gold.onchange = sendOffer;
+    body.append(el('h4', { textContent: 'Tap items in your bag to offer them' }));
+    const grid = el('div', { class: 'grid small' });
+    S.inv.forEach((s) => {
+      const it = S.items[s.id];
+      const picked = d.picks.find((p) => p.id === s.id);
+      const c = el('div', { class: 'cell' + (picked ? ' picked' : '') }, it.icon, s.n > 1 ? el('b', { textContent: s.n }) : '');
+      c.title = it.name;
+      c.onclick = () => {
+        if (picked) d.picks = d.picks.filter((p) => p !== picked); else if (d.picks.length < 8) d.picks.push({ id: s.id, n: count(s.id) });
+        sendOffer();
+      };
+      grid.append(c);
+    });
+    body.append(grid, el('div', { class: 'row2' }, '💰 Gold', gold),
+      el('div', { class: 'row2' }, btn(d.mine.ok ? 'Waiting…' : '✅ Confirm trade', () => S.send({ t: 'tok' })), btn('Cancel', closeWin, 'danger')),
+      el('p', { textContent: 'Any change to an offer resets both confirmations.', style: 'opacity:.7;font-size:11px' }));
+  },
+  vsetup(body, d, title) {
+    title('🎎 Set up your stall');
+    if (!d.rows) d.rows = [];
+    const titleIn = el('input', { placeholder: 'Stall name', maxLength: 24, value: d.title || '' });
+    titleIn.oninput = () => (d.title = titleIn.value);
+    body.append(el('p', { textContent: 'Choose up to 8 items and set a price for each. Your Shop Puppet keeps selling while you are offline. Tap your stall later to collect the gold.' }), titleIn);
+    for (const r of d.rows) {
+      const it = S.items[r.id];
+      const n = el('input', { type: 'number', min: 1, max: count(r.id), value: r.n, style: 'width:60px' });
+      const pr = el('input', { type: 'number', min: 1, value: r.price, style: 'width:90px' });
+      n.oninput = () => (r.n = Number(n.value)); pr.oninput = () => (r.price = Number(pr.value));
+      body.append(el('div', { class: 'row2' }, `${it.icon} ${it.name}`, '×', n, 'for', pr, 'g each', btn('✕', () => { d.rows = d.rows.filter((x) => x !== r); renderWin(); }, 'ghost')));
+    }
+    const grid = el('div', { class: 'grid small' });
+    S.inv.forEach((s) => {
+      const it = S.items[s.id];
+      if (s.id === 'shop_puppet') return;
+      const c = el('div', { class: 'cell' + (d.rows.some((r) => r.id === s.id) ? ' picked' : '') }, it.icon, s.n > 1 ? el('b', { textContent: s.n }) : '');
+      c.title = it.name;
+      c.onclick = () => { if (!d.rows.some((r) => r.id === s.id) && d.rows.length < 8) { d.rows.push({ id: s.id, n: count(s.id), price: Math.max(1, (it.sell || 5) * 2) }); renderWin(); } };
+      grid.append(c);
+    });
+    body.append(el('h4', { textContent: 'Your bag' }), grid,
+      el('div', { class: 'row2' }, btn('🎎 Open stall', () => {
+        S.send({ t: 'vcreate', title: d.title, items: d.rows.map((r) => ({ i: S.inv.findIndex((s) => s.id === r.id), n: Math.min(r.n, S.inv[S.inv.findIndex((s) => s.id === r.id)]?.n || 0), price: r.price })) });
+        closeWin();
+      }), btn('Cancel', closeWin, 'ghost')));
+  },
+  vshop(body, d, title) {
+    title(`🎎 ${d.title}`);
+    body.append(el('p', { textContent: `Run by ${d.name}'s Shop Puppet.` }));
+    if (!d.items.length) body.append(el('p', { textContent: 'Sold out!' }));
+    d.items.forEach((e, k) => {
+      const it = S.items[e.id];
+      body.append(el('div', { style: 'display:flex;gap:8px;align-items:center;padding:6px;border-radius:9px;background:rgba(255,255,255,.06);margin-bottom:5px' },
+        el('span', { textContent: it.icon, style: 'font-size:24px' }),
+        el('span', { style: 'flex:1;font-size:12px' }, el('b', { textContent: `${it.name} ×${e.n}` }), el('br'), describe(it)),
+        d.mine ? `${e.price}g` : btn(`${e.price}g`, () => S.send({ t: 'vbuy', owner: d.owner, k, n: 1 })),
+        !d.mine && e.n > 1 ? btn(`All ${e.price * e.n}g`, () => S.send({ t: 'vbuy', owner: d.owner, k, n: e.n }), 'ghost') : ''));
+    });
+    if (d.mine) body.append(el('p', { textContent: `Earnings waiting: 💰 ${d.earnings}` }), btn('Close stall & collect everything', () => S.send({ t: 'vclose' })));
+  },
+};
+
+export function onTrade(m) {
+  if (m.closed) { if (S.win && S.win.kind === 'trade') { S.win.data.closed = true; closeWin(); } return; }
+  if (S.win && S.win.kind === 'trade') { Object.assign(S.win.data, m); renderWin(); } else openWin('trade', { ...m, picks: [] });
+}
+export function onWin(kind, data) {
+  if (kind === 'vshop' && data.closed) { if (S.win && S.win.kind === 'vshop') closeWin(); return; }
+  openWin(kind, data);
+}
+
+// ------------------------------------------------------------------ player context menu & invites
+export function openPlayerMenu(p, sx, sy, mine) {
+  const box = $('pmenu');
+  box.innerHTML = '';
+  const act = (label, fn) => btn(label, () => { hide('pmenu'); fn(); });
+  box.append(el('b', { textContent: `${p.n} · Lv ${p.l}${p.g ? ` «${p.g}»` : ''}` }),
+    act('🤝 Invite to party', () => S.send({ t: 'pinvite', id: p.id })),
+    act('💱 Trade', () => S.send({ t: 'tinvite', id: p.id })),
+    act('💞 Soul Link into them', () => S.send({ t: 'linvite', id: p.id })),
+    mine.guild && !p.g ? act('🏰 Invite to guild', () => S.send({ t: 'ginvite', id: p.id })) : '',
+    mine.leader && p.pt && p.pt === mine.pt ? act('🚪 Remove from party', () => S.send({ t: 'pkick', id: p.id })) : '',
+    act('👤 Inspect', () => S.send({ t: 'inspect', id: p.id })),
+    act('🏝️ Visit their Sky Isle', () => S.send({ t: 'visit', id: p.id })),
+    act('✉️ Whisper', () => { $('chat').classList.add('open'); $('chatInput').value = `/w ${p.n} `; $('chatInput').focus(); }),
+    act('✕ Close', () => {}));
+  box.style.left = Math.min(window.innerWidth - 210, Math.max(6, sx + 10)) + 'px';
+  box.style.top = Math.min(window.innerHeight - 380, Math.max(6, sy - 40)) + 'px';
+  show('pmenu');
+}
+export function showInvite(m) {
+  $('inviteText').textContent = m.text;
+  show('inviteBox');
+  clearTimeout(S.inviteT);
+  S.inviteT = setTimeout(() => hide('inviteBox'), 30000);
 }
