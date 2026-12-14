@@ -1,0 +1,14 @@
+{
+  "name": "lumina-tales-online",
+  "version": "0.1.0",
+  "description": "A cozy isometric browser MMORPG prototype (original world) with jobs, partner pets, shops and real-time multiplayer.",
+  "main": "server/server.js",
+  "scripts": {
+    "start": "node server/server.js",
+    "smoke": "node server/smoke-test.js"
+  },
+  "license": "MIT",
+  "dependencies": {
+    "ws": "^8.18.0"
+  }
+}
