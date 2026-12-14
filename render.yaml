@@ -1,12 +1,17 @@
+# Render Blueprint — free plan.
+# The free plan has no persistent disk: the database lives in the container and is
+# wiped whenever the service restarts, redeploys or wakes from sleep.
+# For permanent saves, switch to plan: starter and add the disk block below.
 services:
   - type: web
     name: lumina-tales-online
     runtime: docker
-    plan: starter
+    plan: free
+    healthCheckPath: /
     envVars:
       - key: GM_NAMES
         sync: false
-    disk:
-      name: game-data
-      mountPath: /data
-      sizeGB: 1
+    # disk:
+    #   name: game-data
+    #   mountPath: /data
+    #   sizeGB: 1
