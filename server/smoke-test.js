@@ -95,7 +95,7 @@ const srv = spawn(process.execPath, ['--disable-warning=ExperimentalWarning', 's
 });
 
 // ------------------------------------------------------------------ bot helpers
-const LISTEN = ['enhanced', 'duel', 'quests', 'invite', 'trade', 'vsetup', 'vshop', 'rank', 'guild', 'daily', 'cast', 'dep', 'tile', 'job', 'craft', 'vendors', 'npcs', 'inspect', 'kins', 'junk', 'wb'];
+const LISTEN = ['runes', 'enhanced', 'duel', 'quests', 'invite', 'trade', 'vsetup', 'vshop', 'rank', 'guild', 'daily', 'cast', 'dep', 'tile', 'job', 'craft', 'vendors', 'npcs', 'inspect', 'kins', 'junk', 'wb'];
 function bot(name, job, pass = 'secret1', race = 'sylvan') {
   return new Promise((resolve, reject) => {
     const ws = new WebSocket(`ws://localhost:${PORT}/ws`);
@@ -120,6 +120,7 @@ function bot(name, job, pass = 'secret1', race = 'sylvan') {
   });
 }
 const BOSSES = new Set(Object.entries(MOBS).filter(([, d]) => d.boss).map(([k]) => k));
+const RUNE_SLOTS = (lvl) => [10, 20, 30].filter((l) => lvl >= l).length;
 const check2 = (ok, msg) => { if (!ok) check(false, msg); };
 const wait = async (cond, ms = 10000) => { for (let i = 0; i < ms / 100 && !cond(); i++) await sleep(100); return cond(); };
 const count = (b, id) => b.inv.filter((s) => s.id === id).reduce((a, s) => a + s.n, 0);
@@ -213,12 +214,12 @@ try {
   await wait(() => quest(b, 'c1_1'));
   check(!!quest(b, 'c1_1'), 'quest "A New Light" accepted');
   await talk(b, 'n2');
-  check(lastDialog(b).opts.some((o) => o.k === 'qt:c1_1'), 'talking to Nurse Pia completes the objective');
+  check(lastDialog(b).opts.some((o) => o.k === 'qt:c1_1'), 'the first quest is ready as soon as Elder Tomo has explained it');
   const pots = count(b, 'hp_potion');
   await opt(b, 'n2', 'qt:c1_1');
   await wait(() => count(b, 'hp_potion') === pots + 3);
   check(count(b, 'hp_potion') === pots + 3 && b.last.quests.done === 1, 'quest reward received');
-  check(lastDialog(b).opts.length === 0 && /new face/.test(lastDialog(b).text), 'quest completion text shown');
+  check(lastDialog(b).opts.length === 0 && /not as gentle/.test(lastDialog(b).text), 'quest completion text shown');
   await talk(b, 'n2');
   check(lastDialog(b).opts.some((o) => o.k === 'qa:c1_2'), 'next quest in the chain unlocked');
   await opt(b, 'n2', 'qa:c1_2'); await opt(b, 'n2', 'qy:c1_2');
@@ -349,7 +350,7 @@ try {
 
   section('crafting');
   await talk(g, 'n4');
-  check(lastDialog(g).opts.some((o) => o.k === 'craft') && !lastDialog(g).opts.some((o) => o.k === 'qa:s_craft'), 'Artisan Lumi offers crafting (Lv 2 quest hidden at Lv 1)');
+  check(['craft', 'rune', 'shop'].every((k) => lastDialog(g).opts.some((o) => o.k === k)) && !lastDialog(g).opts.some((o) => o.k === 'qa:s_craft'), 'Smith Garo offers crafting, runes and his shop (Lv 2 quest hidden at Lv 1)');
   g.send({ t: 'opt', npc: 'n4', k: 'craft' });
   check(await wait(() => g.last.craft), 'craft window opens');
   const potsG = count(g, 'hp_potion');
@@ -432,7 +433,9 @@ try {
   await gm(g, '/level 5');
   await goMap(g, 0.5, 19.5, 'town');
   await talk(g, 'n5');
-  check(lastDialog(g).opts.some((o) => o.k === 'isle') && lastDialog(g).opts.some((o) => o.k === 'shop'), 'Captain Bo offers the isle and furniture');
+  check(['isle', 'shop', 'shop2'].every((k) => lastDialog(g).opts.some((o) => o.k === k)), 'Elder Tomo also offers the Sky Isle and the furniture shop');
+  g.send({ t: 'opt', npc: 'n1', k: 'shop2' });
+  check(await wait(() => g.shop && g.shop.items.includes('wood_chair') && !g.shop.items.includes('hp_potion')), 'second shop of the same villager lists furniture, not potions');
   await opt(g, 'n5', 'qa:s_isle'); await opt(g, 'n5', 'qy:s_isle');
   g.send({ t: 'opt', npc: 'n5', k: 'isle' });
   check(await wait(() => g.map.id === 'isle:gmo'), 'flew to own Sky Isle');
@@ -484,10 +487,10 @@ try {
   b.send({ t: 'vopen', owner: 'gmo' });
   check(await wait(() => b.last.vshop && b.last.vshop.owner === 'gmo'), 'stall works while the owner is offline');
   await gm(b, '/guild leave');
-  const bg = b.snap.me.gold;
+  const bg = b.snap.me.gold, bt0 = count(b, 'boar_tusk');
   b.send({ t: 'vbuy', owner: 'gmo', k: 0, n: 2 });
-  await wait(() => count(b, 'boar_tusk') === 2);
-  check(count(b, 'boar_tusk') === 2 && b.snap.me.gold === bg - 50, 'bought 2 tusks from the stall');
+  await wait(() => count(b, 'boar_tusk') === bt0 + 2 && b.snap.me.gold === bg - 50);
+  check(count(b, 'boar_tusk') === bt0 + 2 && b.snap.me.gold === bg - 50, `bought 2 tusks from the stall (tusks ${bt0} -> ${count(b, 'boar_tusk')}, gold ${bg} -> ${b.snap.me.gold})`);
   b.send({ t: 'vbuy', owner: 'gmo', k: 0, n: 5 });
   await sleep(300);
   check(count(b, 'boar_tusk') === 2, 'cannot buy more than the stall has');
@@ -582,12 +585,14 @@ try {
   await gm(g2, '/level 26');
   await goMap(g2, 15.5, 0.5, 'highlands');
   check(g2.map.id === 'highlands', 'reached the Starfall Highlands at Lv 26');
-  check(g2.snap.m.some((m) => m.k === 'starfall_drake'), 'Starfall Drake boss present');
+  check(await wait(() => g2.snap.m.some((m) => m.k === 'starfall_drake'), 4000), 'Starfall Drake boss present');
   await gm(g2, '/tp town');
   await gm(g2, '/event lantern off');
-  check(await wait(() => g2.last.npcs && !g2.last.npcs.npcs.some((n) => n.id === 'n7')), 'Festival Host leaves when the event ends');
+  await talk(g2, 'n1');
+  check(!lastDialog(g2).opts.some((o) => o.k === 'event'), 'festival exchange is hidden when the event is off');
   await gm(g2, '/event lantern on');
-  check(await wait(() => g2.last.npcs && g2.last.npcs.npcs.some((n) => n.id === 'n7')), 'Festival Host appears when the event starts');
+  await talk(g2, 'n1');
+  check(lastDialog(g2).opts.some((o) => o.k === 'event'), 'Elder Tomo runs the festival exchange while the event is on');
   await gm(g2, '/give event_token 12');
   const tok0 = count(g2, 'event_token');
   await talk(g2, 'n7');
@@ -631,6 +636,7 @@ try {
   await sleep(400);
   check(!sm.last.enhanced, 'enhancing needs Smith Garo nearby');
   await talk(sm, 'n3');
+  sm.send({ t: 'opt', npc: 'n3', k: 'shop' });
   check(await wait(() => sm.shop && sm.shop.smith), 'Smith Garo shop offers enhancement');
   const atk0 = sm.snap.me.atk, gold0 = sm.snap.me.gold;
   sm.send({ t: 'enhance', eq: 'weapon' });
@@ -962,11 +968,74 @@ try {
   check(!b2.last.daily, 'daily reward is only given once per day');
   const g3 = await bot('Gmo', 'cleric');
   check(g3.snap.me.tier === 2 && g3.snap.me.guild === 'Starlight' && g3.snap.me.kin.evo, 'job tier, guild and evolved Kin kept on re-login');
-  const g4 = await bot('Gmo', 'cleric');
+  let g4 = await bot('Gmo', 'cleric');
   await sleep(300);
   check(g4.snap.me.lvl === g3.snap.me.lvl, 'second login from another device keeps progress');
   const bad = await bot('Alice', 'mage', 'nope1234').then(() => 'ok', (e) => e.message);
   check(/Wrong password/.test(bad), 'rejects wrong password');
+
+  // ------------------------------------------------------------ runes, auto-sell, villagers with several jobs
+  {
+    section('runes, auto-sell, merged villagers');
+    const R = g4.welcome.runes;
+    check(R && R.slots.length === 3 && R.fuse === 3 && g4.welcome.items.rune_atk_1.rune.k === 'atk' && g4.welcome.items.rune_exp_5, 'rune data is sent to the client');
+    check(g4.map.npcs.length === 3 && ['n1', 'n3', 'n6'].every((id) => g4.map.npcs.some((n) => n.id === id)), 'the village has three villagers');
+    await gm(g4, '/level 30');
+    await gm(g4, '/give rune_atk_1 7'); await gm(g4, '/give rune_hp_1 1'); await gm(g4, '/give rune_atk_2 1');
+    const slotOf = (b, id) => b.inv.findIndex((x) => x.id === id);
+    const atk0 = g4.snap.me.atk, mh0 = g4.snap.me.mh;
+    check(g4.invMsg.rslots === 3 && g4.invMsg.runes.every((x) => !x), 'three rune slots are open at Lv 30+, all empty');
+    g4.send({ t: 'rune', a: 'set', slot: 0, i: slotOf(g4, 'rune_atk_1') });
+    await wait(() => g4.invMsg.runes[0] === 'rune_atk_1' && g4.snap.me.atk > atk0);
+    check(g4.invMsg.runes[0] === 'rune_atk_1' && count(g4, 'rune_atk_1') === 6 && Math.abs(g4.snap.me.atk - atk0 * 1.04) <= 2, `a Power Rune I adds 4% ATK (${atk0} -> ${g4.snap.me.atk})`);
+    g4.send({ t: 'rune', a: 'set', slot: 1, i: slotOf(g4, 'rune_atk_2') }); await sleep(400);
+    check(!g4.invMsg.runes[1] && count(g4, 'rune_atk_2') === 1, 'two runes of the same kind cannot be used together');
+    g4.send({ t: 'rune', a: 'set', slot: 0, i: slotOf(g4, 'rune_atk_2') });
+    await wait(() => g4.invMsg.runes[0] === 'rune_atk_2');
+    check(g4.invMsg.runes[0] === 'rune_atk_2' && count(g4, 'rune_atk_1') === 7 && count(g4, 'rune_atk_2') === 0, 'a better rune replaces the old one, which returns to the bag');
+    g4.send({ t: 'rune', a: 'set', slot: 1, i: slotOf(g4, 'rune_hp_1') });
+    await wait(() => g4.invMsg.runes[1] === 'rune_hp_1' && g4.snap.me.mh > mh0);
+    check(Math.abs(g4.snap.me.mh - mh0 * 1.05) <= 2, 'a Vital Rune I adds 5% HP');
+    g4.send({ t: 'rune', a: 'set', slot: 5, i: slotOf(g4, 'rune_atk_1') }); await sleep(300);
+    check(count(g4, 'rune_atk_1') === 7, 'a slot that does not exist is refused');
+    const gold0 = g4.snap.me.gold;
+    g4.send({ t: 'rune', a: 'fuse', id: 'rune_atk_1' });
+    await wait(() => count(g4, 'rune_atk_2') === 1);
+    check(count(g4, 'rune_atk_1') === 4 && count(g4, 'rune_atk_2') === 1 && g4.snap.me.gold === gold0 - R.costs[1], 'three runes and gold fuse into the next level');
+    g4.send({ t: 'rune', a: 'fuse', id: 'rune_hp_1' }); await sleep(300);
+    check(count(g4, 'rune_hp_2') === 0, 'fusing needs three of the same rune');
+    g4.send({ t: 'rune', a: 'off', slot: 1 });
+    await wait(() => !g4.invMsg.runes[1]);
+    check(!g4.invMsg.runes[1] && count(g4, 'rune_hp_1') === 1 && g4.snap.me.mh === mh0, 'a rune can be taken out again');
+    // a low-level character has no slots yet
+    check(b2.invMsg.rslots === RUNE_SLOTS(b2.snap.me.lvl), `rune slots follow the level (Lv ${b2.snap.me.lvl}: ${b2.invMsg.rslots})`);
+    // villagers
+    await gm(g4, '/tp town');
+    await talk(g4, 'n1');
+    check(['shop', 'isle', 'shop2'].every((k) => lastDialog(g4).opts.some((o) => o.k === k)) && g4.snap.me.hp === g4.snap.me.mh, 'Elder Tomo heals and offers the shop, the Sky Isle and furniture');
+    await talk(g4, 'n3');
+    g4.send({ t: 'opt', npc: 'n3', k: 'rune' });
+    check(await wait(() => g4.last.runes), 'Smith Garo opens the rune window');
+    await talk(g4, 'n4');
+    check(lastDialog(g4).npc === 'Smith Garo', 'an old villager id leads to whoever took over the job');
+    // auto-sell
+    g4.send({ t: 'autoSell', gear: true, mats: true });
+    await wait(() => g4.invMsg.as && g4.invMsg.as.mats);
+    check(g4.invMsg.as.gear && g4.invMsg.as.mats, 'auto-sell switches are stored');
+    await goMap(g4, 31.5, 15.5, 'meadow');
+    const gel0 = count(g4, 'jelly_gel'), nc = g4.chats.length;
+    for (let i = 0; i < 14 && !g4.chats.slice(nc).some((c) => /ขายอัตโนมัติ \d+ ชิ้น/.test(c.text)); i++) await killNearest(g4, 'jellopop');
+    check(g4.chats.slice(nc).some((c) => /ขายอัตโนมัติ \d+ ชิ้น \+\d+ gold/.test(c.text)) && count(g4, 'jelly_gel') === gel0, 'monster materials are sold on the spot instead of filling the bag');
+    g4.send({ t: 'autoSell', gear: false, mats: false });
+    await wait(() => g4.invMsg.as && !g4.invMsg.as.mats);
+    const nc2 = g4.chats.length;
+    for (let i = 0; i < 14 && count(g4, 'jelly_gel') === gel0; i++) await killNearest(g4, 'jellopop');
+    check(count(g4, 'jelly_gel') > gel0 && !g4.chats.slice(nc2).some((c) => /ขายอัตโนมัติ \d+ ชิ้น/.test(c.text)), 'with auto-sell off the loot goes to the bag again');
+    g4.ws.close(); await sleep(400);
+    const g5 = await bot('Gmo', 'cleric');
+    check(g5.invMsg.runes[0] === 'rune_atk_2' && g5.invMsg.as.gear === false, 'runes and settings are kept after logging in again');
+    g4 = g5;
+  }
 
   // ------------------------------------------------------------ admin panel, audit log, alerts
   {

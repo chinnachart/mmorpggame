@@ -163,7 +163,7 @@ export const ITEMS = {
   glow_dust:     { name: 'Glow Dust', type: 'mat', icon: '🌟', sell: 22, desc: 'Warm glittering dust from a Glowmite.' },
   geode_heart:   { name: 'Geode Heart', type: 'mat', icon: '🪨', sell: 45, desc: 'The pulsing core of a Geode Brute.' },
   seal_crystal:  { name: 'Seal Crystal', type: 'use', icon: '🔷', price: 60, use: { seal: true }, desc: 'ผลึกผนึก: เลือกมอนสเตอร์เป็นเป้าหมายแล้วใช้ เพื่อจับมาเป็น Kin ยิ่ง HP ต่ำยิ่งติดง่าย · Target a weakened monster and use this to capture it as a Kin.' },
-  event_token:   { name: 'Lantern Token', type: 'mat', icon: '🏮', sell: 0, desc: 'Festival token. Trade with Festival Host Mimi.' },
+  event_token:   { name: 'Lantern Token', type: 'mat', icon: '🏮', sell: 0, desc: 'Festival token. Trade with Elder Tomo during the festival.' },
 
   cloth_tunic:   { name: 'Cloth Tunic',   type: 'equip', slot: 'armor', tier: 1, lvl: 1,  def: 3,  price: 50,  icon: '👕' },
   leather_vest:  { name: 'Leather Vest',  type: 'equip', slot: 'armor', tier: 2, lvl: 5,  def: 8,  hp: 20, price: 260, icon: '🦺' },
@@ -448,7 +448,7 @@ export function expToNext(lvl) {
 // ---------------------------------------------------------------- live events (Phase 4)
 export const EVENTS = {
   lantern: {
-    name: 'Lantern Festival', desc: 'Lantern Wisps drift through Whisperleaf Meadow. Collect Lantern Tokens and trade them with Festival Host Mimi!',
+    name: 'Lantern Festival', desc: 'Lantern Wisps drift through Whisperleaf Meadow. Collect Lantern Tokens and trade them with Elder Tomo!',
     // active automatically every year from Dec 10 to Jan 10, or toggled by a GM
     from: [12, 10], to: [1, 10],
     exchange: [
@@ -476,3 +476,29 @@ export const ITEM_ALIASES = {
   crystal_blade: 'crystal_sword', short_bow: 'wood_bow', hunter_bow: 'iron_bow', oak_staff: 'wood_staff',
   sage_staff: 'iron_staff', light_mace: 'wood_mace', holy_mace: 'iron_mace',
 };
+
+// ---------------------------------------------------------------- runes
+// Runes drop from monsters, are set into rune slots on the character, and three of a kind fuse into the next level.
+export const RUNE_KINDS = {
+  atk:  { name: 'Power Rune',   icon: '🔴', per: 0.04, label: 'ATK' },
+  def:  { name: 'Guard Rune',   icon: '🔵', per: 0.04, label: 'DEF' },
+  hp:   { name: 'Vital Rune',   icon: '🟢', per: 0.05, label: 'HP' },
+  mp:   { name: 'Mind Rune',    icon: '🟣', per: 0.05, label: 'MP' },
+  crit: { name: 'Keen Rune',    icon: '🟠', per: 0.02, label: 'Critical', flat: true },
+  aspd: { name: 'Swift Rune',   icon: '⚪', per: 0.03, label: 'Attack speed' },
+  gold: { name: 'Fortune Rune', icon: '🟡', per: 0.06, label: 'Gold from monsters' },
+  exp:  { name: 'Wisdom Rune',  icon: '🟤', per: 0.04, label: 'EXP' },
+};
+export const RUNE_MAX = 5, RUNE_FUSE = 3, RUNE_SLOT_LVL = [10, 20, 30];
+export const runeFuseCost = (lv) => 150 * lv * lv;
+const ROMAN = ['', 'I', 'II', 'III', 'IV', 'V'];
+for (const [k, r] of Object.entries(RUNE_KINDS)) for (let lv = 1; lv <= RUNE_MAX; lv++) {
+  ITEMS[`rune_${k}_${lv}`] = { name: `${r.name} ${ROMAN[lv]}`, type: 'rune', icon: r.icon, sell: 15 * 3 ** (lv - 1), rune: { k, lv },
+    desc: `${r.label} +${Math.round(r.per * lv * 100)}% while set in a rune slot. Fuse ${RUNE_FUSE} to make level ${Math.min(RUNE_MAX, lv + 1)}.` };
+}
+// total bonus of the runes a character has set: fractions, e.g. { atk: 0.08 }
+export function runeBonus(runes) {
+  const b = { atk: 0, def: 0, hp: 0, mp: 0, crit: 0, aspd: 0, gold: 0, exp: 0 };
+  for (const id of runes || []) { const r = id && ITEMS[id]?.rune; if (r) b[r.k] += RUNE_KINDS[r.k].per * r.lv; }
+  return b;
+}

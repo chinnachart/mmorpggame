@@ -7,7 +7,7 @@ import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { WebSocketServer } from 'ws';
 import {
-  TICK_MS, INV_SLOTS, STACK_MAX, PARTY_MAX, GUILD_COST, RACES, JOBS, jobName, jobNames, skillsOf, TIER_MULT, ITEMS, SHOPS, STARTER_WEAPON,
+  TICK_MS, INV_SLOTS, STACK_MAX, PARTY_MAX, GUILD_COST, RACES, JOBS, jobName, jobNames, skillsOf, TIER_MULT, ITEMS, SHOPS, STARTER_WEAPON, RUNE_KINDS, RUNE_MAX, RUNE_FUSE, RUNE_SLOT_LVL, runeFuseCost, runeBonus,
   ELEMENTS, elMult, SETS, setBonus, BAG_STEP, BAG_COSTS, KIN_BOX, DEX_GROUPS, SHINY_RATE, MISSIONS, MISSION_BONUS, WORLD_BOSS,
   RECIPES, LIFE, lifeExpToNext, NODES, FISHING, MOBS, DOLLS, DOLL_TIME, KINS, KIN_EVOLVE, KIN_AI_DEFAULT,
   expToNext, kinExpToNext, EVENTS, DAILY, ITEM_ALIASES, WEAPON_IDS, WEAPON_LOOK, ARMOR_LOOK,
@@ -121,17 +121,17 @@ function stats(p) {
   const d = dollOf(p) || {};
   const link = p.linkedBy ? 1.15 : 1;
   const sb = setBonus(p.eq) || { hp: 1, def: 1, atk: 1 };
-  const st = p.stp || {};
+  const st = p.stp || {}, rb = runeBonus(p.runes);
   const str = st.str || 0, agi = st.agi || 0, vit = st.vit || 0, int = st.int || 0, dex = st.dex || 0;
   return {
-    maxHp: Math.round(((j.hp + j.grow.hp * l) * r.hp * tm + e.hp) * (d.hp || 1) * (1 + 0.015 * vit) * sb.hp),
-    maxMp: Math.round(((j.mp + j.grow.mp * l) * r.mp * tm + e.mp) * (1 + 0.02 * int)),
-    atk: Math.round(((j.atk + j.grow.atk * l) * r.atk * tm + e.atk) * buffMult(p, 'atk') * (d.atk || 1) * link * (1 + 0.01 * str) * sb.atk),
-    def: Math.round(((j.def + j.grow.def * l) * r.def * tm + e.def) * buffMult(p, 'def') * (d.def || 1) * link * (1 + 0.005 * vit) * sb.def),
+    maxHp: Math.round(((j.hp + j.grow.hp * l) * r.hp * tm + e.hp) * (d.hp || 1) * (1 + 0.015 * vit) * sb.hp * (1 + rb.hp)),
+    maxMp: Math.round(((j.mp + j.grow.mp * l) * r.mp * tm + e.mp) * (1 + 0.02 * int) * (1 + rb.mp)),
+    atk: Math.round(((j.atk + j.grow.atk * l) * r.atk * tm + e.atk) * buffMult(p, 'atk') * (d.atk || 1) * link * (1 + 0.01 * str) * sb.atk * (1 + rb.atk)),
+    def: Math.round(((j.def + j.grow.def * l) * r.def * tm + e.def) * buffMult(p, 'def') * (d.def || 1) * link * (1 + 0.005 * vit) * sb.def * (1 + rb.def)),
     range: j.range,
-    aspd: j.aspd * r.aspd * buffMult(p, 'aspd') * (d.aspd || 1) / (1 + 0.015 * agi),
+    aspd: j.aspd * r.aspd * buffMult(p, 'aspd') * (d.aspd || 1) / (1 + 0.015 * agi) / (1 + rb.aspd),
     speed: 3.6 * r.speed * buffMult(p, 'speed') * (d.speed || 1) * Math.min(1.2, 1 + 0.002 * agi),
-    crit: Math.min(0.5, 0.08 + 0.004 * dex),
+    crit: Math.min(0.6, 0.08 + 0.004 * dex + rb.crit),
     power: 1 + 0.01 * int, // skills and heals
   };
 }
@@ -198,15 +198,16 @@ function addGold(p, amount, src, item = '', extra = {}) {
   p.gold = Math.max(0, p.gold + amount);
   audit.econ(src, amount);
   if (src === 'mob') { const f = farmOf(p); f.gold += amount; f.kills++; }
+  else if (src === 'autosell') { const f = farmOf(p); f.gold += amount; f.sold = (f.sold || 0) + (extra.n || 1); }
   else audit.add('gold', p.key, { item, amount, data: { src, bal: p.gold, ...extra } });
   watch.gold(p, amount, src);
 }
 const farmOf = (p) => (p.farm ||= { gold: 0, kills: 0, items: {}, t: Date.now() });
 function flushFarm(p) {
   const f = p.farm;
-  if (!f || (!f.kills && !Object.keys(f.items).length)) return;
+  if (!f || (!f.kills && !f.sold && !Object.keys(f.items).length)) return;
   p.farm = null;
-  audit.add('farm', p.key, { amount: f.gold, data: { kills: f.kills, items: f.items, mins: Math.max(1, Math.round((Date.now() - f.t) / 60000)), map: p.map } });
+  audit.add('farm', p.key, { amount: f.gold, data: { kills: f.kills, items: f.items, ...(f.sold ? { sold: f.sold } : {}), mins: Math.max(1, Math.round((Date.now() - f.t) / 60000)), map: p.map } });
 }
 // EXP / gold / drop boosts an admin can switch on for a while
 const RATES = { exp: 1, gold: 1, drop: 1, until: 0 };
@@ -244,7 +245,7 @@ function charRecord(p) {
     extra: {
       branch: p.branch, bagX: p.bagX, kins: p.kins, dex: p.dex, dexR: p.dexR, dm: p.dm,
       tier: p.tier, life: p.life, quests: p.quests, qdone: p.qdone, guild: p.guild, isle: p.isle,
-      daily: p.daily, muteUntil: p.muteUntil, stp: p.stp, eqp: p.eqp, look: p.look,
+      daily: p.daily, muteUntil: p.muteUntil, stp: p.stp, eqp: p.eqp, look: p.look, runes: p.runes, as: p.as,
     },
   };
 }
@@ -430,6 +431,8 @@ function gainExp(p, amount) {
   if (up) {
     const s = stats(p);
     p.hp = s.maxHp; p.mp = s.maxMp;
+    p.invDirty = true; // rune slots open with levels
+    if (RUNE_SLOT_LVL.includes(p.lvl)) sysMsg(p, `🔮 ช่องรูนช่องที่ ${RUNE_SLOT_LVL.indexOf(p.lvl) + 1} เปิดแล้ว! เปิด ☰ → 🔮 รูน · A rune slot opened.`);
     fx(p.map, { k: 'lvl', id: p.id });
     broadcast({ t: 'chat', sys: true, text: `✨ ${p.name} reached level ${p.lvl}!` });
     sysMsg(p, `💪 You have ${statFree(p)} status points to spend — open 🧝 Character.`);
@@ -495,13 +498,16 @@ function killMob(p, m) {
   mobs.delete(m.id);
   fx(m.map, { k: 'die', id: m.id });
   const rich = m.sh ? 3 : 1; // star-touched monsters give triple
-  const gold = Math.round(randi(...def.gold) * rich * rate('gold'));
+  const rb = runeBonus(p.runes);
+  const gold = Math.round(randi(...def.gold) * rich * rate('gold') * (1 + rb.gold));
   addGold(p, gold, 'mob');
   const loot = [`+${gold} gold`];
+  let soldN = 0, soldGold = 0;
   for (let [id, chance] of def.drops) {
     if (Math.random() >= chance * rate('drop')) continue;
     if (id.startsWith('@w:')) id = WEAPON_IDS[JOBS[p.job].weapon]?.[id.slice(3)]; // weapon for the killer's job
     if (!ITEMS[id]) continue;
+    if (autoSellable(p, id)) { soldN++; soldGold += ITEMS[id].sell; continue; }
     if (addItem(p, id, 1, 0, 'mob')) loot.push(`${ITEMS[id].icon} ${ITEMS[id].name}`);
     else sysMsg(p, `Your bag is full! ${ITEMS[id].name} was lost.`);
   }
@@ -511,6 +517,13 @@ function killMob(p, m) {
     if (addItem(p, 'upgrade_stone', stones, 0, 'mob')) loot.push(`💠 Upgrade Stone ×${stones}`);
     else sysMsg(p, 'Your bag is full! Upgrade Stone was lost.');
   }
+  // runes: a small chance from any monster, always from bosses; stronger monsters can drop level II
+  if (!def.trial && (def.boss || Math.random() < Math.min(0.05, 0.015 + def.lvl * 0.001) * rate('drop'))) {
+    const kinds = Object.keys(RUNE_KINDS), id = `rune_${kinds[randi(0, kinds.length - 1)]}_${def.boss && def.lvl >= 15 ? 2 : def.lvl >= 25 && Math.random() < 0.25 ? 2 : 1}`;
+    if (addItem(p, id, 1, 0, 'mob')) loot.push(`${ITEMS[id].icon} ${ITEMS[id].name}`);
+    else sysMsg(p, `Your bag is full! ${ITEMS[id].name} was lost.`);
+  }
+  if (soldN) { addGold(p, soldGold, 'autosell', '', { n: soldN }); loot.push(`🧹 ขายอัตโนมัติ ${soldN} ชิ้น +${soldGold} gold`); }
   // EXP is shared by party members nearby (+10% per extra member)
   const near = partyMembers(p).filter((o) => o.map === m.map && !o.dead && (o === p || dist(o, m) < 15));
   const share = Math.ceil((def.exp * rich * rate('exp') * (1 + 0.1 * (near.length - 1))) / near.length);
@@ -519,7 +532,7 @@ function killMob(p, m) {
   if (def.trial) p.trialMob = null;
   if (def.world) worldBossFell(m, near);
   for (const o of near) {
-    gainExp(o, share);
+    gainExp(o, share * (1 + runeBonus(o.runes).exp));
     dexMark(o, m.type, 1);
     mission(o, 'hunt');
     if (def.boss) mission(o, 'boss');
@@ -749,6 +762,61 @@ function bagUp(p) {
   sysMsg(p, `🎒 กระเป๋าขยายเป็น ${bagCap(p)} ช่อง · Your bag now has ${bagCap(p)} slots.`);
 }
 // spare gear = not enhanced, and either for another job or no better than what is worn in that slot
+// would this fresh drop be thrown away anyway? (the player's own auto-sell switches decide)
+function isSpareGear(p, it) {
+  if (!it || it.type !== 'equip' || it.slot === 'cos' || !it.sell) return false;
+  const cur = ITEMS[p.eq[it.slot]];
+  return !!((it.wtype && it.wtype !== JOBS[p.job].weapon) || (cur && (it.lvl || 0) <= (cur.lvl || 0) && (it.tier || 0) <= (cur.tier || 0)));
+}
+function autoSellable(p, id) {
+  const it = ITEMS[id];
+  if (!it || !it.sell) return false;
+  if (it.type === 'equip') return !!p.as.gear && isSpareGear(p, it);
+  if (it.type === 'mat') return !!p.as.mats && !Object.keys(p.quests).some((q) => QUESTS[q].obj.collect === id);
+  return false;
+}
+function setAutoSell(p, msg) {
+  p.as = { gear: !!msg.gear, mats: !!msg.mats };
+  markInv(p);
+  sysMsg(p, p.as.gear || p.as.mats ? `🧹 ขายอัตโนมัติ: ${[p.as.gear && 'อุปกรณ์ที่ไม่ดีกว่าของที่ใส่', p.as.mats && 'วัตถุดิบจากมอนสเตอร์'].filter(Boolean).join(' + ')} · Auto-sell is on.` : '🧹 ปิดขายอัตโนมัติแล้ว · Auto-sell is off.');
+}
+// ---------------------------------------------------------------- runes
+const runeSlots = (p) => RUNE_SLOT_LVL.filter((l) => p.lvl >= l).length;
+function runeAct(p, msg) {
+  if (p.trade || p.dead) return;
+  const slot = Math.floor(Number(msg.slot));
+  if (msg.a === 'set') {
+    const sl = p.inv[Math.floor(Number(msg.i))], r = sl && ITEMS[sl.id].rune;
+    if (!r) return;
+    if (!(slot >= 0 && slot < runeSlots(p))) return sysMsg(p, `ช่องรูนนี้ยังไม่เปิด (เปิดที่ Lv ${RUNE_SLOT_LVL.join(' / ')}) · That rune slot is still locked.`);
+    if (p.runes.some((id, i) => i !== slot && id && ITEMS[id].rune.k === r.k)) return sysMsg(p, 'ใส่รูนชนิดเดียวกันซ้ำไม่ได้ · You already use a rune of that kind.');
+    const old = p.runes[slot], id = sl.id;
+    takeFromSlot(p, p.inv.indexOf(sl), 1);
+    if (old && !invAdd(p.inv, old, 1)) { invAdd(p.inv, id, 1); return sysMsg(p, 'Your bag is full.'); }
+    p.runes[slot] = id;
+    sysMsg(p, `🔮 ใส่ ${ITEMS[id].name} แล้ว · Rune set.`);
+  } else if (msg.a === 'off') {
+    const old = p.runes[slot];
+    if (!old) return;
+    if (!invAdd(p.inv, old, 1)) return sysMsg(p, 'Your bag is full.');
+    p.runes[slot] = null;
+  } else if (msg.a === 'fuse') {
+    const id = String(msg.id || ''), r = ITEMS[id]?.rune;
+    if (!r) return;
+    if (r.lv >= RUNE_MAX) return sysMsg(p, 'รูนนี้ระดับสูงสุดแล้ว · This rune is already at the highest level.');
+    const cost = runeFuseCost(r.lv), next = `rune_${r.k}_${r.lv + 1}`;
+    if (countItem(p, id) < RUNE_FUSE) return sysMsg(p, `ต้องมี ${ITEMS[id].name} ${RUNE_FUSE} ชิ้น · You need ${RUNE_FUSE} of them.`);
+    if (p.gold < cost) return sysMsg(p, `You need ${cost} gold.`);
+    takeItem(p, id, RUNE_FUSE);
+    addItem(p, next, 1, 0, null);
+    addGold(p, -cost, 'rune', next);
+    audit.add('item', p.key, { item: next, amount: 1, data: { src: 'rune_fuse' } });
+    sysMsg(p, `🔮✨ หลอมรวมสำเร็จ: ${ITEMS[next].name} · Fused into ${ITEMS[next].name}.`);
+    send(p, { t: 'runed', id: next });
+  } else return;
+  clampVitals(p); markInv(p);
+}
+
 function junkSlots(p) {
   const wt = JOBS[p.job].weapon, out = [];
   p.inv.forEach((sl, i) => {
@@ -911,7 +979,7 @@ function useItem(p, i) {
   if (!slot || p.dead || p.link) return;
   const it = ITEMS[slot.id];
   if (it.type === 'equip') return equip(p, i);
-  if (it.type === 'furn' || it.type === 'seed') return sysMsg(p, 'Place this on your Sky Isle (ask Captain Bo in Brightwell).');
+  if (it.type === 'furn' || it.type === 'seed') return sysMsg(p, 'Place this on your Sky Isle (ask Elder Tomo in Brightwell).');
   if (it.type !== 'use') return;
   const s = stats(p);
   const u = it.use;
@@ -1004,15 +1072,19 @@ function unequip(p, slotName) {
 }
 
 // ---------------------------------------------------------------- NPCs, shops, quests
-const npcById = (p, id) => npcsFor(maps[p.map]).find((n) => n.id === id);
+// villagers that moved in with someone else: old ids still reach the right person
+const NPC_ALIAS = { n2: 'n1', n4: 'n3', n5: 'n1', n7: 'n1' };
+const npcById = (p, id) => { const real = NPC_ALIAS[id] || id; return npcsFor(maps[p.map]).find((n) => n.id === real); };
+const does = (npc, role) => (npc.roles ? npc.roles.includes(role) : npc.kind === role) && (role !== 'event' || eventActive(npc.fest || npc.event));
 function nearNpc(p, id) {
   const npc = npcById(p, id);
   return npc && dist(p, npc) <= NPC_RANGE ? npc : null;
 }
 function shopNpc(p) { const n = p.shop && nearNpc(p, p.shop); return n && n.shop ? n : null; }
+const shopOf = (p, npc) => (p.shopKey === 2 && npc.shop2 ? npc.shop2 : npc.shop);
 function buy(p, id, n) {
   const npc = shopNpc(p);
-  if (!npc || !SHOPS[npc.shop].includes(id)) return;
+  if (!npc || !SHOPS[shopOf(p, npc)].includes(id)) return;
   n = Math.max(1, Math.min(99, Math.floor(Number(n) || 1)));
   const it = ITEMS[id], cost = it.price * n;
   if (p.gold < cost) return sysMsg(p, 'Not enough gold.');
@@ -1026,7 +1098,7 @@ function buy(p, id, n) {
 // From +7 a failure drops the item one level; an item is never destroyed.
 function enhance(p, msg) {
   const npc = shopNpc(p);
-  if (!npc || npc.shop !== 'smith' || p.trade || p.dead) return sysMsg(p, 'Talk to Smith Garo to enhance gear.');
+  if (!npc || shopOf(p, npc) !== 'smith' || p.trade || p.dead) return sysMsg(p, 'Talk to Smith Garo to enhance gear.');
   let it, plus, setPlus;
   if (typeof msg.eq === 'string') {
     const slot = msg.eq;
@@ -1111,17 +1183,18 @@ function talkNpc(p, npc, quiet = false) {
   }
   let text = npc.text || '';
   const s = stats(p);
-  if (npc.kind === 'healer') {
+  if (does(npc, 'healer')) {
+    if (p.hp < s.maxHp || p.mp < s.maxMp) { fx(p.map, { k: 'heal', x: r1(p.x), y: r1(p.y), v: 0 }); text += ' 💚 (รักษาให้แล้ว · I have restored your HP and MP.)'; }
     p.hp = s.maxHp; p.mp = s.maxMp;
-    fx(p.map, { k: 'heal', x: r1(p.x), y: r1(p.y), v: 0 });
-    text = 'May the light keep you safe! I have restored your HP and MP.';
   }
   if (quiet) return; // auto quest: progress only, no pop-up windows
-  if (npc.shop) opts.push({ k: 'shop', label: npc.kind === 'isle' ? '🪑 Furniture shop' : '🛒 Shop' });
-  if (npc.kind === 'craft') opts.push({ k: 'craft', label: '🔨 Craft' });
-  if (npc.kind === 'isle') opts.push({ k: 'isle', label: '🏝️ Fly to my Sky Isle' });
-  if (npc.kind === 'event') opts.push({ k: 'event', label: '🏮 Exchange tokens' });
-  if (npc.kind === 'job') {
+  if (npc.shop) opts.push({ k: 'shop', label: npc.shop === 'smith' ? '🛒 ร้านอาวุธ/เกราะ + 🔨 ตีบวก · Gear shop & enhance' : npc.shop === 'general' ? '🛒 ร้านยาและไข่ Kin · Potion shop' : '🛒 Shop' });
+  if (does(npc, 'craft')) opts.push({ k: 'craft', label: '⚒️ คราฟต์ · Craft' });
+  if (does(npc, 'rune')) opts.push({ k: 'rune', label: '🔮 รูน · Runes' });
+  if (does(npc, 'isle')) opts.push({ k: 'isle', label: '🏝️ ไป Sky Isle ของฉัน · Fly to my Sky Isle' });
+  if (npc.shop2) opts.push({ k: 'shop2', label: '🪑 ร้านเฟอร์นิเจอร์ · Furniture shop' });
+  if (does(npc, 'event')) opts.push({ k: 'event', label: '🏮 แลก Lantern Token · Exchange tokens' });
+  if (does(npc, 'job')) {
     const next = (p.tier || 1) + 1;
     if (next === 2) text += ` Your path: ${pJob(p)} → ${jobName(p.job, 2, 'a')} or ${jobName(p.job, 2, 'b')} (Lv 20, three trials).`;
     else if (next === 3) text += ` Your path: ${pJob(p)} → ${pJob(p, 3)} (Lv 40).`;
@@ -1131,28 +1204,31 @@ function talkNpc(p, npc, quiet = false) {
     if ((p.tier || 1) >= 2) opts.push({ k: 'sw', label: `🔁 เปลี่ยนสายเป็น ${jobName(p.job, p.tier, p.branch === 'b' ? 'a' : 'b')} (${BRANCH_COST} gold)` });
   }
   // with only a shop and nothing else to say, open the shop right away
-  if (npc.kind === 'shop' && opts.length === 1) return openShop(p, npc);
+  if (npc.shop && opts.length === 1) return openShop(p, npc);
   send(p, { t: 'dialog', npc: npc.name, nid: npc.id, text, opts });
 }
-function openShop(p, npc) {
-  p.shop = npc.id;
+function openShop(p, npc, second = false) {
+  p.shop = npc.id; p.shopKey = second && npc.shop2 ? 2 : 1;
+  const key = shopOf(p, npc);
   const wt = JOBS[p.job].weapon; // weapons are only listed for your own job
-  const items = SHOPS[npc.shop].filter((id) => !ITEMS[id].wtype || ITEMS[id].wtype === wt);
-  send(p, { t: 'shop', npc: npc.name, text: npc.text, items, smith: npc.shop === 'smith' });
+  const items = SHOPS[key].filter((id) => !ITEMS[id].wtype || ITEMS[id].wtype === wt);
+  send(p, { t: 'shop', npc: npc.name, text: npc.text, items, smith: key === 'smith' });
 }
 
 function npcOption(p, nid, k) {
   const npc = nearNpc(p, nid);
   if (!npc || typeof k !== 'string') return;
   if (k === 'shop' && npc.shop) return openShop(p, npc);
-  if (k === 'craft' && npc.kind === 'craft') { p.craftAt = npc.id; return send(p, { t: 'craft' }); }
-  if (k === 'isle' && npc.kind === 'isle') { const m = getIsle(p.key); if (m) enterMap(p, m.id); return; }
-  if (k === 'event' && npc.kind === 'event') {
+  if (k === 'shop2' && npc.shop2) return openShop(p, npc, true);
+  if (k === 'craft' && does(npc, 'craft')) { p.craftAt = npc.id; return send(p, { t: 'craft' }); }
+  if (k === 'rune' && does(npc, 'rune')) return send(p, { t: 'runes' });
+  if (k === 'isle' && does(npc, 'isle')) { const m = getIsle(p.key); if (m) enterMap(p, m.id); return; }
+  if (k === 'event' && does(npc, 'event')) {
     return send(p, { t: 'dialog', npc: npc.name, nid: npc.id, text: `You have ${countItem(p, 'event_token')} 🏮 Lantern Tokens.`,
-      opts: EVENTS[npc.event].exchange.map((e, i) => ({ k: 'ex:' + i, label: `${ITEMS[e.id].icon} ${ITEMS[e.id].name} ×${e.n} — ${e.cost} 🏮` })) });
+      opts: EVENTS[npc.fest || npc.event].exchange.map((e, i) => ({ k: 'ex:' + i, label: `${ITEMS[e.id].icon} ${ITEMS[e.id].name} ×${e.n} — ${e.cost} 🏮` })) });
   }
-  if (k.startsWith('ex:') && npc.kind === 'event') {
-    const e = EVENTS[npc.event].exchange[Number(k.slice(3))];
+  if (k.startsWith('ex:') && does(npc, 'event')) {
+    const e = EVENTS[npc.fest || npc.event].exchange[Number(k.slice(3))];
     if (!e) return;
     if (countItem(p, 'event_token') < e.cost) return sysMsg(p, 'Not enough Lantern Tokens.');
     const test = invCopy(p.inv);
@@ -1162,10 +1238,10 @@ function npcOption(p, nid, k) {
     sysMsg(p, `Exchanged ${e.cost} tokens for ${ITEMS[e.id].name} ×${e.n}.`);
     return npcOption(p, nid, 'event');
   }
-  if (k === 'trial' && npc.kind === 'job') return startTrial(p, npc);
-  if (k === 'sw' && npc.kind === 'job') return switchBranch(p, npc);
+  if (k === 'trial' && does(npc, 'job')) return startTrial(p, npc);
+  if (k === 'sw' && does(npc, 'job')) return switchBranch(p, npc);
   let chosen = false;
-  if (k.startsWith('br:') && npc.kind === 'job') {
+  if (k.startsWith('br:') && does(npc, 'job')) {
     const b = k.slice(3);
     if ((b !== 'a' && b !== 'b') || questState(p, 'adv2') !== 'ready') return;
     p.branch = b; chosen = true; k = 'qt:adv2';
@@ -1432,7 +1508,7 @@ function tickAuto(p, dt) {
   }
   if (o.talk) return autoNpc(p, o.talk, (npc) => talkNpc(p, npc, true));
   if (o.kill) return autoHunt(p, o.kill);
-  if (o.visit === 'isle') return autoNpc(p, 'n5', (npc) => npcOption(p, npc.id, 'isle'));
+  if (o.visit === 'isle') return autoNpc(p, 'n1', (npc) => npcOption(p, npc.id, 'isle'));
   if (o.visit) { if (!autoTravel(p, o.visit)) { /* arriving completes it */ } return; }
   if (o.collect) {
     const src = itemSource(p, o.collect);
@@ -2308,6 +2384,8 @@ function handle(conn, msg) {
     case 'pickup': pickupOnIsle(p, msg.x, msg.y); break;
     case 'bagup': bagUp(p); break;
     case 'sellJunk': if (!p.trade) sellJunk(p, !!msg.dry); break;
+    case 'autoSell': setAutoSell(p, msg); break;
+    case 'rune': runeAct(p, msg); break;
     case 'mclaim': missionClaim(p, msg.k); break;
     case 'dexClaim': if (typeof msg.g === 'string') dexClaim(p, msg.g); break;
     case 'kin': {
@@ -2500,6 +2578,7 @@ function login(conn, msg) {
     eqp: Object.fromEntries(['weapon', 'armor', 'acc', 'cos'].map((k) => [k, eq[k] ? clampPlus(x.eqp?.[k]) : 0])), look: cleanLook(x.look),
     life, quests: x.quests || {}, qdone: x.qdone || [], guild: x.guild || null, isle: x.isle || { furn: [], plots: [] },
     daily: x.daily || { last: '', streak: 0 }, muteUntil: x.muteUntil || 0,
+    runes: RUNE_SLOT_LVL.map((_, i) => { const id = x.runes?.[i]; return id && ITEMS[id]?.rune ? id : null; }), as: { gear: !!x.as?.gear, mats: !!x.as?.mats },
     stp: Object.fromEntries(STAT_KEYS.map((k) => [k, Math.max(0, Math.floor(x.stp?.[k] || 0))])),
     hp: 0, mp: 0, map: 'town', x: 0, y: 0, dir: 1, path: [], target: null, npc: null, shop: null, craftAt: null, act: null, gather: null,
     atkCd: 0, skillCds: JOBS[c.job].skills.map(() => 0), potCd: 0, combatT: 0, regenT: 0, repath: 0,
@@ -2527,6 +2606,7 @@ function login(conn, msg) {
     t: 'welcome', id: p.id, job: p.job, tier: p.tier, branch: p.branch, jobNames: jobNames(p.job, p.branch), skills: pSkills(p), items: ITEMS, kins: KINS,
     elements: ELEMENTS, sets: SETS, bagCosts: BAG_COSTS, bagStep: BAG_STEP, dexGroups: DEX_GROUPS, wb: wbInfo(),
     recipes: RECIPES, life: LIFE, events: activeEvents(), gm: isGm(p), kinEvolve: KIN_EVOLVE,
+    runes: { kinds: RUNE_KINDS, slots: RUNE_SLOT_LVL, fuse: RUNE_FUSE, max: RUNE_MAX, costs: Array.from({ length: RUNE_MAX }, (_, i) => runeFuseCost(i)) },
     mobs: Object.fromEntries(Object.entries(MOBS).map(([k, v]) => [k, { name: v.name, lvl: v.lvl, boss: !!v.boss, scale: v.scale || 1, flying: !!v.flying, el: v.el || null, tame: !!KINS[k] }])),
   });
   enterMap(p, okPos ? c.map : 'town', okPos ? c.x : undefined, okPos ? c.y : undefined);
@@ -2869,7 +2949,7 @@ function tick() {
     const base = { t: 's', ts: now, p: snapP, m: snapM, fx: fxByMap[mapId] || [] };
     fxByMap[mapId] = [];
     for (const p of ps) guard('snapSelf', p.name, () => {
-      if (p.invDirty) { p.invDirty = false; send(p, { t: 'inv', inv: p.inv, eq: p.eq, eqp: p.eqp, cap: bagCap(p), bagX: p.bagX || 0, set: setBonus(p.eq) }); }
+      if (p.invDirty) { p.invDirty = false; send(p, { t: 'inv', inv: p.inv, eq: p.eq, eqp: p.eqp, cap: bagCap(p), bagX: p.bagX || 0, set: setBonus(p.eq), runes: p.runes, rslots: runeSlots(p), as: p.as }); }
       if (p.kDirty) sendKins(p);
       if (p.qDirty) sendQuests(p);
       const s = stats(p);

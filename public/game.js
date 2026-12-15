@@ -6,7 +6,7 @@ import {
 } from './art.js';
 import {
   initUI, setGameData, setInv, setMe, setMap, openShop, closeWindows, anyWindowOpen, toggleBag, toggleKin, openWin, closeWin, winKind,
-  setQuests, questMarks, onTrade, onWin, openPlayerMenu, showInvite, setBanner, bestPotion, el, onEnhanced, setJob, setKins, onJunk, setWb,
+  setQuests, questMarks, onTrade, onWin, openPlayerMenu, showInvite, setBanner, bestPotion, el, onEnhanced, setJob, setKins, onJunk, setWb, initAdvice,
 } from './ui.js';
 import { initTips, updateTips, restartTips } from './guide.js';
 import { actionOf } from './keys.js';
@@ -146,6 +146,7 @@ function onMsg(m) {
       $('login').classList.add('hidden'); $('hud').classList.remove('hidden');
       setGameData(m); setWb(m.wb);
       initTips($('name').value.trim());
+      initAdvice();
       setTimeout(() => $('help').classList.add('hidden'), 12000);
       break;
     case 'map':
@@ -182,6 +183,8 @@ function onMsg(m) {
     case 'invite': showInvite(m); break;
     case 'trade': onTrade(m); break;
     case 'craft': closeDialog(); openWin('craft'); break;
+    case 'runes': closeDialog(); openWin('runes'); break;
+    case 'runed': sfx('quest'); break;
     case 'vsetup': closeWindows(); openWin('vsetup'); break;
     case 'vshop': closeDialog(); onWin('vshop', m); break;
     case 'rank': if (winKind() === 'rank') openWin('rank', m); break;
@@ -590,6 +593,20 @@ $('chatInput').addEventListener('keydown', (e) => { if (e.key === 'Escape') { $(
 $('btnChat').onclick = () => { $('chat').classList.toggle('open'); if ($('chat').classList.contains('open')) $('chatInput').focus(); };
 $('btnTarget').onclick = targetNearest;
 $('btnRespawn').onclick = () => sendMsg({ t: 'respawn' });
+// ---- the page itself must never zoom on a phone: only the game camera zooms (with ＋ / － or a pinch on the map)
+for (const ev of ['gesturestart', 'gesturechange', 'gestureend']) document.addEventListener(ev, (e) => e.preventDefault(), { passive: false });
+document.addEventListener('touchmove', (e) => { if (e.touches.length > 1) e.preventDefault(); }, { passive: false });
+document.addEventListener('dblclick', (e) => e.preventDefault(), { passive: false });
+// if the browser zoomed in anyway (typing in a text box on iOS), put the page back as soon as typing ends
+const vpMeta = document.querySelector('meta[name=viewport]'), VP = vpMeta ? vpMeta.content : '';
+function resetPageZoom() {
+  const typing = ['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement?.tagName);
+  if (!vpMeta || typing || !window.visualViewport || window.visualViewport.scale <= 1.01) return;
+  vpMeta.content = VP.replace('initial-scale=1,', 'initial-scale=1.0001,'); // a changed value makes the browser apply the scale again
+  setTimeout(() => { vpMeta.content = VP; window.scrollTo(0, 0); }, 60);
+}
+document.addEventListener('focusout', () => setTimeout(resetPageZoom, 120));
+window.visualViewport?.addEventListener('resize', () => setTimeout(resetPageZoom, 200));
 $('btnZoomIn').onclick = () => (zoom = Math.min(2, zoom * 1.15));
 $('btnZoomOut').onclick = () => (zoom = Math.max(0.5, zoom / 1.15));
 

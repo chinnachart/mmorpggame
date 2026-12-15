@@ -96,6 +96,7 @@ export function bestPotion(kind) {
 export function setGameData(w) {
   S.items = w.items; S.kins = w.kins; S.skills = w.skills; S.job = w.job; S.jobNames = w.jobNames; S.recipes = w.recipes; S.life = w.life; S.kinEvolve = w.kinEvolve;
   S.elements = w.elements || {}; S.sets = w.sets || {}; S.bagCosts = w.bagCosts || []; S.bagStep = w.bagStep || 10; S.dexGroups = w.dexGroups || {};
+  S.runeInfo = w.runes || { kinds: {}, slots: [], fuse: 3, max: 5, costs: [] };
   setupSkills();
 }
 // job change or path change: new names and new skills on the hotbar
@@ -154,6 +155,7 @@ export function toggleKin() {
 export function setInv(inv, eq, eqp, m = {}) {
   S.inv = inv; S.eq = eq; S.eqp = eqp || {};
   S.cap = m.cap || INV_SLOTS; S.bagX = m.bagX || 0; S.set = m.set || null; S.junk = null;
+  S.runes = m.runes || []; S.rslots = m.rslots || 0; S.as = m.as || {};
   if (S.sel !== null && S.sel.i !== undefined && !inv[S.sel.i]) S.sel = null;
   const hp = count('hp_potion') + count('hi_hp_potion'), mp = count('mp_potion') + count('hi_mp_potion');
   $('hpCount').textContent = hp; $('mpCount').textContent = mp;
@@ -163,13 +165,15 @@ export function setInv(inv, eq, eqp, m = {}) {
   $('btnMp').classList.toggle('off', !mp);
   if (isOpen('bag')) renderBag();
   if (isOpen('shop') && S.tab !== 'buy') renderShop();
-  if (S.win && ['craft', 'trade', 'vsetup', 'char', 'look'].includes(S.win.kind)) renderWin();
+  if (S.win && ['craft', 'trade', 'vsetup', 'char', 'look', 'runes'].includes(S.win.kind)) renderWin();
+  updateAdvice(true);
 }
 
 let lastKinKey = '', lastPartyKey = '', lastHotbar = '';
 export function setMe(me) {
   const prev = S.me;
   S.me = me;
+  updateAdvice();
   const tier = me.tier || 1;
   const hb = `${tier}`;
   if (hb !== lastHotbar) {
@@ -316,7 +320,12 @@ function renderItemInfo() {
     const row = el('div', { class: 'btns' });
     row.append(el('button', { id: 'btnJunk', textContent: '🧹 ขายอุปกรณ์ซ้ำ', disabled: !town, title: 'ขายอาวุธ/เกราะที่ไม่ได้ตีบวก และไม่ดีกว่าของที่ใส่อยู่ (ทำได้ในเมือง)', onclick: () => { S.junkNote = ''; S.send({ t: 'sellJunk', dry: true }); } }));
     if (cost) row.append(el('button', { id: 'btnBagUp', textContent: `🎒 +${S.bagStep} ช่อง (${cost}g)`, disabled: !town || !S.me || S.me.gold < cost, title: 'ขยายกระเป๋า (ทำได้ในเมือง)', onclick: () => S.send({ t: 'bagup' }) }));
+    row.append(btn('🔮 รูน', () => openWin('runes')));
     box.append(row);
+    const as = S.as || {}, sw = (k, label) => el('div', { class: 'toggle' }, el('button', { id: 'as_' + k, class: as[k] ? 'on' : '', textContent: as[k] ? 'เปิด' : 'ปิด',
+      onclick: () => S.send({ t: 'autoSell', gear: k === 'gear' ? !as.gear : !!as.gear, mats: k === 'mats' ? !as.mats : !!as.mats }) }), label);
+    box.append(el('div', { class: 'muted', style: 'margin-top:6px', textContent: '🧹 ขายอัตโนมัติตอนมอนสเตอร์ดรอป (ได้ทองทันที ไม่กินช่องกระเป๋า):' }),
+      sw('gear', 'อุปกรณ์ที่ไม่ดีกว่าของที่ใส่อยู่ หรืออาชีพอื่น'), sw('mats', 'วัตถุดิบจากมอนสเตอร์ (ยกเว้นของที่เควสต้องใช้)'));
     if (!town) box.append(el('div', { class: 'muted', style: 'font-size:11px', textContent: 'ขายของและขยายกระเป๋าได้ในเมือง' }));
     return;
   }
@@ -332,6 +341,7 @@ function renderItemInfo() {
   const btns = el('div', { class: 'btns' });
   const onMyIsle = S.map && S.map.isle && S.map.owner === S.myName.toLowerCase();
   if (it.type === 'equip') btns.append(btn('Equip', () => { S.send({ t: 'equip', i }); S.sel = null; }));
+  if (it.type === 'rune') btns.append(btn('🔮 ใส่/หลอมรูน', () => openWin('runes')));
   if (it.type === 'use') btns.append(btn(it.use.kin ? 'Hatch' : it.use.vendor ? 'Set up stall' : 'Use', () => S.send({ t: 'use', i })));
   if ((it.type === 'furn' || it.type === 'seed') && onMyIsle) btns.append(btn(it.type === 'seed' ? 'Plant' : 'Place', () => { hide('bag'); S.hooks.startPlace(i, it); }));
   if ((S.shop || (S.map && S.map.safe)) && it.sell) btns.append(btn(`Sell (${it.sell * s.n}g)`, () => S.send({ t: 'sell', i, n: s.n })));
@@ -518,7 +528,7 @@ const GUIDE = [
   ['⚔️ การต่อสู้', [
     'คีย์บอร์ด: เดินด้วย W A S D หรือลูกศร · ตีธรรมดา Numpad 0 หรือ Space (ตีเร็วแต่เบา) · สกิล Numpad 1–6 หรือ 1–6 · เปลี่ยนปุ่มได้ที่ ☰ → ⌨️ ตั้งค่าปุ่ม',
     'ปุ่มวงกลมใหญ่ขวาล่างคือสกิล ใช้ MP และมีคูลดาวน์ แรงกว่าตีธรรมดามาก สกิลใหม่ปลดล็อกที่ Lv 4 และ 8',
-    '🍯 ยา HP และ 🍵 ยา MP (คีย์ Numpad 7 / 8 หรือ H / J) ซื้อได้ที่ Elder Tomo ไปหา Nurse Pia เพื่อรักษาฟรี',
+    '🍯 ยา HP และ 🍵 ยา MP (คีย์ Numpad 7 / 8 หรือ H / J) ซื้อได้ที่ Elder Tomo ไปหา Elder Tomo เพื่อรักษาฟรี',
     'มอนสเตอร์บางตัว (เช่น Thornboar, Duskwing) จะเข้ามาตีเองเมื่อเดินใกล้ ระวังโดนรุม!',
     'ตายแล้วจะฟื้นที่หมู่บ้าน ไม่เสียของ',
   ]],
@@ -575,7 +585,7 @@ const GUIDE = [
   ]],
   ['⛏️ อาชีพสายชีวิต', [
     'แตะสายแร่เพื่อขุด แตะพุ่มสมุนไพรเพื่อเก็บ แตะน้ำในบ่อเพื่อตกปลา',
-    'นำวัตถุดิบไปคราฟต์ยาและอุปกรณ์กับ Artisan Lumi',
+    'นำวัตถุดิบไปคราฟต์ยาและอุปกรณ์กับ Smith Garo',
   ]],
   ['👥 เล่นกับเพื่อน', [
     'แตะผู้เล่นคนอื่น: 🤝 ปาร์ตี้ (ได้ EXP เพิ่ม), 💱 เทรด, 🏰 กิลด์, 💞 Soul Link (เข้าไปอยู่ในตัวเพื่อนเพื่อเพิ่มพลังให้)',
@@ -583,7 +593,7 @@ const GUIDE = [
     'กระซิบ: แตะผู้เล่น → 💬 ส่งข้อความ หรือพิมพ์ /w ชื่อ ข้อความ · /r ตอบคนที่กระซิบมาล่าสุด',
   ]],
   ['✨ ระบบพิเศษ', [
-    '🏝️ Sky Isle: Captain Bo พาไปเกาะส่วนตัว วางเฟอร์นิเจอร์และปลูกพืช',
+    '🏝️ Sky Isle: Elder Tomo พาไปเกาะส่วนตัว วางเฟอร์นิเจอร์และปลูกพืช',
     '🎎 Shop Puppet: เปิดแผงขายของในเมือง ขายต่อแม้ออฟไลน์',
     '🪆 Doll: ไอเทมแปลงร่างเป็นมอนสเตอร์ มอนสเตอร์ทั่วไปจะไม่สนใจคุณ',
     '🎖️ Lv 20: บททดสอบ 3 ขั้นของ Master Kael (ล่า Pebblor → Warden Core → สู้ร่างเงาของ Kael ตัวต่อตัว) แล้วเลือกสายอาชีพ 1 ใน 2 สาย สกิลต่างกัน เปลี่ยนสายภายหลังได้ 2,000 ทอง · Lv 40 เลื่อนขั้นสุดท้าย',
@@ -593,6 +603,69 @@ const GUIDE = [
 ];
 
 let lookAnim = 0;
+const runeText = (it) => { const k = S.runeInfo.kinds[it.rune.k]; return k ? `${RUNE_TH[it.rune.k] || k.label} +${Math.round(k.per * it.rune.lv * 100)}%` : ''; };
+const RUNE_TH = { atk: 'พลังโจมตี', def: 'พลังป้องกัน', hp: 'HP', mp: 'MP', crit: 'คริติคอล', aspd: 'ความเร็วโจมตี', gold: 'ทองจากมอนสเตอร์', exp: 'EXP' };
+function runeSummary() {
+  return (S.runes || []).filter((id) => id && S.items[id]).map((id) => runeText(S.items[id])).join(' · ');
+}
+
+// ------------------------------------------------------------------ advice: one line that says what to do next
+const HUNT_SPOTS = [[1, 'Whisperleaf Meadow (ออกประตูตะวันออกของหมู่บ้าน)'], [9, 'Crystal Cavern (ทางเหนือของทุ่ง)'], [12, 'Glimmer Hollow (อุโมงค์ตะวันตกในถ้ำ)'], [18, 'Sunken Ruins (ดันเจี้ยน)'], [25, 'Starfall Highlands (ประตูเหนือของหมู่บ้าน)']];
+const adviceOff = {};
+let adviceAt = 0, adviceCur = null;
+function findAdvice() {
+  const me = S.me;
+  if (!me || !S.inv) return null;
+  const jw = JOB_WEAPON[S.job], out = [];
+  const add = (key, text, go, label) => out.push({ key, text, go, label });
+  if (me.sfree > 0) add('stat', `💪 มีแต้มสเตตัสเหลือ ${me.sfree} แต้ม`, () => openWin('char'), 'อัปเลย');
+  // better gear lying in the bag
+  let best = null;
+  S.inv.forEach((sl, i) => {
+    const it = S.items[sl.id];
+    if (!it || it.type !== 'equip' || it.slot === 'cos' || (it.lvl || 0) > me.lvl || (it.wtype && it.wtype !== jw)) return;
+    const cur = S.items[S.eq[it.slot]];
+    if ((!cur || (it.tier || 0) > (cur.tier || 0)) && (!best || (it.tier || 0) > (S.items[S.inv[best].id].tier || 0))) best = i;
+  });
+  if (best !== null) { const it = S.items[S.inv[best].id]; add('gear:' + S.inv[best].id, `🗡️ มี ${it.name} ที่ดีกว่าของที่ใส่อยู่ในกระเป๋า`, () => S.send({ t: 'equip', i: S.inv.findIndex((x) => x.id === it.id) }), 'สวมใส่'); }
+  // runes
+  const runes = S.inv.filter((x) => S.items[x.id]?.type === 'rune');
+  const used = new Set((S.runes || []).filter(Boolean).map((id) => S.items[id].rune.k));
+  if (runes.some((x) => !used.has(S.items[x.id].rune.k)) && (S.runes || []).some((x, i) => i < S.rslots && !x)) add('rune', '🔮 มีช่องรูนว่างและมีรูนในกระเป๋า', () => openWin('runes'), 'ใส่รูน');
+  else if (runes.some((x) => count(x.id) >= S.runeInfo.fuse && S.items[x.id].rune.lv < S.runeInfo.max && me.gold >= (S.runeInfo.costs[S.items[x.id].rune.lv] || 0))) add('fuse', '🔮 มีรูนซ้ำพอหลอมรวมเป็นระดับสูงขึ้น', () => openWin('runes'), 'หลอมรูน');
+  const q = S.quests && S.quests.list ? S.quests.list : [];
+  const ready = q.find((x) => x.ready);
+  if (ready) add('qready:' + ready.id, `✅ เควส "${ready.name}" พร้อมส่งแล้ว`, () => S.send({ t: 'auto' }), 'ไปส่งเควส');
+  if (me.lvl >= 20 && (me.tier || 1) < 2 && !q.some((x) => x.job)) add('job', '🎖️ Lv 20 แล้ว! ไปหา Master Kael ในหมู่บ้านเพื่อเปลี่ยนอาชีพ', S.map && S.map.id === 'town' ? () => S.send({ t: 'npc', id: 'n6' }) : null, 'พาไป');
+  const cap = S.cap || 30;
+  if (S.inv.length >= cap - 3) add('bag', S.as && (S.as.gear || S.as.mats) ? `🎒 กระเป๋าใกล้เต็ม (${S.inv.length}/${cap})` : `🎒 กระเป๋าใกล้เต็ม (${S.inv.length}/${cap}) เปิด "ขายอัตโนมัติ" ในกระเป๋าได้`, () => toggleBag(), 'เปิดกระเป๋า');
+  if (!me.kin && me.gold >= 150 && me.lvl >= 2) add('kin', '🥚 มีทองพอซื้อไข่ Kin (150) จาก Elder Tomo แล้ว คู่หูจะช่วยตี', null);
+  const dl = S.quests && S.quests.daily;
+  if (dl && dl.list && dl.list.some((m) => m.c >= m.n && !m.got)) add('daily', '🎁 ภารกิจรายวันสำเร็จแล้ว กดรับรางวัล', () => openWin('quests'), 'รับรางวัล');
+  const marks = S.quests && S.quests.marks ? Object.values(S.quests.marks) : [];
+  if (!q.length && marks.includes('!')) add('qnew', '❗ มีเควสใหม่ให้รับ กด 🧭 ให้ตัวละครเดินไปเอง', () => S.send({ t: 'auto' }), 'พาไป');
+  if (!q.length && !marks.includes('!') && S.map && S.map.safe) { const spot = [...HUNT_SPOTS].reverse().find(([l]) => me.lvl >= l); add('hunt:' + spot[0], `⚔️ ที่เก็บเลเวลแนะนำสำหรับ Lv ${me.lvl}: ${spot[1]}`, null); }
+  const now = Date.now();
+  return out.find((a) => !(adviceOff[a.key] > now)) || null;
+}
+function updateAdvice(force) {
+  const now = Date.now(), box = $('advice');
+  if (!box || (!force && now - adviceAt < 600)) return;
+  adviceAt = now;
+  const tipOn = !$('tip').classList.contains('hidden'), busy = ['duelBar', 'dialog', 'bag', 'shop', 'gwin', 'kinPanel'].some((id) => $(id) && !$(id).classList.contains('hidden')) || (S.me && S.me.dead);
+  const a = tipOn || busy ? null : findAdvice();
+  adviceCur = a;
+  if (!a) return box.classList.add('hidden');
+  $('adviceText').textContent = a.text;
+  $('adviceGo').classList.toggle('hidden', !a.go);
+  $('adviceGo').textContent = (a.label || 'ไปเลย') + ' ›';
+  box.classList.remove('hidden');
+}
+export function initAdvice() {
+  $('adviceGo').onclick = () => { const a = adviceCur; if (a && a.go) { a.go(); adviceOff[a.key] = Date.now() + 20000; updateAdvice(true); } };
+  $('adviceX').onclick = () => { if (adviceCur) adviceOff[adviceCur.key] = Date.now() + 15 * 60000; updateAdvice(true); };
+}
+
 const RENDER = {
   look(body, d, title) {
     title('👗 แต่งตัวละคร');
@@ -647,7 +720,7 @@ const RENDER = {
     title('☰ Menu');
     const go = (k) => () => openWin(k);
     body.append(el('div', { class: 'menu' },
-      btn('📜 Quests', go('quests')), btn('🧝 Character', go('char')), btn('👗 แต่งตัว', go('look')), btn('🎯 ออโต้ล่ามอน', go('hunt')),
+      btn('📜 Quests', go('quests')), btn('🧝 Character', go('char')), btn('👗 แต่งตัว', go('look')), btn('🎯 ออโต้ล่ามอน', go('hunt')), btn('🔮 รูน', go('runes')),
       btn('🎒 Bag', () => { closeWin(); toggleBag(); }), btn('🐾 Kin', () => { closeWin(); toggleKin(); }),
       btn('🏰 Guild', () => { S.send({ t: 'guild', a: 'info' }); openWin('guild', { pending: true }); }),
       btn('🏆 Ranking', () => { S.send({ t: 'rank' }); openWin('rank', { pending: true }); }),
@@ -660,9 +733,9 @@ const RENDER = {
     const lines = [
       '👆 Tap the ground to walk, monsters to attack, NPCs to talk.',
       '👥 Tap another player for party, trade, guild, Soul Link and more.',
-      '⛏️ Tap ore veins, herb bushes or water to gather. Craft with Artisan Lumi.',
+      '⛏️ Tap ore veins, herb bushes or water to gather. Craft with Smith Garo.',
       '📜 Yellow ❗ marks NPCs with quests, ❓ marks quests ready to hand in.',
-      '🏝️ Captain Bo flies you to your own Sky Isle. Place furniture and plant seeds there.',
+      '🏝️ Elder Tomo flies you to your own Sky Isle. Place furniture and plant seeds there.',
       '🎎 Use a Shop Puppet in the village to open a stall that sells while you are offline.',
       '🎖️ At Lv 20 and Lv 40, Master Kael opens your next job path with new skills.',
       '⌨️ WASD / arrows walk · Num 0 or Space attack · Num 1-6 or 1-6 skills · Num 7/8 or H/J potions · F auto quest · I bag · K Kin · Q quests · M menu · Enter chat — change them in ☰ → ⌨️',
@@ -798,6 +871,7 @@ const RENDER = {
     }
     body.append(box, el('p', { class: 'muted', textContent: `คริติคอล ${me.crit}% · ตีธรรมดาทุก ${me.aspd} วินาที` }),
       btn(me.lvl >= 10 ? '↺ รีเซ็ตแต้ม (200 ทอง)' : '↺ รีเซ็ตแต้ม (ฟรีจนถึง Lv 10)', () => { S.send({ t: 'stat', reset: true }); setTimeout(() => openWin('char'), 250); }));
+    body.append(el('h4', { textContent: '🔮 รูน' }), el('p', { class: 'muted', textContent: runeSummary() || 'ยังไม่ได้ใส่รูน' }), btn('🔮 เปิดหน้ารูน', () => openWin('runes')));
     body.append(el('h4', { textContent: '🌿 Life skills' }));
     const life = el('div', { class: 'life' });
     const icons = { mining: '⛏️', herb: '🌿', fishing: '🎣', craft: '🔨' };
@@ -812,8 +886,38 @@ const RENDER = {
       body.append(el('p', { class: locked ? 'bad' : '', textContent: `${SKILL_ICON[sk.id] || '⭐'} ${sk.name} — ${sk.mp} MP, ${sk.cd}s${locked ? ` (Lv ${sk.lvl}${sk.tier ? ', ' + S.jobNames[sk.tier - 1] : ''})` : ''}` }));
     }
   },
+  runes(body, d, title) {
+    title('🔮 รูน · Runes');
+    const R = S.runeInfo, me = S.me || { lvl: 1, gold: 0 };
+    body.append(el('p', { class: 'muted', textContent: `รูนดรอปจากมอนสเตอร์ทุกตัว (บอสดรอปแน่นอน) ใส่ได้ชนิดละ 1 ชิ้น · รวม ${R.fuse} ชิ้นที่เหมือนกันเป็นระดับถัดไป` }));
+    const slots = el('div', { class: 'runeslots' });
+    R.slots.forEach((lv, i) => {
+      const id = S.runes[i], it = id && S.items[id], open = i < S.rslots;
+      slots.append(el('div', { class: 'runeslot' + (it ? ' on' : '') + (open ? '' : ' lock') },
+        el('span', { class: 'ic', textContent: it ? it.icon : open ? '➕' : '🔒' }),
+        it ? el('b', { textContent: it.name }) : el('span', { textContent: open ? 'ช่องว่าง' : `เปิดที่ Lv ${lv}` }),
+        it ? el('div', {}, el('small', { textContent: runeText(it) })) : '',
+        it ? btn('ถอด', () => S.send({ t: 'rune', a: 'off', slot: i })) : ''));
+    });
+    body.append(slots, el('p', { textContent: runeSummary() ? `โบนัสรวม: ${runeSummary()}` : 'ยังไม่มีโบนัสจากรูน', style: 'color:#7dffcf' }));
+    body.append(el('h4', { textContent: 'รูนในกระเป๋า' }));
+    const kinds = [...new Set(S.inv.filter((x) => S.items[x.id]?.type === 'rune').map((x) => x.id))].sort();
+    if (!kinds.length) body.append(el('p', { class: 'muted', textContent: 'ยังไม่มีรูน ออกไปล่ามอนสเตอร์ดูสิ!' }));
+    for (const id of kinds) {
+      const it = S.items[id], n = count(id), r = it.rune, cost = R.costs[r.lv] || 0;
+      const same = S.runes.findIndex((x) => x && S.items[x].rune.k === r.k);
+      const free = S.runes.findIndex((x, i) => i < S.rslots && !x);
+      const slot = same >= 0 ? same : free;
+      const better = same < 0 || S.items[S.runes[same]].rune.lv < r.lv;
+      body.append(el('div', { class: 'runerow' }, el('span', { textContent: it.icon }),
+        el('span', { class: 'nm' }, `${it.name} ×${n}`, el('small', { textContent: runeText(it) })),
+        el('button', { textContent: same >= 0 ? 'ใส่แทน' : 'ใส่', disabled: slot < 0 || !better, title: slot < 0 ? 'ไม่มีช่องว่าง' : '',
+          onclick: () => S.send({ t: 'rune', a: 'set', slot, i: S.inv.findIndex((x) => x.id === id) }) }),
+        r.lv < R.max ? el('button', { textContent: `หลอม ${R.fuse}→1 (${cost}g)`, disabled: n < R.fuse || me.gold < cost, onclick: () => S.send({ t: 'rune', a: 'fuse', id }) }) : ''));
+    }
+  },
   craft(body, d, title) {
-    title('🔨 Crafting with Artisan Lumi');
+    title('⚒️ Crafting with Smith Garo');
     const lvl = S.me.life.craft.l;
     body.append(el('p', { textContent: `Crafting Lv ${lvl}. Materials come from monsters, ore veins, herb bushes and fishing.`, style: 'opacity:.8' }));
     S.recipes.forEach((r, i) => {

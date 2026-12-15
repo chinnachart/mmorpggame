@@ -153,7 +153,7 @@ async function show(id, pre) {
 // ---- labels
 const SRC = { mob: 'ล่ามอนสเตอร์', quest: 'เควส', mission: 'ภารกิจรายวัน', dex: 'รางวัล Kin Dex', worldboss: 'บอสโลก', npc_sell: 'ขายให้ร้าน NPC', npc_buy: 'ซื้อจากร้าน NPC', enhance: 'ค่าตีบวก',
   vendor_buy: 'ซื้อจากแผงผู้เล่น', vendor_take: 'เก็บรายได้แผง', trade: 'เทรด', guild: 'ตั้งกิลด์', bag: 'ขยายกระเป๋า', job_switch: 'สลับสายอาชีพ', stat_reset: 'รีเซ็ตสเตตัส', login_reward: 'รางวัลล็อกอิน',
-  gm: 'คำสั่ง GM ในเกม', admin: 'Admin Panel', admin_all: 'แจกทั้งเซิร์ฟ', admin_take: 'Admin ยึดคืน', gather: 'เก็บวัตถุดิบ', craft: 'คราฟต์', event: 'แลกของอีเวนต์', other: 'อื่นๆ' };
+  gm: 'คำสั่ง GM ในเกม', admin: 'Admin Panel', admin_all: 'แจกทั้งเซิร์ฟ', admin_take: 'Admin ยึดคืน', gather: 'เก็บวัตถุดิบ', autosell: 'ขายอัตโนมัติ', rune: 'ค่าหลอมรูน', rune_fuse: 'หลอมรูน', craft: 'คราฟต์', event: 'แลกของอีเวนต์', other: 'อื่นๆ' };
 const src = (k) => SRC[k] || k;
 const KIND = { login: 'เข้าเกม', logout: 'ออกเกม', register: 'สมัครบัญชี', login_fail: 'รหัสผิด', gold: 'ทอง', item: 'ไอเทม', farm: 'ฟาร์ม', trade: 'เทรด', enhance: 'ตีบวก', capture: 'จับ Kin', discard: 'ทิ้งของ',
   vendor_open: 'เปิดแผง', vendor_buy: 'ซื้อจากแผง', vendor_close: 'ปิดแผง', guild_create: 'ตั้งกิลด์', gm: 'คำสั่ง GM', ban: 'แบน (GM)', admin: 'Admin', admin_login: 'Admin เข้าระบบ', admin_login_fail: 'Admin เข้าไม่สำเร็จ' };
@@ -165,7 +165,7 @@ function describe(r) {
   switch (r.kind) {
     case 'gold': return [sign(r.amount), ' ทอง · ', src(d.src), r.item ? ` · ${itemName(r.item)}${d.n ? ' ×' + d.n : ''}` : '', d.bal !== undefined ? ` · คงเหลือ ${fmt(d.bal)}` : '', d.offline ? ' (ออฟไลน์)' : ''];
     case 'item': return [sign(r.amount), ' ', itemName(r.item), d.p ? ' +' + d.p : '', ' · ', src(d.src), d.offline ? ' (ออฟไลน์)' : ''];
-    case 'farm': return [`ล่า ${fmt(d.kills)} ตัวใน ${d.mins} นาที · `, sign(r.amount), ' ทอง', Object.keys(d.items || {}).length ? ' · ' + Object.entries(d.items).map(([k, n]) => `${itemName(k)} ×${n}`).join(', ') : '', d.map ? ` · ${d.map}` : ''];
+    case 'farm': return [`ล่า ${fmt(d.kills)} ตัวใน ${d.mins} นาที · `, sign(r.amount), ' ทอง', d.sold ? ` · ขายอัตโนมัติ ${d.sold} ชิ้น` : '', Object.keys(d.items || {}).length ? ' · ' + Object.entries(d.items).map(([k, n]) => `${itemName(k)} ×${n}`).join(', ') : '', d.map ? ` · ${d.map}` : ''];
     case 'trade': return [`ให้: ${offer(d.gave || {})} ⇄ ได้: ${offer(d.got || {})}`];
     case 'enhance': return [`${r.item} +${d.from} → +${d.to} `, el('span', { class: 'tag ' + (d.ok ? 'ok' : 'bad'), text: d.ok ? 'สำเร็จ' : 'ล้มเหลว' }), d.gold ? ` · ใช้ ${fmt(d.gold)} ทอง ${d.stones} หิน` : ''];
     case 'capture': return [`จับ ${r.item}${d.star ? ' 🌟' : ''}`];

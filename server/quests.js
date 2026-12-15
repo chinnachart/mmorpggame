@@ -6,14 +6,14 @@
 // `prev` chains quests; `lvl` is the minimum level; `tier` sets the job tier on completion.
 export const QUESTS = {
   // ---------------- Chapter 1: The Glowing Cavern
-  c1_1: { ch: 1, name: 'A New Light', giver: 'n1', turnin: 'n2', lvl: 1, obj: { talk: 'n2' },
-    text: 'The village has been uneasy since the cavern began to glow. Go and greet Nurse Pia — she looks after every traveller here.',
-    done: 'Oh, a new face! Elder Tomo sent you? Take these, the meadow is not as gentle as it looks.',
+  c1_1: { ch: 1, name: 'A New Light', giver: 'n1', turnin: 'n1', lvl: 1, obj: { talk: 'n1' },
+    text: 'The village has been uneasy since the cavern began to glow. I heal every traveller for free — come back to me whenever you are hurt. First, take these supplies.',
+    done: 'There you go. Be careful, the meadow is not as gentle as it looks.',
     reward: { exp: 20, gold: 20, items: [['hp_potion', 3]] } },
-  c1_2: { ch: 1, name: 'Bouncing Trouble', giver: 'n2', turnin: 'n2', lvl: 1, prev: 'c1_1', obj: { kill: 'jellopop', n: 5 },
+  c1_2: { ch: 1, name: 'Bouncing Trouble', giver: 'n1', turnin: 'n1', lvl: 1, prev: 'c1_1', obj: { kill: 'jellopop', n: 5 },
     text: 'Jellopops keep bouncing into the village gardens. Could you calm down five of them in Whisperleaf Meadow?',
     done: 'Thank you! The gardens are safe again.', reward: { exp: 60, gold: 40 } },
-  c1_3: { ch: 1, name: 'Spores for Medicine', giver: 'n2', turnin: 'n2', lvl: 3, prev: 'c1_2', obj: { collect: 'cap_spore', n: 3 },
+  c1_3: { ch: 1, name: 'Spores for Medicine', giver: 'n1', turnin: 'n1', lvl: 3, prev: 'c1_2', obj: { collect: 'cap_spore', n: 3 },
     text: 'My medicine needs Cap Spores. Caplings in the meadow carry them — bring me three.',
     done: 'Perfect, these will make strong tea.', reward: { exp: 100, gold: 60, items: [['mp_potion', 3]] } },
   c1_4: { ch: 1, name: 'Thorns in the East', giver: 'n1', turnin: 'n1', lvl: 6, prev: 'c1_3', obj: { kill: 'thornboar', n: 3 },
@@ -40,7 +40,7 @@ export const QUESTS = {
   d_4: { ch: 1, name: 'Walking Boulders', giver: 'n1', turnin: 'n1', lvl: 15, prev: 'd_3', obj: { kill: 'geode_brute', n: 8 },
     text: 'Deeper in the hollow, Geode Brutes smash everything in their way. Stop eight of them before they reach the tunnel.',
     done: 'Brutes do not gather on their own. Something is calling them.', reward: { exp: 2000, gold: 350 } },
-  d_5: { ch: 1, name: 'Hearts of Stone', giver: 'n4', turnin: 'n4', lvl: 16, prev: 'd_4', obj: { collect: 'geode_heart', n: 4 },
+  d_5: { ch: 1, name: 'Hearts of Stone', giver: 'n3', turnin: 'n3', lvl: 16, prev: 'd_4', obj: { collect: 'geode_heart', n: 4 },
     text: 'Geode Hearts hum when their queen is near. Bring me four and I can tell where she hides.',
     done: 'They all point north... to a nest. The Hollow Matriarch!', reward: { exp: 2400, gold: 400, items: [['seal_crystal', 3]] } },
   d_6: { ch: 1, name: 'The Hollow Matriarch', giver: 'n1', turnin: 'n1', lvl: 18, prev: 'd_5', obj: { kill: 'matriarch', n: 1 },
@@ -49,13 +49,13 @@ export const QUESTS = {
     reward: { exp: 4500, gold: 900, items: [['upgrade_stone', 5]] } },
 
   // ---------------- side quests
-  s_craft: { side: true, name: 'First Craft', giver: 'n4', turnin: 'n4', lvl: 2, obj: { collect: 'copper_ore', n: 3 },
+  s_craft: { side: true, name: 'First Craft', giver: 'n3', turnin: 'n3', lvl: 2, obj: { collect: 'copper_ore', n: 3 },
     text: 'Copper Veins sparkle in the meadow. Tap one to mine it, then bring me three Copper Ore and I will show you how crafting works.',
     done: 'Lovely ore! Here — take some herbs too. Gather, then craft with me any time.', reward: { exp: 80, gold: 30, items: [['sunpetal', 2], ['jelly_gel', 2]] } },
-  s_fish: { side: true, name: 'Pond Supper', giver: 'n4', turnin: 'n4', lvl: 2, obj: { collect: 'minnow', n: 3 },
+  s_fish: { side: true, name: 'Pond Supper', giver: 'n3', turnin: 'n3', lvl: 2, obj: { collect: 'minnow', n: 3 },
     text: 'Stand by the meadow pond and tap the water to fish. Three Minnows, please — my Kin is hungry!',
     done: 'Hehe, thank you!', reward: { exp: 80, gold: 30, items: [['kin_treat', 1]] } },
-  s_isle: { side: true, name: 'Island in the Sky', giver: 'n5', turnin: 'n5', lvl: 5, obj: { visit: 'isle' },
+  s_isle: { side: true, name: 'Island in the Sky', giver: 'n1', turnin: 'n1', lvl: 5, obj: { visit: 'isle' },
     text: 'Every adventurer may claim a Sky Isle. Fly there with me once, then come back and tell me what you think.',
     done: 'Beautiful, isn\'t it? Here, a chair to get you started.', reward: { exp: 100, items: [['wood_chair', 1], ['sky_seed', 3]] } },
 
