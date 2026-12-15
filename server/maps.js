@@ -2,13 +2,14 @@
 // so the server and the tests always see the same layout.
 
 // ground codes
-export const G = { GRASS: 0, DIRT: 1, WATER: 2, STONE: 3, FLOWER: 4, CAVE: 5, CHASM: 6, SAND: 7, SOIL: 8, VOID: 9, SNOW: 10 };
+export const G = { GRASS: 0, DIRT: 1, WATER: 2, STONE: 3, FLOWER: 4, CAVE: 5, CHASM: 6, SAND: 7, SOIL: 8, VOID: 9, SNOW: 10, ASH: 11, ICE: 12, GLOOM: 13, STORM: 14, ABYSS: 15, ASTRAL: 16 };
 // object codes: 1-5 scenery, 6-9 gathering nodes, 10 pillar, 20-27 furniture, 30-31 crops
 export const O = {
   NONE: 0, TREE: 1, ROCK: 2, WALL: 3, LAMP: 4, CRYSTAL: 5,
   COPPER: 6, SILVER: 7, HERB: 8, STARSTONE: 9, PILLAR: 10,
   RUG: 26, SPROUT: 30, CROP: 31,
 };
+import { ZONES } from './endgame.js';
 export const WALKABLE_OBJ = new Set([O.NONE, O.RUG]);
 
 function rng(seed) {
@@ -54,7 +55,7 @@ function makeTown() {
     ],
     npcs: [
       // three villagers do everything: each has several roles and the talk menu lists them
-      { id: 'n1', name: 'Elder Tomo', kind: 'shop', roles: ['shop', 'healer', 'isle', 'event'], shop: 'general', shop2: 'furniture', fest: 'lantern', x: 12.5, y: 13.5,
+      { id: 'n1', name: 'Elder Tomo', kind: 'shop', roles: ['shop', 'healer', 'isle', 'event', 'travel'], shop: 'general', shop2: 'furniture', fest: 'lantern', x: 12.5, y: 13.5,
         look: { job: 'mage', hair: '#d8d8d8', body: '#6b4fa0' },
         text: 'Welcome, traveller! I heal the weary, sell potions and Kin Eggs, and my airship flies to your own Sky Isle.' },
       { id: 'n3', name: 'Smith Garo', kind: 'shop', roles: ['shop', 'craft', 'rune'], shop: 'smith', x: 12.5, y: 19.5, look: { job: 'swordsman', hair: '#c2602a', body: '#5a4a3a' },
@@ -231,7 +232,8 @@ function makeHighlands() {
   rect(ground, 21, 30, 2, 14, G.DIRT);
   rect(ground, 17, 32, 10, 6, G.STONE); // camp
   rect(ground, 21, 12, 2, 18, G.DIRT);
-  border(obj, w, h, [[21, 43], [22, 43]], O.ROCK);
+  rect(ground, 23, 20, 21, 2, G.DIRT); // road east to the Emberwaste
+  border(obj, w, h, [[21, 43], [22, 43], [43, 20], [43, 21]], O.ROCK);
   for (let j = 1; j < h - 1; j++) for (let i = 1; i < w - 1; i++) {
     if (ground[j][i] !== G.GRASS && ground[j][i] !== G.SNOW && ground[j][i] !== G.FLOWER) continue;
     if (i > 15 && i < 28 && j > 30) continue;
@@ -245,7 +247,7 @@ function makeHighlands() {
   return {
     id: 'highlands', name: 'Starfall Highlands', w, h, ground, obj, safe: false, minLvl: 25,
     spawn: { x: 21.5, y: 41.5 },
-    portals: portal2(21, 43, 1, 0, 'town', 15.5, 1.5, 1, 0),
+    portals: [...portal2(21, 43, 1, 0, 'town', 15.5, 1.5, 1, 0), ...portal2(43, 20, 0, 1, ZONES[0].id, 23.5, 45.5, 1, 0, { minLvl: ZONES[0].minLvl })],
     npcs: [
       { id: 'h1', name: 'Skykeeper Ren', kind: 'shop', shop: 'sky', x: 19.5, y: 34.5, look: { job: 'archer', hair: '#e8f0ff', body: '#4a5ab0' },
         text: 'Few climb this high. Stars fall here every night — and something feeds on them.' },
@@ -255,6 +257,58 @@ function makeHighlands() {
       { type: 'cliff_golem', count: 6, area: [26, 14, 14, 12] },
       { type: 'sky_wyvern', count: 6, area: [4, 4, 14, 12] },
       { type: 'starfall_drake', count: 1, area: [21, 6, 2, 2] },
+    ],
+  };
+}
+
+// High-level zones (endgame.js): one generated field per zone, chained south → north.
+// South gate leads back, north gate leads on (level-locked); six hunting grounds and a boss lair in the north-east.
+const ZW = 48, ZH = 48;
+function makeZone(z, idx) {
+  const w = ZW, h = ZH, r = rng(z.seed);
+  const ground = grid(w, h, z.ground), obj = grid(w, h, O.NONE);
+  const blobs = Array.from({ length: 4 }, () => [6 + r() * 36, 8 + r() * 30, 2 + r() * 2.5, 1.5 + r() * 2]);
+  const lair = [39, 7], road = (i) => i >= 22 && i <= 25;
+  for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) {
+    if (r() < 0.12) ground[j][i] = z.alt;
+    if (road(i) || Math.hypot(i - lair[0], j - lair[1]) < 7 || (j > 38 && i > 16 && i < 31) || (i >= 26 && i <= 36 && j >= 8 && j <= 16)) continue;
+    for (const [bx, by, rx, ry] of blobs) { const a = (i - bx) / rx, b = (j - by) / ry; if (a * a + b * b < 1) ground[j][i] = z.hazard; }
+  }
+  rect(ground, 23, 0, 2, h, G.DIRT);               // the road north
+  rect(ground, 18, 40, 12, 5, G.STONE);            // camp
+  rect(ground, 25, 6, 10, 2, G.DIRT);              // path to the lair
+  const next = ZONES[idx + 1];
+  border(obj, w, h, [[23, h - 1], [24, h - 1], ...(next ? [[23, 0], [24, 0]] : [])], z.obstacle === O.TREE ? O.TREE : O.ROCK);
+  for (let j = 1; j < h - 1; j++) for (let i = 1; i < w - 1; i++) {
+    const g = ground[j][i];
+    if (g === z.hazard || g === G.DIRT || g === G.STONE && z.alt !== G.STONE) continue;
+    if (road(i) || Math.hypot(i - lair[0], j - lair[1]) < 6 || (j > 38 && i > 16 && i < 31)) continue;
+    const v = r();
+    if (v < 0.045) obj[j][i] = z.obstacle;
+    else if (v < 0.06) obj[j][i] = O.ROCK;
+  }
+  const prev = idx ? ZONES[idx - 1].id : 'highlands';
+  const [m1, m2, m3, m4, m5, m6] = z.mobs.map((m) => m[0]);
+  return {
+    id: z.id, name: z.name, w, h, ground, obj, safe: false, minLvl: z.minLvl, dark: z.dark, zone: idx + 1,
+    spawn: { x: 23.5, y: 45.5 },
+    portals: [
+      ...(idx ? portal2(23, h - 1, 1, 0, prev, 23.5, 1.5, 1, 0) : portal2(23, h - 1, 1, 0, prev, 41.5, 20.5, 0, 1)),
+      ...(next ? portal2(23, 0, 1, 0, next.id, 23.5, 45.5, 1, 0, { minLvl: next.minLvl }) : []),
+    ],
+    npcs: [
+      { id: 'z' + (idx + 1), name: ['Scout Ifa', 'Trapper Halle', 'Warden Moss', 'Rider Quill', 'Seeker Vane', 'Oracle Sena'][idx], kind: 'shop', roles: ['shop', 'travel'], shop: 'camp', x: 20.5, y: 42.5,
+        look: { job: ['archer', 'archer', 'swordsman', 'archer', 'mage', 'cleric'][idx], hair: '#e8e0d0', body: ['#b0522a', '#4a8ab0', '#3a5a3a', '#b09a2a', '#4a3a70', '#c8b070'][idx] },
+        text: `${z.name}: monsters here are level ${z.lvl[0]}–${z.lvl[1]}. ${z.boss[1]} waits in the north-east.` },
+    ],
+    spawns: [
+      { type: m1, count: 7, area: [3, 28, 17, 9] },
+      { type: m2, count: 7, area: [28, 28, 17, 9] },
+      { type: m3, count: 6, area: [3, 16, 17, 10] },
+      { type: m4, count: 6, area: [28, 16, 17, 10] },
+      { type: m5, count: 6, area: [3, 3, 17, 11] },
+      { type: m6, count: 5, area: [27, 9, 8, 6] },
+      { type: z.boss[0], count: 1, area: [38, 6, 2, 2] },
     ],
   };
 }
@@ -280,6 +334,22 @@ export function makeIsle(ownerKey, ownerName, isle) {
   };
 }
 
+// A dungeon arena: a walled hall with pillars. Monsters arrive in the north half, the way out is the south door.
+export function buildArena(instId, d, exit) {
+  const w = 28, h = 28, r = rng(instId.length * 97 + d.ground);
+  const ground = grid(w, h, d.ground), obj = grid(w, h, O.NONE);
+  for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) if (r() < 0.14) ground[j][i] = d.alt;
+  rect(ground, 12, 20, 4, 8, G.STONE);
+  border(obj, w, h, [[13, h - 1], [14, h - 1]], O.WALL);
+  for (const [x, y] of [[5, 5], [22, 5], [5, 18], [22, 18], [9, 12], [18, 12]]) obj[y][x] = O.PILLAR;
+  return addBlocked({
+    id: instId, name: d.name, w, h, ground, obj, safe: false, dark: !!d.dark, instance: true,
+    spawn: { x: 14, y: 24.5 },
+    portals: portal2(13, h - 1, 1, 0, 'town', exit.x, exit.y, 0.6, 0),
+    npcs: [], spawns: [],
+  });
+}
+
 export function addBlocked(m) {
   m.blocked = (x, y) => {
     const i = Math.floor(x), j = Math.floor(y);
@@ -293,6 +363,7 @@ export function addBlocked(m) {
 
 export function buildMaps() {
   const maps = { town: makeTown(), meadow: makeMeadow(), cave: makeCave(), depths: makeDepths(), highlands: makeHighlands() };
+  ZONES.forEach((z, i) => { maps[z.id] = makeZone(z, i); });
   for (const m of Object.values(maps)) addBlocked(m);
   return maps;
 }

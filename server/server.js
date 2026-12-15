@@ -7,12 +7,13 @@ import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { WebSocketServer } from 'ws';
 import {
-  TICK_MS, INV_SLOTS, STACK_MAX, PARTY_MAX, GUILD_COST, RACES, JOBS, jobName, jobNames, skillsOf, TIER_MULT, ITEMS, SHOPS, STARTER_WEAPON, RUNE_KINDS, RUNE_MAX, RUNE_FUSE, RUNE_SLOT_LVL, runeFuseCost, runeBonus, relicFx, BANK_SLOTS, REBIRTH,
+  TICK_MS, INV_SLOTS, STACK_MAX, PARTY_MAX, GUILD_COST, RACES, JOBS, jobName, jobNames, skillsOf, TIER_MULT, ITEMS, SHOPS, STARTER_WEAPON, RUNE_KINDS, RUNE_MAX, RUNE_FUSE, RUNE_SLOT_LVL, runeFuseCost, runeBonus, relicFx, BANK_SLOTS, REBIRTH, rebirthLvl, SOUL_PERKS, SOUL_RESET_COST, CATCHUP, SEAL_SHOP,
   ELEMENTS, elMult, SETS, setBonus, BAG_STEP, BAG_COSTS, KIN_BOX, DEX_GROUPS, SHINY_RATE, MISSIONS, MISSION_BONUS, WORLD_BOSS,
   RECIPES, LIFE, lifeExpToNext, NODES, FISHING, MOBS, DOLLS, DOLL_TIME, KINS, KIN_EVOLVE, KIN_AI_DEFAULT,
-  expToNext, kinExpToNext, EVENTS, DAILY, ITEM_ALIASES, WEAPON_IDS, WEAPON_LOOK, ARMOR_LOOK,
+  expToNext, kinExpToNext, MOB_VARIANTS, dungeonStats, EVENTS, DAILY, ITEM_ALIASES, WEAPON_IDS, WEAPON_LOOK, ARMOR_LOOK,
 } from './data.js';
-import { G, O, buildMaps, buildRuins, makeIsle, addBlocked } from './maps.js';
+import { G, O, buildMaps, buildRuins, buildArena, makeIsle, addBlocked } from './maps.js';
+import { ZONES, DUNGEONS, DUNGEON_MAX_LVL } from './endgame.js';
 import { QUESTS, questState, questReady, questProgress, countItem } from './quests.js';
 import { openDb } from './db.js';
 import { createCloud } from './cloud.js';
@@ -134,7 +135,7 @@ function stats(p) {
     aspd: j.aspd * r.aspd * buffMult(p, 'aspd') * (d.aspd || 1) / (1 + 0.015 * agi) / (1 + rb.aspd),
     speed: 3.6 * r.speed * buffMult(p, 'speed') * (d.speed || 1) * Math.min(1.2, 1 + 0.002 * agi),
     crit: Math.min(0.6, 0.08 + 0.004 * dex + rb.crit + (rf.crit || 0)),
-    critM: rf.critM || 1.6,
+    critM: (rf.critM || 1.6) + SOUL_PERKS.crit.per * (p.soul?.crit || 0),
     power: 1 + 0.01 * int + (rf.power || 0), // skills and heals
   };
 }
@@ -249,7 +250,7 @@ function charRecord(p) {
     extra: {
       branch: p.branch, bagX: p.bagX, kins: p.kins, dex: p.dex, dexR: p.dexR, dm: p.dm,
       tier: p.tier, life: p.life, quests: p.quests, qdone: p.qdone, guild: p.guild, isle: p.isle,
-      daily: p.daily, muteUntil: p.muteUntil, stp: p.stp, eqp: p.eqp, look: p.look, runes: p.runes, as: p.as, rb: p.rb, peak: p.peak, bank: p.bank,
+      daily: p.daily, muteUntil: p.muteUntil, stp: p.stp, eqp: p.eqp, look: p.look, runes: p.runes, as: p.as, rb: p.rb, peak: p.peak, bank: p.bank, dg: p.dg, soul: p.soul,
     },
   };
 }
@@ -275,8 +276,10 @@ function spawnMob(map, sp) {
     id: 'm' + nextId++, type: sp.type, map: map.id, x, y, hx: x, hy: y, dir: 1,
     hp: def.hp, maxHp: def.hp, target: null, cd: 0, wander: rand(1, 4), goal: null, sp, slowUntil: 0, slow: 1,
   };
+  // dungeon monsters carry their own numbers, scaled to the dungeon's level
+  if (sp.st) { m.def = Object.assign(Object.create(def), sp.st); m.hp = m.maxHp = sp.st.hp; }
   // star-touched: a rare, tougher, more rewarding monster (and a prize to capture)
-  if (sp.shiny || (!def.boss && !sp.event && Math.random() < SHINY_RATE)) { m.sh = 1; m.hp = m.maxHp = def.hp * 2; }
+  if (sp.shiny || (!def.boss && !sp.event && !sp.st && Math.random() < SHINY_RATE)) { m.sh = 1; m.hp = m.maxHp = def.hp * 2; }
   mobs.set(m.id, m);
   return m;
 }
@@ -387,6 +390,93 @@ function getRuins(p) {
   if (!maps[id]) { maps[id] = buildRuins(id); spawnAll(maps[id]); }
   return maps[id];
 }
+// ---------------------------------------------------------------- dungeons (endgame.js): waves in a private arena
+const dgToday = (p) => { const d = dayStr(new Date()); if (!p.dg || p.dg.d !== d) p.dg = { d, n: {} }; return p.dg; };
+const dgLeft = (p, kind) => Math.max(0, DUNGEONS[kind].daily - (dgToday(p).n[kind] || 0));
+const dgPlayers = (map) => [...players.values()].filter((o) => o.map === map.id);
+function dgSay(map, text) { for (const o of dgPlayers(map)) sysMsg(o, text); }
+function closeDungeon(id) {
+  delete maps[id]; delete fxByMap[id];
+  for (const mob of [...mobs.values()]) if (mob.map === id) mobs.delete(mob.id);
+}
+function enterDungeon(p, kind) {
+  const d = DUNGEONS[kind];
+  if (!d || p.dead || p.link) return;
+  if (effLvl(p) < d.minLvl) return sysMsg(p, `🔒 ${d.th} เปิดที่ Lv ${d.minLvl} · ${d.name} opens at level ${d.minLvl}.`);
+  const party = p.party && parties.get(p.party);
+  const id = `dg:${kind}#` + (party ? 'p' + party.id : p.id);
+  if (maps[id] && (maps[id].dg.done || !dgPlayers(maps[id]).length)) closeDungeon(id); // a finished or abandoned run: start over
+  let map = maps[id];
+  if (!map || !map.dg.paid.has(p.key)) {
+    if (dgLeft(p, kind) <= 0) return sysMsg(p, `วันนี้เข้า ${d.th} ครบ ${d.daily} รอบแล้ว กลับมาใหม่พรุ่งนี้ · No entries left today for ${d.name}.`);
+  }
+  if (!map) {
+    const lvl = Math.min(DUNGEON_MAX_LVL, Math.max(d.minLvl, effLvl(p))) + (d.lvlAdd || 0);
+    map = maps[id] = buildArena(id, d, maps.town.spawn);
+    map.dg = { kind, lvl, wave: -1, done: false, paid: new Set(), until: d.time ? clock() + d.time : 0 };
+    if (d.time) setTimeout(() => { if (maps[id] === map && !map.dg.done) dungeonEnd(map, false); }, d.time * 1000);
+    setTimeout(() => { if (maps[id] === map) dungeonWave(map); }, 4000);
+  }
+  if (!map.dg.paid.has(p.key)) { map.dg.paid.add(p.key); dgToday(p).n[kind] = (p.dg.n[kind] || 0) + 1; markSave(p); }
+  enterMap(p, id);
+  sysMsg(p, `${d.icon} ${d.th} · ${d.name} (Lv ${map.dg.lvl}) — ${d.about}. เหลือ ${dgLeft(p, kind)}/${d.daily} รอบวันนี้${d.time ? ` · เวลา ${Math.round(d.time / 60)} นาที` : ''}`);
+  audit.add('dungeon', p.key, { item: kind, amount: map.dg.lvl, data: { left: dgLeft(p, kind) } });
+}
+function dungeonWave(map) {
+  const g = map.dg, d = DUNGEONS[g.kind];
+  g.wave++;
+  const wave = d.waves[g.wave];
+  if (!wave) return dungeonEnd(map, true);
+  for (const [type, count] of wave) {
+    const sp = { type, count, area: MOBS[type].boss ? [12, 7, 4, 4] : [4, 3, 20, 13], noRespawn: true, st: dungeonStats(type, g.lvl) };
+    for (let i = 0; i < count; i++) spawnMob(map, sp);
+  }
+  dgSay(map, `${d.icon} เวฟ ${g.wave + 1}/${d.waves.length}: ${wave.map(([t, n]) => `${MOBS[t].name}${n > 1 ? ' ×' + n : ''}`).join(', ')}`);
+}
+function dungeonKill(map) {
+  const g = map.dg;
+  if (g.done || g.next) return;
+  for (const mob of mobs.values()) if (mob.map === map.id) return; // wave still standing
+  g.next = true;
+  setTimeout(() => { g.next = false; if (maps[map.id] === map && !g.done) dungeonWave(map); }, 2500);
+}
+// rune level from a cleared Rune Sanctum: II below Lv 45, III above; 15% one level higher, 3% two higher
+function sanctumRuneLvl(lvl) {
+  const r = Math.random();
+  return Math.min(RUNE_MAX, (lvl >= 45 ? 3 : 2) + (r < 0.03 ? 2 : r < 0.18 ? 1 : 0));
+}
+function dungeonEnd(map, cleared) {
+  const g = map.dg, d = DUNGEONS[g.kind];
+  if (g.done) return;
+  g.done = true;
+  for (const mob of [...mobs.values()]) if (mob.map === map.id) { mobs.delete(mob.id); fx(map.id, { k: 'die', id: mob.id }); }
+  if (!cleared) return dgSay(map, `⌛ หมดเวลา! ${d.th} ปิดแล้ว ออกทางประตูทิศใต้ · Time is up. Leave through the south door.`);
+  const base = Math.round(60 * Math.pow(1.03, g.lvl - 45)); // same gold growth as monsters
+  for (const o of dgPlayers(map)) {
+    const got = [];
+    if (g.kind === 'gold') { const gold = Math.round(base * 150 * rate('gold')); addGold(o, gold, 'dungeon', 'gold'); got.push(`+${gold} gold`); }
+    if (g.kind === 'rune') {
+      const kinds = Object.keys(RUNE_KINDS);
+      for (let i = 0; i < 2; i++) {
+        const l = sanctumRuneLvl(g.lvl), id = `rune_${kinds[randi(0, kinds.length - 1)]}_${l}`;
+        if (giveOrDrop(o, id, 1, 'dungeon')) got.push(`${ITEMS[id].icon} ${ITEMS[id].name}`);
+        if (l >= 4) broadcast({ t: 'chat', sys: true, text: `🔮 ${o.name} ได้รูนหายาก ${ITEMS[id].name} จาก ${d.th}!` });
+      }
+    }
+    if (g.kind === 'boss') {
+      const gold = Math.round(base * 60 * rate('gold')); addGold(o, gold, 'dungeon', 'boss'); got.push(`+${gold} gold`);
+      const seals = 2 + (Math.random() < 0.25 ? 1 : 0), stones = randi(4, 7);
+      if (giveOrDrop(o, 'tyrant_seal', seals, 'dungeon')) got.push(`🔱 Tyrant Seal ×${seals}`);
+      if (giveOrDrop(o, 'upgrade_stone', stones, 'dungeon')) got.push(`💠 Upgrade Stone ×${stones}`);
+    }
+    mission(o, 'boss');
+    sysMsg(o, `🏆 เคลียร์ ${d.th} แล้ว! รางวัล: ${got.join(', ')} · ออกทางประตูทิศใต้ได้เลย`);
+    audit.add('dungeon_clear', o.key, { item: g.kind, amount: g.lvl });
+    markSave(o);
+  }
+  fx(map.id, { k: 'lvl', id: dgPlayers(map)[0]?.id });
+}
+
 // close instances and isles that have been empty for a while
 setInterval(() => {
   const t = clock();
@@ -474,7 +564,7 @@ function gainLife(p, skill, amount) {
 // basic attack: very quick, light hits (8x the original swings at 15% damage each)
 const BASIC_SPEED = 0.5, BASIC_DMG = 0.6, BASIC_DEF = 1; // one basic hit every ~0.5 s
 function damageMob(p, m, mult, opts = {}) {
-  const def = MOBS[m.type];
+  const def = m.def || MOBS[m.type];
   const ps = p.stp ? stats(p) : null; // players have stat points; Kins borrow their owner's attack
   const atk = opts.atk ?? ps.atk;
   const crit = Math.random() < (ps ? ps.crit : 0.08);
@@ -482,7 +572,7 @@ function damageMob(p, m, mult, opts = {}) {
   if (m.owner && m.owner !== p.id) return; // a trial opponent can only be fought by its challenger
   const em = elMult(playerEl(p), def.el);
   const rf = ps && opts.atk === undefined ? relicFx(p.eq) : {}; // relics work on the player's own hits, not the Kin's
-  const dmg = Math.max(1, Math.round((atk * mult * rand(0.9, 1.1) * (crit ? (ps ? ps.critM : 1.6) : 1) - def.def * 0.6 * (opts.defMult ?? 1)) * em * (def.boss ? 1 + (rf.boss || 0) : 1)));
+  const dmg = Math.max(1, Math.round((atk * mult * rand(0.9, 1.1) * (crit ? (ps ? ps.critM : 1.6) : 1) - def.def * 0.6 * (opts.defMult ?? 1)) * em * (def.boss ? 1 + (rf.boss || 0) + (ps && opts.atk === undefined ? SOUL_PERKS.boss.per * (p.soul?.boss || 0) : 0) : 1)));
   m.hp -= dmg;
   if (rf.leech && !p.dead && p.hp < ps.maxHp) p.hp = Math.min(ps.maxHp, p.hp + Math.max(1, Math.round(dmg * rf.leech)));
   if (!m.target) m.target = p.id;
@@ -498,14 +588,43 @@ function partyMembers(p) {
   return party ? party.members.map((id) => players.get(id)).filter(Boolean) : [p];
 }
 
+// ---------------------------------------------------------------- after rebirth: soul perks and EXP catch-up
+const soulSpent = (p) => Object.keys(SOUL_PERKS).reduce((n, k) => n + (p.soul?.[k] || 0), 0);
+const soulFree = (p) => Math.max(0, (p.rb || 0) - soulSpent(p));
+const catchUp = (p) => (p.rb && p.lvl < (p.peak || 0) ? Math.min(CATCHUP.max, 1 + CATCHUP.per * p.rb) : 1);
+function soulSpend(p, k) {
+  const perk = SOUL_PERKS[k];
+  if (!perk) return;
+  if (soulFree(p) <= 0) return sysMsg(p, 'ไม่มีแต้มวิญญาณเหลือ (ได้ 1 แต้มต่อการจุติ 1 ครั้ง) · No soul points left.');
+  p.soul = p.soul || {};
+  if ((p.soul[k] || 0) >= perk.max) return sysMsg(p, `${perk.th} เต็มระดับแล้ว · ${perk.name} is at its maximum.`);
+  p.soul[k] = (p.soul[k] || 0) + 1;
+  sysMsg(p, `${perk.icon} ${perk.th} ระดับ ${p.soul[k]}/${perk.max} · ${perk.name} ${p.soul[k]}`);
+  audit.add('soul', p.key, { item: k, amount: p.soul[k] });
+  markInv(p);
+}
+function soulReset(p) {
+  if (!soulSpent(p)) return;
+  if (p.gold < SOUL_RESET_COST) return sysMsg(p, `ต้องใช้ ${SOUL_RESET_COST} gold · You need ${SOUL_RESET_COST} gold.`);
+  addGold(p, -SOUL_RESET_COST, 'soulreset');
+  p.soul = {};
+  sysMsg(p, `🔄 คืนแต้มวิญญาณทั้งหมดแล้ว (−${SOUL_RESET_COST} gold) · Soul points refunded.`);
+  markInv(p);
+}
+// rune level a monster drops: I early on, II from the highlands, III in the deepest zones; bosses one better
+function runeLvlFor(def) {
+  let l = def.lvl >= 85 ? 3 : def.lvl >= 45 ? 2 : def.lvl >= 25 && Math.random() < 0.25 ? 2 : 1;
+  if (def.boss && def.lvl >= 15) l = Math.max(2, l + (def.lvl >= 45 ? 1 : 0));
+  return Math.min(RUNE_MAX, l);
+}
 function killMob(p, m) {
-  const def = MOBS[m.type];
+  const def = m.def || MOBS[m.type];
   if (!mobs.has(m.id)) return;
   mobs.delete(m.id);
   fx(m.map, { k: 'die', id: m.id });
   const rich = m.sh ? 3 : 1; // star-touched monsters give triple
   const rb = runeBonus(p.runes);
-  const gold = Math.round(randi(...def.gold) * rich * rate('gold') * (1 + rb.gold + (relicFx(p.eq).gold || 0)));
+  const gold = Math.round(randi(...def.gold) * rich * rate('gold') * (1 + rb.gold + (relicFx(p.eq).gold || 0) + SOUL_PERKS.gold.per * (p.soul?.gold || 0)));
   addGold(p, gold, 'mob');
   const loot = [`+${gold} gold`];
   let soldN = 0, soldGold = 0;
@@ -525,7 +644,7 @@ function killMob(p, m) {
   }
   // runes: a small chance from any monster, always from bosses; stronger monsters can drop level II
   if (!def.trial && (def.boss || Math.random() < Math.min(0.05, 0.015 + def.lvl * 0.001) * rate('drop'))) {
-    const kinds = Object.keys(RUNE_KINDS), id = `rune_${kinds[randi(0, kinds.length - 1)]}_${def.boss && def.lvl >= 15 ? 2 : def.lvl >= 25 && Math.random() < 0.25 ? 2 : 1}`;
+    const kinds = Object.keys(RUNE_KINDS), id = `rune_${kinds[randi(0, kinds.length - 1)]}_${runeLvlFor(def)}`;
     if (addItem(p, id, 1, 0, 'mob')) loot.push(`${ITEMS[id].icon} ${ITEMS[id].name}`);
     else sysMsg(p, `Your bag is full! ${ITEMS[id].name} was lost.`);
   }
@@ -538,7 +657,7 @@ function killMob(p, m) {
   if (def.trial) p.trialMob = null;
   if (def.world) worldBossFell(m, near);
   for (const o of near) {
-    gainExp(o, share * (1 + runeBonus(o.runes).exp + (relicFx(o.eq).exp || 0)));
+    gainExp(o, share * (1 + runeBonus(o.runes).exp + (relicFx(o.eq).exp || 0) + SOUL_PERKS.exp.per * (o.soul?.exp || 0)) * catchUp(o));
     if (!def.world) rollRelic(o, def);
     dexMark(o, m.type, 1);
     mission(o, 'hunt');
@@ -561,10 +680,11 @@ function killMob(p, m) {
   if (p.kin && p.kin.out && dist(p.kin, m) < 10) gainKinExp(p, Math.ceil(def.exp * 0.6));
   markSave(p);
   mobGone(m);
+  if (maps[m.map]?.dg) dungeonKill(maps[m.map]);
 }
 // forget a monster that died or was captured, and bring a new one back later
 function mobGone(m) {
-  const def = MOBS[m.type];
+  const def = m.def || MOBS[m.type];
   for (const o of players.values()) if (o.target === m.id) o.target = null;
   for (const o of players.values()) if (o.kin && o.kin.target === m.id) o.kin.target = null;
   if (!m.sp.noRespawn) setTimeout(() => { const map = maps[m.map]; if (map) spawnMob(map, m.sp); }, (m.sp.respawn || def.respawn || 12) * 1000);
@@ -587,7 +707,7 @@ function giveKin(p, kin) {
   p.kDirty = true; markSave(p);
 }
 function captureChance(p, m) {
-  const def = MOBS[m.type];
+  const def = m.def || MOBS[m.type];
   let c = 0.08 + 0.8 * (1 - Math.max(0, m.hp) / m.maxHp);
   if (def.boss) c *= 0.05;
   if (m.sh) c *= 0.6;
@@ -606,7 +726,7 @@ function capture(p, i) {
     }
     if (!m) return sysMsg(p, '🔷 ไม่มีมอนสเตอร์ที่จับได้อยู่ใกล้ๆ เข้าไปใกล้อีกหรือเลือกเป้าหมายก่อน · No monster close enough — target a monster first.');
   }
-  const def = MOBS[m.type];
+  const def = m.def || MOBS[m.type];
   if (!KINS[m.type] || m.owner) return sysMsg(p, `🔷 ${def.name} จับไม่ได้ · ${def.name} cannot be captured.`);
   if (dist(p, m) > 7) return sysMsg(p, '🔷 ไกลเกินไป เข้าไปใกล้อีก · Too far away.');
   if (!kinRoom(p)) return sysMsg(p, `🔷 Kin เต็มแล้ว (${KIN_BOX + 1} ตัว) ปล่อยบางตัวก่อนที่หน้าต่าง 🐾 · Your Kin box is full.`);
@@ -709,7 +829,7 @@ function rollRelic(o, def) {
 }
 function worldBossFell(m, near) {
   wb.mob = null;
-  const def = MOBS[m.type];
+  const def = m.def || MOBS[m.type];
   for (const id of m.hitters || []) {
     const o = players.get(id);
     if (!o) continue;
@@ -828,7 +948,7 @@ function bankAct(p, msg) {
 function rebirth(p, npc) {
   if (p.trade || p.dead || p.duel) return;
   if ((p.rb || 0) >= REBIRTH.max) return sysMsg(p, 'คุณจุติครบทุกครั้งแล้ว · You have been reborn as many times as one can.');
-  if (p.lvl < REBIRTH.lvl) return sysMsg(p, `ต้องถึง Lv ${REBIRTH.lvl} ก่อนจึงจะจุติได้ · Reach level ${REBIRTH.lvl} first.`);
+  if (p.lvl < rebirthLvl(p.rb)) return sysMsg(p, `ต้องถึง Lv ${rebirthLvl(p.rb)} ก่อนจึงจะจุติได้ · Reach level ${rebirthLvl(p.rb)} first.`);
   const from = p.lvl;
   p.peak = effLvl(p); p.rb = (p.rb || 0) + 1;
   p.lvl = 1; p.exp = 0; p.stp = Object.fromEntries(STAT_KEYS.map((k) => [k, 0]));
@@ -838,6 +958,7 @@ function rebirth(p, npc) {
   fx(p.map, { k: 'lvl', id: p.id });
   markInv(p);
   const pct = Math.round(REBIRTH.bonus * p.rb * 100);
+  sysMsg(p, `✨ ได้แต้มวิญญาณ 1 แต้ม — ใช้ได้ในหน้า 🧝 Character · EXP ×${catchUp(p)} จนกว่าจะกลับถึง Lv ${p.peak}`);
   sysMsg(p, `🌟 จุติครั้งที่ ${p.rb} สำเร็จ! กลับไปเริ่มที่ Lv 1 พร้อมพลังทุกอย่าง +${pct}% ถาวร อุปกรณ์ สกิล และช่องรูนยังใช้ได้เหมือนเดิม · Reborn! All powers +${pct}% for good.`);
   broadcast({ t: 'chat', sys: true, text: `🌟 ${p.name} จุติเป็นครั้งที่ ${p.rb}! · ${p.name} has been reborn (${p.rb})!` });
   send(p, { t: 'dialog', npc: npc.name, nid: npc.id, text: `A new life begins, ${p.name}. Your strength is now ${100 + pct}% of what it would be.`, opts: [] });
@@ -845,7 +966,7 @@ function rebirth(p, npc) {
 // ---------------------------------------------------------------- what bosses drop, with the chances as they are right now
 function bossInfo(p) {
   const pct = (c) => Math.min(1, c);
-  const list = Object.entries(MOBS).filter(([, d]) => d.boss && !d.trial).sort((a, b) => a[1].lvl - b[1].lvl).map(([type, d]) => {
+  const list = Object.entries(MOBS).filter(([, d]) => d.boss && !d.trial && !d.dungeon).sort((a, b) => a[1].lvl - b[1].lvl).map(([type, d]) => {
     const where = d.world ? WORLD_BOSS.map : [...Object.keys(maps), 'ruins'].find((id) => !maps[id] ? spawnsOf(id).some((sp) => sp.type === type) : !maps[id].instance && !maps[id].isle && spawnsOf(id).some((sp) => sp.type === type));
     const drops = [];
     for (let [id, c] of d.drops || []) {
@@ -866,7 +987,7 @@ function isSpareGear(p, it) {
 }
 function autoSellable(p, id) {
   const it = ITEMS[id];
-  if (!it || !it.sell) return false;
+  if (!it || !it.sell || it.keep) return false;
   if (it.type === 'equip') return !!p.as.gear && isSpareGear(p, it);
   if (it.type === 'mat') return !!p.as.mats && !Object.keys(p.quests).some((q) => QUESTS[q].obj.collect === id);
   return false;
@@ -1077,6 +1198,7 @@ function useSkill(p, i) {
 }
 
 // ---------------------------------------------------------------- items
+const invFull = (p) => p.inv.length >= bagCap(p);
 function useItem(p, i) {
   const slot = p.inv[i];
   if (!slot || p.dead || p.link) return;
@@ -1111,6 +1233,15 @@ function useItem(p, i) {
     takeFromSlot(p, i);
     fx(p.map, { k: 'puff2', x: r1(p.x), y: r1(p.y) });
     enterMap(p, 'town');
+    return;
+  }
+  if (u.cache === 'rune') {
+    if (invFull(p)) return sysMsg(p, 'กระเป๋าเต็ม · Your bag is full.');
+    takeFromSlot(p, i);
+    const r = Math.random(), l = r < 0.03 ? 5 : r < 0.25 ? 4 : 3, kinds = Object.keys(RUNE_KINDS), id = `rune_${kinds[randi(0, kinds.length - 1)]}_${Math.min(RUNE_MAX, l)}`;
+    giveOrDrop(p, id, 1, 'cache');
+    sysMsg(p, `🎁 เปิด Rune Cache ได้ ${ITEMS[id].icon} ${ITEMS[id].name}!`);
+    if (l >= 4) broadcast({ t: 'chat', sys: true, text: `🔮 ${p.name} เปิด Rune Cache ได้รูนหายาก ${ITEMS[id].name}!` });
     return;
   }
   if (u.doll) {
@@ -1222,15 +1353,16 @@ function enhance(p, msg) {
   takeItem(p, 'upgrade_stone', stones);
   addGold(p, -gold, 'enhance');
   const ok = Math.random() < ENH_RATE[plus];
-  let res;
+  let res, saved = false;
   if (ok) { setPlus(plus + 1); res = plus + 1; }
+  else if (plus >= ENH_SAFE && countItem(p, 'blessed_stone') > 0) { takeItem(p, 'blessed_stone', 1); res = plus; saved = true; }
   else if (plus >= ENH_SAFE) { setPlus(plus - 1); res = plus - 1; }
   else res = plus;
   clampVitals(p); markInv(p); markSave(p);
   audit.add('enhance', p.key, { item: it.name, amount: res, data: { from: plus, to: res, ok, stones, gold } });
   mission(p, 'enhance');
   send(p, { t: 'enhanced', ok, name: it.name, from: plus, to: res });
-  sysMsg(p, ok ? `🔨✨ Success! ${it.name} is now +${res}.` : plus >= ENH_SAFE ? `🔨💥 Failed… ${it.name} dropped to +${res}.` : `🔨💨 Failed… ${it.name} stays +${res}.`);
+  sysMsg(p, ok ? `🔨✨ Success! ${it.name} is now +${res}.` : saved ? `🔨🪬 พลาด… แต่ Blessed Stone แตกแทน ${it.name} ยังเป็น +${res} · Failed, but the Blessed Stone took the blow.` : plus >= ENH_SAFE ? `🔨💥 Failed… ${it.name} dropped to +${res}.` : `🔨💨 Failed… ${it.name} stays +${res}.`);
   if (ok && res >= 7) broadcast({ t: 'chat', sys: true, text: `🌟 ${p.name} enhanced ${it.name} to +${res}!` });
 }
 
@@ -1298,6 +1430,9 @@ function talkNpc(p, npc, quiet = false) {
   if (npc.shop2) opts.push({ k: 'shop2', label: '🪑 ร้านเฟอร์นิเจอร์ · Furniture shop' });
   if (does(npc, 'event')) opts.push({ k: 'event', label: '🏮 แลก Lantern Token · Exchange tokens' });
   if (does(npc, 'bank')) opts.push({ k: 'bank', label: '📦 เปิดคลังเก็บของ · Open storage' });
+  if (does(npc, 'travel') && effLvl(p) >= ZONES[0].minLvl) opts.push({ k: 'tv', label: '🧭 เดินทางไปโซนระดับสูง · Travel' });
+  if (does(npc, 'travel') && countItem(p, 'tyrant_seal') > 0) opts.push({ k: 'seal', label: `🔱 แลก Tyrant Seal (มี ${countItem(p, 'tyrant_seal')}) · Trade seals` });
+  if (does(npc, 'travel') && effLvl(p) >= 20) opts.push({ k: 'dg', label: '🏰 ดันเจี้ยน (ล่าบอส / หาเงิน / หารูน) · Dungeons' });
   if (does(npc, 'job')) {
     const next = (p.tier || 1) + 1;
     if (next === 2) text += ` Your path: ${pJob(p)} → ${jobName(p.job, 2, 'a')} or ${jobName(p.job, 2, 'b')} (Lv 20, three trials).`;
@@ -1305,7 +1440,7 @@ function talkNpc(p, npc, quiet = false) {
     else text = `You have walked every path, ${pJob(p, 3)}. There is nothing more I can teach you.`;
     if (questState(p, 'adv2') === 'ready') text = 'You have beaten my Phantom. Now choose the path you will walk — เลือกสายอาชีพของคุณ:';
     else if (p.quests.adv2) opts.push({ k: 'trial', label: '⚔️ เริ่มการทดสอบ: สู้กับร่างเงาของ Kael · Begin the duel' });
-    if ((p.rb || 0) < REBIRTH.max) opts.push({ k: 'rb', label: `🌟 จุติ (ครั้งที่ ${(p.rb || 0) + 1}/${REBIRTH.max}) — ต้อง Lv ${REBIRTH.lvl} · Rebirth` });
+    if ((p.rb || 0) < REBIRTH.max) opts.push({ k: 'rb', label: `🌟 จุติ (ครั้งที่ ${(p.rb || 0) + 1}/${REBIRTH.max}) — ต้อง Lv ${rebirthLvl(p.rb)} · Rebirth` });
     if ((p.tier || 1) >= 2) opts.push({ k: 'sw', label: `🔁 เปลี่ยนสายเป็น ${jobName(p.job, p.tier, p.branch === 'b' ? 'a' : 'b')} (${BRANCH_COST} gold)` });
   }
   // with only a shop and nothing else to say, open the shop right away
@@ -1320,14 +1455,52 @@ function openShop(p, npc, second = false) {
   send(p, { t: 'shop', npc: npc.name, text: npc.text, items, smith: key === 'smith' });
 }
 
+// places a guide can take you: the village and every high-level zone your level has opened
+function travelSpots(p) {
+  const l = effLvl(p);
+  return [{ id: 'town', name: maps.town.name, icon: '🏠', cost: 200 },
+    ...ZONES.map((z, i) => ({ id: z.id, name: `${z.name} (Lv ${z.lvl[0]}–${z.lvl[1]})`, icon: '⚔️', cost: 500 * (i + 1), min: z.minLvl })).filter((d) => l >= d.min)];
+}
 function npcOption(p, nid, k) {
   const npc = nearNpc(p, nid);
   if (!npc || typeof k !== 'string') return;
   if (k === 'shop' && npc.shop) return openShop(p, npc);
   if (k === 'shop2' && npc.shop2) return openShop(p, npc, true);
+  if (k === 'seal' && does(npc, 'travel')) {
+    const opts = SEAL_SHOP.map(([id, n]) => ({ k: 'seal:' + id, label: `${ITEMS[id].icon} ${ITEMS[id].name} — 🔱 ×${n}` }));
+    return send(p, { t: 'dialog', npc: npc.name, nid: npc.id, text: `คุณมี 🔱 Tyrant Seal ${countItem(p, 'tyrant_seal')} อัน (ได้จากการเคลียร์โถงทรราช)\n` + SEAL_SHOP.map(([id]) => `${ITEMS[id].icon} ${ITEMS[id].name}: ${ITEMS[id].desc}`).join('\n'), opts });
+  }
+  if (k.startsWith('seal:') && does(npc, 'travel')) {
+    const row = SEAL_SHOP.find(([id]) => id === k.slice(5));
+    if (!row) return;
+    if (countItem(p, 'tyrant_seal') < row[1]) return sysMsg(p, `ต้องใช้ 🔱 Tyrant Seal ${row[1]} อัน · You need ${row[1]} Tyrant Seals.`);
+    if (invFull(p)) return sysMsg(p, 'กระเป๋าเต็ม · Your bag is full.');
+    takeItem(p, 'tyrant_seal', row[1]);
+    giveOrDrop(p, row[0], 1, 'seal');
+    sysMsg(p, `🔱 แลกได้ ${ITEMS[row[0]].icon} ${ITEMS[row[0]].name}`);
+    return npcOption(p, nid, 'seal');
+  }
+  if (k === 'dg' && does(npc, 'travel')) {
+    const opts = Object.entries(DUNGEONS).map(([id, d]) => ({ k: 'dg:' + id, label: `${d.icon} ${d.th} · ${d.name} — Lv ${d.minLvl}+ · เหลือ ${dgLeft(p, id)}/${d.daily} รอบ` }));
+    const text = Object.values(DUNGEONS).map((d) => `${d.icon} ${d.th}: ${d.about}`).join('\n') + '\nมอนสเตอร์ปรับเลเวลตามคุณ เข้าพร้อมปาร์ตี้ได้ · Monsters match your level. Bring your party.';
+    return send(p, { t: 'dialog', npc: npc.name, nid: npc.id, text, opts });
+  }
+  if (k.startsWith('dg:') && does(npc, 'travel')) return enterDungeon(p, k.slice(3));
+  if (k === 'tv' && does(npc, 'travel')) {
+    const opts = travelSpots(p).filter((d) => d.id !== p.map).map((d) => ({ k: 'tv:' + d.id, label: `${d.icon} ${d.name} — ${d.cost} gold` }));
+    return send(p, { t: 'dialog', npc: npc.name, nid: npc.id, text: 'ไปที่ไหนดี? โซนจะเปิดเมื่อเลเวลถึง · Where to? Zones open as you level up.', opts });
+  }
+  if (k.startsWith('tv:') && does(npc, 'travel')) {
+    const d = travelSpots(p).find((x) => x.id === k.slice(3));
+    if (!d || d.id === p.map) return;
+    if (p.gold < d.cost) return sysMsg(p, `ทองไม่พอ ต้องใช้ ${d.cost} · Not enough gold.`);
+    addGold(p, -d.cost, 'travel');
+    sysMsg(p, `🧭 เดินทางไป ${d.name} (−${d.cost} gold)`);
+    return enterMap(p, d.id);
+  }
   if (k === 'bank' && does(npc, 'bank')) { p.bankAt = npc.id; return sendBank(p); }
   if (k === 'rb' && does(npc, 'job')) {
-    if (p.lvl < REBIRTH.lvl) return send(p, { t: 'dialog', npc: npc.name, nid: npc.id, text: `จุติได้เมื่อถึง Lv ${REBIRTH.lvl} (ตอนนี้ Lv ${p.lvl}) · Come back at level ${REBIRTH.lvl}.`, opts: [] });
+    if (p.lvl < rebirthLvl(p.rb)) return send(p, { t: 'dialog', npc: npc.name, nid: npc.id, text: `จุติครั้งที่ ${(p.rb || 0) + 1} ทำได้เมื่อถึง Lv ${rebirthLvl(p.rb)} (ตอนนี้ Lv ${p.lvl}) แต่ละครั้งต้องเลเวลสูงขึ้น ${REBIRTH.step} · Come back at level ${rebirthLvl(p.rb)}.`, opts: [] });
     const pct = Math.round(REBIRTH.bonus * 100);
     return send(p, { t: 'dialog', npc: npc.name, nid: npc.id, text: `จุติ = กลับไปเริ่ม Lv 1 ใหม่ แต้มสเตตัสถูกรีเซ็ต แลกกับ ATK / DEF / HP / MP +${pct}% ถาวรทุกครั้ง (สะสมได้ ${REBIRTH.max} ครั้ง) อาชีพ อุปกรณ์ ทอง สกิล รูน และ Kin อยู่ครบ · Rebirth returns you to level 1 for a lasting +${pct}% to every power.`, opts: [{ k: 'rb!', label: '🌟 ยืนยันจุติ · Yes, be reborn' }] });
   }
@@ -2332,7 +2505,7 @@ function gmCommand(p, cmd, args, rest) {
     }
     case 'gold': addGold(p, Math.round(Number(args[0]) || 0), 'gm'); markSave(p); return;
     case 'level': {
-      const l = Math.max(1, Math.min(99, Number(args[0]) || 1));
+      const l = Math.max(1, Math.min(120, Number(args[0]) || 1));
       p.lvl = l; p.exp = 0; const s = stats(p); p.hp = s.maxHp; p.mp = s.maxMp; p.qDirty = true; markSave(p);
       return sysMsg(p, `Level set to ${l}.`);
     }
@@ -2340,6 +2513,7 @@ function gmCommand(p, cmd, args, rest) {
     case 'worldboss': if (!wb.mob) spawnWorldBoss(); return;
     case 'lucky': p.lucky = !p.lucky; return sysMsg(p, `Lucky captures ${p.lucky ? 'on' : 'off'}.`); // every Seal Crystal succeeds
     case 'mission': for (const e of missionsFor(p).list) e.c = MISSIONS[e.id].n; p.qDirty = true; return;
+    case 'wave': { if (maps[p.map]?.dg) for (const m of [...mobs.values()]) if (m.map === p.map) killMob(p, m); return; } // clear the current dungeon wave
     case 'slay': { const m = mobs.get(p.target); if (m) m.hp = 1; return; } // leave the target at 1 HP
     case 'quest': { // /quest id : mark a quest (and what leads to it) as done
       for (let id = args[0]; QUESTS[id] && !p.qdone.includes(id); id = QUESTS[id].prev) { p.qdone.push(id); delete p.quests[id]; }
@@ -2499,6 +2673,8 @@ function handle(conn, msg) {
     case 'autoSell': setAutoSell(p, msg); break;
     case 'rune': runeAct(p, msg); break;
     case 'sortBag': sortBag(p); break;
+    case 'soul': soulSpend(p, String(msg.k)); break;
+    case 'soulReset': soulReset(p); break;
     case 'bank': bankAct(p, msg); break;
     case 'bossInfo': bossInfo(p); break;
     case 'mclaim': missionClaim(p, msg.k); break;
@@ -2703,6 +2879,8 @@ function login(conn, msg) {
   p.inv.cap = bagCap(p);
   if (BASE_EXP !== 1) setTimeout(() => { if (players.has(p.id)) sysMsg(p, `🎉 Open Beta: EXP ×${BASE_EXP} ตลอดช่วงเบต้า!`); }, 2500);
   p.rb = Math.max(0, Math.min(REBIRTH.max, Math.floor(x.rb) || 0)); p.peak = Math.max(0, Math.floor(x.peak) || 0);
+  p.soul = Object.fromEntries(Object.entries(SOUL_PERKS).map(([k, perk]) => [k, Math.max(0, Math.min(perk.max, Math.floor(x.soul?.[k]) || 0))]));
+  p.dg = x.dg && typeof x.dg.d === 'string' && x.dg.n && typeof x.dg.n === 'object' ? { d: x.dg.d, n: Object.fromEntries(Object.keys(DUNGEONS).map((k) => [k, Math.max(0, Math.floor(x.dg.n[k]) || 0)])) } : null;
   p.bank = (Array.isArray(x.bank) ? x.bank : []).map((s) => cleanSlot(fixId(s.id), s.n, s.p)).filter((s) => ITEMS[s.id] && s.n > 0).slice(0, BANK_SLOTS); p.bank.cap = BANK_SLOTS;
   // the old single-step job quest became the second of three trials
   if (p.quests.adv2 && !p.qdone.includes('adv2_2')) {
@@ -2722,10 +2900,10 @@ function login(conn, msg) {
   const okPos = c.map && maps[c.map] && !maps[c.map].instance && !maps[c.map].isle && Number.isFinite(c.x) && !maps[c.map].blocked(c.x, c.y);
   send(p, {
     t: 'welcome', id: p.id, job: p.job, tier: p.tier, branch: p.branch, jobNames: jobNames(p.job, p.branch), skills: pSkills(p), items: ITEMS, kins: KINS,
-    rebirth: REBIRTH, expRate: BASE_EXP, elements: ELEMENTS, sets: SETS, bagCosts: BAG_COSTS, bagStep: BAG_STEP, dexGroups: DEX_GROUPS, wb: wbInfo(),
+    rebirth: REBIRTH, soulPerks: SOUL_PERKS, soulReset: SOUL_RESET_COST, expRate: BASE_EXP, elements: ELEMENTS, sets: SETS, bagCosts: BAG_COSTS, bagStep: BAG_STEP, dexGroups: DEX_GROUPS, wb: wbInfo(),
     recipes: RECIPES, life: LIFE, events: activeEvents(), gm: isGm(p), kinEvolve: KIN_EVOLVE,
     runes: { kinds: RUNE_KINDS, slots: RUNE_SLOT_LVL, fuse: RUNE_FUSE, max: RUNE_MAX, costs: Array.from({ length: RUNE_MAX }, (_, i) => runeFuseCost(i)) },
-    mobs: Object.fromEntries(Object.entries(MOBS).map(([k, v]) => [k, { name: v.name, lvl: v.lvl, boss: !!v.boss, scale: v.scale || 1, flying: !!v.flying, el: v.el || null, tame: !!KINS[k] }])),
+    mobs: Object.fromEntries(Object.entries(MOBS).map(([k, v]) => [k, { name: v.name, lvl: v.lvl, boss: !!v.boss, scale: v.scale || 1, flying: !!v.flying, el: v.el || null, tame: !!KINS[k], ...(MOB_VARIANTS[k] || {}) }])),
   });
   enterMap(p, okPos ? c.map : 'town', okPos ? c.x : undefined, okPos ? c.y : undefined);
   broadcast({ t: 'chat', sys: true, text: `${p.name} joined the world.` });
@@ -2973,7 +3151,7 @@ function regen(p, s, map, dt) {
 }
 
 function tickMob(m, dt) {
-  const def = MOBS[m.type];
+  const def = m.def || MOBS[m.type];
   if (!maps[m.map]) { mobs.delete(m.id); return; }
   const t = clock();
   if (m.owner) { // job trial opponent: exists only for its challenger
@@ -3061,7 +3239,7 @@ function tick() {
       k: p.kin && p.kin.out && !p.link ? { t: p.kin.type, x: r1(p.kin.x), y: r1(p.kin.y), l: p.kin.lvl, d: p.kin.dir, e: p.kin.evo ? 1 : 0, s: p.kin.sh ? 1 : 0 } : null,
     }))).filter(Boolean);
     const snapM = (mobsByMap[mapId] || []).map((m) => ({
-      id: m.id, k: m.type, x: r1(m.x), y: r1(m.y), d: m.dir || 1, hp: m.hp, mh: m.maxHp, sl: m.slowUntil > t ? 1 : 0,
+      id: m.id, k: m.type, ...(m.def ? { l: m.def.lvl } : {}), x: r1(m.x), y: r1(m.y), d: m.dir || 1, hp: m.hp, mh: m.maxHp, sl: m.slowUntil > t ? 1 : 0,
       ...(m.sh ? { sh: 1 } : {}), ...(m.owner ? { ow: m.owner } : {}),
     }));
     const base = { t: 's', ts: now, p: snapP, m: snapM, fx: fxByMap[mapId] || [] };
@@ -3078,7 +3256,7 @@ function tick() {
         ...base,
         me: {
           hp: p.hp, mh: s.maxHp, mp: p.mp, mm: s.maxMp, lvl: p.lvl, exp: p.exp, need: expToNext(p.lvl), gold: p.gold, tier: p.tier,
-          rb: p.rb || 0, elv: effLvl(p), stp: p.stp, sfree: statFree(p), crit: Math.round(s.crit * 100), aspd: r1(s.aspd * BASIC_SPEED), tg: p.target, auto: p.auto ? (p.auto.hunt ? 'hunt:' + p.auto.hunt : p.auto.q || 'train') : null, look: p.look, cds: p.skillCds.map(r1), pcd: r1(p.potCd), dead: p.dead ? 1 : 0, atk: s.atk, def: s.def, buffs,
+          rb: p.rb || 0, elv: effLvl(p), soul: p.soul || {}, sof: soulFree(p), rbn: rebirthLvl(p.rb), cu: catchUp(p), stp: p.stp, sfree: statFree(p), crit: Math.round(s.crit * 100), aspd: r1(s.aspd * BASIC_SPEED), tg: p.target, auto: p.auto ? (p.auto.hunt ? 'hunt:' + p.auto.hunt : p.auto.q || 'train') : null, look: p.look, cds: p.skillCds.map(r1), pcd: r1(p.potCd), dead: p.dead ? 1 : 0, atk: s.atk, def: s.def, buffs,
           kin: p.kin ? { type: p.kin.type, lvl: p.kin.lvl, exp: p.kin.exp, need: kinExpToNext(p.kin.lvl), out: p.kin.out, evo: p.kin.evo, ai: p.kin.ai, sh: p.kin.sh ? 1 : 0 } : null,
           el: playerEl(p),
           life: p.life, guild: p.guild, link: p.link ? players.get(p.link)?.name : null, linked: p.linkedBy ? players.get(p.linkedBy)?.name : null,

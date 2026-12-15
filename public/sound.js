@@ -102,7 +102,7 @@ let mood = MOODS.town, step = 0, nextT = 0, musicTimer = null;
 const hz = (n) => 440 * Math.pow(2, (n - 69) / 12);
 export function setMusicMood(mapId, opts = {}) {
   const k = opts.isle ? 'isle' : mapId === 'town' ? 'town' : mapId === 'meadow' ? 'field' : mapId === 'cave' ? 'cave'
-    : mapId.startsWith('ruins') ? 'ruins' : mapId === 'highlands' ? 'high' : 'field';
+    : mapId.startsWith('ruins') || mapId.startsWith('dg:') ? 'ruins' : mapId === 'highlands' ? 'high' : 'field';
   mood = MOODS[k];
 }
 function startMusic() {

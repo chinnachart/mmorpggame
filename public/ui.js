@@ -40,7 +40,7 @@ function statText(it, plus = 0) {
   return parts.join(' · ');
 }
 // weapon line / armour look for drawing a character preview with your gear
-const WEAPON_LINES = ['wood', 'iron', 'crystal', 'silver', 'tidal', 'star', 'drake'];
+const WEAPON_LINES = ['wood', 'iron', 'crystal', 'silver', 'tidal', 'star', 'drake', 'ember', 'frost', 'gloom', 'storm', 'abyss', 'astral'];
 const gearLook = () => ({
   wl: S.eq.weapon ? WEAPON_LINES.indexOf(S.eq.weapon.split('_')[0]) + 1 : 0,
   wp: S.eqp.weapon || 0,
@@ -58,7 +58,7 @@ function describe(it, plus = 0) {
   if (it.type === 'equip') return el('span', {}, `${SLOT_NAME[it.slot]}${statText(it, plus) ? ' · ' + statText(it, plus) : ''} · `, ...reqText(it), setNote(it), it.desc ? ` · ${it.desc}` : '');
   return it.desc || '';
 }
-const tierClass = (it) => (it.tier ? 't' + Math.min(5, it.tier) : '');
+const tierClass = (it) => (it.tier ? 't' + Math.min(6, it.tier) : '');
 const count = (id) => S.inv.filter((s) => s.id === id).reduce((a, s) => a + s.n, 0);
 // an item "kind" in the bag: same id and same enhancement level
 const kindKey = (s) => s.id + '|' + (s.p || 0);
@@ -98,6 +98,7 @@ export function bestPotion(kind) {
 export function setGameData(w) {
   S.items = w.items; S.kins = w.kins; S.skills = w.skills; S.job = w.job; S.jobNames = w.jobNames; S.recipes = w.recipes; S.life = w.life; S.kinEvolve = w.kinEvolve;
   S.elements = w.elements || {}; S.sets = w.sets || {}; S.bagCosts = w.bagCosts || []; S.bagStep = w.bagStep || 10; S.dexGroups = w.dexGroups || {};
+  S.soulPerks = w.soulPerks || {}; S.soulReset = w.soulReset || 0; S.rebirth = w.rebirth || { max: 10 };
   S.runeInfo = w.runes || { kinds: {}, slots: [], fuse: 3, max: 5, costs: [] };
   setupSkills();
 }
@@ -545,6 +546,9 @@ const GUIDE = [
     'Crystal Cavern (Lv 10–15): ทางเหนือของทุ่ง มีบอส Crystal Warden',
     'Glimmer Hollow (Lv 13–19): อุโมงค์ฝั่งตะวันตกของ Crystal Cavern มีบอส Hollow Matriarch',
     'Sunken Ruins (Lv 18+): ดันเจี้ยนในถ้ำ แยกห้องตามปาร์ตี้ มอนสเตอร์เกิดใหม่ · Starfall Highlands (Lv 25+): ประตูเหนือของเมือง',
+    'โซนระดับสูง (Lv 45–100+): Emberwaste → Frostveil Tundra → Gloomwood → Stormspire Ridge → Abyssal Rift → Celestial Summit เดินจากประตูตะวันออกของ Starfall Highlands หรือคุย Elder Tomo → 🧭 เดินทาง (Lv 40+) มอนสเตอร์แข็งขึ้นทุกเลเวล แต่ละโซนมีบอส อุปกรณ์ชุดใหม่ และเรลิกของตัวเอง',
+    '🏰 ดันเจี้ยน (คุย Elder Tomo หรือไกด์ประจำแคมป์): 👹 โถงทรราช ล่าบอส 3 ตัว (Lv 45+) · 💰 คลังทองคำ หาเงิน (Lv 20+) · 🔮 วิหารรูน จบแล้วลุ้นรูนหายาก (Lv 20+) เข้าได้อย่างละ 2 รอบต่อวัน มอนสเตอร์ปรับเลเวลตามคุณ',
+    '🌟 หลังจุติ: ได้แต้มวิญญาณ 1 แต้มต่อครั้ง ใช้ในหน้า 🧝 Character · ได้ EXP เร็วขึ้นจนกว่าจะกลับถึงเลเวลเดิม · จุติครั้งถัดไปต้องเลเวลสูงขึ้นครั้งละ 5',
   ]],
   ['🎒 ไอเทมและอุปกรณ์', [
     'กด 🎒 แล้วแตะอาวุธ/เกราะเพื่อสวมใส่',
@@ -612,7 +616,9 @@ function runeSummary() {
 }
 
 // ------------------------------------------------------------------ advice: one line that says what to do next
-const HUNT_SPOTS = [[1, 'Whisperleaf Meadow (ออกประตูตะวันออกของหมู่บ้าน)'], [9, 'Crystal Cavern (ทางเหนือของทุ่ง)'], [12, 'Glimmer Hollow (อุโมงค์ตะวันตกในถ้ำ)'], [18, 'Sunken Ruins (ดันเจี้ยน)'], [25, 'Starfall Highlands (ประตูเหนือของหมู่บ้าน)']];
+const HUNT_SPOTS = [[1, 'Whisperleaf Meadow (ออกประตูตะวันออกของหมู่บ้าน)'], [9, 'Crystal Cavern (ทางเหนือของทุ่ง)'], [12, 'Glimmer Hollow (อุโมงค์ตะวันตกในถ้ำ)'], [18, 'Sunken Ruins (ดันเจี้ยน)'], [25, 'Starfall Highlands (ประตูเหนือของหมู่บ้าน)'],
+  [45, 'Emberwaste (ประตูตะวันออกของ Starfall Highlands หรือคุย Elder Tomo → 🧭 เดินทาง)'], [55, 'Frostveil Tundra (เหนือ Emberwaste)'], [65, 'Gloomwood (เหนือ Frostveil)'],
+  [75, 'Stormspire Ridge (เหนือ Gloomwood)'], [85, 'Abyssal Rift (เหนือ Stormspire)'], [95, 'Celestial Summit (เหนือ Abyssal Rift)']];
 const adviceOff = {};
 let adviceAt = 0, adviceCur = null;
 function findAdvice() {
@@ -875,6 +881,19 @@ const RENDER = {
     body.append(box, el('p', { class: 'muted', textContent: `คริติคอล ${me.crit}% · ตีธรรมดาทุก ${me.aspd} วินาที` }),
       btn(me.lvl >= 10 ? '↺ รีเซ็ตแต้ม (200 ทอง)' : '↺ รีเซ็ตแต้ม (ฟรีจนถึง Lv 10)', () => { S.send({ t: 'stat', reset: true }); setTimeout(() => openWin('char'), 250); }));
     body.append(el('h4', { textContent: '🔮 รูน' }), el('p', { class: 'muted', textContent: runeSummary() || 'ยังไม่ได้ใส่รูน' }), btn('🔮 เปิดหน้ารูน', () => openWin('runes')));
+    // rebirth: next requirement, catch-up bonus and soul perks
+    body.append(el('h4', { textContent: `🌟 จุติ ${me.rb || 0}/${S.rebirth.max}${me.rb ? ` — แต้มวิญญาณเหลือ ${me.sof}` : ''}` }));
+    body.append(el('p', { class: 'muted', textContent: (me.rb || 0) >= S.rebirth.max ? 'จุติครบทุกครั้งแล้ว' : `จุติครั้งถัดไปที่ Lv ${me.rbn} (คุยกับ Master Kael) · ได้พลังทุกอย่าง +10% และแต้มวิญญาณ 1 แต้ม${me.cu > 1 ? ` · ตอนนี้ได้ EXP ×${me.cu} จนกว่าจะกลับถึงเลเวลเดิม` : ''}` }));
+    if (me.rb) {
+      const sbox = el('div', { class: 'stats' });
+      for (const [k, pk] of Object.entries(S.soulPerks)) {
+        const lv = (me.soul && me.soul[k]) || 0;
+        sbox.append(el('div', { class: 'srow' }, el('b', { textContent: pk.icon }), el('span', { class: 'sval', textContent: `${lv}/${pk.max}` }),
+          el('small', { textContent: `${pk.th} · ${pk.desc}` }),
+          el('button', { class: 'plus', textContent: '+1', disabled: me.sof < 1 || lv >= pk.max, onclick: () => { S.send({ t: 'soul', k }); setTimeout(() => openWin('char'), 250); } })));
+      }
+      body.append(sbox, btn(`↺ คืนแต้มวิญญาณ (${S.soulReset} ทอง)`, () => { S.send({ t: 'soulReset' }); setTimeout(() => openWin('char'), 250); }));
+    }
     body.append(el('h4', { textContent: '🌿 Life skills' }));
     const life = el('div', { class: 'life' });
     const icons = { mining: '⛏️', herb: '🌿', fishing: '🎣', craft: '🔨' };

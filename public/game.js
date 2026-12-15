@@ -2,7 +2,7 @@
 import {
   TW, TH, iso, RACE_LOOK, JOB_LOOK, ellipse, drawChar, drawMob, drawKin, drawShiny, drawTree, drawRock, drawWall, drawLamp,
   drawPortal, drawCrystal, drawNode, drawPillar, drawFurn, drawCrop, drawStall, prerenderGround, prerenderMini,
-  attackPose, ATK_RELEASE,
+  attackPose, ATK_RELEASE, setMobVariants,
 } from './art.js';
 import {
   initUI, setGameData, setInv, setMe, setMap, openShop, closeWindows, anyWindowOpen, toggleBag, toggleKin, openWin, closeWin, winKind,
@@ -142,7 +142,7 @@ function onMsg(m) {
     case 'welcome':
       myJobNames = m.jobNames; elInfo = m.elements || {};
       sessionStorage.removeItem('lt.reloaded');
-      myId = m.id; mobInfo = m.mobs; items = m.items; events = m.events; myRace = race;
+      myId = m.id; mobInfo = m.mobs; setMobVariants(mobInfo); items = m.items; events = m.events; myRace = race;
       $('login').classList.add('hidden'); $('hud').classList.remove('hidden');
       setGameData(m); setWb(m.wb);
       initTips($('name').value.trim());
@@ -268,7 +268,7 @@ function onSnap(s) {
   const est = nowL - ts;
   clockOff = clockOff === null || est < clockOff ? est : clockOff + Math.min(2, (est - clockOff) * 0.02);
   syncEnt(players, s.p, ['x', 'y', 'd', 'hp', 'mh', 'mv', 'dead', 'l', 'n', 'r', 'j', 'w', 'a', 'b', 'tr', 'g', 'cs', 'dl', 'ln', 'pt', 'ga', 'wl', 'wp', 'al', 'lk', 'du', 'rb'], ts);
-  syncEnt(mobs, s.m, ['x', 'y', 'd', 'hp', 'mh', 'k', 'sl', 'sh', 'ow'], ts);
+  syncEnt(mobs, s.m, ['x', 'y', 'd', 'hp', 'mh', 'k', 'sl', 'sh', 'ow', 'l'], ts);
   for (const f of s.fx) onFx(f);
   me = s.me;
   updateHud();
@@ -479,7 +479,7 @@ function updateHud() {
   if (tg && tg.k) {
     const mi = mobInfo[tg.k] || {}, ei = elInfo[mi.el], mine = elInfo[me.el];
     const adv = mine && ei ? (mine.beats === mi.el ? ' ▲' : ei.beats === me.el ? ' ▽' : '') : '';
-    $('tgName').textContent = `${tg.sh ? '🌟 ' : ''}${ei ? ei.icon + ' ' : ''}${mi.name || tg.k}  Lv ${mi.lvl || '?'}${adv}`; $('tgHp').style.width = (100 * tg.hp / tg.mh) + '%';
+    $('tgName').textContent = `${tg.sh ? '🌟 ' : ''}${ei ? ei.icon + ' ' : ''}${mi.name || tg.k}  Lv ${tg.l || mi.lvl || '?'}${adv}`; $('tgHp').style.width = (100 * tg.hp / tg.mh) + '%';
     const crystals = invCache.filter((x) => x.id === 'seal_crystal').reduce((a, x) => a + x.n, 0);
     if (mi.tame && !tg.ow && crystals) {
       seal = true;
@@ -893,14 +893,14 @@ function render(dt, t, now) {
       const m = d.mob; let s = iso(m.dx, m.dy);
       if (m.lungeT > 0) s = { x: s.x + m.d * 4, y: s.y };
       if (m.kbT > 0) { const k = m.kbT / 0.2; s = { x: s.x + (m.kbx || 0) * 9 * k, y: s.y + (m.kby || 0) * 5 * k - Math.sin(k * Math.PI) * 4 }; }
-      const mi = mobInfo[m.k] || {}, sc = mi.scale || 1, top = (mi.flying ? 64 : m.k === 'drowned_knight' || m.k === 'tidecaller' || m.k === 'starfall_drake' ? 60 : 40) * sc;
+      const mi = mobInfo[m.k] || {}, sc = mi.scale || 1, top = (mi.flying ? 64 : ['drowned_knight', 'tidecaller', 'starfall_drake', 'kael_phantom', 'titan', 'warden'].includes(mi.base || m.k) ? 60 : 40) * sc;
       const hop = mi.flying ? 0 : Math.abs(Math.sin(m.walkPh || 0)) * 3.2 * (m.walkAmt || 0) * sc;
       if (hop) { ctx.save(); ctx.translate(s.x, s.y - hop); ctx.rotate(Math.sin(m.walkPh) * 0.07 * (m.d || 1)); ctx.translate(-s.x, -s.y); }
       drawMob(ctx, s.x, s.y, m.k, t + m.seed, m.d, m.hitT, sc, m.sl);
       if (hop) ctx.restore();
       if (m.sh) drawShiny(ctx, s.x, s.y - top * 0.3, t + m.seed, 18 * sc);
       if (m.hp < m.mh || (me && me.tg === m.id) || mi.boss) hpBar(ctx, s.x, s.y - top, m.hp / m.mh, '#ff6a6a', mi.boss ? 2 : 1);
-      if ((me && me.tg === m.id) || mi.boss) label(ctx, s.x, s.y - top - 6, `${m.sh ? '🌟 ' : ''}${elInfo[mi.el] ? elInfo[mi.el].icon : ''}${mi.name} Lv${mi.lvl}`, m.sh ? '#fff3a0' : mi.boss ? '#e0b0ff' : '#ffb0b0');
+      if ((me && me.tg === m.id) || mi.boss) label(ctx, s.x, s.y - top - 6, `${m.sh ? '🌟 ' : ''}${elInfo[mi.el] ? elInfo[mi.el].icon : ''}${mi.name} Lv${m.l || mi.lvl}`, m.sh ? '#fff3a0' : mi.boss ? '#e0b0ff' : '#ffb0b0');
     } else {
       const p = d.pl, s = iso(p.dx, p.dy);
       if (p.ln) continue; // Soul Linked: travelling inside the host

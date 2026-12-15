@@ -62,7 +62,7 @@ check(Object.values(SHOPS).every((l) => l.every((id) => ITEMS[id] && ITEMS[id].p
 check(Object.values(QUESTS).every((q) => (!q.obj.kill || MOBS[q.obj.kill]) && (!q.obj.collect || ITEMS[q.obj.collect]) && (q.reward.items || []).every(([id]) => ITEMS[id])), 'all quest targets and rewards exist');
 check(Object.values(QUESTS).every((q) => !q.prev || QUESTS[q.prev]), 'all quest chains are valid');
 check(Object.values(MOBS).every((m) => ELEMENTS[m.el]), 'every monster has an element');
-check(Object.entries(MOBS).every(([id, m]) => m.trial || m.world || id === 'lantern_wisp' || (KINS[id] && KINS[id].el === m.el)), 'every wild monster can become a Kin');
+check(Object.entries(MOBS).every(([id, m]) => m.trial || m.world || m.dungeon || id === 'lantern_wisp' || (KINS[id] && KINS[id].el === m.el)), 'every wild monster can become a Kin');
 check(Object.values(DEX_GROUPS).every((g) => g.types.every((t) => KINS[t]) && g.items.every(([id]) => ITEMS[id])), 'Kin Dex groups are valid');
 check(Object.values(SETS).every((st) => st.ids.length === 6 && st.ids.every((id) => ITEMS[id].set)), 'gear sets are valid');
 check(Object.values(MISSIONS).every((m) => m.n > 0 && m.items.every(([id]) => ITEMS[id])), 'daily missions are valid');
@@ -1059,7 +1059,7 @@ try {
     const types = g4.inv.map((s) => ({ use: 0, equip: 1, rune: 2, mat: 3 })[g4.welcome.items[s.id].type] ?? 4);
     check(g4.inv.length <= before && types.every((t, i) => !i || types[i - 1] <= t) && count(g4, 'jelly_gel') >= 120, 'the bag is sorted by kind and nothing is lost');
     g4.send({ t: 'bossInfo' });
-    check(await wait(() => g4.last.bosses, 3000) && g4.last.bosses.list.length === 6 && g4.last.bosses.list[0].type === 'gelatus' && g4.last.bosses.list[0].relic.id === 'relic_crown'
+    check(await wait(() => g4.last.bosses, 3000) && g4.last.bosses.list.length === 12 && g4.last.bosses.list[0].type === 'gelatus' && g4.last.bosses.list[0].relic.id === 'relic_crown'
       && g4.last.bosses.list[0].relic.c === 1 && g4.last.bosses.list.every((b) => b.map && b.drops.length), 'boss drop list names every boss, its map, drops and relic chance');
     g4.send({ t: 'bank', a: 'in', i: slot(g4, 'jelly_gel'), n: 'all' });
     check(await wait(() => g4.chats.some((c) => /Keeper Nori/.test(c.text)), 3000) && !g4.last.bank, 'storage needs Keeper Nori');
@@ -1105,6 +1105,143 @@ try {
     check(await wait(() => g5.last.bank && g5.last.bank.items.some((s) => s.id === 'iron_sword'), 4000), 'storage is kept after logging in again');
     check(g5.invMsg.runes[0] === 'rune_atk_2' && g5.invMsg.as.gear === false, 'runes and settings are kept after logging in again');
     g4 = g5;
+  }
+  section('high-level zones (Lv 45–100)');
+  {
+    const z = await bot('Kira', 'mage', 'kirapass');
+    const W = z.welcome, zm = Object.entries(W.mobs).filter(([, m]) => m.base);
+    check(zm.length >= 42 && W.mobs.cinder_jelly.base === 'jellopop' && W.mobs.aeon_drake.boss && W.mobs.aeon_drake.lvl > 100, `new monsters arrive with the sprite they are drawn from (${zm.length})`);
+    check(W.items.astral_staff.atk > W.items.drake_staff.atk * 5 && W.items.ember_plate.set === 'ember' && W.items.frost_band.lvl === 57, 'each zone has its own weapon, armor and accessory set');
+    await gm(z, '/level 30'); await gm(z, '/gold 5000'); await gm(z, '/tp town 12.5 14.5');
+    await wait(() => z.map.id === 'town');
+    await talk(z, 'n1');
+    check(!z.dialogs.at(-1).opts.some((o) => o.k === 'tv'), 'the travel guide stays hidden below level 40');
+    await gm(z, '/level 60');
+    await talk(z, 'n1');
+    check(z.dialogs.at(-1).opts.some((o) => o.k === 'tv'), 'Elder Tomo offers travel from level 40');
+    await opt(z, 'n1', 'tv');
+    const dz = z.dialogs.at(-1).opts.map((o) => o.k);
+    check(dz.includes('tv:ember') && dz.includes('tv:frost') && !dz.includes('tv:gloom') && !dz.includes('tv:town'), `only zones your level has opened are listed (${dz.join(' ')})`);
+    const g0 = z.snap.me.gold;
+    z.send({ t: 'opt', npc: 'n1', k: 'tv:gloom' });
+    await sleep(500);
+    check(z.map.id === 'town' && z.snap.me.gold === g0, 'a locked zone cannot be travelled to');
+    z.send({ t: 'opt', npc: 'n1', k: 'tv:ember' });
+    check(await wait(() => z.map.id === 'ember' && z.snap.me.gold === g0 - 500, 4000), 'travelling costs gold and lands in the zone camp');
+    check(z.map.portals.some((pt) => pt.minLvl === 52) && z.map.npcs.some((n) => n.id === 'z1'), 'the zone has a level-locked gate north and a camp keeper');
+    await talk(z, 'z1'); await opt(z, 'z1', 'tv');
+    check(z.dialogs.at(-1).opts.some((o) => o.k === 'tv:town'), 'the camp keeper can send you back to the village');
+    // gear of the last zone, then a fight in the first
+    await gm(z, '/level 100');
+    for (const id of ['astral_staff', 'astral_plate', 'astral_band']) { await gm(z, `/give ${id} 1`); z.send({ t: 'equip', i: slot(z, id) }); await sleep(300); }
+    check(await wait(() => z.eq.weapon === 'astral_staff' && z.eq.armor === 'astral_plate' && z.eq.acc === 'astral_band' && z.snap.me.mh > 12000, 3000), `Celestial set equips at level 100 (HP ${z.snap.me.mh})`);
+    await gm(z, '/heal'); await gm(z, '/tp ember 11.5 32.5');
+    check(await wait(() => z.snap.m.some((m) => m.k === 'cinder_jelly'), 4000), 'Emberwaste is populated with its own monsters');
+    const e0 = z.snap.me.exp, l0 = z.snap.me.lvl;
+    const dead = await killNearest(z, 'cinder_jelly', 60000);
+    check(dead && await wait(() => z.snap.me.exp > e0 || z.snap.me.lvl > l0, 3000), 'a zone monster can be killed and gives EXP');
+    check(z.snap.me.need > 1000000, `levels past 45 need far more EXP (Lv 100 → ${z.snap.me.need})`);
+    z.send({ t: 'bossInfo' });
+    check(await wait(() => z.last.bosses, 3000) && z.last.bosses.list.some((b) => b.type === 'pyre_tyrant' && b.map && b.relic && b.relic.id === 'relic_pyre')
+      && z.last.bosses.list.some((b) => b.type === 'aeon_drake' && b.relic.id === 'relic_aeon'), 'zone bosses appear in the boss list with their relics');
+    section('dungeons: rune sanctum, gilded vault, hall of tyrants');
+    const runesOf = (b) => b.inv.filter((x) => x && /^rune_[a-z]+_\d$/.test(x.id)).reduce((n, x) => n + x.n, 0);
+    const toTown = async () => { await gm(z, '/tp town 12.5 14.5'); await wait(() => z.map.id === 'town'); await gm(z, '/heal'); };
+    await toTown();
+    await talk(z, 'n1');
+    check(z.dialogs.at(-1).opts.some((o) => o.k === 'dg'), 'travel guides offer the dungeons');
+    await opt(z, 'n1', 'dg');
+    const dl = z.dialogs.at(-1).opts;
+    check(dl.length === 3 && dl.every((o) => /2\/2/.test(o.label)), `three dungeons, two entries each per day (${dl.map((o) => o.k).join(' ')})`);
+    z.send({ t: 'opt', npc: 'n1', k: 'dg:rune' });
+    check(await wait(() => z.map.id.startsWith('dg:rune#') && z.map.name === 'Rune Sanctum', 4000), 'entered a private Rune Sanctum');
+    check(await wait(() => z.snap.m.some((m) => m.k === 'rune_sprite') && z.snap.m.every((m) => m.l === 100), 12000), 'wave 1 arrives, scaled to the player level (100)');
+    check(z.snap.m[0].mh > 50000, `dungeon monsters use level-scaled HP (${z.snap.m[0] && z.snap.m[0].mh})`);
+    const r0 = runesOf(z);
+    await gm(z, '/wave');
+    check(await wait(() => z.snap.m.some((m) => m.k === 'glyph_knight'), 7000), 'the next wave follows when the hall is cleared');
+    await gm(z, '/wave');
+    check(await wait(() => z.snap.m.some((m) => m.k === 'rune_arbiter'), 7000), 'the last wave is the boss');
+    await gm(z, '/wave');
+    check(await wait(() => said(z, /เคลียร์ วิหารรูน/) && runesOf(z) >= r0 + 2, 7000), `clearing the sanctum awards runes (${runesOf(z) - r0})`);
+    check(z.inv.some((x) => x && /^rune_[a-z]+_[345]$/.test(x.id)), 'sanctum runes are level III or better at high level');
+    await toTown();
+    z.send({ t: 'opt', npc: 'n1', k: 'dg:rune' });
+    check(await wait(() => z.map.id.startsWith('dg:rune#'), 4000) && await wait(() => z.snap.m.some((m) => m.k === 'rune_sprite'), 9000), 'a finished dungeon starts fresh on the second entry');
+    await toTown();
+    const nc = z.chats.length;
+    z.send({ t: 'opt', npc: 'n1', k: 'dg:rune' });
+    check(await wait(() => z.chats.slice(nc).some((c) => /ครบ 2 รอบ/.test(c.text)), 3000) && z.map.id === 'town', 'the third entry of the day is refused');
+    const gold0 = z.snap.me.gold;
+    z.send({ t: 'opt', npc: 'n1', k: 'dg:gold' });
+    check(await wait(() => z.map.id.startsWith('dg:gold#'), 4000) && await wait(() => z.snap.m.some((m) => m.k === 'coin_jelly'), 9000), 'entered the Gilded Vault');
+    for (const k of ['gilded_crab', 'vault_keeper']) { await gm(z, '/wave'); await wait(() => z.snap.m.some((m) => m.k === k), 7000); }
+    await gm(z, '/wave');
+    check(await wait(() => said(z, /เคลียร์ คลังทองคำ/) && z.snap.me.gold > gold0 + 50000, 7000), `the vault pays out a lot of gold (+${z.snap.me.gold - gold0})`);
+    await toTown();
+    z.send({ t: 'opt', npc: 'n1', k: 'dg:boss' });
+    check(await wait(() => z.map.id.startsWith('dg:boss#'), 4000) && await wait(() => z.snap.m.some((m) => m.k === 'ashen_tyrant' && m.l === Math.min(105, z.snap.me.lvl) + 3), 9000), 'Hall of Tyrants: the first tyrant is three levels above the player');
+    for (const k of ['iron_matriarch', 'titan_revenant']) { await gm(z, '/wave'); await wait(() => z.snap.m.some((m) => m.k === k), 7000); }
+    await gm(z, '/wave');
+    check(await wait(() => said(z, /เคลียร์ โถงทรราช/) && count(z, 'tyrant_seal') >= 2, 7000), `three tyrants down: Tyrant Seals awarded (${count(z, 'tyrant_seal')})`);
+    section('rare items: seal trade, rune cache, blessed stone, boss doll');
+    await toTown(); await talk(z, 'n1');
+    check(z.dialogs.at(-1).opts.some((o) => o.k === 'seal'), 'guides trade Tyrant Seals once you hold some');
+    const seals = count(z, 'tyrant_seal');
+    z.send({ t: 'opt', npc: 'n1', k: 'seal:rune_cache' });
+    check(await wait(() => count(z, 'rune_cache') === 1 && count(z, 'tyrant_seal') === seals - 2, 3000), 'two seals buy a Rune Cache');
+    z.send({ t: 'opt', npc: 'n1', k: 'seal:prism_shard' });
+    await sleep(400);
+    check(count(z, 'prism_shard') === 0, 'too few seals: nothing is handed over');
+    const rr = runesOf(z);
+    z.send({ t: 'use', id: 'rune_cache' });
+    check(await wait(() => runesOf(z) === rr + 1 && count(z, 'rune_cache') === 0 && said(z, /เปิด Rune Cache/), 3000), 'a Rune Cache opens into one rune');
+    await gm(z, '/give pyre_tyrant_doll 1');
+    z.send({ t: 'use', id: 'pyre_tyrant_doll' });
+    check(await wait(() => meOf(z).dl === 'pyre_tyrant', 3000), 'a boss doll turns you into that boss');
+    await gm(z, '/undoll');
+    await gm(z, '/gold 500000'); await gm(z, '/give upgrade_stone 60'); await gm(z, '/give blessed_stone 12');
+    await gm(z, '/tp town 12.5 20.5'); await talk(z, 'n3'); z.send({ t: 'opt', npc: 'n3', k: 'shop' });
+    await wait(() => z.shop && z.shop.smith, 3000);
+    let failAt = null;
+    for (let i = 0; i < 12 && !failAt; i++) {
+      await gm(z, '/plus 9'); z.last.enhanced = null;
+      z.send({ t: 'enhance', eq: 'weapon' });
+      await wait(() => z.last.enhanced, 3000);
+      if (z.last.enhanced && !z.last.enhanced.ok) failAt = z.last.enhanced;
+    }
+    check(failAt && failAt.to === 9 && await wait(() => count(z, 'blessed_stone') === 11, 2000), `a failed +9 → +10 keeps +9 when a Blessed Stone breaks instead (${failAt && failAt.to})`);
+    section('after rebirth: soul perks, EXP catch-up, rising level requirement');
+    await gm(z, '/level 100'); await gm(z, '/tp town 16.5 12.5'); await talk(z, 'n6');
+    z.send({ t: 'opt', npc: 'n6', k: 'rb!' });
+    check(await wait(() => z.snap.me.rb === 1 && z.snap.me.lvl === 1 && z.snap.me.sof === 1 && z.snap.me.cu === 1.5 && z.snap.me.rbn === 65, 4000),
+      `first rebirth: one soul point, EXP ×1.5 until the old level, next rebirth at 65 (${JSON.stringify([z.snap.me.rb, z.snap.me.sof, z.snap.me.cu, z.snap.me.rbn])})`);
+    z.send({ t: 'soul', k: 'gold' });
+    check(await wait(() => z.snap.me.soul.gold === 1 && z.snap.me.sof === 0, 3000), 'a soul point buys a perk level');
+    z.send({ t: 'soul', k: 'exp' });
+    await sleep(400);
+    check(!z.snap.me.soul.exp, 'no perk without a free soul point');
+    await gm(z, '/level 60');
+    z.send({ t: 'opt', npc: 'n6', k: 'rb!' });
+    await sleep(500);
+    check(z.snap.me.rb === 1 && z.snap.me.lvl === 60, 'the second rebirth is refused at level 60');
+    await gm(z, '/level 65');
+    z.send({ t: 'opt', npc: 'n6', k: 'rb!' });
+    check(await wait(() => z.snap.me.rb === 2 && z.snap.me.sof === 1 && z.snap.me.cu === 2 && z.snap.me.rbn === 70, 4000), 'the second rebirth needs level 65 and raises the catch-up bonus');
+    const sg = z.snap.me.gold;
+    z.send({ t: 'soulReset' });
+    check(await wait(() => z.snap.me.sof === 2 && !z.snap.me.soul.gold && z.snap.me.gold === sg - 20000, 3000), 'soul points can be refunded for gold');
+    z.send({ t: 'soul', k: 'crit' });
+    await wait(() => z.snap.me.soul.crit === 1, 3000);
+    z.ws.close();
+    await sleep(500);
+    const z2 = await bot('Kira', 'mage', 'kirapass');
+    check(z2.welcome.soulPerks && await wait(() => z2.snap && z2.snap.me.soul.crit === 1 && z2.snap.me.rb === 2, 3000), 'soul perks are kept after logging in again');
+    await gm(z2, '/tp town 12.5 14.5'); await wait(() => z2.map.id === 'town');
+    await talk(z2, 'n1'); await opt(z2, 'n1', 'dg');
+    const d2 = z2.dialogs.at(-1).opts;
+    check(/0\/2/.test(d2.find((o) => o.k === 'dg:rune').label) && /1\/2/.test(d2.find((o) => o.k === 'dg:gold').label), 'entries used today are remembered after logging in again');
+    z2.ws.close();
   }
 
   // ------------------------------------------------------------ admin panel, audit log, alerts

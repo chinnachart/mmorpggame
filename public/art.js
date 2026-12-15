@@ -30,6 +30,76 @@ const TIER_COL = ['#cfcfcf', '#c8a070', '#e8eef5', '#c89aff', '#5ad8e8', '#ff7a5
 const ARMOR_COL = [null, null, '#9a6a44', '#8fb8ff', '#5ad8e8', '#ff9a5a'];
 const CAPE_COL = [null, null, '#3a5ab0', '#d8a030'];
 
+// ---- recolouring: a drawing context that shifts every colour it is given.
+// New monsters and gear reuse older shapes in new colours, so they need no pixel work and cost nothing extra to draw.
+const tintMemo = new Map();
+function tintColor(c, v) {
+  const key = v.key + c;
+  let out = tintMemo.get(key);
+  if (out !== undefined) return out;
+  let r, g, b, a = 1, m;
+  if (c[0] === '#') {
+    let h = c.slice(1);
+    if (h.length === 3 || h.length === 4) h = [...h].map((x) => x + x).join('');
+    r = parseInt(h.slice(0, 2), 16); g = parseInt(h.slice(2, 4), 16); b = parseInt(h.slice(4, 6), 16);
+    if (h.length === 8) a = parseInt(h.slice(6, 8), 16) / 255;
+  } else if ((m = /^rgba?\(([^)]+)\)$/.exec(c))) {
+    const q = m[1].split(',').map(Number);
+    [r, g, b] = q; if (q.length > 3) a = q[3];
+  }
+  if (!(r >= 0 && g >= 0 && b >= 0)) { tintMemo.set(key, c); return c; }
+  r /= 255; g /= 255; b /= 255;
+  const mx = Math.max(r, g, b), mn = Math.min(r, g, b), d = mx - mn;
+  let h = 0, l = (mx + mn) / 2, sat = d === 0 ? 0 : d / (1 - Math.abs(2 * l - 1));
+  if (d) h = mx === r ? ((g - b) / d) % 6 : mx === g ? (b - r) / d + 2 : (r - g) / d + 4;
+  h = (h * 60 + v.hue + 720) % 360; sat = Math.min(1, sat * (v.sat ?? 1));
+  if (v.wash !== undefined && sat < 0.2 && l > 0.55) { h = v.wash; sat = 0.5; l *= 0.82; } // white fur takes the zone's colour
+  l = Math.min(0.97, l * (v.light ?? 1));
+  out = `hsla(${h.toFixed(0)},${(sat * 100).toFixed(0)}%,${(l * 100).toFixed(0)}%,${a})`;
+  tintMemo.set(key, out);
+  return out;
+}
+const tintProxies = new WeakMap(); // real context -> Map(variant key -> proxy)
+function tintCtx(ctx, v) {
+  let per = tintProxies.get(ctx);
+  if (!per) tintProxies.set(ctx, per = new Map());
+  let px = per.get(v.key);
+  if (px) return px;
+  const fns = new Map();
+  px = new Proxy(ctx, {
+    get(t, prop) {
+      let f = fns.get(prop);
+      if (f) return f;
+      const val = t[prop];
+      if (typeof val !== 'function') return val;
+      if (prop === 'createRadialGradient' || prop === 'createLinearGradient') {
+        f = (...a) => { const g = t[prop](...a); return { __g: g, addColorStop: (o, c) => g.addColorStop(o, tintColor(c, v)) }; };
+      } else f = val.bind(t);
+      fns.set(prop, f);
+      return f;
+    },
+    set(t, prop, val) {
+      if (prop === 'fillStyle' || prop === 'strokeStyle' || prop === 'shadowColor') {
+        if (typeof val === 'string') val = tintColor(val, v);
+        else if (val && val.__g) val = val.__g;
+      }
+      t[prop] = val;
+      return true;
+    },
+  });
+  per.set(v.key, px);
+  return px;
+}
+const variant = (hue, sat = 1, light = 1, wash) => ({ hue, sat, light, wash, key: `${hue}|${sat}|${light}|${wash}|` });
+// monsters drawn as a recoloured relative: filled from the server's monster list
+const MOB_VARIANT = {};
+export function setMobVariants(info) {
+  for (const [k, m] of Object.entries(info || {})) if (m.base) MOB_VARIANT[k] = { base: m.base, ...variant(m.hue || 0, m.sat ?? 1, m.light ?? 1, m.wash) };
+}
+export const mobBase = (k) => MOB_VARIANT[k]?.base || k;
+// gear looks 8 … 13 (high-level zones) use the drake shapes (look 7) in these colours
+const GEAR_TINT = [variant(15, 1.2, 1.05), variant(185, 1, 1.15), variant(265, 0.9, 0.8), variant(45, 1.2, 1.15), variant(240, 1.1, 0.65), variant(40, 0.7, 1.45)];
+
 export function shade(hex, f) {
   const n = parseInt(hex.slice(1), 16);
   const c = (v) => Math.max(0, Math.min(255, Math.round(v * f)));
@@ -56,7 +126,8 @@ const WLINE = [null,
   { blade: '#e0482a', edge: '#ffb070', glow: '255,110,60' },  // drake
 ];
 // armor look index → outfit drawing
-export const ARMOR_LOOK_IDS = ['cloth_tunic', 'leather_vest', 'guardian_coat', 'silver_mail', 'tidal_mail', 'starweave', 'drake_armor'];
+export const ARMOR_LOOK_IDS = ['cloth_tunic', 'leather_vest', 'guardian_coat', 'silver_mail', 'tidal_mail', 'starweave', 'drake_armor',
+  'ember_plate', 'frost_plate', 'gloom_plate', 'storm_plate', 'abyss_plate', 'astral_plate'];
 function plusGlow(ctx, plus, t, x, y, r) { // enhancement aura around a weapon
   if (!plus || plus < 4) return;
   const col = plus >= 10 ? `hsla(${(t * 120) % 360},90%,65%,` : plus >= 7 ? 'rgba(255,210,90,' : 'rgba(110,180,255,';
@@ -253,7 +324,9 @@ export function drawChar(ctx, x, y, o, t) {
   const skin = race.skin, hair = o.hair || HAIR_COLS[lk[1]] || race.hair, body = o.body || OUTFIT_COLS[lk[3]] || job.body, trim = job.trim;
   const eye = EYE_COLS[lk[2]] || '#2a1a2a';
   // gear looks: wl = weapon line 1..7 (falls back to the old tier number), al = armour look 1..7
-  const wline = o.wl || [0, 1, 2, 3, 5, 7][o.weapon || 0] || 0, alook = o.al || 0;
+  const wraw = o.wl || [0, 1, 2, 3, 5, 7][o.weapon || 0] || 0, araw = o.al || 0;
+  const wline = Math.min(7, wraw), alook = Math.min(7, araw);
+  const wctx = wraw > 7 ? tintCtx(ctx, GEAR_TINT[Math.min(5, wraw - 8)]) : ctx, actx = araw > 7 ? tintCtx(ctx, GEAR_TINT[Math.min(5, araw - 8)]) : ctx;
   const dir = o.dir || 1;
   // locomotion: wk = 0..1 how much the character is walking, ph = stride phase (advances with distance)
   const wk = o.walk ? o.walk.amt : o.moving ? 1 : 0, ph = o.walk ? o.walk.ph : t * 12;
@@ -300,10 +373,11 @@ export function drawChar(ctx, x, y, o, t) {
     ctx.restore();
   }
   // body + armour
-  drawOutfit(ctx, alook || (o.armor >= 2 ? Math.min(7, o.armor + 1) : 0), body, trim, t);
+  drawOutfit(actx, alook || (o.armor >= 2 ? Math.min(7, o.armor + 1) : 0), body, trim, t);
   // weapon (held in the front hand, which follows it)
   const hx = 9 + P.wx - (o.atk ? 0 : stride * 1.6 * wk), hy = -14 + P.wy + (o.atk ? 0 : Math.abs(stride) * 0.8 * wk + breathe * 0.4 * (1 - wk));
   const crit = o.atk && o.atk.c;
+  { const ctx = wctx; // weapons of the high zones are drawn in their zone's colours
   ctx.save();
   ctx.translate(hx, hy);
   if (o.job === 'swordsman') {
@@ -313,7 +387,7 @@ export function drawChar(ctx, x, y, o, t) {
       ctx.beginPath(); ctx.arc(0, 0, 18, ang - Math.PI / 2 - (crit ? 1.4 : 0.9), ang - Math.PI / 2); ctx.stroke();
     }
     ctx.rotate(ang);
-    drawSword(ctx, wline || 1, o.wp, crit, t);
+    drawSword(wctx, wline || 1, o.wp, crit, t);
   } else if (o.job === 'archer') {
     ctx.rotate(P.wa);
     const bowCol = wline >= 3 ? WLINE[wline].blade : wline === 2 ? '#5a3a1a' : '#8a5a2a';
@@ -354,9 +428,9 @@ export function drawChar(ctx, x, y, o, t) {
       ctx.beginPath(); ctx.arc(0, 0, 17, ang - Math.PI / 2 - 1, ang - Math.PI / 2); ctx.stroke();
     }
     ctx.rotate(ang);
-    drawMaceHead(ctx, wline || 1, o.wp, P.glow, t);
+    drawMaceHead(wctx, wline || 1, o.wp, P.glow, t);
   }
-  ctx.restore();
+  ctx.restore(); }
   // arms: the back arm pulls the bowstring, the front hand grips the weapon
   const armSw = o.atk ? 0 : stride * 3.2 * wk; // free arm swings against the legs
   ellipse(ctx, o.job === 'archer' ? -8 + (hx - 9) - P.pull * 9 : -8 + P.wx * 0.3 + armSw, -16 + (o.job === 'archer' ? -P.pull * 2 : 0) - Math.abs(armSw) * 0.25, 3, 4, skin);
@@ -405,12 +479,14 @@ export function drawChar(ctx, x, y, o, t) {
 
 export function drawMob(ctx, x, y, k, t, dir, hitT, scale = 1, slowed = false) {
   ctx.save();
+  const real = ctx, mv = MOB_VARIANT[k];
   ellipse(ctx, x, y, 12 * scale, 4.5 * scale, 'rgba(0,0,0,.25)');
   ctx.translate(x, y);
   ctx.scale(scale, scale);
   if (slowed) { ellipse(ctx, 0, -2, 14, 5, 'rgba(150,210,255,.45)'); }
   ctx.scale(dir || 1, 1);
   if (hitT > 0) ctx.filter = `brightness(${(1 + Math.min(1, hitT / 0.12) * 0.9).toFixed(2)})`; // fades, so fast hits pulse instead of staying white
+  if (mv) { ctx = tintCtx(real, mv); k = mv.base; }
   if (k === 'jellopop') {
     const sq = Math.sin(t * 5) * 0.08;
     ctx.scale(1 + sq, 1 - sq);
@@ -499,7 +575,7 @@ export function drawMob(ctx, x, y, k, t, dir, hitT, scale = 1, slowed = false) {
   } else if (!drawMoreMob(ctx, k, t)) {
     ellipse(ctx, 0, -10, 12, 10, '#aaa');
   }
-  ctx.restore();
+  real.restore();
 }
 
 // ------------------------------------------------------------------ Kin companions
@@ -635,7 +711,10 @@ export function drawPortal(ctx, x, y, t) {
 
 // ------------------------------------------------------------------ ground prerender
 const GROUND_COL = { 0: ['#79c25a', '#73bb55', '#80c860'], 1: ['#cfa872', '#c8a06a'], 2: ['#4fa3e0', '#58aae4'], 3: ['#bdb8cc', '#b4afc4'], 4: ['#79c25a', '#80c860'], 5: ['#5d5675', '#57506e', '#625b7a'], 6: ['#120e1c', '#140f20'],
-  7: ['#e4d29a', '#dccb92', '#e8d8a4'], 8: ['#7a5236', '#6e4a30'], 9: ['#8cc8f4', '#94ccf6'], 10: ['#eef4fa', '#e4ecf6', '#f4f8fc'] };
+  7: ['#e4d29a', '#dccb92', '#e8d8a4'], 8: ['#7a5236', '#6e4a30'], 9: ['#8cc8f4', '#94ccf6'], 10: ['#eef4fa', '#e4ecf6', '#f4f8fc'],
+  // high-level zones: ash, ice, gloom grass, storm rock, abyss, astral
+  11: ['#6b4a42', '#74504a', '#63433c', '#8a4a34'], 12: ['#bfe4f4', '#b4dcf0', '#cceaf8'], 13: ['#3f6a4c', '#3a6247', '#456f52'], 14: ['#8a90a8', '#8288a0', '#949ab2'],
+  15: ['#3a2f55', '#342a4e', '#41355e'], 16: ['#f0e4b8', '#f6ecc8', '#e8dcb0', '#f4e0d0'] };
 export function prerenderGround(map) {
   const offX = map.h * TW / 2;
   const c = document.createElement('canvas');
@@ -671,7 +750,7 @@ export function prerenderGround(map) {
 export function prerenderMini(map) {
   const c = document.createElement('canvas'); c.width = map.w; c.height = map.h;
   const g = c.getContext('2d');
-  const col = { 0: '#79c25a', 1: '#cfa872', 2: '#4fa3e0', 3: '#bdb8cc', 4: '#79c25a', 5: '#5d5675', 6: '#120e1c', 7: '#e4d29a', 8: '#7a5236', 9: 'rgba(0,0,0,0)', 10: '#eef4fa' };
+  const col = { 0: '#79c25a', 1: '#cfa872', 2: '#4fa3e0', 3: '#bdb8cc', 4: '#79c25a', 5: '#5d5675', 6: '#120e1c', 7: '#e4d29a', 8: '#7a5236', 9: 'rgba(0,0,0,0)', 10: '#eef4fa', 11: '#6b4a42', 12: '#bfe4f4', 13: '#3f6a4c', 14: '#8a90a8', 15: '#3a2f55', 16: '#f0e4b8' };
   const ocol = { 1: '#2f7d3a', 2: '#8c8a9a', 3: '#c4604a', 5: '#b89aff', 6: '#e08a3a', 7: '#f0f4ff', 8: '#ffe866', 9: '#ffe866', 10: '#9aa8a0' };
   for (let y = 0; y < map.h; y++) for (let x = 0; x < map.w; x++) {
     g.fillStyle = ocol[map.obj[y][x]] || col[map.ground[y][x]];

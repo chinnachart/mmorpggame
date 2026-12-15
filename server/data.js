@@ -1,6 +1,8 @@
 // Game data for Lumina Tales Online. All names and designs here are original.
 // Maps live in maps.js, quests in quests.js.
 
+import { ZONES, ZONE_GEAR, zoneMobStats, DUNGEON_MOBS } from './endgame.js';
+
 export const TICK_MS = 100;
 export const INV_SLOTS = 40;
 export const STACK_MAX = 99;
@@ -211,6 +213,16 @@ const WEAPON_LINE = [ // tier, lvl, atk, mp, price|sell
   ['silver', 3, 15, 28, 55, { price: 2400, sell: 600 }], ['tidal', 4, 22, 36, 70, { price: 4800, sell: 1100 }], ['star', 4, 30, 46, 90, { price: 9000, sell: 1800 }],
   ['drake', 5, 40, 60, 120, { sell: 4000 }],
 ];
+// High-level zones (endgame.js): one weapon tier, armor, accessory and two materials per zone
+ZONES.forEach((z, i) => {
+  const g = z.gear, Z = ZONE_GEAR, lvl = z.lvl[0];
+  ITEMS[g.mat[0]] = { name: g.mat[1], type: 'mat', icon: g.mat[2], sell: 120 + i * 90, desc: `Dropped by the monsters of ${z.name}. Smith Garo forges ${g.prefix} gear from it.` };
+  ITEMS[g.bossMat[0]] = { name: g.bossMat[1], type: 'mat', icon: g.bossMat[2], sell: 2500 + i * 2500, keep: true, desc: `Taken from ${z.boss[1]}, the boss of ${z.name}.` };
+  ITEMS[g.armor[0]] = { name: g.armor[1], type: 'equip', slot: 'armor', tier: Z.tier[i], lvl, def: Z.aDef[i], hp: Z.aHp[i], sell: Z.sell[i], icon: g.armor[2] };
+  ITEMS[g.acc[0]] = { name: g.acc[1], type: 'equip', slot: 'acc', tier: Z.tier[i], lvl: lvl + 2, atk: Z.cAtk[i], def: Z.cDef[i], hp: Z.cHp[i], mp: Z.cMp[i], sell: Z.sell[i], icon: g.acc[2] };
+  for (const [wtype, noun] of [['sword', 'Sword'], ['bow', 'Bow'], ['staff', 'Staff'], ['mace', 'Mace']]) WEAPON_TYPES[wtype].names.push(`${g.prefix} ${noun}`);
+  WEAPON_LINE.push([g.key, Z.tier[i], lvl, Z.wAtk[i], Z.wMp[i], { sell: Z.sell[i] }]);
+});
 export const WEAPON_IDS = {}; // e.g. WEAPON_IDS.sword.iron = 'iron_sword'
 for (const [wtype, w] of Object.entries(WEAPON_TYPES)) {
   WEAPON_IDS[wtype] = {};
@@ -228,6 +240,7 @@ export const WEAPON_LOOK = {};
 for (const ids of Object.values(WEAPON_IDS)) WEAPON_LINE.forEach(([key], i) => { WEAPON_LOOK[ids[key]] = i + 1; });
 export const ARMOR_LOOK = Object.fromEntries(['cloth_tunic', 'leather_vest', 'guardian_coat', 'silver_mail', 'tidal_mail', 'starweave', 'drake_armor'].map((id, i) => [id, i + 1]));
 ARMOR_LOOK.adept_garb = 4;
+ZONES.forEach((z, i) => { ARMOR_LOOK[z.gear.armor[0]] = 8 + i; }); // looks 8 … 13: the drake shapes in the zone's colours
 export const WTYPES = Object.keys(WEAPON_TYPES);
 const wl = (key) => WTYPES.map((t) => WEAPON_IDS[t][key]);
 
@@ -239,6 +252,7 @@ export const SHOPS = {
     'lucky_charm', 'tusk_amulet', 'copper_ring', 'silver_charm', 'pearl_pendant'],
   furniture: ['sky_seed', 'wood_chair', 'round_table', 'flower_pot', 'garden_lantern', 'cozy_bed', 'bookshelf', 'soft_rug'],
   sky: ['hi_hp_potion', 'hi_mp_potion', 'return_scroll', 'starweave', 'star_brooch'],
+  camp: ['hi_hp_potion', 'hi_mp_potion', 'return_scroll', 'seal_crystal', 'kin_treat'],
 };
 
 // Gear sets: weapon (any job) + armor + accessory. 2 pieces: HP and DEF +8%. 3 pieces: also ATK +10%.
@@ -250,6 +264,7 @@ export const SETS = {
   star:    { name: 'Star Set',    ids: [...wl('star'), 'starweave', 'star_brooch'] },
   drake:   { name: 'Drake Set',   ids: [...wl('drake'), 'drake_armor', 'drake_eye'] },
 };
+for (const z of ZONES) SETS[z.gear.key] = { name: `${z.gear.prefix} Set`, ids: [...wl(z.gear.key), z.gear.armor[0], z.gear.acc[0]] };
 for (const [sid, st] of Object.entries(SETS)) for (const id of st.ids) ITEMS[id].set = sid;
 export function setBonus(eq) {
   const n = {};
@@ -263,7 +278,19 @@ export const BAG_STEP = 10;
 export const BAG_COSTS = [1000, 3000, 8000, 20000, 40000, 80000];
 export const BANK_SLOTS = 80; // storage at Keeper Nori
 // rebirth: back to level 1, every power grows by the same share each time
-export const REBIRTH = { lvl: 60, max: 10, bonus: 0.1 };
+export const REBIRTH = { lvl: 60, max: 10, bonus: 0.1, step: 5, cap: 100 };
+// each rebirth asks for five more levels than the last (60, 65 … 100), so the high zones matter
+export const rebirthLvl = (rb) => Math.min(REBIRTH.cap, REBIRTH.lvl + REBIRTH.step * (rb || 0));
+// Soul perks: one point per rebirth, spent on small permanent bonuses of your choice
+export const SOUL_PERKS = {
+  gold: { icon: '💰', name: 'Fortune', th: 'โชคลาภ', max: 5, per: 0.04, desc: 'ทองจากมอนสเตอร์ +4% ต่อระดับ' },
+  exp:  { icon: '📘', name: 'Wisdom', th: 'ปัญญา', max: 5, per: 0.03, desc: 'EXP +3% ต่อระดับ' },
+  boss: { icon: '👹', name: 'Slayer', th: 'นักล่าบอส', max: 5, per: 0.03, desc: 'ดาเมจใส่บอส +3% ต่อระดับ' },
+  crit: { icon: '💥', name: 'Ferocity', th: 'ดุดัน', max: 5, per: 0.06, desc: 'ตัวคูณคริติคอล +0.06 ต่อระดับ' },
+};
+export const SOUL_RESET_COST = 20000;
+// a reborn character below its old peak level earns EXP faster: +50% per rebirth, at most ×3
+export const CATCHUP = { per: 0.5, max: 3 };
 
 export const STARTER_WEAPON = { swordsman: 'wood_sword', archer: 'wood_bow', mage: 'wood_staff', cleric: 'wood_mace' };
 
@@ -291,6 +318,11 @@ export const RECIPES = [
   ...wl('star').map((id) => R(id, 1, 18, { star_fragment: 6, silver_ore: 10, warden_core: 1 })),
   R('crystal_doll', 1, 18, { warden_core: 2, crystal_shard: 10 }),
 ];
+for (const z of ZONES) {
+  const g = z.gear;
+  for (const id of wl(g.key)) RECIPES.push(R(id, 1, 18, { [g.mat[0]]: 40, [g.bossMat[0]]: 1 }));
+  RECIPES.push(R(g.armor[0], 1, 18, { [g.mat[0]]: 50, [g.bossMat[0]]: 1 }), R(g.acc[0], 1, 18, { [g.mat[0]]: 30, [g.bossMat[0]]: 2 }));
+}
 
 // ---------------------------------------------------------------- life skills
 export const LIFE = { mining: 'Mining', herb: 'Herbalism', fishing: 'Fishing', craft: 'Crafting' };
@@ -357,6 +389,52 @@ export const MOBS = {
     drops: [['drake_scale', 1], ['drake_armor', 0.3], ['drake_eye', 0.3], ['star_crown', 0.1], ...wl('drake').map((id) => [id, 0.12])] },
 };
 
+// High-level zones: stats come from one growth formula (endgame.js), drops from the zone's gear
+export const MOB_VARIANTS = {}; // id -> { base, hue, sat, light }: drawn as a recoloured relative of an older monster
+ZONES.forEach((z) => {
+  const g = z.gear;
+  const add = ([id, name, base, hue, lvl, el, x = {}], boss) => {
+    const st = zoneMobStats(lvl, { boss, hpM: x.hpM, atkM: x.atkM, defM: x.defM });
+    MOB_VARIANTS[id] = { base, hue, sat: x.sat ?? 1, light: x.light ?? 1, ...(x.wash !== undefined ? { wash: x.wash } : {}) };
+    MOBS[id] = {
+      name, el, lvl, ...st, zone: z.id, speed: x.speed ?? (boss ? 1.7 : 1.9), aggro: x.aggro ?? true, aspd: x.aspd ?? (boss ? 1.7 : 1.4), range: x.range ?? 1.4,
+      ...(x.flying ? { flying: true } : {}), ...(x.scale ? { scale: x.scale } : {}),
+      ...(boss ? { boss: true, respawn: 300 } : {}),
+      drops: boss
+        ? [[g.bossMat[0], 1], [g.mat[0], 1], ['@w:' + g.key, 0.5], [g.armor[0], 0.3], [g.acc[0], 0.3], ['hi_hp_potion', 1]]
+        : [[g.mat[0], 0.4], ['hi_hp_potion', 0.08], ['hi_mp_potion', 0.06], ['@w:' + g.key, 0.006], [g.armor[0], 0.004], [g.acc[0], 0.003]],
+    };
+  };
+  for (const row of z.mobs) add(row, false);
+  add(z.boss, true);
+});
+
+// rare finds in the high zones: boss form dolls, Blessed Stones, Rune Caches, Prism Shards
+export const BOSS_DOLLS = { pyre_tyrant: { atk: 1.3, hp: 1.15 }, frost_monarch: { def: 1.35, hp: 1.3 }, thorn_widow: { atk: 1.2, aspd: 0.8 }, stormlord: { atk: 1.25, speed: 1.25 }, rift_colossus: { atk: 1.25, def: 1.25, hp: 1.25 }, aeon_drake: { atk: 1.4, def: 1.2, hp: 1.2, speed: 1.1 } };
+for (const z of ZONES) {
+  const b = z.boss[0], did = b + '_doll';
+  ITEMS[did] = { name: `${z.boss[1]} Doll`, type: 'use', icon: '🎎', sell: 5000, use: { doll: b }, desc: `หายาก · แปลงร่างเป็น ${z.boss[1]} 5 นาที พลังเพิ่มขึ้นมาก · Rare. Become the ${z.boss[1]} for 5 minutes.` };
+  MOBS[b].drops.push([did, 0.03], ['blessed_stone', 0.1], ['rune_cache', 0.15]);
+  for (const row of z.mobs) MOBS[row[0]].drops.push(['prism_shard', 0.002], ['blessed_stone', 0.0015]);
+}
+
+// Dungeon monsters: listed here at level 20 strength; inside a dungeon they are rescaled to the dungeon's level (dungeonStats)
+ITEMS.blessed_stone = { name: 'Blessed Stone', type: 'mat', icon: '🪬', sell: 0, desc: 'หายาก · เมื่อตีบวกพลาดที่ +7 ขึ้นไป หินนี้จะแตกแทน ระดับบวกไม่ลด · Rare. Shatters in place of your gear when a high enhancement fails.' };
+ITEMS.rune_cache = { name: 'Rune Cache', type: 'use', icon: '🎁', sell: 0, use: { cache: 'rune' }, desc: 'หายาก · เปิดแล้วได้รูนระดับ III ขึ้นไป (22% ระดับ IV, 3% ระดับ V) · Rare. Holds a rune of level III or better.' };
+ITEMS.prism_shard = { name: 'Prism Shard', type: 'mat', icon: '🌈', sell: 30000, keep: true, desc: 'หายากมาก · ขายได้ราคาสูง หรือใช้แลกของกับไกด์นำทาง · Very rare. Sells for a fortune.' };
+export const SEAL_SHOP = [['rune_cache', 2], ['blessed_stone', 3], ['prism_shard', 6]]; // item, Tyrant Seals
+ITEMS.tyrant_seal = { name: 'Tyrant Seal', type: 'mat', icon: '🔱', sell: 0, desc: 'Proof of clearing the Hall of Tyrants. Trade it with a travel guide for rare treasures.' };
+for (const [id, name, base, hue, el, x] of DUNGEON_MOBS) {
+  const st = zoneMobStats(20, x);
+  MOB_VARIANTS[id] = { base, hue, sat: x.sat ?? 1, light: x.light ?? 1, ...(x.wash !== undefined ? { wash: x.wash } : {}) };
+  MOBS[id] = {
+    name, el, lvl: 20, ...st, dungeon: true, tune: x, speed: x.speed ?? (x.boss ? 1.7 : 2), aggro: true, aspd: x.boss ? 1.7 : 1.4, range: x.range ?? 1.4,
+    ...(x.flying ? { flying: true } : {}), ...(x.scale ? { scale: x.scale } : {}), ...(x.boss ? { boss: true } : {}), drops: [],
+  };
+  MOBS[id].gold = MOBS[id].gold.map((g) => Math.round(g * (x.goldM || 1)));
+  MOBS[id].exp = Math.round(MOBS[id].exp * (x.expM || 1));
+}
+
 // Manual balance overrides: server/monsters.json (made from docs/monsters.xlsx by tools/monsters_xlsx.py import)
 // Each entry may replace any base stat, and its drop list. Values are BEFORE the difficulty scaling below.
 try {
@@ -379,6 +457,14 @@ try {
 // Difficulty: monsters get tougher (HP) and hit harder (ATK); a little more EXP to compensate.
 // DIFFICULTY=1 restores the original balance, higher values make the game harder.
 export const DIFFICULTY = Math.max(0.5, Math.min(3, Number(globalThis.process?.env?.DIFFICULTY) || 1.25));
+// a dungeon monster's numbers at the dungeon's level (same growth formula as the high zones, DIFFICULTY applied)
+export function dungeonStats(type, lvl) {
+  const x = MOBS[type].tune || {}, st = zoneMobStats(lvl, x);
+  return {
+    lvl, hp: Math.round(st.hp * (1 + (DIFFICULTY - 1) * 1.2)), atk: Math.round(st.atk * DIFFICULTY), def: st.def,
+    exp: Math.round(st.exp * (x.expM || 1) * (1 + (DIFFICULTY - 1) * 0.4)), gold: st.gold.map((g) => Math.round(g * (x.goldM || 1))),
+  };
+}
 for (const m of Object.values(MOBS)) {
   m.hp = Math.round(m.hp * (1 + (DIFFICULTY - 1) * 1.2));
   m.atk = Math.round(m.atk * DIFFICULTY);
@@ -392,6 +478,7 @@ export const DOLLS = {
   thornboar: { atk: 1.25, speed: 1.1 },
   duskwing: { speed: 1.45, aspd: 0.8 },
   warden: { atk: 1.2, def: 1.2, hp: 1.2 },
+  ...BOSS_DOLLS,
 };
 export const DOLL_TIME = 300;
 
@@ -407,7 +494,7 @@ export const KINS = {
 // Every wild monster can be captured with a Seal Crystal and becomes a Kin of its own kind.
 const TAME_SKILL = { water: ['Tidal Splash', 'aoe'], fire: ['Flame Burst', 'aoe'], plant: ['Thorn Lash', 'hit'], light: ['Radiant Strike', 'hit'], dark: ['Shadow Bite', 'hit'] };
 for (const [id, m] of Object.entries(MOBS)) {
-  if (m.trial || m.world || id === 'lantern_wisp') continue;
+  if (m.trial || m.world || m.dungeon || id === 'lantern_wisp') continue;
   const [sn, kind] = TAME_SKILL[m.el] || ['Strike', 'hit'];
   KINS[id] = {
     name: m.name, el: m.el, mob: true, boss: !!m.boss, atk: Math.round(4 + m.lvl * 0.55 + (m.boss ? 6 : 0)), grow: Math.round((1.3 + m.lvl * 0.05 + (m.boss ? 0.5 : 0)) * 100) / 100,
@@ -424,6 +511,9 @@ export const DEX_GROUPS = {
   ruins:     { name: 'Sunken Ruins', types: ['ruin_crab', 'drowned_knight'], gold: 2600, items: [['upgrade_stone', 8], ['kin_treat', 4]] },
   highlands: { name: 'Starfall Highlands', types: ['star_sprite', 'cliff_golem', 'sky_wyvern'], gold: 5000, items: [['upgrade_stone', 12], ['kin_treat', 6]] },
 };
+ZONES.forEach((z, i) => {
+  DEX_GROUPS[z.id] = { name: z.name, types: z.mobs.map((m) => m[0]), gold: 12000 * (i + 1), items: [['upgrade_stone', 15 + i * 5], ['kin_treat', 8]] };
+});
 export const SHINY_RATE = 1 / 200; // rare star-touched monsters
 
 // ---------------------------------------------------------------- daily missions
@@ -445,7 +535,8 @@ export const KIN_AI_DEFAULT = { mode: 'attack', target: 'owner', skill: 'always'
 export const kinExpToNext = (lvl) => Math.floor(20 * Math.pow(lvl, 1.5));
 
 export function expToNext(lvl) {
-  return Math.floor(15 * Math.pow(lvl, 1.7)) + 10;
+  // past level 45 every level costs 7% more than the last: the high zones are a long climb
+  return Math.floor(15 * Math.pow(lvl, 1.7) * Math.pow(1.07, Math.max(0, lvl - 45))) + 10;
 }
 
 // ---------------------------------------------------------------- live events (Phase 4)
@@ -517,6 +608,10 @@ export const RELICS = {
   relic_pearl: { boss: 'tidecaller',     chance: 0.03,  name: 'Tidecaller Pearl', icon: '🫧', lvl: 22, fx: { power: 0.15, mp: 0.2 },     desc: 'พลังสกิล/ฮีล +15% และ MP สูงสุด +20% · +15% skill power, +20% max MP' },
   relic_core:  { boss: 'starfall_drake', chance: 0.04,  name: 'Star Core',        icon: '🌠', lvl: 38, fx: { crit: 0.05, critM: 2.0 },   desc: 'คริติคอล +5% และคริแรง ×2.0 (ปกติ ×1.6) · +5% crit, crits hit ×2.0' },
 };
+for (const z of ZONES) {
+  const [id, name, icon, fx, desc] = z.relic;
+  RELICS[id] = { boss: z.boss[0], chance: 0.02, name, icon, lvl: z.lvl[0], fx, desc };
+}
 for (const [id, r] of Object.entries(RELICS)) {
   ITEMS[id] = { name: r.name, type: 'equip', slot: 'relic', relic: true, lvl: r.lvl, icon: r.icon, fx: r.fx, desc: `✨ เรลิก · ${r.desc}`, price: 0, sell: 0 };
   MOBS[r.boss].relic = [id, r.chance];

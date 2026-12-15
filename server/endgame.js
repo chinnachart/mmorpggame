@@ -1,0 +1,151 @@
+// High-level zones (Lv 45 – 100+): pure data, turned into maps, monsters and gear by maps.js and data.js.
+// Monster strength grows by a fixed percentage per level, so every zone is a real step up from the last.
+
+// stats of a monster of level L (before the DIFFICULTY setting is applied)
+export function zoneMobStats(L, { boss = false, hpM = 1, atkM = 1, defM = 1 } = {}) {
+  const k = L - 45;
+  const hp = 3200 * Math.pow(1.055, k), atk = 250 * Math.pow(1.04, k), def = 48 * Math.pow(1.033, k);
+  const exp = 900 * Math.pow(1.05, k), gold = 60 * Math.pow(1.03, k);
+  return {
+    hp: Math.round(hp * hpM * (boss ? 14 : 1)), atk: Math.round(atk * atkM * (boss ? 1.3 : 1)), def: Math.round(def * defM * (boss ? 1.2 : 1)),
+    exp: Math.round(exp * (boss ? 12 : 1) * Math.sqrt(hpM * atkM)), gold: [Math.round(gold * (boss ? 40 : 1)), Math.round(gold * (boss ? 60 : 1.7))],
+  };
+}
+
+// monster rows: [id, name, sprite it is drawn from, hue shift, level, element, extra]
+// extra: { hpM, atkM, defM, speed, aggro, range, aspd, flying, scale, sat, light, wash (hue given to white parts) }
+export const ZONES = [
+  {
+    id: 'ember', name: 'Emberwaste', th: 'ทุ่งเถ้าเพลิง', minLvl: 40, lvl: [45, 54], seed: 4501, el: 'fire',
+    ground: 11, alt: 1, hazard: 6, obstacle: 2, dark: false,
+    gear: { key: 'ember', prefix: 'Emberforged', armor: ['ember_plate', 'Emberplate', '🔥'], acc: ['ember_band', 'Cinder Band', '🟧'], mat: ['ember_core', 'Ember Core', '🔥'], bossMat: ['tyrant_horn', "Tyrant's Horn", '🦴'] },
+    mobs: [
+      ['cinder_jelly', 'Cinder Jelly', 'jellopop', 150, 45, 'fire', { aggro: false }],
+      ['ashcap', 'Ashcap', 'capling', 30, 47, 'fire', { aggro: false, hpM: 1.1 }],
+      ['scorch_hopper', 'Scorch Hopper', 'hopkin', -30, 49, 'fire', { speed: 2.6, hpM: 0.85, atkM: 1.1, wash: 18 }],
+      ['magma_boar', 'Magma Boar', 'thornboar', -20, 50, 'fire', { atkM: 1.15 }],
+      ['ember_bat', 'Ember Bat', 'duskwing', 120, 52, 'fire', { flying: true, speed: 2.8, hpM: 0.8, atkM: 1.15 }],
+      ['slag_golem', 'Slag Golem', 'pebblor', 150, 54, 'fire', { speed: 1.1, hpM: 1.5, defM: 1.4, aspd: 1.9 }],
+    ],
+    boss: ['pyre_tyrant', 'Pyre Tyrant', 'starfall_drake', 140, 56, 'fire', { scale: 2.4, range: 2.6 }],
+    relic: ['relic_pyre', "Tyrant's Ember", '🔥', { leech: 0.04, crit: 0.03 }, 'ดูดเลือด 4% ของดาเมจที่ทำกับมอนสเตอร์ และคริติคอล +3%'],
+  },
+  {
+    id: 'frost', name: 'Frostveil Tundra', th: 'ทุ่งน้ำแข็งฟรอสต์เวล', minLvl: 52, lvl: [55, 64], seed: 5502, el: 'water',
+    ground: 10, alt: 12, hazard: 2, obstacle: 1, dark: false,
+    gear: { key: 'frost', prefix: 'Frostbound', armor: ['frost_plate', 'Frostguard', '🧊'], acc: ['frost_band', 'Glacier Ring', '💠'], mat: ['frost_shard', 'Frost Shard', '🧊'], bossMat: ['monarch_crest', "Monarch's Crest", '👑'] },
+    mobs: [
+      ['snow_wisp', 'Snow Wisp', 'lantern_wisp', 170, 55, 'water', { flying: true, aggro: false, hpM: 0.85 }],
+      ['ice_crab', 'Ice Crab', 'ruin_crab', 40, 57, 'water', { defM: 1.4, aggro: false }],
+      ['frost_hopper', 'Frost Hopper', 'hopkin', 170, 58, 'water', { speed: 2.6, hpM: 0.85, atkM: 1.1, wash: 195 }],
+      ['glacier_brute', 'Glacier Brute', 'geode_brute', 180, 60, 'water', { speed: 1.2, hpM: 1.5, defM: 1.3, aspd: 1.9 }],
+      ['rime_knight', 'Rime Knight', 'drowned_knight', 30, 62, 'water', { atkM: 1.15 }],
+      ['blizzard_wyvern', 'Blizzard Wyvern', 'sky_wyvern', 180, 64, 'water', { flying: true, speed: 2.6, atkM: 1.2 }],
+    ],
+    boss: ['frost_monarch', 'Frost Monarch', 'tidecaller', 20, 66, 'water', { scale: 2.4, range: 2.4 }],
+    relic: ['relic_frost', "Monarch's Tear", '💧', { mp: 0.3, power: 0.2 }, 'พลังสกิลและฮีล +20%, MP สูงสุด +30%'],
+  },
+  {
+    id: 'gloom', name: 'Gloomwood', th: 'ป่ารัตติกาล', minLvl: 62, lvl: [65, 74], seed: 6503, el: 'dark',
+    ground: 13, alt: 8, hazard: 2, obstacle: 1, dark: true,
+    gear: { key: 'gloom', prefix: 'Gloomwood', armor: ['gloom_plate', 'Nightshade Mail', '🌑'], acc: ['gloom_band', 'Thorn Locket', '🥀'], mat: ['gloom_bark', 'Gloom Bark', '🪵'], bossMat: ['widow_silk', "Widow's Silk", '🕸️'] },
+    mobs: [
+      ['gloomcap', 'Gloomcap', 'capling', -110, 65, 'plant', { aggro: false, hpM: 1.1 }],
+      ['shade_bat', 'Shade Bat', 'duskwing', -40, 67, 'dark', { flying: true, speed: 2.8, hpM: 0.8, atkM: 1.15 }],
+      ['thorn_stalker', 'Thorn Stalker', 'thornboar', 90, 68, 'plant', { atkM: 1.15, speed: 2.3 }],
+      ['night_mite', 'Night Mite', 'glowmite', 200, 70, 'dark', { flying: true, hpM: 0.9, atkM: 1.1 }],
+      ['grave_sentinel', 'Grave Sentinel', 'drowned_knight', -120, 72, 'dark', { atkM: 1.15, defM: 1.2 }],
+      ['dread_golem', 'Dread Golem', 'cliff_golem', -90, 74, 'dark', { speed: 1.1, hpM: 1.6, defM: 1.4, aspd: 1.9 }],
+    ],
+    boss: ['thorn_widow', 'Widow of Thorns', 'matriarch', 110, 76, 'dark', { scale: 2.3, range: 2.4 }],
+    relic: ['relic_thorn', "Widow's Thorn", '🥀', { crit: 0.08, critM: 2.1 }, 'คริติคอล +8% และคริแรง ×2.1 (ปกติ ×1.6)'],
+  },
+  {
+    id: 'storm', name: 'Stormspire Ridge', th: 'สันเขาอัสนี', minLvl: 72, lvl: [75, 84], seed: 7504, el: 'light',
+    ground: 14, alt: 3, hazard: 9, obstacle: 2, dark: false,
+    gear: { key: 'storm', prefix: 'Stormspire', armor: ['storm_plate', 'Thunderplate', '⚡'], acc: ['storm_band', 'Tempest Loop', '🌀'], mat: ['storm_feather', 'Storm Feather', '🪶'], bossMat: ['storm_heart', 'Storm Heart', '🌩️'] },
+    mobs: [
+      ['spark_sprite', 'Spark Sprite', 'star_sprite', 30, 75, 'light', { flying: true, hpM: 0.85, atkM: 1.1 }],
+      ['thunder_hopper', 'Thunder Hopper', 'hopkin', 60, 77, 'light', { speed: 2.8, hpM: 0.85, atkM: 1.15, wash: 52 }],
+      ['gale_wyvern', 'Gale Wyvern', 'sky_wyvern', 100, 78, 'light', { flying: true, speed: 2.8, atkM: 1.15 }],
+      ['storm_crab', 'Storm Crab', 'ruin_crab', -150, 80, 'water', { defM: 1.5, hpM: 1.2 }],
+      ['volt_golem', 'Volt Golem', 'pebblor', 60, 82, 'light', { speed: 1.2, hpM: 1.6, defM: 1.4, aspd: 1.9 }],
+      ['tempest_phantom', 'Tempest Phantom', 'kael_phantom', 60, 84, 'light', { atkM: 1.25, speed: 2.4 }],
+    ],
+    boss: ['stormlord', 'Stormlord', 'titan', 200, 86, 'light', { scale: 2.2, range: 2.5 }],
+    relic: ['relic_storm', "Stormlord's Sigil", '⚡', { boss: 0.3, gold: 0.15 }, 'ดาเมจใส่บอส +30% และทอง +15% จากมอนสเตอร์'],
+  },
+  {
+    id: 'abyss', name: 'Abyssal Rift', th: 'รอยแยกอเวจี', minLvl: 82, lvl: [85, 94], seed: 8505, el: 'dark',
+    ground: 15, alt: 5, hazard: 6, obstacle: 5, dark: true,
+    gear: { key: 'abyss', prefix: 'Abyssal', armor: ['abyss_plate', 'Voidplate', '🕳️'], acc: ['abyss_band', 'Null Ring', '⚫'], mat: ['void_dust', 'Void Dust', '🌫️'], bossMat: ['rift_core', 'Rift Core', '🔮'] },
+    mobs: [
+      ['void_jelly', 'Void Jelly', 'jellopop', 60, 85, 'dark', { hpM: 1.1, light: 0.6 }],
+      ['abyss_mite', 'Abyss Mite', 'glowmite', -90, 87, 'dark', { flying: true, hpM: 0.9, atkM: 1.15 }],
+      ['rift_stalker', 'Rift Stalker', 'thornboar', -130, 88, 'dark', { atkM: 1.2, speed: 2.4, light: 0.7 }],
+      ['null_wisp', 'Null Wisp', 'lantern_wisp', -100, 90, 'dark', { flying: true, atkM: 1.2, hpM: 0.85 }],
+      ['abyss_knight', 'Abyss Knight', 'drowned_knight', 90, 92, 'dark', { atkM: 1.2, defM: 1.2, light: 0.75 }],
+      ['chasm_brute', 'Chasm Brute', 'geode_brute', -60, 94, 'dark', { speed: 1.2, hpM: 1.7, defM: 1.4, aspd: 1.9, light: 0.75 }],
+    ],
+    boss: ['rift_colossus', 'Rift Colossus', 'warden', 80, 96, 'dark', { scale: 2.6, range: 2.6, light: 0.8 }],
+    relic: ['relic_rift', 'Rift Heart', '🕳️', { guard: 120, leech: 0.04 }, 'รอดจากการโจมตีที่ถึงตาย เหลือ HP 30% (ทุก 2 นาที) และดูดเลือด 4%'],
+  },
+  {
+    id: 'astral', name: 'Celestial Summit', th: 'ยอดเขาสรวงสวรรค์', minLvl: 92, lvl: [95, 104], seed: 9506, el: 'light',
+    ground: 16, alt: 4, hazard: 9, obstacle: 5, dark: false,
+    gear: { key: 'astral', prefix: 'Celestial', armor: ['astral_plate', 'Seraph Mail', '🌟'], acc: ['astral_band', 'Halo Ring', '💫'], mat: ['astral_essence', 'Astral Essence', '✨'], bossMat: ['aeon_scale', 'Aeon Scale', '🐲'] },
+    mobs: [
+      ['halo_sprite', 'Halo Sprite', 'star_sprite', -30, 95, 'light', { flying: true, hpM: 0.85, atkM: 1.1, light: 1.15 }],
+      ['sun_jelly', 'Sun Jelly', 'jellopop', -150, 96, 'fire', { hpM: 1.1, light: 1.15 }],
+      ['dawn_wyvern', 'Dawn Wyvern', 'sky_wyvern', 40, 98, 'fire', { flying: true, speed: 2.8, atkM: 1.2 }],
+      ['seraph_knight', 'Seraph Knight', 'kael_phantom', -160, 100, 'light', { atkM: 1.25, defM: 1.2, speed: 2.4 }],
+      ['aurora_golem', 'Aurora Golem', 'cliff_golem', 150, 102, 'light', { speed: 1.2, hpM: 1.7, defM: 1.4, aspd: 1.9, light: 1.2 }],
+      ['zenith_guardian', 'Zenith Guardian', 'warden', -170, 104, 'light', { scale: 1.3, hpM: 1.5, atkM: 1.2, range: 1.8, light: 1.2 }],
+    ],
+    boss: ['aeon_drake', 'Aeon Drake', 'starfall_drake', -60, 108, 'light', { scale: 2.8, range: 2.8, light: 1.15 }],
+    relic: ['relic_aeon', 'Aeon Star', '🌠', { exp: 0.2, gold: 0.3, power: 0.1 }, 'EXP +20%, ทอง +30% จากมอนสเตอร์ และพลังสกิล +10%'],
+  },
+];
+
+// gear numbers per zone (index 0 … 5)
+export const ZONE_GEAR = {
+  wAtk: [90, 135, 200, 300, 450, 680], wMp: [160, 220, 300, 400, 520, 680],
+  aDef: [80, 120, 180, 270, 400, 600], aHp: [600, 1000, 1700, 2800, 4600, 7500],
+  cAtk: [45, 68, 100, 150, 225, 340], cDef: [30, 45, 68, 100, 150, 225], cHp: [400, 650, 1100, 1800, 3000, 5000], cMp: [140, 180, 240, 320, 420, 560],
+  sell: [6000, 9000, 14000, 22000, 34000, 52000], tier: [5, 5, 5, 6, 6, 6],
+};
+
+// ---------------------------------------------------------------- dungeons
+// Private arenas (one per party) entered from any travel guide. Monsters come in waves and are scaled to the
+// level of whoever opens the dungeon, so each one stays worth running from its minimum level to the level cap.
+// monster rows: [id, name, sprite it is drawn from, hue shift, element, extra]
+export const DUNGEON_MOBS = [
+  ['coin_jelly', 'Coin Jelly', 'jellopop', 205, 'light', { hpM: 0.7, atkM: 0.8, goldM: 6, expM: 0.3, wash: 48 }],
+  ['gilded_crab', 'Gilded Crab', 'ruin_crab', 35, 'light', { hpM: 1.1, defM: 1.3, atkM: 0.9, goldM: 8, expM: 0.3 }],
+  ['treasure_wisp', 'Treasure Wisp', 'lantern_wisp', 20, 'light', { hpM: 0.6, atkM: 1, goldM: 7, expM: 0.3, flying: true, speed: 2.6, light: 1.15 }],
+  ['vault_keeper', 'Vault Keeper', 'cliff_golem', 80, 'light', { boss: true, hpM: 0.5, atkM: 0.9, goldM: 3, expM: 0.4, scale: 2.2, range: 2.3, wash: 46 }],
+  ['rune_sprite', 'Rune Sprite', 'star_sprite', 220, 'dark', { hpM: 0.9, atkM: 1.05, flying: true }],
+  ['glyph_knight', 'Glyph Knight', 'kael_phantom', 180, 'dark', { hpM: 1.2, atkM: 1.15, defM: 1.2, wash: 275 }],
+  ['rune_arbiter', 'Rune Arbiter', 'tidecaller', 80, 'dark', { boss: true, hpM: 0.6, scale: 2.3, range: 2.4 }],
+  ['ashen_tyrant', 'Ashen Tyrant', 'starfall_drake', 0, 'fire', { boss: true, hpM: 0.4, atkM: 1.1, scale: 2.4, range: 2.6, sat: 0.2, light: 0.6 }],
+  ['iron_matriarch', 'Iron Matriarch', 'matriarch', 0, 'dark', { boss: true, hpM: 0.45, atkM: 1.15, scale: 2.4, range: 2.4, sat: 0.25, light: 0.85 }],
+  ['titan_revenant', 'Titan Revenant', 'titan', 120, 'dark', { boss: true, hpM: 0.55, atkM: 1.2, scale: 2.3, range: 2.5, light: 0.7 }],
+];
+export const DUNGEONS = {
+  boss: {
+    name: 'Hall of Tyrants', th: 'โถงทรราช', icon: '👹', minLvl: 45, daily: 2, lvlAdd: 3, ground: 15, alt: 3, dark: true,
+    about: 'บอส 3 ตัวต่อเนื่อง โหดกว่าบอสในโซน · three bosses in a row',
+    waves: [[['ashen_tyrant', 1]], [['iron_matriarch', 1]], [['titan_revenant', 1]]],
+  },
+  gold: {
+    name: 'Gilded Vault', th: 'คลังทองคำ', icon: '💰', minLvl: 20, daily: 2, time: 300, ground: 7, alt: 3, dark: false,
+    about: 'มอนสเตอร์ดรอปทองเยอะมาก มีเวลา 5 นาที · monsters drop piles of gold, 5 minutes',
+    waves: [[['coin_jelly', 8], ['treasure_wisp', 4]], [['gilded_crab', 7], ['coin_jelly', 6]], [['vault_keeper', 1], ['treasure_wisp', 6]]],
+  },
+  rune: {
+    name: 'Rune Sanctum', th: 'วิหารรูน', icon: '🔮', minLvl: 20, daily: 2, ground: 3, alt: 15, dark: true,
+    about: 'จบด่านแล้วได้รูน 2 เม็ด มีลุ้นรูนระดับสูง · clear it for 2 runes, with a chance at rare levels',
+    waves: [[['rune_sprite', 8]], [['glyph_knight', 5], ['rune_sprite', 4]], [['rune_arbiter', 1]]],
+  },
+};
+export const DUNGEON_MAX_LVL = 105;
