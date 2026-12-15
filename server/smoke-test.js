@@ -1221,7 +1221,7 @@ try {
       const r = await bot('Relica', 'swordsman', 'relicpass');
       await gm(r, '/level 40');
       for (const id of ['relic_crown', 'relic_moon', 'relic_core']) await gm(r, `/give ${id} 1`);
-      await gm(r, '/tp meadow 13.5 18.5'); await wait(() => r.map.id === 'meadow');
+      await gm(r, '/tp meadow 31.5 15.5'); await wait(() => r.map.id === 'meadow'); // away from the Warden an earlier test left at 13.5, 18.5
       const mean = (a) => a.reduce((x, y) => x + y, 0) / (a.length || 1);
       // fight one spawned King Gelatus with plain hits; returns the EXP gained and the hits that landed on it
       const fight = async () => {
@@ -1254,6 +1254,33 @@ try {
       for (let i = 0; i < 6 && !core.crits.length; i++) { const f = await fight(); if (f) { core.non.push(...f.non); core.crits.push(...f.crits); } }
       const cm = core.crits.length ? Math.max(...core.crits) / mean(core.non) : 0;
       check(cm > 1.75, `Star Core critical hits land at about x2.0 instead of x1.6 (x${cm.toFixed(2)})`);
+      // Matriarch's Fang: 3% of the damage dealt comes back as HP. An HP rune put in right before the fight leaves room to heal.
+      await gm(r, '/give relic_fang 1'); await gm(r, '/give rune_hp_5 1');
+      const healed = async () => {
+        await gm(r, '/heal');
+        r.send({ t: 'rune', a: 'off', slot: 0 }); await sleep(500);
+        const seen = new Set(r.snap.m.filter((m) => m.k === 'gelatus').map((m) => m.id));
+        await gm(r, '/spawn gelatus 1');
+        await wait(() => r.snap.m.some((m) => m.k === 'gelatus' && !seen.has(m.id)), 5000);
+        const g = r.snap.m.find((m) => m.k === 'gelatus' && !seen.has(m.id));
+        if (!g) return null;
+        r.send({ t: 'rune', a: 'set', slot: 0, i: slot(r, 'rune_hp_5') });
+        await wait(() => r.snap.me.mh - r.snap.me.hp > 60, 3000);
+        const n0 = r.hits.length;
+        r.send({ t: 'atk', id: g.id });
+        await wait(() => r.hits.length > n0, 10000);
+        const h0 = r.snap.me.hp, k0 = r.hits.length;
+        await sleep(4000);
+        const res = { gain: r.snap.me.hp - h0, hits: r.hits.length - k0, room: r.snap.me.mh - h0 };
+        await wait(() => !r.snap.m.some((m) => m.id === g.id), 90000);
+        return res;
+      };
+      const plain = await healed();
+      await wear('relic_fang');
+      const fang = await healed();
+      check(plain && fang && plain.room > 60 && fang.hits >= 4 && fang.gain >= plain.gain + fang.hits,
+        `Matriarch's Fang heals on every hit (4 s of fighting: +${plain && plain.gain} HP without, +${fang && fang.gain} HP with, ${fang && fang.hits} hits)`);
+      r.send({ t: 'rune', a: 'off', slot: 0 }); await sleep(400);
       // auto-sell for gear: King Gelatus drops wood and iron swords for a swordsman
       const swords = () => count(r, 'wood_sword') + count(r, 'iron_sword');
       r.send({ t: 'autoSell', gear: true, mats: false });
