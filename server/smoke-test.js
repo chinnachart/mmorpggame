@@ -91,7 +91,7 @@ fs.writeFileSync(path.join(DATA_DIR, 'players.json'), JSON.stringify({
   raw.close();
 }
 const srv = spawn(process.execPath, ['--disable-warning=ExperimentalWarning', 'server/server.js'], {
-  env: { ...process.env, PORT, DATA_DIR, GM_NAMES: 'gmo,smithy,duela,kira,betty', MOD_NAMES: 'modsy' }, stdio: ['ignore', 'pipe', 'inherit'],
+  env: { ...process.env, PORT, DATA_DIR, GM_NAMES: 'gmo,smithy,duela,kira,betty', MOD_NAMES: 'modsy', RELIC_RATE: '1000' }, stdio: ['ignore', 'pipe', 'inherit'],
 });
 
 // ------------------------------------------------------------------ bot helpers
@@ -804,6 +804,7 @@ try {
   await sleep(300);
   await killNearest(sm, 'gelatus', 40000);
   check(await wait(() => count(sm, 'upgrade_stone') >= st0 + 2, 3000), `boss drops 2–4 stones (${count(sm, 'upgrade_stone') - st0})`);
+  check(await wait(() => count(sm, 'relic_crown') >= 1, 3000) && sm.chats.some((c) => /เรลิกหายาก/.test(c.text)), 'the boss dropped its relic and the server announced it');
   sm.ws.close(); du2.ws.close();
   await sleep(500);
   const sm2 = await bot('Smithy', 'swordsman');
@@ -1031,8 +1032,27 @@ try {
     const nc2 = g4.chats.length;
     for (let i = 0; i < 14 && count(g4, 'jelly_gel') === gel0; i++) await killNearest(g4, 'jellopop');
     check(count(g4, 'jelly_gel') > gel0 && !g4.chats.slice(nc2).some((c) => /ขายอัตโนมัติ \d+ ชิ้น/.test(c.text)), 'with auto-sell off the loot goes to the bag again');
+    section('relics');
+    check(g4.welcome.items.relic_core.slot === 'relic' && !g4.welcome.items.relic_core.sell, 'relic data is sent to the client');
+    await gm(g4, '/tp town 14.5 14.5'); await wait(() => g4.map.id === 'town');
+    await gm(g4, '/give relic_pearl 1'); await gm(g4, '/give relic_heart 1');
+    const mm0 = g4.snap.me.mm, nr = g4.chats.length;
+    g4.send({ t: 'sell', i: slot(g4, 'relic_pearl'), n: 1 });
+    check(await wait(() => g4.chats.slice(nr).some((c) => /cannot be sold/.test(c.text)), 3000) && count(g4, 'relic_pearl') === 1, 'a relic cannot be sold to a shop');
+    g4.send({ t: 'equip', i: slot(g4, 'relic_pearl') });
+    check(await wait(() => g4.eq.relic === 'relic_pearl' && Math.abs(g4.snap.me.mm - mm0 * 1.2) <= 2, 3000), `Tidecaller Pearl adds 20% max MP (${mm0} -> ${g4.snap.me.mm})`);
+    g4.send({ t: 'equip', i: slot(g4, 'relic_heart') });
+    check(await wait(() => g4.eq.relic === 'relic_heart' && count(g4, 'relic_pearl') === 1 && Math.abs(g4.snap.me.mm - mm0) <= 2, 3000), 'only one relic is worn: the old one goes back to the bag');
+    await gm(g4, '/tp meadow 13.5 18.5'); await wait(() => g4.map.id === 'meadow');
+    await gm(g4, '/level 3');
+    const ng = g4.chats.length;
+    await gm(g4, '/spawn warden 1');
+    check(await wait(() => g4.chats.slice(ng).some((c) => /ช่วยชีวิตคุณไว้/.test(c.text)), 30000) && !g4.snap.me.dead, "Warden's Heart saves its wearer from a fatal hit");
+    await gm(g4, '/tp town 14.5 14.5'); await wait(() => g4.map.id === 'town');
+    await gm(g4, '/level 30'); await gm(g4, '/heal');
     g4.ws.close(); await sleep(400);
     const g5 = await bot('Gmo', 'cleric');
+    check(g5.eq.relic === 'relic_heart', 'the worn relic is kept after logging in again');
     check(g5.invMsg.runes[0] === 'rune_atk_2' && g5.invMsg.as.gear === false, 'runes and settings are kept after logging in again');
     g4 = g5;
   }

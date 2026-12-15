@@ -7,7 +7,7 @@ import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { WebSocketServer } from 'ws';
 import {
-  TICK_MS, INV_SLOTS, STACK_MAX, PARTY_MAX, GUILD_COST, RACES, JOBS, jobName, jobNames, skillsOf, TIER_MULT, ITEMS, SHOPS, STARTER_WEAPON, RUNE_KINDS, RUNE_MAX, RUNE_FUSE, RUNE_SLOT_LVL, runeFuseCost, runeBonus,
+  TICK_MS, INV_SLOTS, STACK_MAX, PARTY_MAX, GUILD_COST, RACES, JOBS, jobName, jobNames, skillsOf, TIER_MULT, ITEMS, SHOPS, STARTER_WEAPON, RUNE_KINDS, RUNE_MAX, RUNE_FUSE, RUNE_SLOT_LVL, runeFuseCost, runeBonus, relicFx,
   ELEMENTS, elMult, SETS, setBonus, BAG_STEP, BAG_COSTS, KIN_BOX, DEX_GROUPS, SHINY_RATE, MISSIONS, MISSION_BONUS, WORLD_BOSS,
   RECIPES, LIFE, lifeExpToNext, NODES, FISHING, MOBS, DOLLS, DOLL_TIME, KINS, KIN_EVOLVE, KIN_AI_DEFAULT,
   expToNext, kinExpToNext, EVENTS, DAILY, ITEM_ALIASES, WEAPON_IDS, WEAPON_LOOK, ARMOR_LOOK,
@@ -121,18 +121,19 @@ function stats(p) {
   const d = dollOf(p) || {};
   const link = p.linkedBy ? 1.15 : 1;
   const sb = setBonus(p.eq) || { hp: 1, def: 1, atk: 1 };
-  const st = p.stp || {}, rb = runeBonus(p.runes);
+  const st = p.stp || {}, rb = runeBonus(p.runes), rf = relicFx(p.eq);
   const str = st.str || 0, agi = st.agi || 0, vit = st.vit || 0, int = st.int || 0, dex = st.dex || 0;
   return {
     maxHp: Math.round(((j.hp + j.grow.hp * l) * r.hp * tm + e.hp) * (d.hp || 1) * (1 + 0.015 * vit) * sb.hp * (1 + rb.hp)),
-    maxMp: Math.round(((j.mp + j.grow.mp * l) * r.mp * tm + e.mp) * (1 + 0.02 * int) * (1 + rb.mp)),
+    maxMp: Math.round(((j.mp + j.grow.mp * l) * r.mp * tm + e.mp) * (1 + 0.02 * int) * (1 + rb.mp) * (1 + (rf.mp || 0))),
     atk: Math.round(((j.atk + j.grow.atk * l) * r.atk * tm + e.atk) * buffMult(p, 'atk') * (d.atk || 1) * link * (1 + 0.01 * str) * sb.atk * (1 + rb.atk)),
     def: Math.round(((j.def + j.grow.def * l) * r.def * tm + e.def) * buffMult(p, 'def') * (d.def || 1) * link * (1 + 0.005 * vit) * sb.def * (1 + rb.def)),
     range: j.range,
     aspd: j.aspd * r.aspd * buffMult(p, 'aspd') * (d.aspd || 1) / (1 + 0.015 * agi) / (1 + rb.aspd),
     speed: 3.6 * r.speed * buffMult(p, 'speed') * (d.speed || 1) * Math.min(1.2, 1 + 0.002 * agi),
-    crit: Math.min(0.6, 0.08 + 0.004 * dex + rb.crit),
-    power: 1 + 0.01 * int, // skills and heals
+    crit: Math.min(0.6, 0.08 + 0.004 * dex + rb.crit + (rf.crit || 0)),
+    critM: rf.critM || 1.6,
+    power: 1 + 0.01 * int + (rf.power || 0), // skills and heals
   };
 }
 function clampVitals(p) {
@@ -477,8 +478,10 @@ function damageMob(p, m, mult, opts = {}) {
   if (opts.skill && ps) mult *= ps.power;
   if (m.owner && m.owner !== p.id) return; // a trial opponent can only be fought by its challenger
   const em = elMult(playerEl(p), def.el);
-  const dmg = Math.max(1, Math.round((atk * mult * rand(0.9, 1.1) * (crit ? 1.6 : 1) - def.def * 0.6 * (opts.defMult ?? 1)) * em));
+  const rf = ps && opts.atk === undefined ? relicFx(p.eq) : {}; // relics work on the player's own hits, not the Kin's
+  const dmg = Math.max(1, Math.round((atk * mult * rand(0.9, 1.1) * (crit ? (ps ? ps.critM : 1.6) : 1) - def.def * 0.6 * (opts.defMult ?? 1)) * em * (def.boss ? 1 + (rf.boss || 0) : 1)));
   m.hp -= dmg;
+  if (rf.leech && !p.dead && p.hp < ps.maxHp) p.hp = Math.min(ps.maxHp, p.hp + Math.max(1, Math.round(dmg * rf.leech)));
   if (!m.target) m.target = p.id;
   m.lastCrit = crit;
   if (def.world) (m.hitters ||= new Set()).add(p.id);
@@ -499,7 +502,7 @@ function killMob(p, m) {
   fx(m.map, { k: 'die', id: m.id });
   const rich = m.sh ? 3 : 1; // star-touched monsters give triple
   const rb = runeBonus(p.runes);
-  const gold = Math.round(randi(...def.gold) * rich * rate('gold') * (1 + rb.gold));
+  const gold = Math.round(randi(...def.gold) * rich * rate('gold') * (1 + rb.gold + (relicFx(p.eq).gold || 0)));
   addGold(p, gold, 'mob');
   const loot = [`+${gold} gold`];
   let soldN = 0, soldGold = 0;
@@ -532,7 +535,8 @@ function killMob(p, m) {
   if (def.trial) p.trialMob = null;
   if (def.world) worldBossFell(m, near);
   for (const o of near) {
-    gainExp(o, share * (1 + runeBonus(o.runes).exp));
+    gainExp(o, share * (1 + runeBonus(o.runes).exp + (relicFx(o.eq).exp || 0)));
+    if (!def.world) rollRelic(o, def);
     dexMark(o, m.type, 1);
     mission(o, 'hunt');
     if (def.boss) mission(o, 'boss');
@@ -691,6 +695,15 @@ function spawnWorldBoss() {
   broadcast({ t: 'chat', sys: true, text: `🌕 บอสโลก ${MOBS[m.type].name} (Lv ${MOBS[m.type].lvl}) ปรากฏตัวทางเหนือของ ${map.name}! ทุกคนที่ช่วยตีได้รางวัล · World boss has appeared — everyone who helps is rewarded!` });
   broadcast(wbInfo());
 }
+const RELIC_RATE = Math.max(0, Number(process.env.RELIC_RATE ?? 1) || 0); // server-wide multiplier, for events and tests
+// Relics fall only from bosses, to anyone who shared the kill. Drop-rate events do not raise the chance.
+function rollRelic(o, def) {
+  if (!def.relic || Math.random() >= def.relic[1] * RELIC_RATE) return;
+  const id = def.relic[0], it = ITEMS[id];
+  if (!addItem(o, id, 1, 0, 'relic')) return sysMsg(o, `กระเป๋าเต็ม! ${it.icon} ${it.name} หล่นหายไป · Your bag was full — the relic was lost!`);
+  sysMsg(o, `✨ คุณได้รับเรลิก ${it.icon} ${it.name}! ${it.desc}`);
+  broadcast({ t: 'chat', sys: true, text: `✨ ${o.name} ได้รับเรลิกหายาก ${it.icon} ${it.name} จาก ${def.name}! · found a rare relic!` });
+}
 function worldBossFell(m, near) {
   wb.mob = null;
   const def = MOBS[m.type];
@@ -701,6 +714,7 @@ function worldBossFell(m, near) {
     addGold(o, gold, 'worldboss');
     giveOrDrop(o, 'upgrade_stone', 3, 'worldboss'); giveOrDrop(o, 'seal_crystal', 1, 'worldboss');
     if (!near.includes(o)) gainExp(o, Math.ceil(def.exp * 0.5));
+    rollRelic(o, def);
     sysMsg(o, `🌕 รางวัลบอสโลก: +${gold} gold, 💠 Upgrade Stone ×3, 🔷 Seal Crystal ×1 · World boss reward!`);
     markSave(o);
   }
@@ -850,6 +864,13 @@ function hurtPlayer(p, dmg, srcName) {
   }
   p.hp -= dmg; p.combatT = 4;
   fx(p.map, { k: 'dmg', x: r1(p.x), y: r1(p.y), v: dmg, to: 'p', id: p.id });
+  const guard = relicFx(p.eq).guard;
+  if (p.hp <= 0 && guard && clock() >= (p.guardT || 0)) {
+    p.guardT = clock() + guard;
+    p.hp = Math.round(stats(p).maxHp * 0.3);
+    fx(p.map, { k: 'heal', x: r1(p.x), y: r1(p.y), v: p.hp });
+    sysMsg(p, `💎 ${ITEMS[p.eq.relic].name} ช่วยชีวิตคุณไว้! ใช้ได้อีกครั้งใน ${Math.round(guard / 60)} นาที · saved you from a fatal blow!`);
+  }
   if (p.hp <= 0) {
     p.hp = 0; p.dead = true; p.path = []; p.target = null; p.act = null; stopGather(p);
     if (p.linkedBy) breakLink(players.get(p.linkedBy), 'Your host fell — the Soul Link broke.');
@@ -1111,7 +1132,7 @@ function enhance(p, msg) {
     it = ITEMS[s.id]; plus = plusOf(s);
     setPlus = (v) => { if (v) s.p = v; else delete s.p; };
   }
-  if (!it || it.type !== 'equip' || it.slot === 'cos') return sysMsg(p, 'Only weapons, armor and accessories can be enhanced.');
+  if (!it || it.type !== 'equip' || it.slot === 'cos' || it.slot === 'relic') return sysMsg(p, 'Only weapons, armor and accessories can be enhanced.');
   if (plus >= ENH_MAX) return sysMsg(p, `${it.name} is already +${ENH_MAX}!`);
   const stones = enhStones(plus), gold = enhGold(it, plus);
   if (countItem(p, 'upgrade_stone') < stones) return sysMsg(p, `You need ${stones} 💠 Upgrade Stone${stones > 1 ? 's' : ''} (monsters drop them).`);
@@ -2363,7 +2384,7 @@ function handle(conn, msg) {
       break;
     }
     case 'equip': equip(p, idx(msg.i)); break;
-    case 'unequip': if (['weapon', 'armor', 'acc', 'cos'].includes(msg.slot)) unequip(p, msg.slot); break;
+    case 'unequip': if (['weapon', 'armor', 'acc', 'cos', 'relic'].includes(msg.slot)) unequip(p, msg.slot); break;
     case 'discard': if (p.inv[idx(msg.i)] && !p.trade) { const sl = p.inv[idx(msg.i)]; if (notable(sl.id)) audit.add('discard', p.key, { item: sl.id, amount: -sl.n, data: sl.p ? { p: sl.p } : {} }); takeFromSlot(p, idx(msg.i), sl.n); } break;
     case 'buy': if (typeof msg.id === 'string') buy(p, msg.id, msg.n); break;
     case 'sell': if (!p.trade) sell(p, idx(msg.i), msg.n); break;
@@ -2552,11 +2573,11 @@ function login(conn, msg) {
   if (!c) {
     c = {
       race: msg.race, job: msg.job, lvl: 1, exp: 0, gold: 30, map: 'town',
-      inv: [{ id: 'hp_potion', n: 5 }, { id: 'mp_potion', n: 3 }], eq: { weapon: STARTER_WEAPON[msg.job], armor: 'cloth_tunic', acc: null, cos: null }, kin: null, extra: {},
+      inv: [{ id: 'hp_potion', n: 5 }, { id: 'mp_potion', n: 3 }], eq: { weapon: STARTER_WEAPON[msg.job], armor: 'cloth_tunic', acc: null, cos: null, relic: null }, kin: null, extra: {},
     };
   }
   const x = c.extra || {};
-  const eq = { weapon: null, armor: null, acc: null, cos: null };
+  const eq = { weapon: null, armor: null, acc: null, cos: null, relic: null };
   for (const [k, v] of Object.entries(c.eq || {})) if (k in eq && ITEMS[fixId(v)]) eq[k] = fixId(v);
   let kin = null;
   if (c.kin && KINS[c.kin.type]) {
@@ -2575,7 +2596,7 @@ function login(conn, msg) {
     bagX: Math.max(0, Math.min(BAG_COSTS.length, Math.floor(x.bagX) || 0)), kins, dex, dexR: (Array.isArray(x.dexR) ? x.dexR : []).filter((g) => DEX_GROUPS[g]),
     dm: x.dm && typeof x.dm === 'object' ? x.dm : null, kDirty: true, sealCd: 0, trialMob: null, exp: c.exp, gold: c.gold,
     inv: (c.inv || []).map((s) => cleanSlot(fixId(s.id), s.n, s.p)).filter((s) => ITEMS[s.id] && s.n > 0), eq, kin,
-    eqp: Object.fromEntries(['weapon', 'armor', 'acc', 'cos'].map((k) => [k, eq[k] ? clampPlus(x.eqp?.[k]) : 0])), look: cleanLook(x.look),
+    eqp: Object.fromEntries(['weapon', 'armor', 'acc', 'cos', 'relic'].map((k) => [k, eq[k] ? clampPlus(x.eqp?.[k]) : 0])), look: cleanLook(x.look),
     life, quests: x.quests || {}, qdone: x.qdone || [], guild: x.guild || null, isle: x.isle || { furn: [], plots: [] },
     daily: x.daily || { last: '', streak: 0 }, muteUntil: x.muteUntil || 0,
     runes: RUNE_SLOT_LVL.map((_, i) => { const id = x.runes?.[i]; return id && ITEMS[id]?.rune ? id : null; }), as: { gear: !!x.as?.gear, mats: !!x.as?.mats },

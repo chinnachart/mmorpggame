@@ -502,3 +502,20 @@ export function runeBonus(runes) {
   for (const id of runes || []) { const r = id && ITEMS[id]?.rune; if (r) b[r.k] += RUNE_KINDS[r.k].per * r.lv; }
   return b;
 }
+
+// ---------------------------------------------------------------- relics (boss-only, one worn at a time)
+// fx: gold/exp = bonus from monsters, guard = survive a fatal hit (cooldown in seconds), leech = heal from damage dealt,
+// boss = bonus damage to bosses, power = skill power, mp = max MP, crit = crit chance, critM = crit damage multiplier
+export const RELICS = {
+  relic_crown: { boss: 'gelatus',        chance: 0.008, name: 'Jelly Crown',      icon: '👑', lvl: 5,  fx: { gold: 0.2, exp: 0.1 },      desc: 'ทอง +20% และ EXP +10% จากมอนสเตอร์ · +20% gold, +10% EXP' },
+  relic_heart: { boss: 'warden',         chance: 0.01,  name: "Warden's Heart",   icon: '💎', lvl: 12, fx: { guard: 180 },               desc: 'รอดจากการโจมตีที่ทำให้ตาย 1 ครั้ง (เหลือ HP 30%) ทุก 3 นาที · Survive a fatal hit every 3 min' },
+  relic_fang:  { boss: 'matriarch',      chance: 0.012, name: "Matriarch's Fang", icon: '🦷', lvl: 16, fx: { leech: 0.03 },              desc: 'ดูดเลือด 3% ของดาเมจที่ทำกับมอนสเตอร์ · 3% lifesteal' },
+  relic_moon:  { boss: 'titan',          chance: 0.03,  name: 'Moonfall Shard',   icon: '🌙', lvl: 20, fx: { boss: 0.2 },                desc: 'ดาเมจใส่บอส +20% · +20% damage to bosses' },
+  relic_pearl: { boss: 'tidecaller',     chance: 0.015, name: 'Tidecaller Pearl', icon: '🫧', lvl: 22, fx: { power: 0.15, mp: 0.2 },     desc: 'พลังสกิล/ฮีล +15% และ MP สูงสุด +20% · +15% skill power, +20% max MP' },
+  relic_core:  { boss: 'starfall_drake', chance: 0.02,  name: 'Star Core',        icon: '🌠', lvl: 38, fx: { crit: 0.05, critM: 2.0 },   desc: 'คริติคอล +5% และคริแรง ×2.0 (ปกติ ×1.6) · +5% crit, crits hit ×2.0' },
+};
+for (const [id, r] of Object.entries(RELICS)) {
+  ITEMS[id] = { name: r.name, type: 'equip', slot: 'relic', relic: true, lvl: r.lvl, icon: r.icon, fx: r.fx, desc: `✨ เรลิก · ${r.desc}`, price: 0, sell: 0 };
+  MOBS[r.boss].relic = [id, r.chance];
+}
+export const relicFx = (eq) => ITEMS[eq?.relic]?.fx || {};

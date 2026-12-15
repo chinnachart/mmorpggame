@@ -6,7 +6,7 @@ import { getSound, setSound } from './sound.js';
 const $ = (id) => document.getElementById(id);
 const WEAPON_JOB = { sword: 'Swordsman', bow: 'Archer', staff: 'Mage', mace: 'Cleric' };
 const JOB_WEAPON = { swordsman: 'sword', archer: 'bow', mage: 'staff', cleric: 'mace' };
-const SLOT_NAME = { weapon: 'Weapon', armor: 'Armor', acc: 'Accessory', cos: 'Cosmetic' };
+const SLOT_NAME = { weapon: 'Weapon', armor: 'Armor', acc: 'Accessory', cos: 'Cosmetic', relic: 'Relic' };
 const INV_SLOTS = 40;
 const EL_TH = { water: 'น้ำ', fire: 'ไฟ', plant: 'พืช', light: 'แสง', dark: 'มืด' };
 
@@ -390,7 +390,7 @@ function renderShop() {
       const btns = [btn(`Sell ${it.sell}g`, () => S.send({ t: 'sell', i, n: 1 }))];
       if (s.n > 1) btns.push(btn(`All ${it.sell * s.n}g`, () => S.send({ t: 'sell', i, n: s.n })));
       list.append(el('div', { class: 'item' }, el('span', { class: 'ic', textContent: it.icon }),
-        el('span', { class: 'nm' }, `${plusName(it, s.p)}${s.n > 1 ? ' ×' + s.n : ''}`, el('small', {}, it.type === 'equip' ? statText(it, s.p) : it.desc || '')), ...btns));
+        el('span', { class: 'nm' }, `${plusName(it, s.p)}${s.n > 1 ? ' ×' + s.n : ''}`, el('small', {}, it.type === 'equip' ? statText(it, s.p) || it.desc || '' : it.desc || '')), ...btns));
     });
   }
 }
@@ -406,7 +406,7 @@ function renderEnhance(list) {
     el('p', { class: 'muted', style: 'font-size:11px', textContent: 'ตีบวก +1 ถึง +6 ล้มเหลวก็ไม่ลด · ตั้งแต่ +7 ถ้าล้มเหลวจะลดลง 1 ขั้น · ของไม่มีวันแตก · ทุก + เพิ่มค่าพลัง 8%' }));
   const rows = [];
   for (const slot of ['weapon', 'armor', 'acc']) if (S.eq[slot]) rows.push({ it: S.items[S.eq[slot]], plus: S.eqp[slot] || 0, msg: { eq: slot }, where: '(สวมอยู่)' });
-  S.inv.forEach((s, i) => { const it = S.items[s.id]; if (it && it.type === 'equip' && it.slot !== 'cos') rows.push({ it, plus: s.p || 0, msg: { i }, where: '' }); });
+  S.inv.forEach((s, i) => { const it = S.items[s.id]; if (it && it.type === 'equip' && it.slot !== 'cos' && it.slot !== 'relic') rows.push({ it, plus: s.p || 0, msg: { i }, where: '' }); });
   if (!rows.length) list.append(el('p', { textContent: 'ไม่มีอาวุธหรือเกราะให้ตีบวก' }));
   for (const r of rows) {
     const { it, plus } = r;
