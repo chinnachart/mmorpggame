@@ -275,7 +275,8 @@ try {
   await sleep(300);
   check(kills >= 5, `Alice killed ${kills} Jellopops`);
   check(a.snap.me.gold > aGold0 && count(a, 'jelly_gel') > 0, `gained gold and looted Jelly Gel ×${count(a, 'jelly_gel')}`);
-  check(b.snap.me.exp > bExp0 || b.snap.me.lvl > 1, 'party member shares the EXP');
+  // Bob can be knocked out by the monster he just hit and lose a little EXP, so go by the share notice too
+  check(b.snap.me.exp > bExp0 || b.snap.me.lvl > 1 || said(b, /^Party: \+\d+ EXP/), 'party member shares the EXP' + (said(b, /You were defeated/) ? ' (Bob was knocked out afterwards)' : ''));
   check(quest(b, 'c1_2') && !/^0\//.test(quest(b, 'c1_2').progress), `party kills count for Bob's quest (${quest(b, 'c1_2') && quest(b, 'c1_2').progress})`);
   check(b.snap.m.some((m) => m.k === 'lantern_wisp'), 'event monsters (Lantern Wisps) spawn while the festival runs');
 
@@ -1025,7 +1026,10 @@ try {
     check(g4.invMsg.as.gear && g4.invMsg.as.mats, 'auto-sell switches are stored');
     await goMap(g4, 31.5, 15.5, 'meadow');
     const gel0 = count(g4, 'jelly_gel'), nc = g4.chats.length;
-    for (let i = 0; i < 14 && !g4.chats.slice(nc).some((c) => /ขายอัตโนมัติ \d+ ชิ้น/.test(c.text)); i++) await killNearest(g4, 'jellopop');
+    for (let i = 0; i < 14 && !g4.chats.slice(nc).some((c) => /ขายอัตโนมัติ \d+ ชิ้น/.test(c.text)); i++) {
+      await wait(() => g4.snap.m.some((m) => m.k === 'jellopop'), 15000); // other bots may have just cleared this corner
+      await killNearest(g4, 'jellopop');
+    }
     check(g4.chats.slice(nc).some((c) => /ขายอัตโนมัติ \d+ ชิ้น \+\d+ gold/.test(c.text)) && count(g4, 'jelly_gel') === gel0, 'monster materials are sold on the spot instead of filling the bag');
     g4.send({ t: 'autoSell', gear: false, mats: false });
     await wait(() => g4.invMsg.as && !g4.invMsg.as.mats);
