@@ -150,7 +150,8 @@ input { width: 100%; padding: 10px 12px; border-radius: 10px; border: 1px solid 
 #kinBody .btns { display: flex; gap: 6px; margin-top: 10px; flex-wrap: wrap; }
 
 #dialog { z-index: 6; left: 50%; bottom: 120px; transform: translateX(-50%); width: min(420px, 92vw); font-size: 14px; }
-#dialog p { margin: 6px 0 10px; line-height: 1.4; }
+#dialog { max-height: 72vh; overflow-y: auto; overscroll-behavior: contain; }
+#dialog p { margin: 6px 0 10px; line-height: 1.4; white-space: pre-line; }
 #dialog button { margin: 3px 4px 0 0; padding: 8px 12px; border-radius: 9px; border: 1px solid rgba(255,255,255,.3); background: rgba(255,255,255,.12); color: #fff; }
 #dlgOpts button { background: rgba(255,211,107,.3); }
 #deadBox { left: 50%; top: 40%; transform: translate(-50%, -50%); text-align: center; width: 240px; }
