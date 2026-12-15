@@ -1748,6 +1748,7 @@ function handle(conn, msg) {
   const map = maps[p.map];
   const idx = (v) => (Number.isInteger(v) ? v : -1);
   const other = () => { const o = players.get(msg.id); return o && o !== p && o.map === p.map && !o.link ? o : null; };
+  if (msg.t === 'clientErr') { if ((p.clientErrs = (p.clientErrs || 0) + 1) <= 5) noteError('client', { message: String(msg.msg || '').slice(0, 300), stack: String(msg.stack || '').slice(0, 1500) }, p.name); return; }
   if (p.link && !['chat', 'unlink', 'answer', 'rank', 'quests', 'kin', 'equip', 'unequip', 'discard'].includes(msg.t)) return;
   switch (msg.t) {
     case 'move': {
@@ -2298,11 +2299,24 @@ function tickMob(m, dt) {
 
 const tier = (id) => (id && ITEMS[id] ? ITEMS[id].tier || 0 : 0);
 let last = Date.now(), partyT = 0;
+// One broken character or monster must never freeze the whole world: errors are
+// caught per entity, logged, and kept for /diag so they can be looked at later.
+const recentErrors = [];
+function noteError(where, e, who) {
+  const key = `${where}|${e && e.message}`;
+  const old = recentErrors.find((r) => r.key === key);
+  if (old) { old.n++; old.last = new Date().toISOString(); if (who && !old.who.includes(who)) old.who.push(who); return; }
+  console.error(`[${where}]`, who || '', e);
+  recentErrors.push({ key, where, msg: String(e && e.message || e).slice(0, 300), stack: String(e && e.stack || '').slice(0, 1500), who: who ? [who] : [], n: 1, first: new Date().toISOString(), last: new Date().toISOString() });
+  if (recentErrors.length > 30) recentErrors.shift();
+}
+function guard(where, who, fn) { try { return fn(); } catch (e) { noteError(where, e, who); return undefined; } }
+
 function tick() {
   const now = Date.now(), dt = Math.min(0.25, (now - last) / 1000);
   last = now;
-  for (const p of [...players.values()]) tickPlayer(p, dt);
-  for (const m of [...mobs.values()]) tickMob(m, dt);
+  for (const p of [...players.values()]) guard('tickPlayer', p.name, () => tickPlayer(p, dt));
+  for (const m of [...mobs.values()]) guard('tickMob', m.type, () => tickMob(m, dt));
   const t = clock();
   partyT += dt;
   const sendParty = partyT >= 0.5;
@@ -2315,7 +2329,7 @@ function tick() {
   for (const mapId of Object.keys(maps)) {
     const ps = byMap[mapId];
     if (!ps) { fxByMap[mapId] = []; continue; }
-    const snapP = ps.map((p) => ({
+    const snapP = ps.map((p) => guard('snapPlayer', p.name, () => ({
       id: p.id, n: p.name, r: p.race, j: p.job, tr: p.tier, l: p.lvl, x: r1(p.x), y: r1(p.y), d: p.dir,
       hp: p.hp, mh: stats(p).maxHp, mv: p.path.length ? 1 : 0, dead: p.dead ? 1 : 0,
       w: tier(p.eq.weapon), a: tier(p.eq.armor), b: Object.keys(p.buffs).length || p.linkedBy ? 1 : 0,
@@ -2323,13 +2337,13 @@ function tick() {
       ga: p.gather ? 1 : 0, wl: WEAPON_LOOK[p.eq.weapon] || 0, wp: p.eqp.weapon || 0, al: ARMOR_LOOK[p.eq.armor] || 0, lk: p.look || 0,
       du: p.duel ? p.duel.with : 0,
       k: p.kin && p.kin.out && !p.link ? { t: p.kin.type, x: r1(p.kin.x), y: r1(p.kin.y), l: p.kin.lvl, d: p.kin.dir, e: p.kin.evo ? 1 : 0 } : null,
-    }));
+    }))).filter(Boolean);
     const snapM = (mobsByMap[mapId] || []).map((m) => ({
       id: m.id, k: m.type, x: r1(m.x), y: r1(m.y), d: m.dir || 1, hp: m.hp, mh: m.maxHp, sl: m.slowUntil > t ? 1 : 0,
     }));
     const base = { t: 's', ts: now, p: snapP, m: snapM, fx: fxByMap[mapId] || [] };
     fxByMap[mapId] = [];
-    for (const p of ps) {
+    for (const p of ps) guard('snapSelf', p.name, () => {
       if (p.invDirty) { p.invDirty = false; send(p, { t: 'inv', inv: p.inv, eq: p.eq, eqp: p.eqp }); }
       if (p.qDirty) sendQuests(p);
       const s = stats(p);
@@ -2346,7 +2360,7 @@ function tick() {
           party: sendParty ? partyInfo(p) : undefined, gm: isGm(p) ? 1 : 0, vendor: vendors.has(p.key) ? 1 : 0,
         },
       });
-    }
+    });
   }
 }
 setInterval(tick, TICK_MS);
@@ -2364,6 +2378,7 @@ const server = http.createServer((req, res) => {
   try { url = decodeURIComponent((req.url || '/').split('?')[0]); } catch { res.writeHead(400); return res.end(); }
   if (url === '/') url = '/index.html';
   if (url === '/health') { res.writeHead(200); return res.end('ok'); }
+  if (url === '/diag') { res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }); return res.end(JSON.stringify({ build: BUILD, online: players.size, errors: recentErrors.map(({ key, ...r }) => r) }, null, 1)); }
   if (url === '/version') { res.writeHead(200, { 'Content-Type': 'text/plain', 'Cache-Control': 'no-store' }); return res.end(BUILD); }
   const file = path.join(PUBLIC, path.normalize(url));
   if (!file.startsWith(PUBLIC + path.sep)) { res.writeHead(403); return res.end(); }

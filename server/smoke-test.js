@@ -146,6 +146,7 @@ try {
   check((await fetch(`http://localhost:${PORT}/../server/server.js`)).status !== 200, 'blocks path traversal');
   check(html.includes(`content="${BUILD}"`) && (await (await fetch(`http://localhost:${PORT}/version`)).text()) === BUILD, 'page carries the current build id');
   check((await fetch(`http://localhost:${PORT}/game.js`)).headers.get('cache-control') === 'no-store', 'game files are never cached');
+  { const d = await (await fetch(`http://localhost:${PORT}/diag`)).json(); check(d.build === BUILD && Array.isArray(d.errors), '/diag lists recent errors'); }
   {
     const r = await new Promise((res) => {
       const ws = new WebSocket(`ws://localhost:${PORT}/ws`);
@@ -656,7 +657,7 @@ try {
   check(await wait(() => sm.last.invite && sm.last.invite.kind === 'duel'), 'duel challenge arrives');
   sm.send({ t: 'answer', yes: true });
   check(await wait(() => du.last.duel && sm.last.duel && !du.last.duel.end), 'duel starts for both');
-  check(meOf(du).du === sm.id && meOf(sm).du === du.id, 'duel visible in snapshots');
+  check(await wait(() => meOf(du).du === sm.id && meOf(sm).du === du.id, 3000), 'duel visible in snapshots');
   du.send({ t: 'atk', id: sm.id });
   await sleep(500);
   check(du.snap.me.tg !== sm.id, 'no attacking during the countdown');

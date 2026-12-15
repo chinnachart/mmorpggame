@@ -87,13 +87,27 @@ function connect() {
   if (ws) ws.close();
   ws = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws`);
   ws.onopen = () => ws.send(JSON.stringify({ t: 'login', name, pass, race, job, v: BUILD }));
-  ws.onmessage = (e) => onMsg(JSON.parse(e.data));
+  ws.onmessage = (e) => { try { onMsg(JSON.parse(e.data)); } catch (err) { reportErr(err); } };
   ws.onclose = () => {
     $('play').disabled = false;
     if (myId) $('conn').classList.remove('hidden');
     else if (!$('loginErr').textContent) $('loginErr').textContent = 'Could not connect to the server.';
   };
 }
+// Errors are shown on screen (so a screenshot tells what broke) and sent to the server's /diag list.
+const seenErr = new Set();
+function reportErr(e) {
+  const msg = String((e && e.message) || e).slice(0, 200);
+  if (seenErr.has(msg)) return;
+  seenErr.add(msg);
+  console.error(e);
+  sendMsg({ t: 'clientErr', msg, stack: String((e && e.stack) || '').slice(0, 1200) });
+  let box = $('errBox');
+  if (!box) { box = document.createElement('div'); box.id = 'errBox'; document.body.appendChild(box); box.onclick = () => box.remove(); }
+  box.textContent = `⚠️ เกิดข้อผิดพลาด (แคปหน้าจอนี้ส่งให้ผู้พัฒนา · แตะเพื่อปิด): ${msg}`;
+}
+window.addEventListener('error', (e) => reportErr(e.error || e.message));
+window.addEventListener('unhandledrejection', (e) => reportErr(e.reason));
 const sendMsg = (m) => ws && ws.readyState === 1 && ws.send(JSON.stringify(m));
 initUI(sendMsg, {
   startPlace(i, it) {
@@ -696,8 +710,8 @@ function frame(now) {
   const t = now / 1000;
   ctx.setTransform(1, 0, 0, 1, 0, 0);
   ctx.fillStyle = map && (map.isle || map.id === 'highlands') ? '#8cc8f4' : '#1c1628'; ctx.fillRect(0, 0, canvas.width, canvas.height);
-  if (map) render(dt, t, now);
   requestAnimationFrame(frame);
+  if (map) { try { render(dt, t, now); } catch (e) { reportErr(e); } }
 }
 requestAnimationFrame(frame);
 
