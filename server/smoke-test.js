@@ -511,6 +511,17 @@ try {
   check(await wait(() => au.snap.me.auto && meOf(au) && au.snap.m.some((m) => m.k === 'jellopop'), 5000), 'auto keeps running in the meadow');
   au.send({ t: 'move', x: meOf(au).x + 1, y: meOf(au).y });
   check(await wait(() => !au.snap.me.auto, 3000), 'manual move cancels auto quest');
+  { // keyboard walking: hold a direction (the client repeats 'step' while the key is down)
+    const p0 = meOf(au), x0 = p0.x, y0 = p0.y;
+    for (let i = 0; i < 8; i++) { au.send({ t: 'step', dx: 1, dy: -1 }); await sleep(120); }
+    await sleep(300);
+    const p1 = meOf(au);
+    check(Math.hypot(p1.x - x0, p1.y - y0) > 0.5, `keyboard step walks (${Math.hypot(p1.x - x0, p1.y - y0).toFixed(1)} tiles)`);
+    au.send({ t: 'step', dx: 0, dy: 0 });
+    await sleep(400);
+    const p2 = meOf(au); await sleep(400); const p3 = meOf(au);
+    check(Math.hypot(p3.x - p2.x, p3.y - p2.y) < 0.05, 'releasing the key stops walking');
+  }
   au.ws.close();
 
   section('ranking, moderation, persistence');

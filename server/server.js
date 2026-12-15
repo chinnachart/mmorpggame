@@ -370,11 +370,13 @@ function gainLife(p, skill, amount) {
 }
 
 // ---------------------------------------------------------------- combat
+// basic attack: quick, light hits (about 2x the swings at 55% damage each)
+const BASIC_SPEED = 0.5, BASIC_DMG = 0.55;
 function damageMob(p, m, mult, opts = {}) {
   const def = MOBS[m.type];
   const atk = opts.atk ?? stats(p).atk;
   const crit = Math.random() < 0.08;
-  const dmg = Math.max(1, Math.round(atk * mult * rand(0.9, 1.1) * (crit ? 1.6 : 1) - def.def * 0.6));
+  const dmg = Math.max(1, Math.round(atk * mult * rand(0.9, 1.1) * (crit ? 1.6 : 1) - def.def * 0.6 * (opts.defMult ?? 1)));
   m.hp -= dmg;
   if (!m.target) m.target = p.id;
   if (opts.slow) { m.slow = opts.slow; m.slowUntil = clock() + opts.slowDur; }
@@ -1542,6 +1544,18 @@ function handle(conn, msg) {
       p.path = findPath(map, p.x, p.y, x, y) || [];
       break;
     }
+    case 'step': { // held movement key; the client repeats it while the key is down
+      if (p.dead) return;
+      let dx = Number(msg.dx), dy = Number(msg.dy);
+      if (!Number.isFinite(dx) || !Number.isFinite(dy)) return;
+      const d = Math.hypot(dx, dy);
+      if (d < 0.01) { p.step = null; return; }
+      dx /= d; dy /= d;
+      autoStop(p);
+      p.path = []; p.target = null; p.npc = null; p.act = null; stopGather(p);
+      p.step = { dx, dy, until: clock() + 0.3 };
+      break;
+    }
     case 'atk': {
       autoStop(p);
       const m = mobs.get(msg.id);
@@ -1893,15 +1907,24 @@ function tickPlayer(p, dt) {
         p.path = [];
         p.dir = m.x - m.y - (p.x - p.y) >= 0 ? 1 : -1;
         if (p.atkCd <= 0) {
-          p.atkCd = s.aspd; p.combatT = 4;
+          p.atkCd = s.aspd * BASIC_SPEED; p.combatT = 4;
           fx(p.map, { k: 'atk', id: p.id, tx: r1(m.x), ty: r1(m.y), r: s.range > 2 ? 1 : 0 });
-          damageMob(p, m, 1, { atk: s.atk });
+          damageMob(p, m, BASIC_DMG, { atk: s.atk, defMult: 0.5 });
         }
       }
     }
   }
   tickAuto(p, dt);
   moveAlong(p, s.speed, dt);
+  if (p.step) { // keyboard walking (WASD / arrows): slide along walls
+    if (t > p.step.until || p.dead) p.step = null;
+    else {
+      const st = s.speed * dt, nx = p.x + p.step.dx * st, ny = p.y + p.step.dy * st;
+      if (!map.blocked(nx, ny)) { p.x = nx; p.y = ny; } else if (p.step.dx && !map.blocked(nx, p.y)) p.x = nx;
+      else if (p.step.dy && !map.blocked(p.x, ny)) p.y = ny;
+      if (Math.abs(p.step.dx - p.step.dy) > 0.01) p.dir = p.step.dx - p.step.dy > 0 ? 1 : -1;
+    }
+  }
   const tm = p.target && mobs.get(p.target);
   if (tm && dist(p, tm) <= s.range) p.path = [];
 

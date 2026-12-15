@@ -8,6 +8,7 @@ import {
   setQuests, questMarks, onTrade, onWin, openPlayerMenu, showInvite, setBanner, bestPotion, el,
 } from './ui.js';
 import { initTips, updateTips, restartTips } from './guide.js';
+import { actionOf } from './keys.js';
 
 const $ = (id) => document.getElementById(id);
 const unIso = (sx, sy) => {
@@ -93,6 +94,7 @@ initUI(sendMsg, {
   cancelPlace,
   myRace: () => myRace,
   restartTips,
+  captureKey: (fn) => { keyCapture = fn; },
 });
 let invCache = [];
 const S_id = (i) => invCache[i] && invCache[i].id;
@@ -355,22 +357,48 @@ function targetNearest() {
   if (best) sendMsg({ t: 'atk', id: best.id });
 }
 
+// keyboard: actions come from keys.js (changeable in ☰ Menu → ⌨️ Key settings)
+let keyCapture = null;          // set while the key settings window waits for a key
+const held = new Set();         // movement actions currently held
+// screen directions → world (isometric) directions
+const MOVE_VEC = { up: [-1, -1], down: [1, 1], left: [-1, 1], right: [1, -1] };
+function sendStep() {
+  let dx = 0, dy = 0;
+  for (const a of held) { dx += MOVE_VEC[a][0]; dy += MOVE_VEC[a][1]; }
+  sendMsg({ t: 'step', dx, dy });
+}
+setInterval(() => { if (held.size && myId) sendStep(); }, 120);
+function attackKey() {
+  const cur = me && me.tg && mobs.get(me.tg);
+  if (cur) sendMsg({ t: 'atk', id: cur.id }); else targetNearest();
+}
+const RUN = {
+  attack: attackKey,
+  hp: () => sendMsg({ t: 'use', id: bestPotion('hp') }),
+  mp: () => sendMsg({ t: 'use', id: bestPotion('mp') }),
+  bag: () => toggleBag(), kin: () => toggleKin(),
+  quest: () => $('btnQuest').click(), menu: () => $('btnMenu').click(), auto: () => $('btnAuto').click(),
+};
 window.addEventListener('keydown', (e) => {
+  if (keyCapture) { e.preventDefault(); const fn = keyCapture; keyCapture = null; fn(e.code); return; }
   if (!myId) return;
   const typing = document.activeElement === $('chatInput');
   if (e.key === 'Enter' && !typing) { e.preventDefault(); $('chat').classList.add('open'); $('chatInput').focus(); return; }
   if (e.key === 'Escape') { closeDialog(); closeWindows(); cancelPlace(); $('chatInput').blur(); return; }
   if (typing || document.activeElement.tagName === 'INPUT' || document.activeElement.tagName === 'SELECT') return;
-  if (['1', '2', '3', '4', '5', '6'].includes(e.key)) sendMsg({ t: 'skill', i: Number(e.key) - 1 });
-  else if (e.key === 'h' || e.key === 'H') sendMsg({ t: 'use', id: bestPotion('hp') });
-  else if (e.key === 'j' || e.key === 'J') sendMsg({ t: 'use', id: bestPotion('mp') });
-  else if (e.key === 'i' || e.key === 'I') toggleBag();
-  else if (e.key === 'k' || e.key === 'K') toggleKin();
-  else if (e.key === 'q' || e.key === 'Q') $('btnQuest').click();
-  else if (e.key === 'm' || e.key === 'M') $('btnMenu').click();
-  else if (e.key === 'a' || e.key === 'A') $('btnAuto').click();
-  else if (e.key === 'Tab') { e.preventDefault(); targetNearest(); }
+  const a = actionOf(e.code);
+  if (!a) return;
+  e.preventDefault();
+  if (MOVE_VEC[a]) { if (!held.has(a)) { held.add(a); sendStep(); } return; }
+  if (e.repeat && a !== 'attack' && !a.startsWith('skill')) return;
+  if (a.startsWith('skill')) sendMsg({ t: 'skill', i: Number(a.slice(5)) - 1 });
+  else RUN[a]?.();
 });
+window.addEventListener('keyup', (e) => {
+  const a = actionOf(e.code);
+  if (a && MOVE_VEC[a] && held.delete(a)) sendStep(); // releasing sends the remaining direction, or a stop
+});
+window.addEventListener('blur', () => { if (held.size) { held.clear(); sendStep(); } });
 
 // ------------------------------------------------------------------ input (mouse + touch + pinch)
 const camera = { x: 0, y: 0 };

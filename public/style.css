@@ -204,3 +204,9 @@ input { width: 100%; padding: 10px 12px; border-radius: 10px; border: 1px solid 
   #banner { top: calc(112px + env(safe-area-inset-top)); white-space: nowrap; padding: 6px 10px; }
   #tip { top: calc(162px + env(safe-area-inset-top)); }
 }
+/* key settings */
+.keys { display: grid; gap: 4px; margin: 8px 0; }
+.krow { display: grid; grid-template-columns: 1fr 86px 86px; gap: 6px; align-items: center; font-size: 13px; }
+.kslot { padding: 5px 4px; border-radius: 8px; border: 1px solid rgba(255,255,255,.25); background: rgba(255,255,255,.08); color: #fff; font-size: 12px; }
+.kslot.wait { border-color: #ffd36b; background: rgba(255,211,107,.25); animation: autoPulse 1s infinite; }
+.muted { opacity: .75; font-size: 12px; }

@@ -1,5 +1,6 @@
 // HUD windows: hotbar, bag/equipment, shop, Kin, quests, crafting, social, trading, vendors, ranking.
 import { drawKin, drawChar, SKILL_ICON, JOB_LOOK } from './art.js';
+import { ACTIONS, getBinds, setBind, resetBinds, keyLabel } from './keys.js';
 
 const $ = (id) => document.getElementById(id);
 const WEAPON_JOB = { sword: 'Swordsman', bow: 'Archer', staff: 'Mage', mace: 'Cleric' };
@@ -391,8 +392,9 @@ const GUIDE = [
     'กด 🧭 ให้ตัวละครเดินทำเควสเอง: เดินไปหา NPC รับ/ส่งเควส ตีมอนสเตอร์ เก็บของ และดื่มยาเมื่อ HP ต่ำ แตะพื้นเมื่อไหร่ก็หยุด',
   ]],
   ['⚔️ การต่อสู้', [
-    'ปุ่มวงกลมใหญ่ขวาล่างคือสกิล (คีย์บอร์ด 1–6) ใช้ MP และมีคูลดาวน์ สกิลใหม่ปลดล็อกที่ Lv 4 และ 8',
-    '🍯 ยา HP และ 🍵 ยา MP (คีย์ H / J) ซื้อได้ที่ Elder Tomo ไปหา Nurse Pia เพื่อรักษาฟรี',
+    'คีย์บอร์ด: เดินด้วย W A S D หรือลูกศร · ตีธรรมดา Numpad 0 หรือ Space (ตีเร็วแต่เบา) · สกิล Numpad 1–6 หรือ 1–6 · เปลี่ยนปุ่มได้ที่ ☰ → ⌨️ ตั้งค่าปุ่ม',
+    'ปุ่มวงกลมใหญ่ขวาล่างคือสกิล ใช้ MP และมีคูลดาวน์ แรงกว่าตีธรรมดามาก สกิลใหม่ปลดล็อกที่ Lv 4 และ 8',
+    '🍯 ยา HP และ 🍵 ยา MP (คีย์ Numpad 7 / 8 หรือ H / J) ซื้อได้ที่ Elder Tomo ไปหา Nurse Pia เพื่อรักษาฟรี',
     'มอนสเตอร์บางตัว (เช่น Thornboar, Duskwing) จะเข้ามาตีเองเมื่อเดินใกล้ ระวังโดนรุม!',
     'ตายแล้วจะฟื้นที่หมู่บ้าน ไม่เสียของ',
   ]],
@@ -437,7 +439,7 @@ const RENDER = {
       btn('🏰 Guild', () => { S.send({ t: 'guild', a: 'info' }); openWin('guild', { pending: true }); }),
       btn('🏆 Ranking', () => { S.send({ t: 'rank' }); openWin('rank', { pending: true }); }),
       btn('🏝️ My Sky Isle', () => { S.send({ t: 'chat', text: '/isle' }); closeWin(); }),
-      btn('📖 คู่มือเกม', go('guide')), btn('💡 เริ่มคำแนะนำใหม่', () => { closeWin(); S.hooks.restartTips?.(); }),
+      btn('📖 คู่มือเกม', go('guide')), btn('⌨️ ตั้งค่าปุ่ม', go('keys')), btn('💡 เริ่มคำแนะนำใหม่', () => { closeWin(); S.hooks.restartTips?.(); }),
       btn('❓ Help', go('help'))));
   },
   help(body, d, title) {
@@ -450,10 +452,35 @@ const RENDER = {
       '🏝️ Captain Bo flies you to your own Sky Isle. Place furniture and plant seeds there.',
       '🎎 Use a Shop Puppet in the village to open a stall that sells while you are offline.',
       '🎖️ At Lv 20 and Lv 40, Master Kael opens your next job path with new skills.',
-      '⌨️ Keys: 1-6 skills · H/J potions · Tab target · I bag · K Kin · Q quests · A auto quest · M menu · Enter chat',
+      '⌨️ WASD / arrows walk · Num 0 or Space attack · Num 1-6 or 1-6 skills · Num 7/8 or H/J potions · F auto quest · I bag · K Kin · Q quests · M menu · Enter chat — change them in ☰ → ⌨️',
       '💬 /p party · /g guild · /w name text · /guild create Name · /isle name · /leave',
     ];
     for (const l of lines) body.append(el('p', { textContent: l }));
+  },
+  keys(body, d, title) {
+    title('⌨️ ตั้งค่าปุ่ม');
+    body.append(el('p', { class: 'muted', textContent: 'กดช่องปุ่มแล้วกดปุ่มบนคีย์บอร์ดที่ต้องการ · Esc = ยกเลิก · Backspace = ลบปุ่ม' }));
+    const grid = el('div', { class: 'keys' });
+    const binds = getBinds();
+    for (const [a, label] of ACTIONS) {
+      const row = el('div', { class: 'krow' }, el('span', { textContent: label }));
+      for (const slot of [0, 1]) {
+        const b = el('button', { class: 'kslot', textContent: keyLabel(binds[a][slot]) });
+        b.onclick = () => {
+          for (const x of grid.querySelectorAll('.kslot.wait')) x.classList.remove('wait');
+          b.classList.add('wait'); b.textContent = 'กดปุ่ม…';
+          S.hooks.captureKey((code) => {
+            if (code === 'Escape') return openWin('keys');
+            if (code === 'Enter' || code === 'NumpadEnter') return openWin('keys'); // Enter always opens chat
+            setBind(a, slot, code === 'Backspace' || code === 'Delete' ? null : code);
+            openWin('keys');
+          });
+        };
+        row.append(b);
+      }
+      grid.append(row);
+    }
+    body.append(grid, btn('↺ คืนค่าเริ่มต้น', () => { resetBinds(); openWin('keys'); }));
   },
   guide(body, d, title) {
     title('📖 คู่มือเกม');
