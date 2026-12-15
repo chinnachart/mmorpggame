@@ -300,3 +300,9 @@ body.duel-on #tip { display: none; }
 .droprow span { flex: 1; } .droprow b { color: #ffd36b; } .droprow small { flex-basis: 100%; opacity: .7; font-size: 11px; }
 .droprow.relic span { color: #ff9df0; } .droprow.relic b { color: #ff9df0; }
 .runerow .nm { min-width: 0; } .runerow button { flex: none; white-space: nowrap; }
+/* status bar: a long name is cut with … instead of pushing the level onto a second line */
+#status .row:first-child { white-space: nowrap; }
+#sName { min-width: 3ch; overflow: hidden; text-overflow: ellipsis; }
+#sLvl { flex: none; }
+/* the Close button stays in reach when a villager has more options than fit on the screen */
+#dialog #dlgClose { position: sticky; bottom: 0; display: block; width: 100%; margin: 10px 0 0; background: #4a4460; box-shadow: 0 0 0 8px #2b2740; }
