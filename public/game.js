@@ -236,6 +236,10 @@ function syncEnt(store, list, fields, ts) {
     seen.add(d.id);
     let e = store.get(d.id);
     if (!e) { e = { ...d, dx: d.x, dy: d.y, hitT: 0, seed: Math.random() * 40 }; store.set(d.id, e); }
+    if (store === players) {
+      if (d.hp < e.hp && !d.dead) e.hurtT = 0.25;
+      if (d.dead && !e.dead) e.fallT0 = performance.now();
+    }
     for (const f of fields) e[f] = d[f];
     pushSample(e, ts, d.x, d.y);
     if (d.k && typeof d.k === 'object') { // Kin
@@ -335,6 +339,16 @@ function onFx(f) {
     startAttack(p, f, now);
   } else if (f.k === 'skill') {
     const p = players.get(f.id);
+    if (p && f.tx != null) { // every aimed skill gets a full-body move, even when it only cuts the air
+      const dir = f.tx - f.ty - (p.x - p.y) >= 0 ? 1 : -1;
+      p.atk = { t0: now, dur: 440, c: true, n: (p.atk ? p.atk.n : 0) + 1, dir };
+    }
+    if (f.w && p) { // whiff: nothing in reach
+      if (f.id === myId) sfx('skill');
+      if (p.j === 'archer' || p.j === 'mage') effects.push({ k: 'proj', from: { x: p.dx, y: p.dy }, to: { x: f.tx, y: f.ty }, job: p.j === 'archer' ? 'archer' : f.s === 'fireball' || f.s === 'meteor' ? 'fire' : 'mage', t0: now + 180, life: 260 });
+      else { const l = Math.hypot(f.tx - p.x, f.ty - p.y) || 1, ax = p.dx + (f.tx - p.x) / l * 1.1, ay = p.dy + (f.ty - p.y) / l * 1.1; effects.push({ k: 'slash', x: ax, y: ay, t0: now + 120, life: 320, big: 1 }, { k: 'cut', x: ax, y: ay, ang: 0.5 * (f.tx - f.ty - (p.x - p.y) >= 0 ? 1 : -1), t0: now + 120, life: 220 }); }
+      return;
+    }
     if (f.id === myId) {
       if (['fireball', 'meteor', 'starfall', 'nova', 'judgement', 'bash', 'smite', 'frost'].includes(f.s)) sfx('boom');
       else if (['heal', 'sanctuary', 'revive'].includes(f.s)) sfx('heal');
@@ -715,13 +729,26 @@ function frame(now) {
 }
 requestAnimationFrame(frame);
 
+// Walk cycle driven by the distance actually covered, so feet never slide.
+// Returns true on the frame a foot lands (for dust).
+function stride(e, dt, perTile) {
+  const d = e.px == null ? 0 : Math.hypot(e.dx - e.px, e.dy - e.py);
+  e.px = e.dx; e.py = e.dy;
+  const moving = d < 2 && d / Math.max(dt, 0.001) > 0.35; // big jumps are teleports, not steps
+  e.walkAmt = (e.walkAmt || 0) + ((moving ? 1 : 0) - (e.walkAmt || 0)) * Math.min(1, dt * 12);
+  const before = e.walkPh || 0;
+  e.walkPh = moving ? before + d * perTile : before + (Math.round(before / Math.PI) * Math.PI - before) * Math.min(1, dt * 10); // settle onto a standing pose
+  return moving && e.walkAmt > 0.6 && Math.floor((before + Math.PI / 2) / Math.PI) !== Math.floor((e.walkPh + Math.PI / 2) / Math.PI);
+}
+
 function render(dt, t, now) {
   const rt = now - (clockOff || 0) - INTERP_MS; // render time on the server's clock
   for (const e of players.values()) {
-    samplePos(e, rt); e.swingT = Math.max(0, (e.swingT || 0) - dt);
-    if (e.kin) samplePos(e.kin, rt);
+    samplePos(e, rt); e.swingT = Math.max(0, (e.swingT || 0) - dt); e.hurtT = Math.max(0, (e.hurtT || 0) - dt);
+    if (stride(e, dt, 5.2) && !e.dead && !e.ln) effects.push({ k: 'dust', x: e.dx, y: e.dy, t0: now, life: 380, seed: Math.random() });
+    if (e.kin) { samplePos(e.kin, rt); stride(e.kin, dt, 7); }
   }
-  for (const e of mobs.values()) { samplePos(e, rt); e.hitT = Math.max(0, e.hitT - dt); e.lungeT = Math.max(0, (e.lungeT || 0) - dt); e.kbT = Math.max(0, (e.kbT || 0) - dt); }
+  for (const e of mobs.values()) { samplePos(e, rt); stride(e, dt, 6); e.hitT = Math.max(0, e.hitT - dt); e.lungeT = Math.max(0, (e.lungeT || 0) - dt); e.kbT = Math.max(0, (e.kbT || 0) - dt); }
   const mine = players.get(myId);
   updateDuelBar(now);
   if (cast) { const a = Math.min(1, (now - cast.t0) / cast.dur); $('castFill').style.width = (a * 100) + '%'; if (a >= 1) { cast = null; setTimeout(() => !cast && $('castBar').classList.add('hidden'), 150); } }
@@ -810,7 +837,10 @@ function render(dt, t, now) {
       if (m.lungeT > 0) s = { x: s.x + m.d * 4, y: s.y };
       if (m.kbT > 0) { const k = m.kbT / 0.2; s = { x: s.x + (m.kbx || 0) * 9 * k, y: s.y + (m.kby || 0) * 5 * k - Math.sin(k * Math.PI) * 4 }; }
       const mi = mobInfo[m.k] || {}, sc = mi.scale || 1, top = (mi.flying ? 64 : m.k === 'drowned_knight' || m.k === 'tidecaller' || m.k === 'starfall_drake' ? 60 : 40) * sc;
+      const hop = mi.flying ? 0 : Math.abs(Math.sin(m.walkPh || 0)) * 3.2 * (m.walkAmt || 0) * sc;
+      if (hop) { ctx.save(); ctx.translate(s.x, s.y - hop); ctx.rotate(Math.sin(m.walkPh) * 0.07 * (m.d || 1)); ctx.translate(-s.x, -s.y); }
       drawMob(ctx, s.x, s.y, m.k, t + m.seed, m.d, m.hitT, sc, m.sl);
+      if (hop) ctx.restore();
       if (m.hp < m.mh || (me && me.tg === m.id) || mi.boss) hpBar(ctx, s.x, s.y - top, m.hp / m.mh, '#ff6a6a', mi.boss ? 2 : 1);
       if ((me && me.tg === m.id) || mi.boss) label(ctx, s.x, s.y - top - 6, `${mi.name} Lv${mi.lvl}`, mi.boss ? '#e0b0ff' : '#ffb0b0');
     } else {
@@ -818,7 +848,7 @@ function render(dt, t, now) {
       if (p.ln) continue; // Soul Linked: travelling inside the host
       const swing = p.swingT > 0 ? Math.sin((p.swingT / 0.3) * Math.PI) * 1.6 : 0;
       if (p.dl) drawMob(ctx, s.x, s.y, p.dl, t + p.seed, p.d, 0, p.dl === 'warden' ? 1.2 : 1);
-      else drawChar(ctx, s.x, s.y, { race: p.r, job: p.j, dir: p.atk && now - p.atk.t0 < p.atk.dur ? p.atk.dir : p.d, moving: p.mv && Math.hypot(p.x - p.dx, p.y - p.dy) > 0.02 && !(p.atk && now - p.atk.t0 < p.atk.dur), dead: p.dead, swing: swing || (p.ga ? Math.sin(t * 10) * 0.8 : 0),
+      else drawChar(ctx, s.x, s.y, { race: p.r, job: p.j, dir: p.atk && now - p.atk.t0 < p.atk.dur ? p.atk.dir : p.d, walk: { ph: p.walkPh || 0, amt: p.dead ? 0 : p.walkAmt || 0 }, hurt: (p.hurtT || 0) / 0.25, fall: p.fallT0 ? Math.min(1, (now - p.fallT0) / 420) : 1, dead: p.dead, swing: swing || (p.ga ? Math.sin(t * 10) * 0.8 : 0),
         atk: p.atk && now - p.atk.t0 < p.atk.dur ? { p: (now - p.atk.t0) / p.atk.dur, c: p.atk.c, n: p.atk.n } : null, seed: p.seed, weapon: p.w, armor: p.a, aura: p.b, tier: p.tr, cos: p.cs, wl: p.wl, wp: p.wp, al: p.al, look: p.lk }, t);
       const mineP = players.get(myId);
       const ally = mineP && p.pt && p.pt === mineP.pt && p.id !== myId;
@@ -900,6 +930,9 @@ function drawEffects(now) {
         g.addColorStop(0, `rgba(255,255,255,1)`); g.addColorStop(0.4, `rgba(${col},.9)`); g.addColorStop(1, `rgba(${col},0)`);
         ctx.fillStyle = g; ctx.beginPath(); ctx.arc(x, y, r * 2, 0, Math.PI * 2); ctx.fill();
       }
+    } else if (f.k === 'dust') {
+      const s = iso(f.x, f.y);
+      for (let i = 0; i < 3; i++) ellipse(ctx, s.x + (i - 1) * 5 * (0.4 + a) + (f.seed - 0.5) * 4, s.y - 1 - a * 5 - i % 2, 2.4 + a * 2.5, 1.6 + a * 1.6, `rgba(235,225,200,${0.32 * (1 - a)})`);
     } else if (f.k === 'slash') {
       const s = iso(f.x, f.y);
       ctx.strokeStyle = `rgba(255,255,255,${1 - a})`; ctx.lineWidth = f.big ? 5 : 3;

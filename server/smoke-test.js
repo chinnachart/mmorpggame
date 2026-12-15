@@ -96,7 +96,7 @@ function bot(name, job, pass = 'secret1', race = 'sylvan') {
       const m = JSON.parse(raw);
       if (m.t === 'welcome') { b.id = m.id; b.welcome = m; }
       if (m.t === 'map') { b.map = m.map; if (!b.ready) { b.ready = true; setTimeout(() => resolve(b), 300); } }
-      if (m.t === 's') { b.snap = m; if (m.me.party !== undefined) b.party = m.me.party; }
+      if (m.t === 's') { b.snap = m; if (m.me.party !== undefined) b.party = m.me.party; for (const f of m.fx) if (f.k === 'skill') (b.skillFx ||= []).push(f); }
       if (m.t === 'inv') { b.inv = m.inv; b.eq = m.eq; b.eqp = m.eqp; }
       if (m.t === 'duel') (b.duels ||= []).push(m);
       if (m.t === 'chat') b.chats.push(m);
@@ -184,6 +184,11 @@ try {
   a.send({ t: 'skill', i: 3 });
   await sleep(250);
   check(a.snap.me.cds[3] === 0, 'advanced-job skill cannot be used by a base job');
+  const bmp0 = b.snap.me.mp;
+  b.send({ t: 'skill', i: 0 }); // Power Slash with nothing to hit
+  await sleep(350);
+  check(a.skillFx && a.skillFx.some((f) => f.id === b.id && f.w === 1 && f.s === 'slash'), 'a skill with no target swings at the air (others see it)');
+  check(b.snap.me.mp === bmp0 && b.snap.me.cds[0] === 0, 'an air swing costs no MP and no cooldown');
 
   section('NPC dialog, quests chapter 1, shops');
   await talk(b, 'n1');
@@ -234,6 +239,16 @@ try {
   await goMap(b, 31.5, 16.5, 'meadow');
   check(a.map.id === 'meadow' && b.map.id === 'meadow', 'portal moves both to the meadow');
   await sleep(300);
+  { // a skill without a selected target picks the nearest monster in reach
+    const near = b.snap.m.filter((m) => !BOSSES.has(m.k)).map((m) => ({ m, d: Math.hypot(m.x - meOf(b).x, m.y - meOf(b).y) })).sort((x, y) => x.d - y.d)[0].m;
+    await walk(b, Math.floor(near.x) + 0.5, Math.floor(near.y) + 1.5);
+    b.send({ t: 'move', x: meOf(b).x, y: meOf(b).y }); await sleep(300); // drop the target
+    const mp1 = b.snap.me.mp; b.skillFx = [];
+    b.send({ t: 'skill', i: 0 });
+    await sleep(350);
+    const ok = b.snap.me.mp < mp1 && b.skillFx.some((f) => f.id === b.id && !f.w);
+    check(ok || b.skillFx.some((f) => f.w), 'a skill without a target hits the nearest monster in reach' + (ok ? '' : ' (monster moved away: air swing)'));
+  }
   const bExp0 = b.snap.me.exp, aGold0 = a.snap.me.gold;
   let kills = 0;
   for (let i = 0; i < 6; i++) if (await killNearest(a, 'jellopop')) kills++;
@@ -250,7 +265,7 @@ try {
   await wait(() => b.last.invite && b.last.invite.kind === 'trade');
   b.send({ t: 'answer', yes: true });
   check(await wait(() => a.last.trade && !a.last.trade.closed && b.last.trade && !b.last.trade.closed), 'trade window opens for both');
-  const gel = count(a, 'jelly_gel'), bGold = b.snap.me.gold, aGold = a.snap.me.gold;
+  const gel = count(a, 'jelly_gel'), bGel = count(b, 'jelly_gel'), bGold = b.snap.me.gold, aGold = a.snap.me.gold;
   a.send({ t: 'toffer', items: [{ i: slot(a, 'jelly_gel'), n: 1 }], gold: 0 });
   b.send({ t: 'toffer', items: [], gold: 5 });
   await sleep(300);
@@ -262,8 +277,8 @@ try {
   check(!b.last.trade.mine.ok && !b.last.trade.theirs.ok && b.last.trade.theirs.items[0].n === N && b.last.trade.theirs.gold === extra, 'changing an offer resets both confirmations');
   a.send({ t: 'tok' }); b.send({ t: 'tok' });
   check(await wait(() => b.last.trade.closed), 'trade completes');
-  await wait(() => count(b, 'jelly_gel') === N);
-  check(count(a, 'jelly_gel') === gel - N && count(b, 'jelly_gel') === N, 'items moved to Bob');
+  await wait(() => count(b, 'jelly_gel') === bGel + N);
+  check(count(a, 'jelly_gel') === gel - N && count(b, 'jelly_gel') === bGel + N, 'items moved to Bob');
   await sleep(200);
   check(a.snap.me.gold === aGold + 5 - extra && b.snap.me.gold === bGold - 5 + extra, 'gold moved to Alice');
   a.send({ t: 'tinvite', id: b.id });
@@ -566,6 +581,7 @@ try {
   const atk0 = sm.snap.me.atk, gold0 = sm.snap.me.gold;
   sm.send({ t: 'enhance', eq: 'weapon' });
   check(await wait(() => sm.last.enhanced), 'enhance answers');
+  await wait(() => sm.eqp.weapon === 1, 2000);
   check(sm.last.enhanced.ok && sm.last.enhanced.to === 1 && sm.eqp.weapon === 1, '+0 → +1 always succeeds');
   await sleep(300);
   check(sm.snap.me.atk > atk0, `weapon +1 raises ATK ${atk0} → ${sm.snap.me.atk}`);

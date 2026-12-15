@@ -575,10 +575,21 @@ function useSkill(p, i) {
     for (let h = 0; h < hits && p.duel; h++) damageDuel(p, foe, sk.mult, { skill: true });
     return;
   }
-  const m = mobs.get(p.target);
+  let m = mobs.get(p.target);
   if (!m || m.map !== p.map || dist(p, m) > s.range + 0.4) {
-    if (m && m.map === p.map) sysMsg(p, 'Target is out of range.');
-    return;
+    // no usable target: take the nearest monster in reach, otherwise swing at the air
+    let best = null, bd = s.range + 0.4;
+    for (const o of mobs.values()) { if (o.map !== p.map) continue; const d = dist(p, o); if (d <= bd) { bd = d; best = o; } }
+    if (!best) {
+      if (p.whiffCd > 0) return;
+      p.whiffCd = 0.45; // free, but not spammable; no MP and no cooldown are spent
+      const reach = Math.min(s.range, 3);
+      let fx_ = p.dir >= 0 ? 0.7 : -0.7, fy_ = -fx_; // straight ahead on screen
+      if (p.step) { const l = Math.hypot(p.step.dx, p.step.dy) || 1; fx_ = p.step.dx / l; fy_ = p.step.dy / l; }
+      fx(p.map, { k: 'skill', s: sk.id, id: p.id, w: 1, tx: r1(p.x + fx_ * reach), ty: r1(p.y + fy_ * reach) });
+      return;
+    }
+    m = best; p.target = m.id;
   }
   pay();
   p.atkCd = Math.max(p.atkCd, 0.4);
@@ -2146,6 +2157,7 @@ function tickPlayer(p, dt) {
   p.atkCd = Math.max(-0.1, p.atkCd - dt); // keep the leftover of one tick only
   for (let i = 0; i < p.skillCds.length; i++) p.skillCds[i] = Math.max(0, p.skillCds[i] - dt);
   p.potCd = Math.max(0, p.potCd - dt);
+  p.whiffCd = Math.max(0, (p.whiffCd || 0) - dt);
   p.combatT = Math.max(0, p.combatT - dt);
   const t = clock();
   for (const [id, b] of Object.entries(p.buffs)) if (b.until <= t) { delete p.buffs[id]; clampVitals(p); }
@@ -2331,7 +2343,7 @@ function tick() {
     if (!ps) { fxByMap[mapId] = []; continue; }
     const snapP = ps.map((p) => guard('snapPlayer', p.name, () => ({
       id: p.id, n: p.name, r: p.race, j: p.job, tr: p.tier, l: p.lvl, x: r1(p.x), y: r1(p.y), d: p.dir,
-      hp: p.hp, mh: stats(p).maxHp, mv: p.path.length ? 1 : 0, dead: p.dead ? 1 : 0,
+      hp: p.hp, mh: stats(p).maxHp, mv: p.path.length || p.step ? 1 : 0, dead: p.dead ? 1 : 0,
       w: tier(p.eq.weapon), a: tier(p.eq.armor), b: Object.keys(p.buffs).length || p.linkedBy ? 1 : 0,
       g: p.guild || 0, cs: p.eq.cos || 0, dl: dollOf(p) ? p.doll.type : 0, ln: p.link ? 1 : 0, pt: p.party || 0,
       ga: p.gather ? 1 : 0, wl: WEAPON_LOOK[p.eq.weapon] || 0, wp: p.eqp.weapon || 0, al: ARMOR_LOOK[p.eq.armor] || 0, lk: p.look || 0,

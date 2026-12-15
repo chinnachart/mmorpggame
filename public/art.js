@@ -253,19 +253,26 @@ export function drawChar(ctx, x, y, o, t) {
   // gear looks: wl = weapon line 1..7 (falls back to the old tier number), al = armour look 1..7
   const wline = o.wl || [0, 1, 2, 3, 5, 7][o.weapon || 0] || 0, alook = o.al || 0;
   const dir = o.dir || 1;
-  const bob = o.moving ? Math.abs(Math.sin(t * 12)) * 2 : Math.sin(t * 2.5) * 0.6;
-  const leg = o.moving ? Math.sin(t * 12) * 3 : 0;
+  // locomotion: wk = 0..1 how much the character is walking, ph = stride phase (advances with distance)
+  const wk = o.walk ? o.walk.amt : o.moving ? 1 : 0, ph = o.walk ? o.walk.ph : t * 12;
+  const stride = Math.sin(ph), breathe = Math.sin(t * 2.5 + (o.seed || 0));
+  const bob = Math.abs(Math.cos(ph)) * 2.2 * wk + breathe * 0.6 * (1 - wk);
+  const hurt = o.hurt || 0; // 1 -> 0 right after being hit
   ellipse(ctx, x, y, 13, 5, 'rgba(0,0,0,.25)');
   if (o.aura) {
     ctx.strokeStyle = `rgba(185,162,255,${0.5 + Math.sin(t * 5) * 0.3})`; ctx.lineWidth = 2;
     ctx.beginPath(); ctx.ellipse(x, y, 17, 7, 0, 0, Math.PI * 2); ctx.stroke();
   }
-  if (o.dead) { ctx.save(); ctx.globalAlpha = 0.5; ctx.translate(x, y - 6); ctx.rotate(Math.PI / 2 * dir); ctx.translate(-x, -y + 6); }
+  if (o.dead) { // topple over instead of snapping flat
+    const f = o.fall == null ? 1 : o.fall, e = f * f * (3 - 2 * f);
+    ctx.save(); ctx.globalAlpha = 1 - 0.5 * e; ctx.translate(x, y - 6); ctx.rotate(Math.PI / 2 * dir * e + Math.sin(f * Math.PI) * -0.25 * dir); ctx.translate(-x, -y + 6 - Math.sin(f * Math.PI) * 5);
+  }
   const P = attackPose(o.job, o.atk);
   ctx.save();
-  ctx.translate(x, y - bob - P.lift);
+  ctx.translate(x - hurt * 2.5 * dir, y - bob - P.lift);
   ctx.scale(dir, 1);
-  ctx.rotate(P.lean);
+  ctx.rotate(P.lean + 0.07 * wk - hurt * 0.22);
+  if (hurt > 0.5) ctx.filter = 'brightness(1.5) saturate(1.4)';
   // wings (sylvan)
   if (o.race === 'sylvan') {
     ctx.fillStyle = 'rgba(255,255,255,.85)';
@@ -275,19 +282,25 @@ export function drawChar(ctx, x, y, o, t) {
   }
   // cape for advanced / master jobs
   if (o.tier >= 2) {
-    const sway = Math.sin(t * 3) * 1.5 + (o.moving ? 3 : 0);
+    const sway = Math.sin(t * 3) * 1.5 + wk * (3.5 + stride * 1.5);
     ctx.fillStyle = CAPE_COL[o.tier];
     ctx.beginPath(); ctx.moveTo(-7, -24); ctx.lineTo(5, -24); ctx.lineTo(-4 - sway, -2); ctx.lineTo(-14 - sway, -4); ctx.closePath(); ctx.fill();
     if (o.tier >= 3) { ctx.fillStyle = '#fff4c0'; ctx.fillRect(-13 - sway, -5, 10, 1.5); }
   }
   // legs
-  ctx.fillStyle = shade(body, 0.55);
-  ctx.fillRect(-6 + leg * 0.5, -8, 5, 8);
-  ctx.fillRect(1 - leg * 0.5, -8, 5, 8);
+  // legs: swing from the hip, the foot lifts on the forward half of the step
+  const legCol = shade(body, 0.55), shoe = shade(body, 0.3);
+  for (const [hipX, sgn] of [[-3.5, -1], [3.5, 1]]) { // far leg first
+    const a = stride * sgn * 0.62 * wk, lift = Math.max(0, Math.cos(ph) * sgn) * 2.6 * wk;
+    ctx.save(); ctx.translate(hipX, -8.5); ctx.rotate(-a);
+    ctx.fillStyle = sgn < 0 ? shade(body, 0.45) : legCol; ctx.fillRect(-2.5, 0, 5, 7.5 - lift);
+    ctx.fillStyle = shoe; ctx.beginPath(); ctx.ellipse(0.8, 8 - lift, 3.6, 1.9, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.restore();
+  }
   // body + armour
   drawOutfit(ctx, alook || (o.armor >= 2 ? Math.min(7, o.armor + 1) : 0), body, trim, t);
   // weapon (held in the front hand, which follows it)
-  const hx = 9 + P.wx, hy = -14 + P.wy;
+  const hx = 9 + P.wx - (o.atk ? 0 : stride * 1.6 * wk), hy = -14 + P.wy + (o.atk ? 0 : Math.abs(stride) * 0.8 * wk + breathe * 0.4 * (1 - wk));
   const crit = o.atk && o.atk.c;
   ctx.save();
   ctx.translate(hx, hy);
@@ -343,9 +356,11 @@ export function drawChar(ctx, x, y, o, t) {
   }
   ctx.restore();
   // arms: the back arm pulls the bowstring, the front hand grips the weapon
-  ellipse(ctx, o.job === 'archer' ? -8 + (hx - 9) - P.pull * 9 : -8 + P.wx * 0.3, -16 + (o.job === 'archer' ? -P.pull * 2 : 0), 3, 4, skin);
+  const armSw = o.atk ? 0 : stride * 3.2 * wk; // free arm swings against the legs
+  ellipse(ctx, o.job === 'archer' ? -8 + (hx - 9) - P.pull * 9 : -8 + P.wx * 0.3 + armSw, -16 + (o.job === 'archer' ? -P.pull * 2 : 0) - Math.abs(armSw) * 0.25, 3, 4, skin);
   ellipse(ctx, hx - 1, hy - 1, 3, 4, skin);
-  // head
+  // head (lags a little behind the body's bounce, nods when hit)
+  ctx.save(); ctx.translate(wk * 0.8, Math.abs(Math.sin(ph)) * 0.9 * wk + hurt * 1.5); ctx.rotate(-0.04 * wk + hurt * 0.12);
   ellipse(ctx, 0, -36, 13, 12.5, skin);
   // hair
   drawHair(ctx, lk[0] || 0, hair, t);
@@ -380,6 +395,8 @@ export function drawChar(ctx, x, y, o, t) {
     ctx.fillStyle = '#e04a4a'; ctx.beginPath(); ctx.moveTo(-6, -51); ctx.lineTo(-16, -60); ctx.lineTo(-3, -50); ctx.fill();
   }
   if (o.cos) drawHat(ctx, o.cos, t);
+  ctx.restore();
+  ctx.filter = 'none';
   ctx.restore();
   if (o.dead) ctx.restore();
 }
