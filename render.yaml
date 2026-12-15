@@ -1,7 +1,9 @@
 # Render Blueprint — free plan.
-# The free plan has no persistent disk: the database lives in the container and is
-# wiped whenever the service restarts, redeploys or wakes from sleep.
-# For permanent saves, switch to plan: starter and add the disk block below.
+# The free plan has no persistent disk. Set DATABASE_URL to a PostgreSQL connection
+# string (Neon's free plan works) and the game backs its data up there every 30 s
+# and on shutdown, so characters survive restarts and redeploys.
+# Without DATABASE_URL, data is wiped whenever the service restarts or redeploys.
+# Alternative: plan: starter with the disk block below (paid).
 services:
   - type: web
     name: lumina-tales-online
@@ -10,6 +12,8 @@ services:
     healthCheckPath: /
     envVars:
       - key: GM_NAMES
+        sync: false
+      - key: DATABASE_URL
         sync: false
     # disk:
     #   name: game-data

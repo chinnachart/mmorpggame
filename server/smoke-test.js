@@ -239,15 +239,16 @@ try {
   await sleep(300);
   a.send({ t: 'tok' });
   await sleep(200);
-  a.send({ t: 'toffer', items: [{ i: slot(a, 'jelly_gel'), n: 2 }], gold: 0 });
+  const N = gel >= 2 ? 2 : 1, extra = N === 1 ? 1 : 0; // loot is random: Alice may have only one gel
+  a.send({ t: 'toffer', items: [{ i: slot(a, 'jelly_gel'), n: N }], gold: extra });
   await sleep(300);
-  check(!b.last.trade.mine.ok && !b.last.trade.theirs.ok && b.last.trade.theirs.items[0].n === 2, 'changing an offer resets both confirmations');
+  check(!b.last.trade.mine.ok && !b.last.trade.theirs.ok && b.last.trade.theirs.items[0].n === N && b.last.trade.theirs.gold === extra, 'changing an offer resets both confirmations');
   a.send({ t: 'tok' }); b.send({ t: 'tok' });
   check(await wait(() => b.last.trade.closed), 'trade completes');
-  await wait(() => count(b, 'jelly_gel') === 2);
-  check(count(a, 'jelly_gel') === gel - 2 && count(b, 'jelly_gel') === 2, 'items moved to Bob');
+  await wait(() => count(b, 'jelly_gel') === N);
+  check(count(a, 'jelly_gel') === gel - N && count(b, 'jelly_gel') === N, 'items moved to Bob');
   await sleep(200);
-  check(a.snap.me.gold === aGold + 5 && b.snap.me.gold === bGold - 5, 'gold moved to Alice');
+  check(a.snap.me.gold === aGold + 5 - extra && b.snap.me.gold === bGold - 5 + extra, 'gold moved to Alice');
   a.send({ t: 'tinvite', id: b.id });
   await wait(() => b.last.invite && b.last.invite.kind === 'trade' && !b.last.trade.mine);
   b.send({ t: 'answer', yes: true });

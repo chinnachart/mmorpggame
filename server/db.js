@@ -124,6 +124,7 @@ export function openDb(dir) {
     log: (kind, actor, data) => q.log.run(Date.now(), kind, actor, JSON.stringify(data)),
     getLogs: (kind, n = 50) => q.logs.all(kind, n).map((r) => ({ ...r, data: JSON.parse(r.data) })),
     ranking: (n = 20) => q.ranking.all(n).map((r) => ({ name: r.name, race: r.race, job: r.job, lvl: r.lvl, exp: r.exp, tier: JSON.parse(r.extra || '{}').tier || 1 })),
+    raw: db,
     close: () => db.close(),
   };
 

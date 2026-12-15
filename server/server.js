@@ -14,6 +14,7 @@ import {
 import { G, O, buildMaps, buildRuins, makeIsle, addBlocked } from './maps.js';
 import { QUESTS, questState, questReady, questProgress, countItem } from './quests.js';
 import { openDb } from './db.js';
+import { createCloud } from './cloud.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const PUBLIC = path.join(ROOT, 'public');
@@ -24,7 +25,9 @@ const POTION_CD = 1.5;
 const NPC_RANGE = 3.5;
 const INSTANCE_TTL = 60; // seconds an empty instance / isle is kept
 
-const db = openDb(DATA_DIR);
+// DATABASE_URL (PostgreSQL, e.g. Neon) = keep a cloud backup so data survives redeploys on hosts without a disk
+const cloud = process.env.DATABASE_URL ? createCloud(process.env.DATABASE_URL, DATA_DIR) : null;
+let db = null; // opened in dbReady below; logins wait for it
 
 // ---------------------------------------------------------------- world state
 const maps = buildMaps();          // id -> map (static maps + live instances and isles)
@@ -32,7 +35,12 @@ const players = new Map();         // id -> player
 const mobs = new Map();            // id -> mob
 const parties = new Map();         // id -> { id, leader, members: [playerId] }
 const vendors = new Map();         // owner key -> vendor
-for (const v of db.getVendors()) vendors.set(v.owner, v);
+const dbReady = (async () => {
+  if (cloud) await cloud.restore();
+  db = openDb(DATA_DIR);
+  for (const v of db.getVendors()) vendors.set(v.owner, v);
+  if (cloud) cloud.start(db.raw, () => flushSaves());
+})().catch((e) => { console.error('database start-up failed', e); process.exit(1); });
 let nextId = 1;
 const fxByMap = {};
 const fx = (mapId, e) => (fxByMap[mapId] ||= []).push(e);
@@ -163,7 +171,7 @@ function charRecord(p) {
   };
 }
 function flushSaves() {
-  if (!toSave.size) return;
+  if (!toSave.size || !db) return;
   const list = [...toSave].map((p) => [p.key, charRecord(p)]);
   toSave.clear();
   try { db.saveMany(list); } catch (e) { console.error('save failed', e); }
@@ -1686,6 +1694,7 @@ const fixId = (id) => (id && ITEM_ALIASES[id]) || id;
 
 function login(conn, msg) {
   if (conn.player) return;
+  if (!db) { dbReady.then(() => login(conn, msg)); return; }
   const name = String(msg.name || '').trim();
   const pass = String(msg.pass || '');
   const fail = (err) => conn.ws.send(JSON.stringify({ t: 'loginFail', err }));
@@ -2095,10 +2104,16 @@ wss.on('connection', (ws) => {
   });
 });
 
-function shutdown() {
-  for (const p of players.values()) markSave(p);
-  flushSaves();
-  db.close();
+let shuttingDown = false;
+async function shutdown() {
+  if (shuttingDown) return;
+  shuttingDown = true;
+  if (db) {
+    for (const p of players.values()) markSave(p);
+    flushSaves();
+    if (cloud) await cloud.finish(db.raw); // final backup + hand over to the next server
+    db.close();
+  }
   process.exit(0);
 }
 process.on('SIGINT', shutdown);
