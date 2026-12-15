@@ -82,6 +82,9 @@ const SFX = {
   click() { if (ok('click', 50)) tone(900, 0.04, { type: 'square', vol: 0.03 }); },
   craft() { [0, 0.12, 0.24].forEach((at) => { noise(0.06, { vol: 0.15, freq: 3000, q: 4, at }); tone(1200, 0.08, { type: 'square', vol: 0.03, at }); }); },
   hatch() { [660, 880, 1100].forEach((f, i) => tone(f, 0.2, { vol: 0.08, at: i * 0.08 })); },
+  fail() { [330, 247].forEach((f, i) => tone(f, 0.3, { type: 'sawtooth', vol: 0.07, at: i * 0.14, slide: 0.8 })); },
+  bell() { [0, 0.5, 1].forEach((at) => tone(880, 0.25, { type: 'triangle', vol: 0.1, at })); tone(1320, 0.5, { type: 'triangle', vol: 0.12, at: 1.5 }); },
+  whisper() { if (ok('wh', 400)) { tone(1047, 0.12, { vol: 0.05 }); tone(1319, 0.16, { vol: 0.05, at: 0.1 }); } },
   death() { [392, 330, 262, 196].forEach((f, i) => tone(f, 0.45, { type: 'triangle', vol: 0.1, at: i * 0.18 })); },
 };
 export function sfx(name, arg) { if (ac && cfg.sfx) SFX[name]?.(arg); }

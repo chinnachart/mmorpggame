@@ -2,10 +2,11 @@
 import {
   TW, TH, iso, RACE_LOOK, JOB_LOOK, ellipse, drawChar, drawMob, drawKin, drawTree, drawRock, drawWall, drawLamp,
   drawPortal, drawCrystal, drawNode, drawPillar, drawFurn, drawCrop, drawStall, prerenderGround, prerenderMini,
+  attackPose, ATK_RELEASE,
 } from './art.js';
 import {
   initUI, setGameData, setInv, setMe, setMap, openShop, closeWindows, anyWindowOpen, toggleBag, toggleKin, openWin, closeWin, winKind,
-  setQuests, questMarks, onTrade, onWin, openPlayerMenu, showInvite, setBanner, bestPotion, el,
+  setQuests, questMarks, onTrade, onWin, openPlayerMenu, showInvite, setBanner, bestPotion, el, onEnhanced,
 } from './ui.js';
 import { initTips, updateTips, restartTips } from './guide.js';
 import { actionOf } from './keys.js';
@@ -27,6 +28,7 @@ let zoom = Math.min(window.innerWidth, window.innerHeight) < 600 ? 0.85 : 1.15;
 let ws = null, myId = null, map = null, ground = null, mini = null, statics = [];
 const players = new Map(), mobs = new Map(), bubbles = new Map();
 let effects = [];
+let shakeT = 0; // screen shake after your own critical hits
 let me = null, mobInfo = {}, items = {};
 let clickMark = null, placing = null, cast = null, myRace = 'human', events = [];
 let vendors = [], dep = new Set();
@@ -97,6 +99,9 @@ initUI(sendMsg, {
   },
   cancelPlace,
   myRace: () => myRace,
+  whisper: (name) => whisperTo(name),
+  mob: (k) => mobInfo[k],
+  inDuel: () => duel,
   restartTips,
   captureKey: (fn) => { keyCapture = fn; },
 });
@@ -133,7 +138,8 @@ function onMsg(m) {
       break;
     case 's': onSnap(m); break;
     case 'chat':
-      addChat(m.from, m.text, m.sys, m.ch);
+      addChat(m.from, m.text, m.sys, m.ch, m.peer);
+      if (m.ch === 'w' && m.peer && !m.from.startsWith('→')) sfx('whisper');
       if (m.sys) {
         if (m.text.startsWith('🎉 Quest complete')) sfx('quest');
         else if (m.text.startsWith('🏆')) sfx('boss');
@@ -143,7 +149,9 @@ function onMsg(m) {
       break;
     case 'dialog': openDialog(m); break;
     case 'shop': closeDialog(); openShop(m); break;
-    case 'inv': invCache = m.inv; setInv(m.inv, m.eq); break;
+    case 'inv': invCache = m.inv; setInv(m.inv, m.eq, m.eqp); break;
+    case 'enhanced': sfx(m.ok ? 'quest' : 'fail'); onEnhanced(m); break;
+    case 'duel': onDuel(m); break;
     case 'quests': questCount = m.list.length; setQuests(m); break;
     case 'invite': showInvite(m); break;
     case 'trade': onTrade(m); break;
@@ -170,25 +178,61 @@ function onMsg(m) {
   }
 }
 
-function syncEnt(store, list, fields) {
+// ---------------------------------------------------------------- smooth movement
+// Every entity keeps the last few server positions with the server's timestamp. We draw them a
+// little in the past (INTERP_MS) and interpolate between samples, so motion is even at any frame
+// rate instead of jumping 10 times a second.
+const INTERP_MS = 110;
+let clockOff = null; // local performance.now() minus server time, tracking the fastest arrival
+function pushSample(e, t, x, y) {
+  const buf = (e.buf ||= []);
+  const last = buf[buf.length - 1];
+  if (last && Math.hypot(last.x - x, last.y - y) > 4) buf.length = 0; // teleport: no sliding across the map
+  if (last && t <= last.t) { last.x = x; last.y = y; return; }
+  buf.push({ t, x, y });
+  if (buf.length > 6) buf.shift();
+  if (buf.length === 1) { e.dx = x; e.dy = y; }
+}
+function samplePos(e, rt) {
+  const b = e.buf;
+  if (!b || !b.length) return;
+  if (rt <= b[0].t) { e.dx = b[0].x; e.dy = b[0].y; return; }
+  for (let i = b.length - 1; i > 0; i--) {
+    if (rt >= b[i - 1].t && rt <= b[i].t) {
+      const a = (rt - b[i - 1].t) / ((b[i].t - b[i - 1].t) || 1);
+      e.dx = b[i - 1].x + (b[i].x - b[i - 1].x) * a; e.dy = b[i - 1].y + (b[i].y - b[i - 1].y) * a;
+      return;
+    }
+  }
+  // newer than the last sample (a late packet): keep moving briefly at the last speed
+  const L = b[b.length - 1], P = b[b.length - 2];
+  const ex = P ? Math.min(rt - L.t, 120) / ((L.t - P.t) || 1) : 0;
+  e.dx = L.x + (P ? (L.x - P.x) * ex : 0); e.dy = L.y + (P ? (L.y - P.y) * ex : 0);
+}
+function syncEnt(store, list, fields, ts) {
   const seen = new Set();
   for (const d of list) {
     seen.add(d.id);
     let e = store.get(d.id);
     if (!e) { e = { ...d, dx: d.x, dy: d.y, hitT: 0, seed: Math.random() * 40 }; store.set(d.id, e); }
-    if (Math.hypot(e.dx - d.x, e.dy - d.y) > 4) { e.dx = d.x; e.dy = d.y; }
     for (const f of fields) e[f] = d[f];
+    pushSample(e, ts, d.x, d.y);
     if (d.k && typeof d.k === 'object') { // Kin
-      if (!e.kin || e.kin.t !== d.k.t || Math.hypot(e.kin.dx - d.k.x, e.kin.dy - d.k.y) > 4) e.kin = { ...d.k, dx: d.k.x, dy: d.k.y };
+      if (!e.kin || e.kin.t !== d.k.t) e.kin = { ...d.k, dx: d.k.x, dy: d.k.y };
       Object.assign(e.kin, { x: d.k.x, y: d.k.y, l: d.k.l, d: d.k.d, e: d.k.e });
+      pushSample(e.kin, ts, d.k.x, d.k.y);
     } else if ('k' in d && store === players) e.kin = null;
   }
   for (const id of store.keys()) if (!seen.has(id)) store.delete(id);
 }
 
 function onSnap(s) {
-  syncEnt(players, s.p, ['x', 'y', 'd', 'hp', 'mh', 'mv', 'dead', 'l', 'n', 'r', 'j', 'w', 'a', 'b', 'tr', 'g', 'cs', 'dl', 'ln', 'pt', 'ga']);
-  syncEnt(mobs, s.m, ['x', 'y', 'd', 'hp', 'mh', 'k', 'sl']);
+  const nowL = performance.now(), ts = s.ts || nowL;
+  // lowest observed (arrival - server time), allowed to creep up slowly so clock drift can't freeze motion
+  const est = nowL - ts;
+  clockOff = clockOff === null || est < clockOff ? est : clockOff + Math.min(2, (est - clockOff) * 0.02);
+  syncEnt(players, s.p, ['x', 'y', 'd', 'hp', 'mh', 'mv', 'dead', 'l', 'n', 'r', 'j', 'w', 'a', 'b', 'tr', 'g', 'cs', 'dl', 'ln', 'pt', 'ga', 'wl', 'wp', 'al', 'lk', 'du'], ts);
+  syncEnt(mobs, s.m, ['x', 'y', 'd', 'hp', 'mh', 'k', 'sl'], ts);
   for (const f of s.fx) onFx(f);
   me = s.me;
   updateHud();
@@ -198,13 +242,55 @@ function onSnap(s) {
 }
 let questCount = 0;
 
+// ---------------------------------------------------------------- attack animation
+const eo = (v) => 1 - (1 - v) ** 3;
+const ATK_DUR = { swordsman: 260, archer: 300, mage: 300, cleric: 280 };
+function startAttack(p, f, now) {
+  // the critical move plays at most about once a second, so fast attacks don't spam it
+  const crit = !!f.c && !(p.lastCritMove && now - p.lastCritMove < 1100);
+  const busy = p.atk && now - p.atk.t0 < p.atk.dur * 0.85;
+  if (busy && !(crit && !p.atk.c)) return; // finish the current swing; a critical interrupts a normal one
+  if (crit) p.lastCritMove = now;
+  const job = p.j, mine = p.id === myId;
+  const n = (p.atk ? p.atk.n : 0) + 1;
+  const dur = (ATK_DUR[job] || 260) * (crit ? 1.7 : 1);
+  const dir = f.tx - f.ty - (p.x - p.y) >= 0 ? 1 : -1;
+  p.atk = { t0: now, dur, c: crit, n, dir };
+  const rel = crit && job === 'archer' ? 0.6 : (ATK_RELEASE[job] || 0.45);
+  const hitAt = now + dur * rel;
+  const m = f.mid && mobs.get(f.mid);
+  if (m) { const dx = f.tx - p.x, dy = f.ty - p.y, l = Math.hypot(dx, dy) || 1; m.kbx = (dx - dy) / l * 0.7; m.kby = (dx + dy) / l * 0.35; }
+  setTimeout(() => sfx(crit ? 'crit' : 'hit', mine), Math.max(0, dur * rel - (f.r ? 0 : 20)));
+  if (f.r) { // archer / mage / cleric at range: the projectile leaves at the release frame
+    const flight = crit ? 260 : 200;
+    const kind = job === 'archer' ? 'archer' : job === 'mage' ? (crit ? 'fire' : 'mage') : 'cleric';
+    effects.push({ k: 'proj', from: { x: p.dx, y: p.dy }, to: { x: f.tx, y: f.ty }, job: kind, big: crit, t0: hitAt, life: flight });
+    effects.push({ k: 'impact', x: f.tx, y: f.ty, big: crit, seed: Math.random() * 6, t0: hitAt + flight, life: crit ? 420 : 220 });
+    if (crit && job === 'mage') effects.push({ k: 'circle', x: p.dx, y: p.dy, t0: now, life: dur * 1.1 }, { k: 'boom', x: f.tx, y: f.ty, t0: hitAt + flight, life: 450 });
+    if (crit && job === 'cleric') effects.push({ k: 'pillar', x: f.tx, y: f.ty, t0: hitAt + flight, life: 500 });
+  } else if (crit) {
+    effects.push({ k: 'xslash', x: f.tx, y: f.ty, t0: hitAt, life: 480 }, { k: 'impact', x: f.tx, y: f.ty, big: 1, seed: Math.random() * 6, t0: hitAt, life: 450 });
+    if (job === 'cleric') effects.push({ k: 'ring', x: f.tx, y: f.ty, t0: hitAt, life: 500, color: '255,235,150', big: 1 });
+  } else {
+    const ang = [0.75, -0.6, 0.08][n % 3] * dir;
+    effects.push({ k: 'cut', x: f.tx, y: f.ty, ang, t0: hitAt, life: 200 }, { k: 'impact', x: f.tx, y: f.ty, seed: Math.random() * 6, t0: hitAt, life: 180 });
+  }
+  if (crit) {
+    effects.push({ k: 'banner', x: p.dx, y: p.dy, t0: now, life: 900 });
+    if (mine) setTimeout(() => { shakeT = 0.25; }, dur * rel);
+  }
+}
+
 function onFx(f) {
   const now = performance.now();
   if (f.k === 'dmg') {
-    if (f.to === 'p') { if (f.id === myId) sfx('hurt'); } else if (f.c) sfx('crit');
-    effects.push({ k: 'text', x: f.x, y: f.y, text: String(f.v), color: f.to === 'p' ? '#ff6a6a' : f.c ? '#ffb43a' : '#fff', big: f.c, t0: now, life: 900 });
-    const tgt = f.id && mobs.get(f.id);
-    if (tgt) tgt.hitT = 0.12;
+    if (f.to === 'p' && f.id === myId) sfx('hurt');
+    // fast hits on the same target add up in one number instead of piling into a tower
+    const prev = effects.find((e) => e.k === 'text' && e.tid === f.id && e.to === f.to && now - e.t0 < 260 && (!f.c || e.big));
+    if (prev) { prev.v += f.v; prev.big ||= f.c; prev.color = f.to === 'p' ? '#ff6a6a' : prev.big ? '#ffb43a' : '#fff'; prev.text = prev.v + (prev.big ? '!' : ''); prev.pop = now; }
+    else effects.push({ k: 'text', x: f.x, y: f.y, ox: (Math.random() - 0.5) * 22, v: f.v, tid: f.id, to: f.to, text: f.c ? f.v + '!' : String(f.v), color: f.to === 'p' ? '#ff6a6a' : f.c ? '#ffb43a' : '#fff', big: f.c, pop: now, t0: now, life: f.c ? 1100 : 900 });
+    const tgt = f.to !== 'p' && f.id && mobs.get(f.id);
+    if (tgt) { if (f.c) { tgt.hitT = 0.22; tgt.kbT = 0.2; } else if (tgt.hitT <= 0.02) tgt.hitT = 0.12; }
   } else if (f.k === 'mana') {
     effects.push({ k: 'text', x: f.x, y: f.y, text: '+' + f.v, color: '#8ac7ff', t0: now, life: 1000 });
   } else if (f.k === 'katk') {
@@ -223,11 +309,9 @@ function onFx(f) {
     if (f.v) effects.push({ k: 'text', x: f.x, y: f.y, text: '+' + f.v, color: '#7dff8a', t0: now, life: 1000 });
     effects.push({ k: 'sparkle', x: f.x, y: f.y, t0: now, life: 900 });
   } else if (f.k === 'atk') {
-    sfx('hit', f.id === myId);
     const p = players.get(f.id);
     if (!p) return;
-    if (f.r) effects.push({ k: 'proj', from: { x: p.dx, y: p.dy }, to: { x: f.tx, y: f.ty }, job: p.j, t0: now, life: 220 });
-    else { effects.push({ k: 'slash', x: f.tx, y: f.ty, t0: now, life: 220 }); p.swingT = 0.2; }
+    startAttack(p, f, now);
   } else if (f.k === 'skill') {
     const p = players.get(f.id);
     if (f.id === myId) {
@@ -328,23 +412,83 @@ function updateHud() {
   if (me.sfree) $('sPts').textContent = `💪 +${me.sfree}`;
   $('bXp').parentElement.title = `EXP ${me.exp}/${me.need}`;
   $('deadBox').classList.toggle('hidden', !me.dead);
-  const tg = me.tg && mobs.get(me.tg);
+  const tg = me.tg && (mobs.get(me.tg) || (!duel && players.get(me.tg))); // the duel bar shows the opponent
   $('targetFrame').classList.toggle('hidden', !tg);
-  if (tg) { const mi = mobInfo[tg.k] || {}; $('tgName').textContent = `${mi.name || tg.k}  Lv ${mi.lvl || '?'}`; $('tgHp').style.width = (100 * tg.hp / tg.mh) + '%'; }
+  if (tg && tg.k) { const mi = mobInfo[tg.k] || {}; $('tgName').textContent = `${mi.name || tg.k}  Lv ${mi.lvl || '?'}`; $('tgHp').style.width = (100 * tg.hp / tg.mh) + '%'; }
+  else if (tg) { $('tgName').textContent = `⚔️ ${tg.n}  Lv ${tg.l}`; $('tgHp').style.width = (100 * tg.hp / tg.mh) + '%'; }
 }
 
-function addChat(from, text, sys, ch) {
+// chat tabs: all · party · guild · whisper. Typing in a tab sends to that channel.
+let chatTab = 'all', whisperPeer = '';
+const unread = { p: 0, g: 0, w: 0 };
+const TAB_HINT = { all: 'Say something… (Enter)', p: 'Party chat…', g: 'Guild chat…', w: 'Whisper…' };
+function setChatTab(tab) {
+  chatTab = tab;
+  if (unread[tab] !== undefined) unread[tab] = 0;
+  $('chatLog').className = 'f-' + tab;
+  for (const b of document.querySelectorAll('#chatTabs button')) b.classList.toggle('on', b.dataset.tab === tab);
+  $('chatInput').placeholder = tab === 'w' ? (whisperPeer ? `Whisper to ${whisperPeer}…` : 'Tap a player → 💬 to whisper') : TAB_HINT[tab];
+  renderUnread();
+  $('chatLog').scrollTop = $('chatLog').scrollHeight;
+}
+function renderUnread() {
+  for (const b of document.querySelectorAll('#chatTabs button')) {
+    const n = unread[b.dataset.tab] || 0;
+    b.querySelector('i').textContent = n ? (n > 9 ? '9+' : n) : '';
+  }
+  const total = unread.p + unread.g + unread.w;
+  $('btnChat').dataset.n = total ? (total > 9 ? '9+' : total) : '';
+}
+for (const b of document.querySelectorAll('#chatTabs button')) b.onclick = () => setChatTab(b.dataset.tab);
+function whisperTo(name) {
+  whisperPeer = name;
+  setChatTab('w');
+  $('chat').classList.add('open');
+  $('chatInput').focus();
+}
+function addChat(from, text, sys, ch, peer) {
   const log = $('chatLog');
   const div = document.createElement('div');
   if (sys) { div.className = 'sys'; div.textContent = text; } else {
     const b = document.createElement('b'); b.textContent = (ch === 'p' ? '[Party] ' : ch === 'g' ? '[Guild] ' : ch === 'w' ? '[Whisper] ' : '') + from + ': ';
-    if (ch) div.className = 'ch-' + ch;
+    div.className = 'ch-' + (ch || 'all');
     div.appendChild(b); div.appendChild(document.createTextNode(text));
+    if (ch === 'w' && peer) { whisperPeer = peer; if (chatTab === 'w') setChatTab('w'); }
+    if (ch && ch !== chatTab && !from.startsWith('→')) { unread[ch] = (unread[ch] || 0) + 1; renderUnread(); }
   }
   log.appendChild(div);
-  while (log.children.length > 60) log.firstChild.remove();
+  while (log.children.length > 80) log.firstChild.remove();
   log.scrollTop = log.scrollHeight;
 }
+
+// ---------------------------------------------------------------- duels
+let duel = null; // { id, name, start (ms), end (ms) }
+function onDuel(m) {
+  if (m.end) {
+    duel = null;
+    $('duelBar').classList.add('hidden'); document.body.classList.remove('duel-on');
+    const won = m.win && m.win === $('name').value.trim();
+    if (m.win) {
+      sfx(won ? 'quest' : 'death');
+      const p = players.get(myId);
+      if (p) effects.push({ k: 'text', x: p.dx, y: p.dy, text: won ? '🏆 VICTORY!' : 'DEFEAT', color: won ? '#ffe066' : '#ff8a8a', big: 1, t0: performance.now(), life: 2200 });
+    }
+    return;
+  }
+  const now = performance.now();
+  duel = { id: m.id, name: m.with, start: now + m.start * 1000, end: now + (m.start + m.time) * 1000 };
+  sfx('bell');
+  $('duelBar').classList.remove('hidden'); document.body.classList.add('duel-on');
+}
+function updateDuelBar(now) {
+  if (!duel) return;
+  const left = duel.start - now;
+  const foe = players.get(duel.id);
+  const pct = foe ? Math.round((100 * foe.hp) / foe.mh) : 0;
+  $('duelText').textContent = left > 0 ? `⚔️ Duel vs ${duel.name} — ${Math.ceil(left / 1000)}…` : `⚔️ ${duel.name} ${pct}% · ${Math.max(0, Math.ceil((duel.end - now) / 1000))}s`;
+  $('duelHp').style.width = (left > 0 ? 100 : pct) + '%';
+}
+$('duelGiveUp').onclick = () => sendMsg({ t: 'forfeit' });
 
 function openDialog(m) {
   closeWin();
@@ -361,11 +505,15 @@ $('dlgClose').onclick = closeDialog;
 $('chatForm').onsubmit = (e) => {
   e.preventDefault();
   const v = $('chatInput').value.trim();
-  if (v) sendMsg({ t: 'chat', text: v });
+  if (v) {
+    const pre = v.startsWith('/') ? '' : chatTab === 'p' ? '/p ' : chatTab === 'g' ? '/g ' : chatTab === 'w' && whisperPeer ? `/w ${whisperPeer} ` : '';
+    sendMsg({ t: 'chat', text: pre + v });
+  }
   $('chatInput').value = '';
   $('chatInput').blur();
   $('chat').classList.remove('open');
 };
+$('chatInput').addEventListener('keydown', (e) => { if (e.key === 'Escape') { $('chatInput').blur(); $('chat').classList.remove('open'); } });
 $('btnChat').onclick = () => { $('chat').classList.toggle('open'); if ($('chat').classList.contains('open')) $('chatInput').focus(); };
 $('btnTarget').onclick = targetNearest;
 $('btnRespawn').onclick = () => sendMsg({ t: 'respawn' });
@@ -376,6 +524,7 @@ function targetNearest() {
   const p = players.get(myId);
   if (!p) return;
   let best = null, bd = 12;
+  if (duel && performance.now() > duel.start) { const o = players.get(duel.id); if (o) { sendMsg({ t: 'atk', id: o.id }); return; } }
   for (const m of mobs.values()) {
     const d = Math.hypot(m.x - p.x, m.y - p.y);
     if (d < bd) { bd = d; best = m; }
@@ -403,7 +552,7 @@ const RUN = {
   hp: () => { sfx('potion'); sendMsg({ t: 'use', id: bestPotion('hp') }); },
   mp: () => { sfx('potion'); sendMsg({ t: 'use', id: bestPotion('mp') }); },
   bag: () => toggleBag(), kin: () => toggleKin(),
-  quest: () => $('btnQuest').click(), menu: () => $('btnMenu').click(), auto: () => $('btnAuto').click(),
+  quest: () => $('btnQuest').click(), menu: () => $('btnMenu').click(), auto: () => $('btnAuto').click(), hunt: () => $('btnHunt').click(),
 };
 window.addEventListener('keydown', (e) => {
   if (keyCapture) { e.preventDefault(); const fn = keyCapture; keyCapture = null; fn(e.code); return; }
@@ -498,6 +647,7 @@ function onTap(sx, sy) {
   const hit = pick(ip, cands, 60);
   if (hit && hit.kind === 'npc') { sendMsg({ t: 'npc', id: hit.e.id }); return; }
   if (hit && hit.kind === 'stall') { walkTo(hit.e.x, hit.e.y + 1); pendingVendor = hit.e.id; return; }
+  if (hit && hit.kind === 'pl' && duel && hit.e.id === duel.id) { sendMsg({ t: 'atk', id: hit.e.id }); return; }
   if (hit) {
     const mine = players.get(myId) || {};
     openPlayerMenu(hit.e, sx, sy, { guild: me && me.guild, pt: mine.pt, leader: me && me.party && me.party.leader === myId });
@@ -545,13 +695,14 @@ function frame(now) {
 requestAnimationFrame(frame);
 
 function render(dt, t, now) {
-  const k = Math.min(1, dt * 10);
+  const rt = now - (clockOff || 0) - INTERP_MS; // render time on the server's clock
   for (const e of players.values()) {
-    e.dx += (e.x - e.dx) * k; e.dy += (e.y - e.dy) * k; e.swingT = Math.max(0, (e.swingT || 0) - dt);
-    if (e.kin) { e.kin.dx += (e.kin.x - e.kin.dx) * k; e.kin.dy += (e.kin.y - e.kin.dy) * k; }
+    samplePos(e, rt); e.swingT = Math.max(0, (e.swingT || 0) - dt);
+    if (e.kin) samplePos(e.kin, rt);
   }
-  for (const e of mobs.values()) { e.dx += (e.x - e.dx) * k; e.dy += (e.y - e.dy) * k; e.hitT = Math.max(0, e.hitT - dt); e.lungeT = Math.max(0, (e.lungeT || 0) - dt); }
+  for (const e of mobs.values()) { samplePos(e, rt); e.hitT = Math.max(0, e.hitT - dt); e.lungeT = Math.max(0, (e.lungeT || 0) - dt); e.kbT = Math.max(0, (e.kbT || 0) - dt); }
   const mine = players.get(myId);
+  updateDuelBar(now);
   if (cast) { const a = Math.min(1, (now - cast.t0) / cast.dur); $('castFill').style.width = (a * 100) + '%'; if (a >= 1) { cast = null; setTimeout(() => !cast && $('castBar').classList.add('hidden'), 150); } }
   if (pendingVendor && mine) {
     const v = vendors.find((x) => x.id === pendingVendor);
@@ -560,7 +711,9 @@ function render(dt, t, now) {
   }
   if (mine) { const c = iso(mine.dx, mine.dy); camera.x += (c.x - camera.x) * Math.min(1, dt * 8); camera.y += (c.y - 20 - camera.y) * Math.min(1, dt * 8); }
 
-  ctx.setTransform(DPR * zoom, 0, 0, DPR * zoom, DPR * (W / 2 - camera.x * zoom), DPR * (H / 2 - camera.y * zoom));
+  shakeT = Math.max(0, shakeT - dt);
+  const shx = shakeT > 0 ? (Math.random() - 0.5) * 9 * shakeT / 0.25 : 0, shy = shakeT > 0 ? (Math.random() - 0.5) * 6 * shakeT / 0.25 : 0;
+  ctx.setTransform(DPR * zoom, 0, 0, DPR * zoom, DPR * (W / 2 - (camera.x + shx) * zoom), DPR * (H / 2 - (camera.y + shy) * zoom));
   ctx.drawImage(ground.canvas, -ground.offX, 0);
 
   // visible bounds in iso px
@@ -634,6 +787,7 @@ function render(dt, t, now) {
     } else if (d.mob) {
       const m = d.mob; let s = iso(m.dx, m.dy);
       if (m.lungeT > 0) s = { x: s.x + m.d * 4, y: s.y };
+      if (m.kbT > 0) { const k = m.kbT / 0.2; s = { x: s.x + (m.kbx || 0) * 9 * k, y: s.y + (m.kby || 0) * 5 * k - Math.sin(k * Math.PI) * 4 }; }
       const mi = mobInfo[m.k] || {}, sc = mi.scale || 1, top = (mi.flying ? 64 : m.k === 'drowned_knight' || m.k === 'tidecaller' || m.k === 'starfall_drake' ? 60 : 40) * sc;
       drawMob(ctx, s.x, s.y, m.k, t + m.seed, m.d, m.hitT, sc, m.sl);
       if (m.hp < m.mh || (me && me.tg === m.id) || mi.boss) hpBar(ctx, s.x, s.y - top, m.hp / m.mh, '#ff6a6a', mi.boss ? 2 : 1);
@@ -643,7 +797,8 @@ function render(dt, t, now) {
       if (p.ln) continue; // Soul Linked: travelling inside the host
       const swing = p.swingT > 0 ? Math.sin((p.swingT / 0.3) * Math.PI) * 1.6 : 0;
       if (p.dl) drawMob(ctx, s.x, s.y, p.dl, t + p.seed, p.d, 0, p.dl === 'warden' ? 1.2 : 1);
-      else drawChar(ctx, s.x, s.y, { race: p.r, job: p.j, dir: p.d, moving: p.mv && Math.hypot(p.x - p.dx, p.y - p.dy) > 0.02, dead: p.dead, swing: swing || (p.ga ? Math.sin(t * 10) * 0.8 : 0), seed: p.seed, weapon: p.w, armor: p.a, aura: p.b, tier: p.tr, cos: p.cs }, t);
+      else drawChar(ctx, s.x, s.y, { race: p.r, job: p.j, dir: p.atk && now - p.atk.t0 < p.atk.dur ? p.atk.dir : p.d, moving: p.mv && Math.hypot(p.x - p.dx, p.y - p.dy) > 0.02 && !(p.atk && now - p.atk.t0 < p.atk.dur), dead: p.dead, swing: swing || (p.ga ? Math.sin(t * 10) * 0.8 : 0),
+        atk: p.atk && now - p.atk.t0 < p.atk.dur ? { p: (now - p.atk.t0) / p.atk.dur, c: p.atk.c, n: p.atk.n } : null, seed: p.seed, weapon: p.w, armor: p.a, aura: p.b, tier: p.tr, cos: p.cs, wl: p.wl, wp: p.wp, al: p.al, look: p.lk }, t);
       const mineP = players.get(myId);
       const ally = mineP && p.pt && p.pt === mineP.pt && p.id !== myId;
       label(ctx, s.x, s.y - 74, `${p.n}  Lv${p.l}`, p.id === myId ? '#9fe0ff' : ally ? '#8aff9a' : '#ffffff');
@@ -697,9 +852,11 @@ function drawEffects(now) {
     if (f.k === 'text') {
       const s = iso(f.x, f.y);
       ctx.globalAlpha = 1 - a * a;
-      ctx.font = `bold ${f.big ? 20 : 15}px "Trebuchet MS", sans-serif`; ctx.textAlign = 'center';
+      const pop = 1 + Math.max(0, 1 - (now - (f.pop || f.t0)) / 120) * (f.big ? 0.8 : 0.35);
+      ctx.font = `bold ${Math.round((f.big ? 22 : 15) * pop)}px "Trebuchet MS", sans-serif`; ctx.textAlign = 'center';
       ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(0,0,0,.8)';
-      ctx.lineJoin = 'round'; ctx.strokeText(f.text, s.x, s.y - 50 - a * 30); ctx.fillStyle = f.color; ctx.fillText(f.text, s.x, s.y - 50 - a * 30);
+      const tx = s.x + (f.ox || 0), ty = s.y - 50 - a * 30;
+      ctx.lineJoin = 'round'; ctx.strokeText(f.text, tx, ty); ctx.fillStyle = f.color; ctx.fillText(f.text, tx, ty);
       ctx.globalAlpha = 1;
     } else if (f.k === 'proj') {
       const A = iso(f.from.x, f.from.y), B = iso(f.to.x, f.to.y);
@@ -707,12 +864,17 @@ function drawEffects(now) {
       if (f.job === 'archer') {
         const ang = Math.atan2(B.y - A.y, B.x - A.x);
         ctx.save(); ctx.translate(x, y); ctx.rotate(ang);
+        if (f.big) { // charged arrow: glowing trail
+          const g = ctx.createLinearGradient(-46, 0, 8, 0);
+          g.addColorStop(0, 'rgba(255,210,90,0)'); g.addColorStop(1, 'rgba(255,230,140,.9)');
+          ctx.strokeStyle = g; ctx.lineWidth = 6; ctx.beginPath(); ctx.moveTo(-46, 0); ctx.lineTo(6, 0); ctx.stroke();
+        }
         ctx.strokeStyle = '#6a4a2a'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(-10, 0); ctx.lineTo(6, 0); ctx.stroke();
         ctx.fillStyle = '#ddd'; ctx.beginPath(); ctx.moveTo(9, 0); ctx.lineTo(4, -3); ctx.lineTo(4, 3); ctx.fill();
         ctx.restore();
       } else {
         const col = f.job === 'fire' ? '255,140,50' : f.job === 'cleric' ? '255,240,150' : f.job === 'leaf' ? '140,230,110' : f.job === 'heart' ? '255,140,200' : '150,180,255';
-        const r = f.small ? 3.5 : f.job === 'fire' ? 9 : 5;
+        const r = f.small ? 3.5 : f.job === 'fire' ? 9 : f.big ? 11 : 5;
         const g = ctx.createRadialGradient(x, y, 0, x, y, r * 2);
         g.addColorStop(0, `rgba(255,255,255,1)`); g.addColorStop(0.4, `rgba(${col},.9)`); g.addColorStop(1, `rgba(${col},0)`);
         ctx.fillStyle = g; ctx.beginPath(); ctx.arc(x, y, r * 2, 0, Math.PI * 2); ctx.fill();
@@ -721,6 +883,49 @@ function drawEffects(now) {
       const s = iso(f.x, f.y);
       ctx.strokeStyle = `rgba(255,255,255,${1 - a})`; ctx.lineWidth = f.big ? 5 : 3;
       ctx.beginPath(); ctx.arc(s.x, s.y - 16, f.big ? 26 : 18, -2.4 + a * 1.5, -0.6 + a * 1.5); ctx.stroke();
+    } else if (f.k === 'cut') { // directional blade streak through the target
+      const s = iso(f.x, f.y), len = 26 * eo(a);
+      ctx.save(); ctx.translate(s.x, s.y - 18); ctx.rotate(f.ang);
+      ctx.strokeStyle = `rgba(255,255,255,${0.95 * (1 - a)})`; ctx.lineWidth = 3.5 * (1 - a) + 1; ctx.lineCap = 'round';
+      ctx.beginPath(); ctx.moveTo(-len, 0); ctx.lineTo(len, 0); ctx.stroke();
+      ctx.strokeStyle = `rgba(190,220,255,${0.5 * (1 - a)})`; ctx.lineWidth = 7 * (1 - a);
+      ctx.beginPath(); ctx.moveTo(-len * 0.7, 2); ctx.lineTo(len * 0.7, 2); ctx.stroke();
+      ctx.restore(); ctx.lineCap = 'butt';
+    } else if (f.k === 'xslash') { // critical: golden cross
+      const s = iso(f.x, f.y), len = 40 * eo(Math.min(1, a * 2.5)), al = 1 - a * a;
+      ctx.save(); ctx.translate(s.x, s.y - 22); ctx.lineCap = 'round';
+      for (const ang of [0.7, -0.7]) {
+        ctx.save(); ctx.rotate(ang);
+        ctx.strokeStyle = `rgba(255,200,80,${0.6 * al})`; ctx.lineWidth = 12; ctx.beginPath(); ctx.moveTo(-len, 0); ctx.lineTo(len, 0); ctx.stroke();
+        ctx.strokeStyle = `rgba(255,255,235,${al})`; ctx.lineWidth = 4; ctx.beginPath(); ctx.moveTo(-len, 0); ctx.lineTo(len, 0); ctx.stroke();
+        ctx.restore();
+      }
+      ctx.restore(); ctx.lineCap = 'butt';
+    } else if (f.k === 'impact') { // starburst + sparks
+      const s = iso(f.x, f.y), r = 8 + eo(a) * (f.big ? 46 : 26), al = 1 - a;
+      ctx.save(); ctx.translate(s.x, s.y - 18);
+      ctx.fillStyle = `rgba(255,${f.big ? 220 : 255},${f.big ? 120 : 255},${0.55 * al})`;
+      ctx.beginPath();
+      for (let i = 0; i < 16; i++) { const ang = i / 16 * Math.PI * 2, rr = i % 2 ? r * 0.45 : r; ctx.lineTo(Math.cos(ang) * rr, Math.sin(ang) * rr * 0.75); }
+      ctx.closePath(); ctx.fill();
+      for (let i = 0; i < (f.big ? 10 : 5); i++) {
+        const ang = (i / (f.big ? 10 : 5)) * Math.PI * 2 + f.seed, d = eo(a) * (f.big ? 60 : 34);
+        ellipse(ctx, Math.cos(ang) * d, Math.sin(ang) * d * 0.6 - a * 10, 2.2 * al + 0.5, 2.2 * al + 0.5, `rgba(255,230,140,${al})`);
+      }
+      ctx.restore();
+    } else if (f.k === 'circle') { // magic circle under a caster
+      const s = iso(f.x, f.y), al = Math.sin(Math.min(1, a) * Math.PI), r = 26;
+      ctx.save(); ctx.translate(s.x, s.y); ctx.scale(1, 0.5); ctx.rotate(a * 3);
+      ctx.strokeStyle = `rgba(255,210,110,${al})`; ctx.lineWidth = 2.5;
+      ctx.beginPath(); ctx.arc(0, 0, r, 0, Math.PI * 2); ctx.stroke();
+      ctx.beginPath(); ctx.arc(0, 0, r * 0.7, 0, Math.PI * 2); ctx.stroke();
+      ctx.beginPath(); for (let i = 0; i <= 5; i++) { const ang = (i * 2 / 5) * Math.PI * 2; ctx.lineTo(Math.cos(ang) * r * 0.7, Math.sin(ang) * r * 0.7); } ctx.stroke();
+      ctx.restore();
+    } else if (f.k === 'banner') { // CRITICAL! above your character
+      const s = iso(f.x, f.y), al = a < 0.7 ? 1 : 1 - (a - 0.7) / 0.3, sc = 1 + Math.max(0, 1 - a * 6) * 0.6;
+      ctx.globalAlpha = al; ctx.font = `italic bold ${Math.round(17 * sc)}px "Trebuchet MS", sans-serif`; ctx.textAlign = 'center';
+      ctx.lineWidth = 4; ctx.strokeStyle = 'rgba(80,20,0,.9)'; ctx.strokeText('CRITICAL!', s.x, s.y - 96 - a * 12);
+      ctx.fillStyle = '#ffd04a'; ctx.fillText('CRITICAL!', s.x, s.y - 96 - a * 12); ctx.globalAlpha = 1;
     } else if (f.k === 'boom' || f.k === 'ring') {
       const s = iso(f.x, f.y), col = f.color || '255,130,50', r = 10 + a * (f.k === 'boom' ? 50 : 34) * (f.big ? 2 : 1);
       ctx.strokeStyle = `rgba(${col},${1 - a})`; ctx.lineWidth = 4;
@@ -788,6 +993,7 @@ if (location.search.includes('debug')) {
   window.__dbg = {
     send: sendMsg,
     toScreen(x, y) { const s = iso(x, y); return { x: (s.x - camera.x) * zoom + W / 2, y: (s.y - camera.y) * zoom + H / 2 }; },
+    players: () => [...players.values()].map((p) => ({ id: p.id, n: p.n, x: p.x, y: p.y, wl: p.wl, wp: p.wp, al: p.al, lk: p.lk, du: p.du })),
     state: () => ({ map: map && map.id, isle: map && map.isle, me, pos: players.get(myId) && { x: players.get(myId).x, y: players.get(myId).y }, npcs: map && map.npcs, mobs: [...mobs.values()].map((m) => ({ id: m.id, k: m.k, x: m.x, y: m.y })), vendors, inv: invCache }),
   };
 }

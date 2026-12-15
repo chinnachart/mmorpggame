@@ -80,11 +80,11 @@ fs.writeFileSync(path.join(DATA_DIR, 'players.json'), JSON.stringify({
   raw.close();
 }
 const srv = spawn(process.execPath, ['--disable-warning=ExperimentalWarning', 'server/server.js'], {
-  env: { ...process.env, PORT, DATA_DIR, GM_NAMES: 'gmo' }, stdio: ['ignore', 'pipe', 'inherit'],
+  env: { ...process.env, PORT, DATA_DIR, GM_NAMES: 'gmo,smithy,duela,kira' }, stdio: ['ignore', 'pipe', 'inherit'],
 });
 
 // ------------------------------------------------------------------ bot helpers
-const LISTEN = ['quests', 'invite', 'trade', 'vsetup', 'vshop', 'rank', 'guild', 'daily', 'cast', 'dep', 'tile', 'job', 'craft', 'vendors', 'npcs', 'inspect'];
+const LISTEN = ['enhanced', 'duel', 'quests', 'invite', 'trade', 'vsetup', 'vshop', 'rank', 'guild', 'daily', 'cast', 'dep', 'tile', 'job', 'craft', 'vendors', 'npcs', 'inspect'];
 function bot(name, job, pass = 'secret1', race = 'sylvan') {
   return new Promise((resolve, reject) => {
     const ws = new WebSocket(`ws://localhost:${PORT}/ws`);
@@ -95,7 +95,8 @@ function bot(name, job, pass = 'secret1', race = 'sylvan') {
       if (m.t === 'welcome') { b.id = m.id; b.welcome = m; }
       if (m.t === 'map') { b.map = m.map; if (!b.ready) { b.ready = true; setTimeout(() => resolve(b), 300); } }
       if (m.t === 's') { b.snap = m; if (m.me.party !== undefined) b.party = m.me.party; }
-      if (m.t === 'inv') { b.inv = m.inv; b.eq = m.eq; }
+      if (m.t === 'inv') { b.inv = m.inv; b.eq = m.eq; b.eqp = m.eqp; }
+      if (m.t === 'duel') (b.duels ||= []).push(m);
       if (m.t === 'chat') b.chats.push(m);
       if (m.t === 'dialog') b.dialogs.push(m);
       if (m.t === 'shop') b.shop = m;
@@ -106,6 +107,8 @@ function bot(name, job, pass = 'secret1', race = 'sylvan') {
     ws.on('error', reject);
   });
 }
+const BOSSES = new Set(Object.entries(MOBS).filter(([, d]) => d.boss).map(([k]) => k));
+const check2 = (ok, msg) => { if (!ok) check(false, msg); };
 const wait = async (cond, ms = 10000) => { for (let i = 0; i < ms / 100 && !cond(); i++) await sleep(100); return cond(); };
 const count = (b, id) => b.inv.filter((s) => s.id === id).reduce((a, s) => a + s.n, 0);
 const slot = (b, id) => b.inv.findIndex((s) => s.id === id);
@@ -122,7 +125,8 @@ async function opt(b, npc, k) { const n = b.dialogs.length; b.send({ t: 'opt', n
 async function gm(b, text) { b.send({ t: 'chat', text }); await sleep(800); }
 async function killNearest(b, type, ms = 30000) {
   const me = meOf(b);
-  const list = b.snap.m.filter((m) => !type || m.k === type).map((m) => ({ m, d: Math.hypot(m.x - me.x, m.y - me.y) })).sort((x, y) => x.d - y.d);
+  // without a type, skip bosses (King Gelatus lives near the meadow test spots and takes too long)
+  const list = b.snap.m.filter((m) => (type ? m.k === type : !BOSSES.has(m.k))).map((m) => ({ m, d: Math.hypot(m.x - me.x, m.y - me.y) })).sort((x, y) => x.d - y.d);
   if (!list.length) return null;
   const target = list[0].m;
   b.send({ t: 'atk', id: target.id });
@@ -280,7 +284,8 @@ try {
     await wait(() => b.snap.me.life.herb.e > 0, 15000);
   }
   if (!(b.snap.me.life.herb.e > 0)) console.log('debug herb', JSON.stringify(meOf(b)), b.chats.slice(-6).map((c) => c.text), JSON.stringify(b.last.cast));
-  check(b.snap.me.life.herb.e > 0 && (count(b, 'sunpetal') + count(b, 'mooncap_herb')) > 0, 'herb bush gathered');
+  // drops are random (70% / 45%), so a gather can yield nothing; the Herbalism EXP shows it was gathered
+  check(b.snap.me.life.herb.e > 0, `herb bush gathered (${count(b, 'sunpetal') + count(b, 'mooncap_herb')} herbs)`);
   if (!(b.snap.me.life.herb.e > 0)) console.log('debug herb', JSON.stringify(meOf(b)), b.chats.slice(-4).map((c) => c.text));
 
   section('GM tools');
@@ -471,16 +476,23 @@ try {
   section('instanced dungeon');
   await gm(g2, '/tp cave 33.5 16.5');
   check(g2.map.id === 'cave', 'GM teleport works');
+  const k2 = k; // Kira (Lv 9) tries to enter
+  if (k2.snap.me.dead) { k2.send({ t: 'respawn' }); await sleep(800); }
+  await gm(g2, '/summon kira');
+  await wait(() => k2.map.id === 'cave');
+  await gm(k2, '/heal');
+  await goMap(k2, 35.5, 16.5, 'ruins#', 6000);
+  if (!said(k2, /level 16/)) console.log('debug lock', k2.map.id, JSON.stringify(meOf(k2)), k2.chats.slice(-5).map((c) => c.text));
+  check(k2.map.id === 'cave' && said(k2, /level 16/), 'level lock keeps low levels out of the dungeon');
   await goMap(g2, 35.5, 16.5, 'ruins#');
   check(g2.map.id.startsWith('ruins#') && g2.map.instance, `entered instance ${g2.map.id}`);
   await sleep(300);
   check(g2.snap.m.some((m) => m.k === 'tidecaller') && g2.snap.m.some((m) => m.k === 'drowned_knight'), 'dungeon monsters and Tidecaller boss present');
-  const k2 = k; // Kira (Lv 9) tries to enter
   await gm(g2, '/summon kira');
   check(await wait(() => k2.map.id === g2.map.id), 'GM summon brings a player into the instance');
-  await goMap(k2, 0.5, 14.5, 'cave');
-  await goMap(k2, 35.5, 16.5, 'ruins#', 4000);
-  check(k2.map.id === 'cave' && said(k2, /level 16/), 'level lock keeps low levels out of the dungeon');
+  await gm(g2, '/tp town');
+  if (g2.snap.me.dead) { g2.send({ t: 'respawn' }); await sleep(800); }
+  await gm(g2, '/heal');
 
   section('Starfall Highlands & events');
   await gm(g2, '/tp town');
@@ -525,9 +537,194 @@ try {
   }
   au.ws.close();
 
+  section('enhancement (+1 … +10) with Upgrade Stones');
+  const sm = await bot('Smithy', 'swordsman');
+  check(sm.map.hunt === undefined || Array.isArray(sm.map.hunt), 'map payload lists huntable monsters');
+  await gm(sm, '/gold 100000');
+  await gm(sm, '/give upgrade_stone 3');
+  await gm(sm, '/give iron_sword 1');
+  await gm(sm, '/level 6');
+  await walk(sm, 12.5, 20.5);
+  sm.send({ t: 'enhance', eq: 'weapon' });
+  await sleep(400);
+  check(!sm.last.enhanced, 'enhancing needs Smith Garo nearby');
+  await talk(sm, 'n3');
+  check(await wait(() => sm.shop && sm.shop.smith), 'Smith Garo shop offers enhancement');
+  const atk0 = sm.snap.me.atk, gold0 = sm.snap.me.gold;
+  sm.send({ t: 'enhance', eq: 'weapon' });
+  check(await wait(() => sm.last.enhanced), 'enhance answers');
+  check(sm.last.enhanced.ok && sm.last.enhanced.to === 1 && sm.eqp.weapon === 1, '+0 → +1 always succeeds');
+  await sleep(300);
+  check(sm.snap.me.atk > atk0, `weapon +1 raises ATK ${atk0} → ${sm.snap.me.atk}`);
+  check(count(sm, 'upgrade_stone') === 2 && sm.snap.me.gold < gold0, 'stone and gold were paid');
+  check(meOf(sm).wp === 1 && meOf(sm).wl === 1, 'others see the weapon line and +1 glow level');
+  sm.last.enhanced = null;
+  sm.send({ t: 'enhance', i: slot(sm, 'iron_sword') });
+  await wait(() => sm.last.enhanced);
+  check(await wait(() => sm.inv.find((x) => x.id === 'iron_sword').p === 1), 'bag items can be enhanced too');
+  sm.send({ t: 'equip', i: slot(sm, 'iron_sword') });
+  await wait(() => sm.eq.weapon === 'iron_sword');
+  check(sm.eq.weapon === 'iron_sword' && sm.eqp.weapon === 1 && sm.inv.some((x) => x.id === 'wood_sword' && x.p === 1), 'swapping weapons keeps each item\'s + level');
+  check(meOf(sm).wl === 2, 'iron sword changes the weapon look');
+  // natural enhancing to +3 (100% / 95% / 90%), then GM-set levels to test failures
+  await gm(sm, '/give upgrade_stone 100');
+  const enhOnce = async () => {
+    const before = sm.eqp.weapon;
+    sm.last.enhanced = null;
+    sm.send({ t: 'enhance', eq: 'weapon' });
+    await wait(() => sm.last.enhanced, 3000);
+    await wait(() => sm.eqp.weapon === sm.last.enhanced.to, 1000);
+    return { before, r: sm.last.enhanced };
+  };
+  for (let i = 0; i < 12 && sm.eqp.weapon < 3; i++) await enhOnce();
+  check(sm.eqp.weapon === 3, 'enhanced to +3');
+  let safeFail = null, dropFail = null;
+  for (let i = 0; i < 40 && !safeFail; i++) { // +6 → +7 is 50%: a failure must keep +6
+    await gm(sm, '/plus 6');
+    const e = await enhOnce();
+    if (!e.r.ok) safeFail = e;
+  }
+  check(safeFail && safeFail.r.to === 6 && sm.eqp.weapon === 6, 'a failure below +7 keeps the level');
+  for (let i = 0; i < 40 && !dropFail; i++) { // +8 → +9 is 30%: a failure drops to +7
+    await gm(sm, '/plus 8');
+    const e = await enhOnce();
+    if (!e.r.ok) dropFail = e;
+  }
+  check(dropFail && dropFail.r.to === 7 && sm.eqp.weapon === 7, 'a failure from +7 up drops one level');
+  check(sm.inv.some((x) => x.id === 'wood_sword') && sm.eq.weapon === 'iron_sword', 'failed items are never destroyed');
+  await gm(sm, '/plus 10');
+  check(sm.eqp.weapon === 10, 'weapon at +10');
+  sm.last.enhanced = null;
+  sm.send({ t: 'enhance', eq: 'weapon' });
+  await sleep(500);
+  check(!sm.last.enhanced && said(sm, /already \+10/), '+10 is the maximum');
+  check(meOf(sm).wp === 10, '+10 visible to others');
+
+  section('enhanced items through trade, stall and save');
+  const du = await bot('Duela', 'archer');
+  await walk(du, 13.5, 20.5);
+  sm.send({ t: 'tinvite', id: du.id });
+  await wait(() => du.last.invite && du.last.invite.kind === 'trade');
+  du.send({ t: 'answer', yes: true });
+  await wait(() => sm.last.trade && !sm.last.trade.closed);
+  sm.send({ t: 'toffer', gold: 0, items: [{ i: sm.inv.findIndex((x) => x.id === 'wood_sword' && x.p === 1), n: 1 }] });
+  await wait(() => du.last.trade && du.last.trade.theirs && du.last.trade.theirs.items.length);
+  check(du.last.trade.theirs.items[0].p === 1, 'trade offer shows the + level');
+  sm.send({ t: 'tok' }); du.send({ t: 'tok' });
+  check(await wait(() => du.inv.some((x) => x.id === 'wood_sword' && x.p === 1)), 'traded weapon keeps +1');
+  check(!sm.inv.some((x) => x.id === 'wood_sword'), 'giver no longer has it');
+  await gm(du, '/give shop_puppet 1');
+  await walk(du, 9.5, 22.5);
+  du.send({ t: 'use', id: 'shop_puppet' });
+  await wait(() => du.last.vsetup);
+  du.send({ t: 'vcreate', title: 'Plus shop', items: [{ i: du.inv.findIndex((x) => x.id === 'wood_sword'), n: 1, price: 10 }] });
+  await wait(() => du.last.vendors && du.last.vendors.list.some((v) => v.id === 'duela'));
+  du.send({ t: 'vopen', owner: 'duela' });
+  check(await wait(() => du.last.vshop && du.last.vshop.items[0] && du.last.vshop.items[0].p === 1), 'stall lists the item with +1');
+  await walk(sm, 9.5, 21.5);
+  sm.send({ t: 'vbuy', owner: 'duela', k: 0, n: 1 });
+  check(await wait(() => sm.inv.some((x) => x.id === 'wood_sword' && x.p === 1)), 'bought from a stall keeps +1');
+  du.send({ t: 'vclose' });
+  await sleep(300);
+
+  section('appearance');
+  sm.send({ t: 'look', look: [2, 4, 1, 99] });
+  check(await wait(() => meOf(sm).lk && meOf(sm).lk[0] === 2), 'new look is visible to others');
+  check(meOf(sm).lk[3] === 9, 'look values are clamped');
+  sm.send({ t: 'look', look: 'bad' });
+  await sleep(300);
+  check(meOf(sm).lk[1] === 4, 'invalid look is ignored');
+
+  section('PvP duel');
+  du.send({ t: 'atk', id: sm.id });
+  await sleep(300);
+  check(du.snap.me.tg !== sm.id, 'cannot attack a player without a duel');
+  await walk(du, 10.5, 22.5);
+  du.send({ t: 'dinvite', id: sm.id });
+  check(await wait(() => sm.last.invite && sm.last.invite.kind === 'duel'), 'duel challenge arrives');
+  sm.send({ t: 'answer', yes: true });
+  check(await wait(() => du.last.duel && sm.last.duel && !du.last.duel.end), 'duel starts for both');
+  check(meOf(du).du === sm.id && meOf(sm).du === du.id, 'duel visible in snapshots');
+  du.send({ t: 'atk', id: sm.id });
+  await sleep(500);
+  check(du.snap.me.tg !== sm.id, 'no attacking during the countdown');
+  await sleep(2700);
+  const hpA = sm.snap.me.hp;
+  du.send({ t: 'atk', id: sm.id });
+  check(await wait(() => sm.snap.me.hp < hpA, 4000), 'duel hits hurt the opponent');
+  sm.send({ t: 'atk', id: du.id });
+  check(await wait(() => du.last.duel && du.last.duel.end, 60000), 'duel ends');
+  const wn = du.last.duel.win;
+  check(wn === 'Smithy', `the +10 fighter wins (${wn})`);
+  check(!du.snap.me.dead && du.snap.me.hp >= Math.ceil(du.snap.me.mh * 0.1) - 1, `loser survives with ~10% HP (${du.snap.me.hp}/${du.snap.me.mh})`);
+  check(await wait(() => said(du, /won the duel/) && said(sm, /won the duel/), 3000), 'winner announced');
+  await sleep(300);
+  check(!meOf(sm).du && sm.snap.me.tg !== du.id, 'duel state cleared');
+  // forfeit and walk-away
+  du.send({ t: 'dinvite', id: sm.id });
+  await wait(() => sm.last.invite && sm.last.invite.kind === 'duel' && sm.last.invite.from === 'Duela');
+  sm.send({ t: 'answer', yes: true });
+  await wait(() => du.last.duel && !du.last.duel.end);
+  du.send({ t: 'forfeit' });
+  check(await wait(() => du.last.duel.end && du.last.duel.win === 'Smithy'), 'forfeit gives the win to the other player');
+  du.send({ t: 'dinvite', id: sm.id });
+  await wait(() => sm.last.invite && sm.last.invite.kind === 'duel');
+  sm.send({ t: 'answer', yes: true });
+  await wait(() => du.last.duel && !du.last.duel.end);
+  du.ws.close();
+  check(await wait(() => sm.last.duel.end), 'disconnect ends the duel');
+
+  section('chat whisper & reply');
+  const du2 = await bot('Duela', 'archer');
+  sm.send({ t: 'chat', text: '/w duela hello there' });
+  check(await wait(() => du2.chats.some((c) => c.ch === 'w' && c.text === 'hello there' && c.peer === 'Smithy')), 'whisper arrives with the sender');
+  du2.send({ t: 'chat', text: '/r hi back' });
+  check(await wait(() => sm.chats.some((c) => c.ch === 'w' && c.text === 'hi back')), '/r replies to the last whisper');
+  sm.send({ t: 'chat', text: '/w smithy me' });
+  check(await wait(() => said(sm, /yourself/)), 'cannot whisper yourself');
+
+  section('auto-hunt a chosen monster');
+  await gm(sm, '/tp meadow 13.5 18.5');
+  await wait(() => sm.map.id === 'meadow');
+  check(sm.map.hunt.includes('jellopop') && sm.map.hunt.includes('gelatus'), `meadow hunt list: ${sm.map.hunt.join(', ')}`);
+  sm.send({ t: 'auto', hunt: 'hopkin' });
+  check(await wait(() => sm.snap.me.auto === 'hunt:hopkin'), 'auto-hunt starts');
+  const tgs = new Set();
+  for (let i = 0; i < 40; i++) { await sleep(250); const tg = sm.snap.me.tg && sm.snap.m.find((m) => m.id === sm.snap.me.tg); if (tg) tgs.add(tg.k); }
+  // it still fights back against aggressive monsters that attack it
+  check(tgs.has('hopkin') && [...tgs].every((k) => k === 'hopkin' || MOBS[k].aggro), `only hunts the chosen type, fights back when attacked (${[...tgs].join(', ')})`);
+  sm.send({ t: 'auto', hunt: 'drake' });
+  await sleep(400);
+  check(said(sm, /does not live on this map/), 'cannot hunt a monster from another map');
+  sm.send({ t: 'move', x: meOf(sm).x + 1, y: meOf(sm).y });
+  check(await wait(() => !sm.snap.me.auto, 3000), 'manual move stops auto-hunt');
+  sm.send({ t: 'auto', hunt: '*' });
+  check(await wait(() => sm.snap.me.auto === 'hunt:*'), 'hunt everything mode');
+  await gm(sm, '/tp town 16.5 19.5');
+  check(await wait(() => !sm.snap.me.auto, 3000), 'leaving the map stops auto-hunt');
+  sm.send({ t: 'auto', hunt: '*' });
+  await sleep(300);
+  check(said(sm, /no monsters here/), 'no auto-hunt in town');
+
+  section('upgrade stones drop from monsters');
+  await gm(sm, '/tp meadow 13.5 18.5');
+  await wait(() => sm.map.id === 'meadow');
+  await gm(sm, '/level 40');
+  const st0 = count(sm, 'upgrade_stone');
+  await gm(sm, '/spawn gelatus 1');
+  await sleep(300);
+  await killNearest(sm, 'gelatus', 40000);
+  check(await wait(() => count(sm, 'upgrade_stone') >= st0 + 2, 3000), `boss drops 2–4 stones (${count(sm, 'upgrade_stone') - st0})`);
+  sm.ws.close(); du2.ws.close();
+  await sleep(500);
+  const sm2 = await bot('Smithy', 'swordsman');
+  check(sm2.eqp.weapon === 10 && sm2.eq.weapon === 'iron_sword', '+10 kept after re-login');
+  check(meOf(sm2).lk && meOf(sm2).lk[0] === 2, 'look kept after re-login');
+  sm2.ws.close();
+
   section('ranking, moderation, persistence');
   g2.send({ t: 'rank' });
-  check(await wait(() => g2.last.rank && g2.last.rank.list[0].name === 'Gmo'), 'ranking lists the top player');
+  check(await wait(() => g2.last.rank && g2.last.rank.list.slice(0, 3).some((r) => r.name === 'Gmo')), 'ranking lists the top players');
   await gm(g2, '/mute alice 5');
   a.send({ t: 'chat', text: 'can you hear me' });
   await sleep(500);

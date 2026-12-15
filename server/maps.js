@@ -86,6 +86,8 @@ function makeMeadow() {
   for (let j = 1; j < h - 1; j++) for (let i = 1; i < w - 1; i++) {
     if (ground[j][i] !== G.GRASS && ground[j][i] !== G.FLOWER) continue;
     if (i < 6 && j > 15 && j < 24) continue;
+    // King Gelatus clearing, wider on the camera side, so no tree is drawn over the boss
+    if (Math.hypot(i - 11, j - 15) < 4.5 || (i + j - 26 > 0 && i + j - 26 < 8 && Math.abs(i - j + 4) < 6)) continue;
     const v = r();
     if (v < 0.05) obj[j][i] = O.TREE;
     else if (v < 0.07) obj[j][i] = O.ROCK;

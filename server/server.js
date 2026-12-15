@@ -9,7 +9,7 @@ import { WebSocketServer } from 'ws';
 import {
   TICK_MS, INV_SLOTS, STACK_MAX, PARTY_MAX, GUILD_COST, RACES, JOBS, jobName, TIER_MULT, ITEMS, SHOPS, STARTER_WEAPON,
   RECIPES, LIFE, lifeExpToNext, NODES, FISHING, MOBS, DOLLS, DOLL_TIME, KINS, KIN_EVOLVE, KIN_AI_DEFAULT,
-  expToNext, kinExpToNext, EVENTS, DAILY, ITEM_ALIASES, WEAPON_IDS,
+  expToNext, kinExpToNext, EVENTS, DAILY, ITEM_ALIASES, WEAPON_IDS, WEAPON_LOOK, ARMOR_LOOK,
 } from './data.js';
 import { G, O, buildMaps, buildRuins, makeIsle, addBlocked } from './maps.js';
 import { QUESTS, questState, questReady, questProgress, countItem } from './quests.js';
@@ -74,6 +74,26 @@ function buffMult(p, key) {
 }
 const dollOf = (p) => (p.doll && p.doll.until > clock() ? DOLLS[p.doll.type] : null);
 
+// ---------------------------------------------------------------- enhancement (+1 … +10)
+const ENH_MAX = 10, ENH_SAFE = 7; // below +7 a failure keeps the level; from +7 it drops one
+const ENH_RATE = [1, 0.95, 0.9, 0.8, 0.7, 0.6, 0.5, 0.4, 0.3, 0.2]; // chance to go from +n to +n+1
+const enhStones = (plus) => (plus < 4 ? 1 : plus < 7 ? 2 : 3);
+const enhGold = (it, plus) => 40 * (plus + 1) * Math.max(1, it.tier || 1);
+// each + adds 8% of the item's stat, at least +1
+const plusStat = (v, plus) => (v && plus ? v + Math.max(plus, Math.ceil(v * 0.08 * plus)) : v);
+
+const clampPlus = (v) => Math.max(0, Math.min(ENH_MAX, Math.floor(Number(v) || 0)));
+function cleanSlot(id, n, plus) {
+  const pl = ITEMS[id]?.type === 'equip' ? clampPlus(plus) : 0;
+  return pl ? { id, n, p: pl } : { id, n };
+}
+// appearance: [hair style, hair colour, eye colour, outfit colour] (indexes into the client's palettes)
+const LOOK_MAX = [5, 10, 6, 10];
+function cleanLook(v) {
+  if (!Array.isArray(v)) return null;
+  return LOOK_MAX.map((m, i) => Math.max(0, Math.min(m - 1, Math.floor(Number(v[i]) || 0))));
+}
+
 // ---------------------------------------------------------------- status points
 // 3 points per level. STR attack · AGI attack/move speed · VIT HP/DEF · INT MP/skill power · DEX critical hits
 const STAT_KEYS = ['str', 'agi', 'vit', 'int', 'dex'];
@@ -84,9 +104,11 @@ const statFree = (p) => Math.max(0, statTotal(p) - statSpent(p));
 function stats(p) {
   const j = JOBS[p.job], r = RACES[p.race], l = p.lvl - 1, tm = TIER_MULT[p.tier] || 1;
   const e = { atk: 0, def: 0, hp: 0, mp: 0 };
-  for (const id of Object.values(p.eq)) {
+  for (const [slot, id] of Object.entries(p.eq)) {
     const it = id && ITEMS[id];
-    if (it) for (const k of Object.keys(e)) e[k] += it[k] || 0;
+    if (!it) continue;
+    const pl = p.eqp?.[slot] || 0;
+    for (const k of Object.keys(e)) e[k] += plusStat(it[k] || 0, pl);
   }
   const d = dollOf(p) || {};
   const link = p.linkedBy ? 1.15 : 1;
@@ -112,7 +134,8 @@ function clampVitals(p) {
 const skillUnlocked = (p, sk) => p.lvl >= sk.lvl && (p.tier || 1) >= (sk.tier || 1);
 
 // ---------------------------------------------------------------- inventory (pure helpers work on any inv array)
-function invAdd(inv, id, n) {
+const plusOf = (s) => s.p || 0;
+function invAdd(inv, id, n, plus = 0) {
   const it = ITEMS[id];
   if (!it || n <= 0) return 0;
   let left = n;
@@ -126,22 +149,23 @@ function invAdd(inv, id, n) {
   }
   while (left > 0 && inv.length < INV_SLOTS) {
     const k = it.type === 'equip' ? 1 : Math.min(left, STACK_MAX);
-    inv.push({ id, n: k }); left -= k;
+    inv.push(it.type === 'equip' && plus > 0 ? { id, n: k, p: plus } : { id, n: k }); left -= k;
   }
   return n - left;
 }
-function invTake(inv, id, n) {
-  if (inv.filter((s) => s.id === id).reduce((a, s) => a + s.n, 0) < n) return false;
+function invTake(inv, id, n, plus = 0) {
+  const match = (s) => s.id === id && plusOf(s) === (plus || 0);
+  if (inv.filter(match).reduce((a, s) => a + s.n, 0) < n) return false;
   for (let i = inv.length - 1; i >= 0 && n > 0; i--) {
-    if (inv[i].id !== id) continue;
+    if (!match(inv[i])) continue;
     const k = Math.min(n, inv[i].n);
     inv[i].n -= k; n -= k;
     if (!inv[i].n) inv.splice(i, 1);
   }
   return true;
 }
-function addItem(p, id, n = 1) {
-  const got = invAdd(p.inv, id, n);
+function addItem(p, id, n = 1, plus = 0) {
+  const got = invAdd(p.inv, id, n, plus);
   if (got) markInv(p);
   return got;
 }
@@ -177,7 +201,7 @@ function charRecord(p) {
     kin: p.kin ? { type: p.kin.type, lvl: p.kin.lvl, exp: p.kin.exp, out: p.kin.out, evo: p.kin.evo, ai: p.kin.ai } : null,
     extra: {
       tier: p.tier, life: p.life, quests: p.quests, qdone: p.qdone, guild: p.guild, isle: p.isle,
-      daily: p.daily, muteUntil: p.muteUntil, stp: p.stp,
+      daily: p.daily, muteUntil: p.muteUntil, stp: p.stp, eqp: p.eqp, look: p.look,
     },
   };
 }
@@ -286,6 +310,7 @@ function mapPayload(map) {
     portals: map.portals.map(({ x, y, minLvl }) => ({ x, y, minLvl })),
     npcs: npcsFor(map).map(({ id, name, kind, x, y, look }) => ({ id, name, kind, x, y, look })), safe: map.safe,
     dep: [...(map.dep?.keys() || [])], vendors: map.id === 'town' ? vendorList() : [],
+    hunt: map.safe ? [] : huntTypes(map.id),
   };
 }
 
@@ -401,6 +426,7 @@ function damageMob(p, m, mult, opts = {}) {
   const dmg = Math.max(1, Math.round(atk * mult * rand(0.9, 1.1) * (crit ? 1.6 : 1) - def.def * 0.6 * (opts.defMult ?? 1)));
   m.hp -= dmg;
   if (!m.target) m.target = p.id;
+  m.lastCrit = crit;
   if (opts.slow) { m.slow = opts.slow; m.slowUntil = clock() + opts.slowDur; }
   fx(m.map, { k: 'dmg', x: r1(m.x), y: r1(m.y), v: dmg, c: crit ? 1 : 0, to: 'm', id: m.id });
   if (m.hp <= 0) killMob(p, m);
@@ -425,6 +451,12 @@ function killMob(p, m) {
     if (!ITEMS[id]) continue;
     if (addItem(p, id, 1)) loot.push(`${ITEMS[id].icon} ${ITEMS[id].name}`);
     else sysMsg(p, `Your bag is full! ${ITEMS[id].name} was lost.`);
+  }
+  // upgrade stones: ~6% from normal monsters (more from stronger ones), 2–4 guaranteed from bosses
+  const stones = def.boss ? randi(2, 4) : Math.random() < Math.min(0.14, 0.05 + def.lvl * 0.003) ? 1 : 0;
+  if (stones) {
+    if (addItem(p, 'upgrade_stone', stones)) loot.push(`💠 Upgrade Stone ×${stones}`);
+    else sysMsg(p, 'Your bag is full! Upgrade Stone was lost.');
   }
   // EXP is shared by party members nearby (+10% per extra member)
   const near = partyMembers(p).filter((o) => o.map === m.map && !o.dead && (o === p || dist(o, m) < 15));
@@ -469,6 +501,7 @@ function hurtPlayer(p, dmg, srcName) {
   if (p.hp <= 0) {
     p.hp = 0; p.dead = true; p.path = []; p.target = null; p.act = null; stopGather(p);
     if (p.linkedBy) breakLink(players.get(p.linkedBy), 'Your host fell — the Soul Link broke.');
+    if (p.duel) endDuel(p, null, `${p.name} was defeated by ${srcName}`);
     p.exp = Math.max(0, p.exp - Math.floor(expToNext(p.lvl) * 0.05));
     sysMsg(p, `You were defeated by ${srcName}. You lost a little EXP.`);
     for (const m of mobs.values()) if (m.target === p.id) m.target = null;
@@ -523,11 +556,23 @@ function useSkill(p, i) {
     pay();
     fx(p.map, { k: 'skill', s: sk.id, id: p.id, tx: r1(p.x), ty: r1(p.y) });
     for (const o of hit) if (mobs.has(o.id)) damageMob(p, o, sk.mult, { atk: s.atk, slow: sk.slow, slowDur: sk.slowDur, skill: true });
+    const foe = duelFoe(p);
+    if (foe && dist(foe, p) <= sk.radius) damageDuel(p, foe, sk.mult, { skill: true });
     if (sk.healSelf && !p.dead) {
       const amt = Math.round(s.maxHp * sk.healSelf);
       p.hp = Math.min(s.maxHp, p.hp + amt);
       fx(p.map, { k: 'heal', x: r1(p.x), y: r1(p.y), v: amt });
     }
+    return;
+  }
+  const foe = p.target && p.target[0] === 'p' ? duelFoe(p) : null;
+  if (foe) {
+    if (dist(p, foe) > s.range + 0.4) return sysMsg(p, 'Target is out of range.');
+    pay();
+    p.atkCd = Math.max(p.atkCd, 0.4);
+    fx(p.map, { k: 'skill', s: sk.id, id: p.id, tx: r1(foe.x), ty: r1(foe.y) });
+    const hits = sk.kind === 'hit' ? sk.hits : 1;
+    for (let h = 0; h < hits && p.duel; h++) damageDuel(p, foe, sk.mult, { skill: true });
     return;
   }
   const m = mobs.get(p.target);
@@ -643,10 +688,11 @@ function equip(p, i) {
   if (!it || it.type !== 'equip') return;
   if (p.lvl < it.lvl) return sysMsg(p, `You need level ${it.lvl} to equip ${it.name}.`);
   if (it.wtype && it.wtype !== JOBS[p.job].weapon) return sysMsg(p, `A ${jobName(p.job, p.tier)} cannot use ${it.name}.`);
-  const old = p.eq[it.slot];
+  const old = p.eq[it.slot], oldP = p.eqp[it.slot] || 0;
   p.inv.splice(i, 1);
-  if (old) p.inv.splice(i, 0, { id: old, n: 1 });
+  if (old) p.inv.splice(i, 0, oldP ? { id: old, n: 1, p: oldP } : { id: old, n: 1 });
   p.eq[it.slot] = slot.id;
+  p.eqp[it.slot] = plusOf(slot);
   clampVitals(p);
   markInv(p);
 }
@@ -654,8 +700,9 @@ function unequip(p, slotName) {
   const id = p.eq[slotName];
   if (!id) return;
   if (p.inv.length >= INV_SLOTS) return sysMsg(p, 'Your bag is full.');
-  p.eq[slotName] = null;
-  p.inv.push({ id, n: 1 });
+  const pl = p.eqp[slotName] || 0;
+  p.eq[slotName] = null; p.eqp[slotName] = 0;
+  p.inv.push(pl ? { id, n: 1, p: pl } : { id, n: 1 });
   clampVitals(p);
   markInv(p);
 }
@@ -679,6 +726,42 @@ function buy(p, id, n) {
   sysMsg(p, `Bought ${got} × ${it.name} for ${it.price * got} gold.`);
   markSave(p);
 }
+// Smith Garo enhances weapons and armor with Upgrade Stones + gold.
+// From +7 a failure drops the item one level; an item is never destroyed.
+function enhance(p, msg) {
+  const npc = shopNpc(p);
+  if (!npc || npc.shop !== 'smith' || p.trade || p.dead) return sysMsg(p, 'Talk to Smith Garo to enhance gear.');
+  let it, plus, setPlus;
+  if (typeof msg.eq === 'string') {
+    const slot = msg.eq;
+    if (!['weapon', 'armor', 'acc'].includes(slot) || !p.eq[slot]) return;
+    it = ITEMS[p.eq[slot]]; plus = p.eqp[slot] || 0;
+    setPlus = (v) => { p.eqp[slot] = v; };
+  } else {
+    const s = p.inv[Number(msg.i)];
+    if (!s) return;
+    it = ITEMS[s.id]; plus = plusOf(s);
+    setPlus = (v) => { if (v) s.p = v; else delete s.p; };
+  }
+  if (!it || it.type !== 'equip' || it.slot === 'cos') return sysMsg(p, 'Only weapons, armor and accessories can be enhanced.');
+  if (plus >= ENH_MAX) return sysMsg(p, `${it.name} is already +${ENH_MAX}!`);
+  const stones = enhStones(plus), gold = enhGold(it, plus);
+  if (countItem(p, 'upgrade_stone') < stones) return sysMsg(p, `You need ${stones} 💠 Upgrade Stone${stones > 1 ? 's' : ''} (monsters drop them).`);
+  if (p.gold < gold) return sysMsg(p, `You need ${gold} gold.`);
+  takeItem(p, 'upgrade_stone', stones);
+  p.gold -= gold;
+  const ok = Math.random() < ENH_RATE[plus];
+  let res;
+  if (ok) { setPlus(plus + 1); res = plus + 1; }
+  else if (plus >= ENH_SAFE) { setPlus(plus - 1); res = plus - 1; }
+  else res = plus;
+  clampVitals(p); markInv(p); markSave(p);
+  log('enhance', p.key, { id: it.name, from: plus, to: res });
+  send(p, { t: 'enhanced', ok, name: it.name, from: plus, to: res });
+  sysMsg(p, ok ? `🔨✨ Success! ${it.name} is now +${res}.` : plus >= ENH_SAFE ? `🔨💥 Failed… ${it.name} dropped to +${res}.` : `🔨💨 Failed… ${it.name} stays +${res}.`);
+  if (ok && res >= 7) broadcast({ t: 'chat', sys: true, text: `🌟 ${p.name} enhanced ${it.name} to +${res}!` });
+}
+
 function sell(p, i, n) {
   if (!shopNpc(p)) return;
   const slot = p.inv[i];
@@ -746,7 +829,7 @@ function openShop(p, npc) {
   p.shop = npc.id;
   const wt = JOBS[p.job].weapon; // weapons are only listed for your own job
   const items = SHOPS[npc.shop].filter((id) => !ITEMS[id].wtype || ITEMS[id].wtype === wt);
-  send(p, { t: 'shop', npc: npc.name, text: npc.text, items });
+  send(p, { t: 'shop', npc: npc.name, text: npc.text, items, smith: npc.shop === 'smith' });
 }
 
 function npcOption(p, nid, k) {
@@ -933,6 +1016,36 @@ function autoHunt(p, type) {
     p.path = findPath(maps[p.map], p.x, p.y, ax + aw / 2, ay + ah / 2, 4000) || [];
   }
 }
+// auto-hunt: keep fighting one chosen monster type on the current map
+const huntTypes = (mapId) => [...new Set(spawnsOf(baseMap(mapId)).filter((sp) => !sp.event || eventActive(sp.event)).map((sp) => sp.type))];
+function startHunt(p, type) {
+  if (p.dead || p.link) return;
+  if (maps[p.map].safe) return sysMsg(p, '🎯 There are no monsters here. Go out to a field first.');
+  const types = huntTypes(p.map);
+  if (type === '*') type = null;
+  else if (!types.includes(type)) return sysMsg(p, '🎯 That monster does not live on this map.');
+  p.auto = { q: null, hunt: type || '*', map: p.map, t: 0, wait: 0 };
+  sysMsg(p, `🎯 Auto-hunt: ${type ? MOBS[type].name : 'every monster'} on this map. Tap the ground or press Stop to take control again.`);
+}
+function autoHuntHere(p, a) {
+  if (p.map !== a.map) return autoStop(p, '🎯 Auto-hunt stopped: you left the map.');
+  const cur = p.target && mobs.get(p.target);
+  if (cur && cur.map === p.map) return;
+  let best = null, bd = Infinity;
+  for (const m of mobs.values()) {
+    if (m.map !== p.map || (a.hunt !== '*' && m.type !== a.hunt)) continue;
+    if (a.hunt === '*' && MOBS[m.type].boss) continue;
+    const d = dist(p, m);
+    if (d < bd) { bd = d; best = m; }
+  }
+  if (best) { p.target = best.id; p.repath = 0; return; }
+  if (a.hunt === '*') return;
+  const sp = spawnsOf(baseMap(p.map)).find((x) => x.type === a.hunt);
+  if (sp && sp.area && !p.path.length && Math.hypot(sp.area[0] + sp.area[2] / 2 - p.x, sp.area[1] + sp.area[3] / 2 - p.y) > 3) {
+    const [ax, ay, aw, ah] = sp.area;
+    p.path = findPath(maps[p.map], p.x, p.y, ax + aw / 2, ay + ah / 2, 4000) || [];
+  }
+}
 function autoGatherNode(p, code) {
   const dest = mapWith((id) => maps[id] && maps[id].obj.some((row) => row.includes(code)));
   if (!dest) { autoStop(p, '🧭 Auto quest: nothing to gather.'); return; }
@@ -970,6 +1083,7 @@ function tickAuto(p, dt) {
       return;
     }
   }
+  if (a.hunt) return autoHuntHere(p, a);
   if (!a.q) {
     const nq = pickAutoQuest(p);
     if (nq) { a.q = nq; a.train = null; sysMsg(p, `🧭 New quest unlocked: ${QUESTS[nq].name}`); return; }
@@ -1183,14 +1297,14 @@ function createVendor(p, msg) {
     const i = Number(e.i), n = Math.floor(Number(e.n)), price = Math.floor(Number(e.price));
     const s = p.inv[i];
     if (!s || seen.has(i) || s.id === 'shop_puppet' || !(n >= 1 && n <= s.n) || !(price >= 1 && price <= 10000000)) continue;
-    seen.add(i); list.push({ i, id: s.id, n, price });
+    seen.add(i); list.push({ i, id: s.id, n, price, p: plusOf(s) });
   }
   if (!list.length) return sysMsg(p, 'Choose at least one item to sell.');
   // take items by id so slot shifts cannot confuse us
-  for (const e of list) invTake(p.inv, e.id, e.n);
+  for (const e of list) invTake(p.inv, e.id, e.n, e.p);
   invTake(p.inv, 'shop_puppet', 1);
   markInv(p);
-  const v = { owner: p.key, name: p.name, title, x: Math.floor(p.x) + 0.5, y: Math.floor(p.y) + 0.5, items: list.map(({ id, n, price }) => ({ id, n, price })), earnings: 0 };
+  const v = { owner: p.key, name: p.name, title, x: Math.floor(p.x) + 0.5, y: Math.floor(p.y) + 0.5, items: list.map(({ id, n, price, p: pl }) => (pl ? { id, n, price, p: pl } : { id, n, price })), earnings: 0 };
   vendors.set(p.key, v);
   db.saveVendor(v); markSave(p); flushSaves();
   log('vendor_open', p.key, { items: v.items });
@@ -1212,8 +1326,8 @@ function vendorBuy(p, owner, k, n) {
   const cost = e.price * n;
   if (p.gold < cost) return sysMsg(p, 'Not enough gold.');
   const test = p.inv.map((s) => ({ ...s }));
-  if (invAdd(test, e.id, n) < n) return sysMsg(p, 'Your bag is full.');
-  addItem(p, e.id, n);
+  if (invAdd(test, e.id, n, e.p) < n) return sysMsg(p, 'Your bag is full.');
+  addItem(p, e.id, n, e.p);
   p.gold -= cost;
   e.n -= n;
   if (!e.n) v.items.splice(Number(k), 1);
@@ -1230,8 +1344,8 @@ function vendorClose(p) {
   const v = vendors.get(p.key);
   if (!v) return;
   const test = p.inv.map((s) => ({ ...s }));
-  for (const e of [...v.items, { id: 'shop_puppet', n: 1 }]) if (invAdd(test, e.id, e.n) < e.n) return sysMsg(p, 'Make room in your bag to take back your goods.');
-  for (const e of v.items) addItem(p, e.id, e.n);
+  for (const e of [...v.items, { id: 'shop_puppet', n: 1 }]) if (invAdd(test, e.id, e.n, e.p) < e.n) return sysMsg(p, 'Make room in your bag to take back your goods.');
+  for (const e of v.items) addItem(p, e.id, e.n, e.p);
   addItem(p, 'shop_puppet', 1);
   p.gold += v.earnings;
   vendors.delete(p.key);
@@ -1275,6 +1389,7 @@ function invite(p, target, kind) {
     guild: `${p.name} invites you to the guild «${p.guild}».`,
     trade: `${p.name} wants to trade with you.`,
     link: `${p.name} wants to Soul Link into you. Their soul will travel inside you, making you stronger.`,
+    duel: `⚔️ ${p.name} challenges you to a duel! (Nobody dies — first one down to 10% HP loses.)`,
   }[kind];
   send(target, { t: 'invite', kind, from: p.name, text });
   sysMsg(p, `Request sent to ${target.name}.`);
@@ -1303,6 +1418,8 @@ function answerInvite(p, yes) {
     const t = { a: from.id, b: p.id, offer: { [from.id]: { items: [], gold: 0, ok: false }, [p.id]: { items: [], gold: 0, ok: false } } };
     from.trade = t; p.trade = t;
     sendTrade(t);
+  } else if (inv.kind === 'duel') {
+    startDuel(from, p);
   } else if (inv.kind === 'link') {
     // `from` becomes the linker, `p` is the host
     if (from.link || from.linkedBy || p.link || p.linkedBy || from.dead || p.dead) return sysMsg(p, 'A Soul Link is not possible right now.');
@@ -1315,6 +1432,69 @@ function answerInvite(p, yes) {
     sysMsg(from, `💞 You are Soul Linked with ${p.name}. You share half of their EXP and soften the blows they take.`);
   }
 }
+// ---------------------------------------------------------------- duels (friendly PvP: nobody dies, loser stops at 10% HP)
+const DUEL_TIME = 120, DUEL_RANGE = 15, DUEL_DMG = 0.5;
+function duelFoe(p) {
+  if (!p.duel || clock() < p.duel.start) return null;
+  const o = players.get(p.duel.with);
+  return o && o.duel && o.duel.with === p.id && o.map === p.map && !o.dead ? o : null;
+}
+function startDuel(a, b) {
+  if (a.duel || b.duel) return sysMsg(b, 'One of you is already in a duel.');
+  if (a.dead || b.dead || a.link || b.link || a.linkedBy || b.linkedBy || a.trade || b.trade) return sysMsg(b, 'A duel is not possible right now.');
+  if (a.map !== b.map || dist(a, b) > 8) return sysMsg(b, 'Too far apart to duel.');
+  const t = clock();
+  for (const [p, o] of [[a, b], [b, a]]) {
+    autoStop(p);
+    p.duel = { with: o.id, start: t + 3, until: t + 3 + DUEL_TIME };
+    p.target = null;
+    send(p, { t: 'duel', with: o.name, id: o.id, start: 3, time: DUEL_TIME });
+    sysMsg(p, `⚔️ Duel with ${o.name} starts in 3 seconds! First one down to 10% HP loses. Nobody dies.`);
+  }
+  fx(a.map, { k: 'duel', a: a.id, b: b.id });
+}
+function endDuel(p, winner, why) {
+  const o = p.duel && players.get(p.duel.with);
+  for (const x of [p, o]) {
+    if (!x || !x.duel) continue;
+    x.duel = null;
+    if (x.target && x.target[0] === 'p') x.target = null;
+    send(x, { t: 'duel', end: true, win: winner ? winner.name : null, why });
+  }
+  const names = o ? `${p.name} and ${o.name}` : p.name;
+  if (winner) {
+    const loser = winner === p ? o : p;
+    const text = `⚔️ ${winner.name} won the duel against ${loser ? loser.name : '?'}${why ? ` (${why})` : ''}!`;
+    toMap(winner.map, { t: 'chat', sys: true, text });
+    if (loser && loser.map !== winner.map) sysMsg(loser, text);
+    fx(winner.map, { k: 'duelwin', id: winner.id });
+  } else for (const x of [p, o]) if (x) sysMsg(x, `⚔️ The duel between ${names} ended${why ? `: ${why}` : ''}.`);
+}
+function tickDuel(p) {
+  if (!p.duel) return;
+  const o = players.get(p.duel.with);
+  if (!o || !o.duel || o.duel.with !== p.id) return endDuel(p, p, 'opponent left');
+  if (p.id > o.id) return; // one side checks the shared rules
+  const t = clock();
+  if (p.map !== o.map) return endDuel(p, null, 'someone left the area');
+  if (dist(p, o) > DUEL_RANGE) return endDuel(p, null, 'you moved too far apart');
+  if (t > p.duel.until) {
+    const ra = p.hp / stats(p).maxHp, rb = o.hp / stats(o).maxHp;
+    return endDuel(p, Math.abs(ra - rb) < 0.01 ? null : ra > rb ? p : o, 'time up');
+  }
+}
+function damageDuel(p, o, mult, opts = {}) {
+  const ps = stats(p), os = stats(o);
+  const crit = Math.random() < ps.crit;
+  if (opts.skill) mult *= ps.power;
+  const dmg = Math.max(1, Math.round((ps.atk * mult * rand(0.9, 1.1) * (crit ? 1.6 : 1) - os.def * 0.5 * (opts.defMult ?? 1)) * DUEL_DMG));
+  const floor = Math.ceil(os.maxHp * 0.1);
+  o.hp = Math.max(floor, o.hp - dmg); o.combatT = 4; p.combatT = 4;
+  fx(o.map, { k: 'dmg', x: r1(o.x), y: r1(o.y), v: dmg, c: crit ? 1 : 0, to: 'p', id: o.id });
+  if (o.hp <= floor) endDuel(p, p, null);
+  return crit;
+}
+
 function breakLink(l, why) {
   if (!l || !l.link) return;
   const host = players.get(l.link);
@@ -1388,12 +1568,13 @@ function tradeOffer(p, msg) {
   for (const e of (Array.isArray(msg.items) ? msg.items : []).slice(0, 8)) {
     const s = p.inv[Number(e.i)], n = Math.floor(Number(e.n));
     if (!s || !(n >= 1)) continue;
-    const have = countItem(p, s.id) - (used.get(s.id) || 0);
+    const pl = plusOf(s), key = s.id + '|' + pl;
+    const have = p.inv.filter((x) => x.id === s.id && plusOf(x) === pl).reduce((a, x) => a + x.n, 0) - (used.get(key) || 0);
     const k = Math.min(n, have);
     if (k < 1) continue;
-    used.set(s.id, (used.get(s.id) || 0) + k);
-    const ex = items.find((x) => x.id === s.id);
-    if (ex) ex.n += k; else items.push({ id: s.id, n: k });
+    used.set(key, (used.get(key) || 0) + k);
+    const ex = items.find((x) => x.id === s.id && (x.p || 0) === pl);
+    if (ex) ex.n += k; else items.push(pl ? { id: s.id, n: k, p: pl } : { id: s.id, n: k });
   }
   const gold = Math.max(0, Math.min(p.gold, Math.floor(Number(msg.gold) || 0)));
   t.offer[p.id] = { items, gold, ok: false };
@@ -1412,9 +1593,9 @@ function tradeConfirm(p) {
   const oa = t.offer[A.id], ob = t.offer[B.id];
   // simulate both inventories first; only commit if everything fits
   const ia = A.inv.map((s) => ({ ...s })), ib = B.inv.map((s) => ({ ...s }));
-  const okTake = oa.items.every((e) => invTake(ia, e.id, e.n)) && ob.items.every((e) => invTake(ib, e.id, e.n));
+  const okTake = oa.items.every((e) => invTake(ia, e.id, e.n, e.p)) && ob.items.every((e) => invTake(ib, e.id, e.n, e.p));
   if (!okTake || A.gold < oa.gold || B.gold < ob.gold) return cancelTrade(p, 'Trade cancelled: items or gold changed.');
-  const okAdd = ob.items.every((e) => invAdd(ia, e.id, e.n) === e.n) && oa.items.every((e) => invAdd(ib, e.id, e.n) === e.n);
+  const okAdd = ob.items.every((e) => invAdd(ia, e.id, e.n, e.p) === e.n) && oa.items.every((e) => invAdd(ib, e.id, e.n, e.p) === e.n);
   if (!okAdd) return cancelTrade(p, 'Trade cancelled: not enough bag space.');
   A.inv = ia; B.inv = ib;
   A.gold += ob.gold - oa.gold; B.gold += oa.gold - ob.gold;
@@ -1454,13 +1635,16 @@ function command(p, text) {
       broadcast({ t: 'chat', from: p.name, text: rest, ch: 'g' }, (o) => o.guild && o.guild.toLowerCase() === p.guild.toLowerCase());
       return;
     }
-    case 'w': case 'whisper': {
+    case 'w': case 'whisper': case 'r': {
       if (muted) return sysMsg(p, 'You are muted.');
-      const o = findPlayer(args[0]);
-      const body = args.slice(1).join(' ');
-      if (!o || !body) return sysMsg(p, 'Usage: /w <name> <message> (player must be online)');
-      send(o, { t: 'chat', from: p.name, text: body, ch: 'w' });
-      send(p, { t: 'chat', from: `→ ${o.name}`, text: body, ch: 'w' });
+      const reply = cmd.toLowerCase() === 'r';
+      const o = reply ? findPlayer(p.lastWhisper) : findPlayer(args[0]);
+      const body = (reply ? args : args.slice(1)).join(' ');
+      if (!o || !body) return sysMsg(p, reply ? 'Nobody to reply to (they must be online).' : 'Usage: /w <name> <message> (player must be online)');
+      if (o === p) return sysMsg(p, 'You cannot whisper to yourself.');
+      o.lastWhisper = p.key;
+      send(o, { t: 'chat', from: p.name, text: body, ch: 'w', peer: p.name });
+      send(p, { t: 'chat', from: `→ ${o.name}`, text: body, ch: 'w', peer: o.name });
       return;
     }
     case 'guild': return guildCommand(p, args);
@@ -1499,6 +1683,11 @@ function gmCommand(p, cmd, args, rest) {
     }
     case 'tier': p.tier = Math.max(1, Math.min(3, Number(args[0]) || 1)); send(p, { t: 'job', tier: p.tier, name: jobName(p.job, p.tier) }); markSave(p); return;
     case 'heal': { const s = stats(p); p.hp = s.maxHp; p.mp = s.maxMp; return; }
+    case 'plus': { // set the equipped weapon's enhancement level (testing)
+      if (!p.eq.weapon) return;
+      p.eqp.weapon = clampPlus(args[0]); clampVitals(p); markInv(p);
+      return sysMsg(p, `Weapon is now +${p.eqp.weapon}.`);
+    }
     case 'tp': {
       const m = maps[args[0]];
       if (!m || m.instance) return sysMsg(p, 'Maps: ' + Object.keys(maps).filter((k) => !maps[k].instance).join(', '));
@@ -1603,6 +1792,12 @@ function handle(conn, msg) {
     }
     case 'atk': {
       autoStop(p);
+      if (typeof msg.id === 'string' && msg.id[0] === 'p') {
+        const o = duelFoe(p);
+        if (o && o.id === msg.id && !p.dead) { p.target = o.id; p.npc = null; p.act = null; stopGather(p); p.repath = 0; }
+        else if (p.duel && clock() < p.duel.start) sysMsg(p, 'Wait for the countdown!');
+        return;
+      }
       const m = mobs.get(msg.id);
       if (m && m.map === p.map && !p.dead) { p.target = m.id; p.npc = null; p.act = null; stopGather(p); p.repath = 0; }
       break;
@@ -1631,7 +1826,17 @@ function handle(conn, msg) {
     case 'sell': if (!p.trade) sell(p, idx(msg.i), msg.n); break;
     case 'craft': if (!p.trade) craft(p, idx(msg.r), msg.n); break;
     case 'gather': autoStop(p); startGatherAt(p, msg.x, msg.y); break;
-    case 'auto': if (msg.q === null || msg.q === false) autoStop(p, '🧭 Auto quest off.'); else startAuto(p, typeof msg.q === 'string' ? msg.q : null); break;
+    case 'auto':
+      if (typeof msg.hunt === 'string') startHunt(p, msg.hunt);
+      else if (msg.q === null || msg.q === false) autoStop(p, p.auto?.hunt ? '🎯 Auto-hunt off.' : '🧭 Auto quest off.');
+      else startAuto(p, typeof msg.q === 'string' ? msg.q : null);
+      break;
+    case 'enhance': enhance(p, msg); break;
+    case 'look': {
+      const lk = cleanLook(msg.look);
+      if (lk) { p.look = lk; markSave(p); sysMsg(p, '👗 New look saved!'); }
+      break;
+    }
     case 'place': if (!p.trade) placeOnIsle(p, idx(msg.i), msg.x, msg.y); break;
     case 'pickup': pickupOnIsle(p, msg.x, msg.y); break;
     case 'kin': {
@@ -1683,6 +1888,16 @@ function handle(conn, msg) {
       invite(p, o, 'guild');
       break;
     }
+    case 'dinvite': {
+      const o = other();
+      if (!o || p.dead || o.dead) return;
+      if (p.duel) return sysMsg(p, 'You are already in a duel.');
+      if (o.duel) return sysMsg(p, `${o.name} is already in a duel.`);
+      if (dist(o, p) > 8) return sysMsg(p, 'Get closer to challenge them.');
+      invite(p, o, 'duel');
+      break;
+    }
+    case 'forfeit': if (p.duel) { const o = players.get(p.duel.with); endDuel(p, o || null, `${p.name} gave up`); } break;
     case 'tinvite': { const o = other(); if (o && !p.trade && !p.dead) { if (dist(o, p) > 8) return sysMsg(p, 'Get closer to trade.'); invite(p, o, 'trade'); } break; }
     case 'linvite': {
       const o = other();
@@ -1700,7 +1915,7 @@ function handle(conn, msg) {
     case 'inspect': {
       const o = players.get(msg.id);
       if (!o || o.map !== p.map) return;
-      send(p, { t: 'inspect', id: o.id, n: o.name, l: o.lvl, race: o.race, job: o.job, tier: o.tier, guild: o.guild, eq: o.eq, isle: !maps[o.map].instance });
+      send(p, { t: 'inspect', id: o.id, n: o.name, l: o.lvl, race: o.race, job: o.job, tier: o.tier, guild: o.guild, eq: o.eq, eqp: o.eqp, isle: !maps[o.map].instance });
       break;
     }
     case 'guild': guildCommand(p, [msg.a]); break;
@@ -1776,13 +1991,14 @@ function login(conn, msg) {
   for (const k of Object.keys(LIFE)) life[k] = { l: x.life?.[k]?.l || 1, e: x.life?.[k]?.e || 0 };
   const p = {
     id: 'p' + nextId++, key, ws: conn.ws, name: acc.name, race: c.race, job: c.job, tier: x.tier || 1, lvl: c.lvl, exp: c.exp, gold: c.gold,
-    inv: (c.inv || []).map((s) => ({ id: fixId(s.id), n: s.n })).filter((s) => ITEMS[s.id] && s.n > 0), eq, kin,
+    inv: (c.inv || []).map((s) => cleanSlot(fixId(s.id), s.n, s.p)).filter((s) => ITEMS[s.id] && s.n > 0), eq, kin,
+    eqp: Object.fromEntries(['weapon', 'armor', 'acc', 'cos'].map((k) => [k, eq[k] ? clampPlus(x.eqp?.[k]) : 0])), look: cleanLook(x.look),
     life, quests: x.quests || {}, qdone: x.qdone || [], guild: x.guild || null, isle: x.isle || { furn: [], plots: [] },
     daily: x.daily || { last: '', streak: 0 }, muteUntil: x.muteUntil || 0,
     stp: Object.fromEntries(STAT_KEYS.map((k) => [k, Math.max(0, Math.floor(x.stp?.[k] || 0))])),
     hp: 0, mp: 0, map: 'town', x: 0, y: 0, dir: 1, path: [], target: null, npc: null, shop: null, craftAt: null, act: null, gather: null,
     atkCd: 0, skillCds: JOBS[c.job].skills.map(() => 0), potCd: 0, combatT: 0, regenT: 0, repath: 0,
-    dead: false, lastChat: 0, buffs: {}, invDirty: true, qDirty: true, party: null, trade: null, invite: null, link: null, linkedBy: null, doll: null,
+    dead: false, lastChat: 0, buffs: {}, invDirty: true, duel: null, qDirty: true, party: null, trade: null, invite: null, link: null, linkedBy: null, doll: null,
   };
   for (const id of Object.keys(p.quests)) if (!QUESTS[id]) delete p.quests[id];
   if (p.guild && !db.getGuild(p.guild)) p.guild = null;
@@ -1821,6 +2037,7 @@ function dailyReward(p) {
 
 // tidy up all the social state a player holds (disconnect or kick)
 function cleanupPlayer(p) {
+  if (p.duel) { const o = players.get(p.duel.with); endDuel(p, o || null, 'opponent left'); }
   if (p.trade) cancelTrade(p, 'Trade cancelled: your partner left.');
   if (p.link) breakLink(p);
   if (p.linkedBy) breakLink(players.get(p.linkedBy), 'Your host left the world — the Soul Link ended.');
@@ -1942,7 +2159,29 @@ function tickPlayer(p, dt) {
     return;
   }
 
-  if (p.target) {
+  tickDuel(p);
+  if (p.target && p.target[0] === 'p') {
+    const o = duelFoe(p);
+    if (!o || o.id !== p.target) p.target = null;
+    else {
+      const d = dist(p, o);
+      if (d > s.range) {
+        p.repath -= dt;
+        if (p.repath <= 0 || !p.path.length) { p.path = findPath(map, p.x, p.y, o.x, o.y, 1500) || []; p.repath = 0.4; }
+      } else {
+        p.path = [];
+        p.dir = o.x - o.y - (p.x - p.y) >= 0 ? 1 : -1;
+        let swings = 0, crit = false;
+        const tx = r1(o.x), ty = r1(o.y);
+        for (; p.atkCd <= 0 && swings < 4 && p.duel; swings++) {
+          p.atkCd += s.aspd * BASIC_SPEED;
+          crit = damageDuel(p, o, BASIC_DMG, { defMult: 0.25 }) || crit;
+        }
+        if (swings) fx(p.map, { k: 'atk', id: p.id, tx, ty, r: s.range > 2 ? 1 : 0, c: crit ? 1 : 0, mid: o.id });
+        if (p.atkCd < 0) p.atkCd = 0;
+      }
+    }
+  } else if (p.target) {
     const m = mobs.get(p.target);
     if (!m || m.map !== p.map) p.target = null;
     else {
@@ -1954,11 +2193,15 @@ function tickPlayer(p, dt) {
         p.path = [];
         p.dir = m.x - m.y - (p.x - p.y) >= 0 ? 1 : -1;
         // several swings can land in one 100 ms tick
-        for (let n = 0; p.atkCd <= 0 && n < 4 && mobs.has(m.id); n++) {
+        let swings = 0, crit = false;
+        const tx = r1(m.x), ty = r1(m.y);
+        for (; p.atkCd <= 0 && swings < 4 && mobs.has(m.id); swings++) {
           p.atkCd += s.aspd * BASIC_SPEED; p.combatT = 4;
-          if (n === 0) fx(p.map, { k: 'atk', id: p.id, tx: r1(m.x), ty: r1(m.y), r: s.range > 2 ? 1 : 0 });
           damageMob(p, m, BASIC_DMG, { atk: s.atk, defMult: 0.25 });
+          crit ||= m.lastCrit;
         }
+        // one animation cue per tick; c = a critical hit landed (clients play the critical move)
+        if (swings) fx(p.map, { k: 'atk', id: p.id, tx, ty, r: s.range > 2 ? 1 : 0, c: crit ? 1 : 0, mid: m.id });
         if (p.atkCd < 0) p.atkCd = 0;
       }
     }
@@ -1974,7 +2217,7 @@ function tickPlayer(p, dt) {
       if (Math.abs(p.step.dx - p.step.dy) > 0.01) p.dir = p.step.dx - p.step.dy > 0 ? 1 : -1;
     }
   }
-  const tm = p.target && mobs.get(p.target);
+  const tm = p.target && (mobs.get(p.target) || (p.target[0] === 'p' && duelFoe(p)));
   if (tm && dist(p, tm) <= s.range) p.path = [];
 
   if (p.npc) {
@@ -2075,16 +2318,17 @@ function tick() {
       hp: p.hp, mh: stats(p).maxHp, mv: p.path.length ? 1 : 0, dead: p.dead ? 1 : 0,
       w: tier(p.eq.weapon), a: tier(p.eq.armor), b: Object.keys(p.buffs).length || p.linkedBy ? 1 : 0,
       g: p.guild || 0, cs: p.eq.cos || 0, dl: dollOf(p) ? p.doll.type : 0, ln: p.link ? 1 : 0, pt: p.party || 0,
-      ga: p.gather ? 1 : 0,
+      ga: p.gather ? 1 : 0, wl: WEAPON_LOOK[p.eq.weapon] || 0, wp: p.eqp.weapon || 0, al: ARMOR_LOOK[p.eq.armor] || 0, lk: p.look || 0,
+      du: p.duel ? p.duel.with : 0,
       k: p.kin && p.kin.out && !p.link ? { t: p.kin.type, x: r1(p.kin.x), y: r1(p.kin.y), l: p.kin.lvl, d: p.kin.dir, e: p.kin.evo ? 1 : 0 } : null,
     }));
     const snapM = (mobsByMap[mapId] || []).map((m) => ({
       id: m.id, k: m.type, x: r1(m.x), y: r1(m.y), d: m.dir || 1, hp: m.hp, mh: m.maxHp, sl: m.slowUntil > t ? 1 : 0,
     }));
-    const base = { t: 's', p: snapP, m: snapM, fx: fxByMap[mapId] || [] };
+    const base = { t: 's', ts: now, p: snapP, m: snapM, fx: fxByMap[mapId] || [] };
     fxByMap[mapId] = [];
     for (const p of ps) {
-      if (p.invDirty) { p.invDirty = false; send(p, { t: 'inv', inv: p.inv, eq: p.eq }); }
+      if (p.invDirty) { p.invDirty = false; send(p, { t: 'inv', inv: p.inv, eq: p.eq, eqp: p.eqp }); }
       if (p.qDirty) sendQuests(p);
       const s = stats(p);
       const buffs = Object.entries(p.buffs).map(([id, b]) => ({ id, name: b.name, left: Math.ceil(b.until - t) }));
@@ -2094,7 +2338,7 @@ function tick() {
         ...base,
         me: {
           hp: p.hp, mh: s.maxHp, mp: p.mp, mm: s.maxMp, lvl: p.lvl, exp: p.exp, need: expToNext(p.lvl), gold: p.gold, tier: p.tier,
-          stp: p.stp, sfree: statFree(p), crit: Math.round(s.crit * 100), aspd: r1(s.aspd * BASIC_SPEED), tg: p.target, auto: p.auto ? (p.auto.q || 'train') : null, cds: p.skillCds.map(r1), pcd: r1(p.potCd), dead: p.dead ? 1 : 0, atk: s.atk, def: s.def, buffs,
+          stp: p.stp, sfree: statFree(p), crit: Math.round(s.crit * 100), aspd: r1(s.aspd * BASIC_SPEED), tg: p.target, auto: p.auto ? (p.auto.hunt ? 'hunt:' + p.auto.hunt : p.auto.q || 'train') : null, look: p.look, cds: p.skillCds.map(r1), pcd: r1(p.potCd), dead: p.dead ? 1 : 0, atk: s.atk, def: s.def, buffs,
           kin: p.kin ? { type: p.kin.type, lvl: p.kin.lvl, exp: p.kin.exp, need: kinExpToNext(p.kin.lvl), out: p.kin.out, evo: p.kin.evo, ai: p.kin.ai } : null,
           life: p.life, guild: p.guild, link: p.link ? players.get(p.link)?.name : null, linked: p.linkedBy ? players.get(p.linkedBy)?.name : null,
           party: sendParty ? partyInfo(p) : undefined, gm: isGm(p) ? 1 : 0, vendor: vendors.has(p.key) ? 1 : 0,

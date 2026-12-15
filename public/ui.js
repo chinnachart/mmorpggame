@@ -1,5 +1,5 @@
 // HUD windows: hotbar, bag/equipment, shop, Kin, quests, crafting, social, trading, vendors, ranking.
-import { drawKin, drawChar, SKILL_ICON, JOB_LOOK } from './art.js';
+import { drawKin, drawChar, SKILL_ICON, JOB_LOOK, HAIR_STYLES, HAIR_COLS, EYE_COLS, OUTFIT_COLS, ARMOR_LOOK_IDS } from './art.js';
 import { ACTIONS, getBinds, setBind, resetBinds, keyLabel } from './keys.js';
 import { getSound, setSound } from './sound.js';
 
@@ -11,7 +11,7 @@ const INV_SLOTS = 40;
 
 const S = {
   send: () => {}, hooks: {}, items: {}, kins: {}, skills: [], job: null, jobNames: [], recipes: [], life: {}, kinEvolve: 15,
-  inv: [], eq: {}, me: null, shop: null, tab: 'buy', sel: null, confirmDiscard: false,
+  inv: [], eq: {}, eqp: {}, me: null, enh: null, shop: null, tab: 'buy', sel: null, confirmDiscard: false,
   win: null, quests: { list: [], marks: {} }, map: null, myName: '',
 };
 
@@ -27,11 +27,24 @@ export function el(tag, props = {}, ...kids) {
 }
 const btn = (text, onclick, cls = '') => el('button', { textContent: text, onclick, class: cls });
 
-function statText(it) {
+// enhancement: each + adds 8% of the item's stat (at least +1); mirrors the server
+const plusStat = (v, plus) => (v && plus ? v + Math.max(plus, Math.ceil(v * 0.08 * plus)) : v);
+const ENH_RATE = [100, 95, 90, 80, 70, 60, 50, 40, 30, 20];
+const enhStones = (plus) => (plus < 4 ? 1 : plus < 7 ? 2 : 3);
+const enhGold = (it, plus) => 40 * (plus + 1) * Math.max(1, it.tier || 1);
+const plusName = (it, plus) => `${it.name}${plus ? ` +${plus}` : ''}`;
+function statText(it, plus = 0) {
   const parts = [];
-  for (const [k, lab] of [['atk', 'ATK'], ['def', 'DEF'], ['hp', 'HP'], ['mp', 'MP']]) if (it[k]) parts.push(`${lab} +${it[k]}`);
+  for (const [k, lab] of [['atk', 'ATK'], ['def', 'DEF'], ['hp', 'HP'], ['mp', 'MP']]) if (it[k]) parts.push(`${lab} +${plusStat(it[k], plus)}`);
   return parts.join(' · ');
 }
+// weapon line / armour look for drawing a character preview with your gear
+const WEAPON_LINES = ['wood', 'iron', 'crystal', 'silver', 'tidal', 'star', 'drake'];
+const gearLook = () => ({
+  wl: S.eq.weapon ? WEAPON_LINES.indexOf(S.eq.weapon.split('_')[0]) + 1 : 0,
+  wp: S.eqp.weapon || 0,
+  al: ARMOR_LOOK_IDS.indexOf(S.eq.armor) + 1,
+});
 function reqText(it) {
   const me = S.me;
   const out = [];
@@ -39,12 +52,16 @@ function reqText(it) {
   if (it.wtype) out.push(el('span', { class: JOB_WEAPON[S.job] !== it.wtype ? 'bad' : '', textContent: ` · ${WEAPON_JOB[it.wtype]} only` }));
   return out;
 }
-function describe(it) {
-  if (it.type === 'equip') return el('span', {}, `${SLOT_NAME[it.slot]}${statText(it) ? ' · ' + statText(it) : ''} · `, ...reqText(it), it.desc ? ` · ${it.desc}` : '');
+function describe(it, plus = 0) {
+  if (it.type === 'equip') return el('span', {}, `${SLOT_NAME[it.slot]}${statText(it, plus) ? ' · ' + statText(it, plus) : ''} · `, ...reqText(it), it.desc ? ` · ${it.desc}` : '');
   return it.desc || '';
 }
 const tierClass = (it) => (it.tier ? 't' + Math.min(5, it.tier) : '');
 const count = (id) => S.inv.filter((s) => s.id === id).reduce((a, s) => a + s.n, 0);
+// an item "kind" in the bag: same id and same enhancement level
+const kindKey = (s) => s.id + '|' + (s.p || 0);
+const countKind = (key) => S.inv.filter((s) => kindKey(s) === key).reduce((a, s) => a + s.n, 0);
+const slotOfKind = (key) => S.inv.findIndex((s) => kindKey(s) === key);
 const jobTitle = () => S.jobNames[Math.max(0, ((S.me && S.me.tier) || 1) - 1)] || '';
 
 // ------------------------------------------------------------------ setup
@@ -57,11 +74,13 @@ export function initUI(send, hooks) {
   $('btnMenu').onclick = () => toggleWin('menu');
   $('sPts').onclick = () => openWin('char');
   $('btnAuto').onclick = () => send(S.me && S.me.auto ? { t: 'auto', q: null } : { t: 'auto' });
+  $('btnHunt').onclick = () => (S.me && S.me.auto && S.me.auto.startsWith('hunt:') ? send({ t: 'auto', q: null }) : toggleWin('hunt'));
   $('btnHp').onclick = () => send({ t: 'use', id: bestPotion('hp') });
   $('btnMp').onclick = () => send({ t: 'use', id: bestPotion('mp') });
   for (let i = 0; i < 6; i++) $('btnSkill' + i).onclick = () => send({ t: 'skill', i });
   $('tabBuy').onclick = () => { S.tab = 'buy'; renderShop(); };
   $('tabSell').onclick = () => { S.tab = 'sell'; renderShop(); };
+  $('tabEnh').onclick = () => { S.tab = 'enh'; S.enh = null; renderShop(); };
   $('gwClose').onclick = closeWin;
   $('inviteYes').onclick = () => { send({ t: 'answer', yes: true }); hide('inviteBox'); };
   $('inviteNo').onclick = () => { send({ t: 'answer', yes: false }); hide('inviteBox'); };
@@ -105,8 +124,8 @@ export function toggleKin() {
 }
 
 // ------------------------------------------------------------------ data updates
-export function setInv(inv, eq) {
-  S.inv = inv; S.eq = eq;
+export function setInv(inv, eq, eqp) {
+  S.inv = inv; S.eq = eq; S.eqp = eqp || {};
   if (S.sel !== null && S.sel.i !== undefined && !inv[S.sel.i]) S.sel = null;
   const hp = count('hp_potion') + count('hi_hp_potion'), mp = count('mp_potion') + count('hi_mp_potion');
   $('hpCount').textContent = hp; $('mpCount').textContent = mp;
@@ -115,8 +134,8 @@ export function setInv(inv, eq) {
   $('btnHp').classList.toggle('off', !hp);
   $('btnMp').classList.toggle('off', !mp);
   if (isOpen('bag')) renderBag();
-  if (isOpen('shop') && S.tab === 'sell') renderShop();
-  if (S.win && ['craft', 'trade', 'vsetup', 'char'].includes(S.win.kind)) renderWin();
+  if (isOpen('shop') && S.tab !== 'buy') renderShop();
+  if (S.win && ['craft', 'trade', 'vsetup', 'char', 'look'].includes(S.win.kind)) renderWin();
 }
 
 let lastKinKey = '', lastPartyKey = '', lastHotbar = '';
@@ -161,18 +180,22 @@ export function setMe(me) {
     const pk = JSON.stringify(me.party);
     if (pk !== lastPartyKey) { lastPartyKey = pk; renderParty(me.party); }
   }
-  $('btnAuto').classList.toggle('on', !!me.auto);
+  const hunting = !!(me.auto && me.auto.startsWith('hunt:'));
+  $('btnAuto').classList.toggle('on', !!me.auto && !hunting);
+  $('btnHunt').classList.toggle('on', hunting);
   if (me.link) setBanner(`💞 Soul Linked inside ${me.link}`, 'End link', () => S.send({ t: 'unlink' }));
   else if (S.bannerKind === 'link') setBanner(null);
   else if (me.auto && S.bannerKind !== 'place') {
     const q = S.quests.list.find((x) => x.id === me.auto);
-    setBanner(me.auto === 'train' ? '🧭 Auto: ฝึกเลเวล' : `🧭 Auto: ${q ? q.name : 'quest'}`, 'Stop', () => S.send({ t: 'auto', q: null }), 'auto');
+    const hk = hunting && me.auto.slice(5), hm = hk && hk !== '*' && S.hooks.mob(hk);
+    setBanner(hunting ? `🎯 ออโต้ล่า: ${hk === '*' ? 'ทุกตัวในแผนที่' : hm ? hm.name : hk}` : me.auto === 'train' ? '🧭 Auto: ฝึกเลเวล' : `🧭 Auto: ${q ? q.name : 'quest'}`, 'Stop', () => S.send({ t: 'auto', q: null }), 'auto');
   } else if (!me.auto && S.bannerKind === 'auto') setBanner(null);
   if (S.win && S.win.kind === 'char' && prev && (prev.lvl !== me.lvl || JSON.stringify(prev.life) !== JSON.stringify(me.life))) renderWin();
 }
 
 export function setBanner(text, label, onclick, kind = 'link') {
   const b = $('banner');
+  document.body.classList.toggle('banner-on', !!text);
   if (!text) { hide('banner'); S.bannerKind = null; return; }
   if (S.bannerKind === kind && b.dataset.t === text) return;
   S.bannerKind = kind; b.dataset.t = text;
@@ -223,7 +246,7 @@ function renderBag() {
   for (const slotEl of document.querySelectorAll('.eslot')) {
     const slot = slotEl.dataset.slot, id = S.eq[slot], it = id && S.items[id];
     slotEl.innerHTML = '';
-    slotEl.append(it ? it.icon : '', el('i', { textContent: SLOT_NAME[slot] }));
+    slotEl.append(it ? it.icon : '', el('i', { textContent: SLOT_NAME[slot] }), it && S.eqp[slot] ? el('span', { class: 'plus', textContent: '+' + S.eqp[slot] }) : '');
     slotEl.classList.toggle('full', !!it);
     slotEl.classList.toggle('sel', !!(S.sel && S.sel.slot === slot));
     slotEl.onclick = () => { S.sel = it ? { slot } : null; S.confirmDiscard = false; renderBag(); };
@@ -237,7 +260,8 @@ function renderBag() {
     if (it) {
       c.append(it.icon);
       if (s.n > 1) c.append(el('b', { textContent: s.n }));
-      c.title = it.name;
+      if (s.p) c.append(el('span', { class: 'plus', textContent: '+' + s.p }));
+      c.title = plusName(it, s.p);
       c.onclick = () => { S.sel = { i }; S.confirmDiscard = false; renderBag(); };
     }
     grid.append(c);
@@ -250,9 +274,9 @@ function renderItemInfo() {
   box.innerHTML = '';
   if (!S.sel) { box.textContent = `Tap an item to see details. (${S.inv.length}/${INV_SLOTS})`; return; }
   if (S.sel.slot) {
-    const it = S.items[S.eq[S.sel.slot]];
+    const it = S.items[S.eq[S.sel.slot]], pl = S.eqp[S.sel.slot] || 0;
     if (!it) return;
-    box.append(el('b', { textContent: `${it.icon} ${it.name}` }), el('div', {}, describe(it)),
+    box.append(el('b', { textContent: `${it.icon} ${plusName(it, pl)}` }), el('div', {}, describe(it, pl)),
       el('div', { class: 'btns' }, btn('Unequip', () => { S.send({ t: 'unequip', slot: S.sel.slot }); S.sel = null; })));
     return;
   }
@@ -271,13 +295,13 @@ function renderItemInfo() {
       S.send({ t: 'discard', i }); S.sel = null; S.confirmDiscard = false;
     },
   }));
-  box.append(el('b', { textContent: `${it.icon} ${it.name}${s.n > 1 ? ' ×' + s.n : ''}` }), el('div', {}, describe(it)),
+  box.append(el('b', { textContent: `${it.icon} ${plusName(it, s.p)}${s.n > 1 ? ' ×' + s.n : ''}` }), el('div', {}, describe(it, s.p)),
     el('div', { textContent: it.sell ? `Sells for ${it.sell} gold` : 'Cannot be sold to shops', style: 'opacity:.6;font-size:11px' }), btns);
 }
 
 // ------------------------------------------------------------------ shop
 export function openShop(m) {
-  S.shop = m; S.tab = 'buy';
+  S.shop = m; S.tab = 'buy'; S.enhRes = null;
   hide('kinPanel'); closeWin();
   $('shopName').textContent = m.npc;
   $('shopText').textContent = m.text;
@@ -288,8 +312,11 @@ function renderShop() {
   if (!S.shop) return;
   $('tabBuy').classList.toggle('on', S.tab === 'buy');
   $('tabSell').classList.toggle('on', S.tab === 'sell');
+  $('tabEnh').classList.toggle('on', S.tab === 'enh');
+  $('tabEnh').classList.toggle('hidden', !S.shop.smith);
   const list = $('shopList');
   list.innerHTML = '';
+  if (S.tab === 'enh') return renderEnhance(list);
   if (S.tab === 'buy') {
     for (const id of S.shop.items) {
       const it = S.items[id];
@@ -306,9 +333,38 @@ function renderShop() {
       const btns = [btn(`Sell ${it.sell}g`, () => S.send({ t: 'sell', i, n: 1 }))];
       if (s.n > 1) btns.push(btn(`All ${it.sell * s.n}g`, () => S.send({ t: 'sell', i, n: s.n })));
       list.append(el('div', { class: 'item' }, el('span', { class: 'ic', textContent: it.icon }),
-        el('span', { class: 'nm' }, `${it.name}${s.n > 1 ? ' ×' + s.n : ''}`, el('small', {}, it.type === 'equip' ? statText(it) : it.desc || '')), ...btns));
+        el('span', { class: 'nm' }, `${plusName(it, s.p)}${s.n > 1 ? ' ×' + s.n : ''}`, el('small', {}, it.type === 'equip' ? statText(it, s.p) : it.desc || '')), ...btns));
     });
   }
+}
+
+// Smith Garo: enhance (+1 … +10) with Upgrade Stones dropped by monsters
+function renderEnhance(list) {
+  const stones = count('upgrade_stone');
+  if (S.enhRes) {
+    const r = S.enhRes;
+    list.append(el('div', { class: 'enh-res ' + (r.ok ? 'ok' : 'bad'), textContent: r.ok ? `✨ สำเร็จ! ${r.name} +${r.to}` : r.to < r.from ? `💥 ล้มเหลว… ${r.name} ลดเหลือ +${r.to}` : `💨 ล้มเหลว… ${r.name} ยังเป็น +${r.to}` }));
+  }
+  list.append(el('p', { class: 'muted', textContent: `💠 หินตีบวก: ${stones} ก้อน (ดรอปจากมอนสเตอร์ทุกตัว บอสดรอป 2–4 ก้อน) · 💰 ${S.me ? S.me.gold : 0}` }),
+    el('p', { class: 'muted', style: 'font-size:11px', textContent: 'ตีบวก +1 ถึง +6 ล้มเหลวก็ไม่ลด · ตั้งแต่ +7 ถ้าล้มเหลวจะลดลง 1 ขั้น · ของไม่มีวันแตก · ทุก + เพิ่มค่าพลัง 8%' }));
+  const rows = [];
+  for (const slot of ['weapon', 'armor', 'acc']) if (S.eq[slot]) rows.push({ it: S.items[S.eq[slot]], plus: S.eqp[slot] || 0, msg: { eq: slot }, where: '(สวมอยู่)' });
+  S.inv.forEach((s, i) => { const it = S.items[s.id]; if (it && it.type === 'equip' && it.slot !== 'cos') rows.push({ it, plus: s.p || 0, msg: { i }, where: '' }); });
+  if (!rows.length) list.append(el('p', { textContent: 'ไม่มีอาวุธหรือเกราะให้ตีบวก' }));
+  for (const r of rows) {
+    const { it, plus } = r;
+    const max = plus >= 10;
+    const need = enhStones(plus), gold = enhGold(it, plus);
+    const can = !max && stones >= need && S.me && S.me.gold >= gold;
+    const info = max ? 'สูงสุดแล้ว +10 🌈' : `→ +${plus + 1} · โอกาส ${ENH_RATE[plus]}% · 💠×${need} · ${gold}g${plus >= 7 ? ' · ⚠️ ล้มเหลวลด 1 ขั้น' : ''}`;
+    list.append(el('div', { class: 'item ' + tierClass(it) }, el('span', { class: 'ic', textContent: it.icon }),
+      el('span', { class: 'nm' }, `${plusName(it, plus)} ${r.where}`, el('small', {}, `${statText(it, plus)}${max ? '' : ` → ${statText(it, plus + 1)}`}`), el('small', {}, info)),
+      btn(max ? 'MAX' : '🔨 ตีบวก', () => { S.enhRes = null; S.send({ t: 'enhance', ...r.msg }); }, can ? 'primary' : 'off')));
+  }
+}
+export function onEnhanced(m) {
+  S.enhRes = m;
+  if (isOpen('shop') && S.tab === 'enh') renderShop();
 }
 
 // ------------------------------------------------------------------ Kin
@@ -417,6 +473,25 @@ const GUIDE = [
     'มอนสเตอร์ทุกตัวมีโอกาสดรอปอาวุธของอาชีพคุณ บอสดรอปบ่อยมาก',
     'ขายของที่ไม่ใช้กับร้านไหนก็ได้ (แท็บ Sell)',
   ]],
+  ['🔨 ตีบวกอาวุธ/เกราะ (+1 ถึง +10)', [
+    'มอนสเตอร์ทุกตัวมีโอกาสดรอป 💠 หินตีบวก (ตัวเลเวลสูงดรอปบ่อยขึ้น) บอสดรอปทีละ 2–4 ก้อน',
+    'คุยกับ Smith Garo แล้วกดแท็บ 🔨 ตีบวก เลือกอาวุธ เกราะ หรือเครื่องประดับ ใช้หิน + ทอง',
+    'ทุก + เพิ่มค่าพลังของไอเทม 8% · +1 ถึง +6 ล้มเหลวก็ไม่ลด · ตั้งแต่ +7 ถ้าล้มเหลวลด 1 ขั้น · ของไม่มีวันแตก',
+    'อาวุธ +4 เรืองแสงฟ้า · +7 แสงทองมีประกาย · +10 แสงรุ้ง ทุกคนมองเห็น',
+  ]],
+  ['👗 แต่งตัว', [
+    '☰ → 👗 แต่งตัว เลือกทรงผม สีผม สีตา สีชุด แล้วกดบันทึก ผู้เล่นคนอื่นเห็นทันที',
+    'อาวุธและเกราะที่สวมเปลี่ยนรูปร่างตามจริง เช่น ดาบไม้ ดาบเหล็ก ดาบคริสตัล ดาบเงินโค้ง ไปจนถึงดาบเขี้ยวมังกร',
+  ]],
+  ['🎯 ออโต้ล่ามอน', [
+    'ในทุ่งหรือดันเจี้ยน กด 🎯 (คีย์ G) แล้วเลือกมอนสเตอร์ที่อยากตี ตัวละครจะตีเฉพาะชนิดนั้นในแผนที่นี้',
+    'ยังสู้กลับถ้ามีตัวอื่นมาตี และดื่มยาเองเมื่อ HP ต่ำ · แตะพื้นหรือกด 🎯 อีกครั้งเพื่อหยุด',
+  ]],
+  ['⚔️ ดวล PvP', [
+    'แตะผู้เล่นคนอื่น → ⚔️ ท้าดวล อีกฝ่ายกดรับแล้วนับถอยหลัง 3 วินาที',
+    'ตีกันด้วยตีธรรมดาและสกิล ใครเหลือ HP 10% ก่อนแพ้ ไม่มีใครตาย ไม่เสีย EXP หรือของ',
+    'จบเมื่อหมดเวลา 2 นาที, กดยอมแพ้, เดินห่างกันเกิน 15 ช่อง หรือออกจากเกม',
+  ]],
   ['🐾 คู่หู Kin', [
     'ซื้อ 🥚 ไข่ Kin (150 ทอง) จาก Elder Tomo แล้วกดใช้ในกระเป๋าเพื่อฟัก',
     'Kin ช่วยสู้ มีสกิลของตัวเอง ตั้ง AI ได้ในหน้าต่าง 🐾 และวิวัฒนาการที่ Lv 15',
@@ -427,7 +502,8 @@ const GUIDE = [
   ]],
   ['👥 เล่นกับเพื่อน', [
     'แตะผู้เล่นคนอื่น: 🤝 ปาร์ตี้ (ได้ EXP เพิ่ม), 💱 เทรด, 🏰 กิลด์, 💞 Soul Link (เข้าไปอยู่ในตัวเพื่อนเพื่อเพิ่มพลังให้)',
-    'แชต: พิมพ์ปกติ = ทุกคนในแผนที่ · /p ปาร์ตี้ · /g กิลด์ · /w ชื่อ ข้อความ = กระซิบ',
+    'แชต: แท็บ ทั้งหมด / ปาร์ตี้ / กิลด์ / กระซิบ — พิมพ์ในแท็บไหนก็ส่งไปห้องนั้น ตัวเลขแดงบอกข้อความที่ยังไม่อ่าน',
+    'กระซิบ: แตะผู้เล่น → 💬 ส่งข้อความ หรือพิมพ์ /w ชื่อ ข้อความ · /r ตอบคนที่กระซิบมาล่าสุด',
   ]],
   ['✨ ระบบพิเศษ', [
     '🏝️ Sky Isle: Captain Bo พาไปเกาะส่วนตัว วางเฟอร์นิเจอร์และปลูกพืช',
@@ -438,12 +514,62 @@ const GUIDE = [
   ]],
 ];
 
+let lookAnim = 0;
 const RENDER = {
+  look(body, d, title) {
+    title('👗 แต่งตัวละคร');
+    const me = S.me || {};
+    const cur = (S.lookDraft ||= (me.look ? [...me.look] : [0, 0, 0, 0]));
+    const cv = el('canvas', { width: 120, height: 130 });
+    body.append(el('div', { style: 'display:flex;justify-content:center' }, cv),
+      el('p', { class: 'muted', style: 'text-align:center;font-size:11px', textContent: 'อาวุธและชุดที่สวมใส่จะเปลี่ยนหน้าตาตัวละครด้วย · ตีบวก +4 ขึ้นไปอาวุธจะเรืองแสง' }));
+    const row = (label, i, opts, swatch) => {
+      const g = el('div', { class: 'lookgrid' });
+      opts.forEach((o, k) => g.append(el('button', {
+        class: (swatch ? 'sw ' : '') + (cur[i] === k ? 'on' : ''), textContent: swatch ? '' : o, style: swatch ? `background:${o}` : '',
+        onclick: () => { cur[i] = k; renderWin(); },
+      })));
+      body.append(el('h4', { textContent: label }), g);
+    };
+    row('💇 ทรงผม', 0, ['คลาสสิก', 'ผมชี้', 'หางม้า', 'บ๊อบ', 'ผมยาว']);
+    row('🎨 สีผม', 1, HAIR_COLS, true);
+    row('👁️ สีตา', 2, EYE_COLS, true);
+    row('👕 สีชุด', 3, OUTFIT_COLS, true);
+    body.append(el('div', { class: 'btns' },
+      btn('💾 บันทึก', () => { S.send({ t: 'look', look: cur }); S.lookDraft = null; closeWin(); }, 'primary'),
+      btn('↺ ยกเลิก', () => { S.lookDraft = null; renderWin(); })));
+    const g = cv.getContext('2d');
+    const id = ++lookAnim;
+    const loop = (t) => {
+      if (id !== lookAnim || !S.win || S.win.kind !== 'look') return;
+      g.clearRect(0, 0, 120, 130);
+      g.save(); g.translate(60, 118); g.scale(2, 2);
+      drawChar(g, 0, 0, { race: S.hooks.myRace(), job: S.job, dir: Math.sin(t / 1600) > 0 ? 1 : -1, tier: me.tier, cos: S.eq.cos, look: cur, ...gearLook() }, t / 1000);
+      g.restore();
+      requestAnimationFrame(loop);
+    };
+    requestAnimationFrame(loop);
+  },
+  hunt(body, d, title) {
+    title('🎯 ออโต้ล่ามอนสเตอร์');
+    const types = (S.map && S.map.hunt) || [];
+    if (!types.length) { body.append(el('p', { textContent: 'แผนที่นี้ไม่มีมอนสเตอร์ ออกไปที่ทุ่งหรือดันเจี้ยนก่อน แล้วค่อยเปิดหน้าต่างนี้' })); return; }
+    body.append(el('p', { class: 'muted', textContent: 'เลือกมอนสเตอร์ที่อยากให้ตีอัตโนมัติในแผนที่นี้ ตัวละครจะเดินหาและตีเฉพาะตัวนั้น สู้กลับเมื่อโดนตี และดื่มยาเมื่อ HP ต่ำ · แตะพื้นหรือกด 🎯 อีกครั้งเพื่อหยุด' }));
+    const lvl = S.me ? S.me.lvl : 1;
+    for (const k of types) {
+      const mi = S.hooks.mob(k) || { name: k, lvl: '?' };
+      const hard = mi.lvl > lvl + 3;
+      body.append(el('div', { class: 'item' }, el('span', { class: 'ic', textContent: mi.boss ? '👑' : '👾' }),
+        el('span', { class: 'nm' }, mi.name, el('small', { class: hard ? 'bad' : '', textContent: `Lv ${mi.lvl}${mi.boss ? ' · บอส' : ''}${hard ? ' · ⚠️ แรงกว่าคุณมาก' : ''}` })),
+        btn('ตีตัวนี้', () => { S.send({ t: 'auto', hunt: k }); closeWin(); }, 'primary')));
+    }
+    body.append(el('div', { class: 'btns' }, btn('🌀 ตีทุกตัวในแผนที่ (ยกเว้นบอส)', () => { S.send({ t: 'auto', hunt: '*' }); closeWin(); })));
+  },
   menu(body, d, title) {
     title('☰ Menu');
     const go = (k) => () => openWin(k);
     body.append(el('div', { class: 'menu' },
-      btn('📜 Quests', go('quests')), btn('🧝 Character', go('char')),
+      btn('📜 Quests', go('quests')), btn('🧝 Character', go('char')), btn('👗 แต่งตัว', go('look')), btn('🎯 ออโต้ล่ามอน', go('hunt')),
       btn('🎒 Bag', () => { closeWin(); toggleBag(); }), btn('🐾 Kin', () => { closeWin(); toggleKin(); }),
       btn('🏰 Guild', () => { S.send({ t: 'guild', a: 'info' }); openWin('guild', { pending: true }); }),
       btn('🏆 Ranking', () => { S.send({ t: 'rank' }); openWin('rank', { pending: true }); }),
@@ -462,7 +588,8 @@ const RENDER = {
       '🎎 Use a Shop Puppet in the village to open a stall that sells while you are offline.',
       '🎖️ At Lv 20 and Lv 40, Master Kael opens your next job path with new skills.',
       '⌨️ WASD / arrows walk · Num 0 or Space attack · Num 1-6 or 1-6 skills · Num 7/8 or H/J potions · F auto quest · I bag · K Kin · Q quests · M menu · Enter chat — change them in ☰ → ⌨️',
-      '💬 /p party · /g guild · /w name text · /guild create Name · /isle name · /leave',
+      '💬 Chat tabs: All · Party · Guild · Whisper · /p party · /g guild · /w name text · /r reply · /guild create Name · /isle name · /leave',
+      '🔨 Smith Garo enhances gear with 💠 Upgrade Stones · 👗 ☰ → dress-up · 🎯 G auto-hunt one monster · ⚔️ tap a player to duel',
     ];
     for (const l of lines) body.append(el('p', { textContent: l }));
   },
@@ -534,7 +661,7 @@ const RENDER = {
         el('small', { textContent: `Job path: ${S.jobNames.join(' → ')}`, style: 'opacity:.7' }))));
     const g = cv.getContext('2d');
     g.save(); g.translate(45, 92); g.scale(1.3, 1.3);
-    drawChar(g, 0, 0, { race: S.hooks.myRace(), job: S.job, dir: 1, tier: me.tier, weapon: S.items[S.eq.weapon]?.tier || 0, armor: S.items[S.eq.armor]?.tier || 0, cos: S.eq.cos }, 0);
+    drawChar(g, 0, 0, { race: S.hooks.myRace(), job: S.job, dir: 1, tier: me.tier, weapon: S.items[S.eq.weapon]?.tier || 0, armor: S.items[S.eq.armor]?.tier || 0, cos: S.eq.cos, look: me.look, ...gearLook() }, 0);
     g.restore();
     // status points
     const STATS = [
@@ -605,7 +732,7 @@ const RENDER = {
   inspect(body, d, title) {
     title(`👤 ${d.n}`);
     body.append(el('p', { textContent: `Lv ${d.l} ${JOB_LOOK[d.job]?.label || ''} (tier ${d.tier})${d.guild ? ` · 🏰 ${d.guild}` : ''}` }));
-    for (const [slot, id] of Object.entries(d.eq)) if (id && S.items[id]) body.append(el('p', { textContent: `${SLOT_NAME[slot]}: ${S.items[id].icon} ${S.items[id].name}` }));
+    for (const [slot, id] of Object.entries(d.eq)) if (id && S.items[id]) body.append(el('p', { textContent: `${SLOT_NAME[slot]}: ${S.items[id].icon} ${plusName(S.items[id], d.eqp?.[slot])}` }));
   },
   daily(body, d, title) {
     title('🎁 Daily login reward');
@@ -620,23 +747,23 @@ const RENDER = {
   trade(body, d, title) {
     title(`🤝 Trade with ${d.with}`);
     if (!d.picks) d.picks = [];
-    const offerList = (o) => el('div', {}, ...(o.items.length ? o.items.map((e) => el('div', { textContent: `${S.items[e.id].icon} ${S.items[e.id].name} ×${e.n}` })) : [el('div', { textContent: '—', style: 'opacity:.5' })]),
+    const offerList = (o) => el('div', {}, ...(o.items.length ? o.items.map((e) => el('div', { textContent: `${S.items[e.id].icon} ${plusName(S.items[e.id], e.p)} ×${e.n}` })) : [el('div', { textContent: '—', style: 'opacity:.5' })]),
       el('div', { textContent: `💰 ${o.gold}` }), el('div', { class: o.ok ? 'ok' : '', textContent: o.ok ? '✅ Confirmed' : '…' }));
     body.append(el('div', { class: 'cols' },
       el('div', {}, el('b', { textContent: 'You give' }), offerList(d.mine)),
       el('div', {}, el('b', { textContent: `${d.with} gives` }), offerList(d.theirs))));
-    const sendOffer = () => S.send({ t: 'toffer', gold: Number(gold.value) || 0, items: d.picks.map((p) => ({ i: S.inv.findIndex((s) => s.id === p.id), n: p.n })) });
+    const sendOffer = () => S.send({ t: 'toffer', gold: Number(gold.value) || 0, items: d.picks.map((p) => ({ i: slotOfKind(p.key), n: p.n })) });
     const gold = el('input', { type: 'number', min: 0, value: d.mine.gold, style: 'width:110px' });
     gold.onchange = sendOffer;
     body.append(el('h4', { textContent: 'Tap items in your bag to offer them' }));
     const grid = el('div', { class: 'grid small' });
     S.inv.forEach((s) => {
       const it = S.items[s.id];
-      const picked = d.picks.find((p) => p.id === s.id);
-      const c = el('div', { class: 'cell' + (picked ? ' picked' : '') }, it.icon, s.n > 1 ? el('b', { textContent: s.n }) : '');
-      c.title = it.name;
+      const key = kindKey(s), picked = d.picks.find((p) => p.key === key);
+      const c = el('div', { class: 'cell' + (picked ? ' picked' : '') }, it.icon, s.n > 1 ? el('b', { textContent: s.n }) : '', s.p ? el('span', { class: 'plus', textContent: '+' + s.p }) : '');
+      c.title = plusName(it, s.p);
       c.onclick = () => {
-        if (picked) d.picks = d.picks.filter((p) => p !== picked); else if (d.picks.length < 8) d.picks.push({ id: s.id, n: count(s.id) });
+        if (picked) d.picks = d.picks.filter((p) => p !== picked); else if (d.picks.length < 8) d.picks.push({ key, id: s.id, n: countKind(key) });
         sendOffer();
       };
       grid.append(c);
@@ -653,23 +780,24 @@ const RENDER = {
     body.append(el('p', { textContent: 'Choose up to 8 items and set a price for each. Your Shop Puppet keeps selling while you are offline. Tap your stall later to collect the gold.' }), titleIn);
     for (const r of d.rows) {
       const it = S.items[r.id];
-      const n = el('input', { type: 'number', min: 1, max: count(r.id), value: r.n, style: 'width:60px' });
+      const n = el('input', { type: 'number', min: 1, max: countKind(r.key), value: r.n, style: 'width:60px' });
       const pr = el('input', { type: 'number', min: 1, value: r.price, style: 'width:90px' });
       n.oninput = () => (r.n = Number(n.value)); pr.oninput = () => (r.price = Number(pr.value));
-      body.append(el('div', { class: 'row2' }, `${it.icon} ${it.name}`, '×', n, 'for', pr, 'g each', btn('✕', () => { d.rows = d.rows.filter((x) => x !== r); renderWin(); }, 'ghost')));
+      body.append(el('div', { class: 'row2' }, `${it.icon} ${plusName(it, r.p)}`, '×', n, 'for', pr, 'g each', btn('✕', () => { d.rows = d.rows.filter((x) => x !== r); renderWin(); }, 'ghost')));
     }
     const grid = el('div', { class: 'grid small' });
     S.inv.forEach((s) => {
       const it = S.items[s.id];
       if (s.id === 'shop_puppet') return;
-      const c = el('div', { class: 'cell' + (d.rows.some((r) => r.id === s.id) ? ' picked' : '') }, it.icon, s.n > 1 ? el('b', { textContent: s.n }) : '');
-      c.title = it.name;
-      c.onclick = () => { if (!d.rows.some((r) => r.id === s.id) && d.rows.length < 8) { d.rows.push({ id: s.id, n: count(s.id), price: Math.max(1, (it.sell || 5) * 2) }); renderWin(); } };
+      const key = kindKey(s);
+      const c = el('div', { class: 'cell' + (d.rows.some((r) => r.key === key) ? ' picked' : '') }, it.icon, s.n > 1 ? el('b', { textContent: s.n }) : '', s.p ? el('span', { class: 'plus', textContent: '+' + s.p }) : '');
+      c.title = plusName(it, s.p);
+      c.onclick = () => { if (!d.rows.some((r) => r.key === key) && d.rows.length < 8) { d.rows.push({ key, id: s.id, p: s.p || 0, n: countKind(key), price: Math.max(1, (it.sell || 5) * 2 * (1 + (s.p || 0))) }); renderWin(); } };
       grid.append(c);
     });
     body.append(el('h4', { textContent: 'Your bag' }), grid,
       el('div', { class: 'row2' }, btn('🎎 Open stall', () => {
-        S.send({ t: 'vcreate', title: d.title, items: d.rows.map((r) => ({ i: S.inv.findIndex((s) => s.id === r.id), n: Math.min(r.n, S.inv[S.inv.findIndex((s) => s.id === r.id)]?.n || 0), price: r.price })) });
+        S.send({ t: 'vcreate', title: d.title, items: d.rows.map((r) => ({ i: slotOfKind(r.key), n: Math.min(r.n, S.inv[slotOfKind(r.key)]?.n || 0), price: r.price })) });
         closeWin();
       }), btn('Cancel', closeWin, 'ghost')));
   },
@@ -681,7 +809,7 @@ const RENDER = {
       const it = S.items[e.id];
       body.append(el('div', { style: 'display:flex;gap:8px;align-items:center;padding:6px;border-radius:9px;background:rgba(255,255,255,.06);margin-bottom:5px' },
         el('span', { textContent: it.icon, style: 'font-size:24px' }),
-        el('span', { style: 'flex:1;font-size:12px' }, el('b', { textContent: `${it.name} ×${e.n}` }), el('br'), describe(it)),
+        el('span', { style: 'flex:1;font-size:12px' }, el('b', { textContent: `${plusName(it, e.p)} ×${e.n}` }), el('br'), describe(it, e.p)),
         d.mine ? `${e.price}g` : btn(`${e.price}g`, () => S.send({ t: 'vbuy', owner: d.owner, k, n: 1 })),
         !d.mine && e.n > 1 ? btn(`All ${e.price * e.n}g`, () => S.send({ t: 'vbuy', owner: d.owner, k, n: e.n }), 'ghost') : ''));
     });
@@ -705,13 +833,14 @@ export function openPlayerMenu(p, sx, sy, mine) {
   const act = (label, fn) => btn(label, () => { hide('pmenu'); fn(); });
   box.append(el('b', { textContent: `${p.n} · Lv ${p.l}${p.g ? ` «${p.g}»` : ''}` }),
     act('🤝 Invite to party', () => S.send({ t: 'pinvite', id: p.id })),
+    act('⚔️ ท้าดวล (PvP)', () => S.send({ t: 'dinvite', id: p.id })),
+    act('💬 ส่งข้อความ (กระซิบ)', () => S.hooks.whisper(p.n)),
     act('💱 Trade', () => S.send({ t: 'tinvite', id: p.id })),
     act('💞 Soul Link into them', () => S.send({ t: 'linvite', id: p.id })),
     mine.guild && !p.g ? act('🏰 Invite to guild', () => S.send({ t: 'ginvite', id: p.id })) : '',
     mine.leader && p.pt && p.pt === mine.pt ? act('🚪 Remove from party', () => S.send({ t: 'pkick', id: p.id })) : '',
     act('👤 Inspect', () => S.send({ t: 'inspect', id: p.id })),
     act('🏝️ Visit their Sky Isle', () => S.send({ t: 'visit', id: p.id })),
-    act('✉️ Whisper', () => { $('chat').classList.add('open'); $('chatInput').value = `/w ${p.n} `; $('chatInput').focus(); }),
     act('✕ Close', () => {}));
   box.style.left = Math.min(window.innerWidth - 210, Math.max(6, sx + 10)) + 'px';
   box.style.top = Math.min(window.innerHeight - 380, Math.max(6, sy - 40)) + 'px';

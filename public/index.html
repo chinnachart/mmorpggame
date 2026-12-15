@@ -46,7 +46,8 @@
   <div id="targetFrame" class="panel hidden"><b id="tgName"></b><div class="bar hp"><i id="tgHp"></i></div></div>
 
   <div id="chat">
-    <div id="chatLog"></div>
+    <div id="chatTabs"><button data-tab="all" class="on">ทั้งหมด<i></i></button><button data-tab="p">ปาร์ตี้<i></i></button><button data-tab="g">กิลด์<i></i></button><button data-tab="w">กระซิบ<i></i></button></div>
+    <div id="chatLog" class="f-all"></div>
     <form id="chatForm"><input id="chatInput" maxlength="120" placeholder="Say something… (Enter)" autocomplete="off"></form>
   </div>
 
@@ -59,6 +60,7 @@
     <button id="btnKin" class="act small" title="Kin (K)">🐾</button>
     <button id="btnQuest" class="act small" title="Quests (Q)">📜</button>
     <button id="btnAuto" class="act small" title="Auto quest (F)">🧭</button>
+    <button id="btnHunt" class="act small" title="Auto-hunt a monster (G)">🎯</button>
     <button id="btnChat" class="act small" title="Chat">💬</button>
     <button id="btnZoomIn" class="act small" title="Zoom in">＋</button>
     <button id="btnZoomOut" class="act small" title="Zoom out">－</button>
@@ -95,7 +97,7 @@
   <div id="shop" class="panel window hidden">
     <div class="wtitle"><span id="shopName"></span> <span id="shopGold"></span><button class="x" data-close="shop">✕</button></div>
     <p id="shopText" class="shoptext"></p>
-    <div class="tabs"><button id="tabBuy" class="on">Buy</button><button id="tabSell">Sell</button></div>
+    <div class="tabs"><button id="tabBuy" class="on">Buy</button><button id="tabSell">Sell</button><button id="tabEnh" class="hidden">🔨 ตีบวก</button></div>
     <div id="shopList" class="list"></div>
   </div>
 
@@ -117,6 +119,7 @@
     <button id="dlgClose">Close</button>
   </div>
   <div id="pmenu" class="panel hidden"></div>
+  <div id="duelBar" class="panel hidden"><b id="duelText"></b><div class="bar hp"><i id="duelHp"></i></div><button id="duelGiveUp">ยอมแพ้</button></div>
   <div id="inviteBox" class="panel hidden"><p id="inviteText"></p><button id="inviteYes" class="primary">Accept</button><button id="inviteNo">Decline</button></div>
 
   <div id="deadBox" class="panel hidden">

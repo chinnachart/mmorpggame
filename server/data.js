@@ -115,6 +115,7 @@ export const ITEMS = {
   crab_shell:    { name: 'Ruin Shell', type: 'mat', icon: '🦀', sell: 35, desc: 'A hard shell from the Sunken Ruins.' },
   tide_pearl:    { name: 'Tide Pearl', type: 'mat', icon: '🦪', sell: 400, desc: 'Dropped by the Tidecaller.' },
   drake_scale:   { name: 'Drake Scale', type: 'mat', icon: '🐉', sell: 900, desc: 'A shimmering scale of the Starfall Drake.' },
+  upgrade_stone: { name: 'Upgrade Stone', type: 'mat', icon: '💠', sell: 8, desc: 'Dropped by monsters. Smith Garo uses it to enhance weapons and armor (+1 … +10).' },
   event_token:   { name: 'Lantern Token', type: 'mat', icon: '🏮', sell: 0, desc: 'Festival token. Trade with Festival Host Mimi.' },
 
   cloth_tunic:   { name: 'Cloth Tunic',   type: 'equip', slot: 'armor', tier: 1, lvl: 1,  def: 3,  price: 50,  icon: '👕' },
@@ -173,6 +174,10 @@ for (const [wtype, w] of Object.entries(WEAPON_TYPES)) {
 }
 for (const it of Object.values(ITEMS)) if (it.sell === undefined) it.sell = Math.floor((it.price || 0) * 0.4);
 
+// look indexes the client draws: weapon line 1 (wood) … 7 (drake), armor look 1 … 7
+export const WEAPON_LOOK = {};
+for (const ids of Object.values(WEAPON_IDS)) WEAPON_LINE.forEach(([key], i) => { WEAPON_LOOK[ids[key]] = i + 1; });
+export const ARMOR_LOOK = Object.fromEntries(['cloth_tunic', 'leather_vest', 'guardian_coat', 'silver_mail', 'tidal_mail', 'starweave', 'drake_armor'].map((id, i) => [id, i + 1]));
 export const WTYPES = Object.keys(WEAPON_TYPES);
 const wl = (key) => WTYPES.map((t) => WEAPON_IDS[t][key]);
 
