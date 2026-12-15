@@ -9,7 +9,7 @@ import { WebSocketServer } from 'ws';
 import {
   TICK_MS, INV_SLOTS, STACK_MAX, PARTY_MAX, GUILD_COST, RACES, JOBS, jobName, TIER_MULT, ITEMS, SHOPS, STARTER_WEAPON,
   RECIPES, LIFE, lifeExpToNext, NODES, FISHING, MOBS, DOLLS, DOLL_TIME, KINS, KIN_EVOLVE, KIN_AI_DEFAULT,
-  expToNext, kinExpToNext, EVENTS, DAILY, ITEM_ALIASES,
+  expToNext, kinExpToNext, EVENTS, DAILY, ITEM_ALIASES, WEAPON_IDS,
 } from './data.js';
 import { G, O, buildMaps, buildRuins, makeIsle, addBlocked } from './maps.js';
 import { QUESTS, questState, questReady, questProgress, countItem } from './quests.js';
@@ -74,6 +74,13 @@ function buffMult(p, key) {
 }
 const dollOf = (p) => (p.doll && p.doll.until > clock() ? DOLLS[p.doll.type] : null);
 
+// ---------------------------------------------------------------- status points
+// 3 points per level. STR attack · AGI attack/move speed · VIT HP/DEF · INT MP/skill power · DEX critical hits
+const STAT_KEYS = ['str', 'agi', 'vit', 'int', 'dex'];
+const STAT_PER_LVL = 3, STAT_RESET_COST = 200;
+const statTotal = (p) => (p.lvl - 1) * STAT_PER_LVL;
+const statSpent = (p) => STAT_KEYS.reduce((a, k) => a + (p.stp[k] || 0), 0);
+const statFree = (p) => Math.max(0, statTotal(p) - statSpent(p));
 function stats(p) {
   const j = JOBS[p.job], r = RACES[p.race], l = p.lvl - 1, tm = TIER_MULT[p.tier] || 1;
   const e = { atk: 0, def: 0, hp: 0, mp: 0 };
@@ -83,14 +90,18 @@ function stats(p) {
   }
   const d = dollOf(p) || {};
   const link = p.linkedBy ? 1.15 : 1;
+  const st = p.stp || {};
+  const str = st.str || 0, agi = st.agi || 0, vit = st.vit || 0, int = st.int || 0, dex = st.dex || 0;
   return {
-    maxHp: Math.round(((j.hp + j.grow.hp * l) * r.hp * tm + e.hp) * (d.hp || 1)),
-    maxMp: Math.round((j.mp + j.grow.mp * l) * r.mp * tm) + e.mp,
-    atk: Math.round(((j.atk + j.grow.atk * l) * r.atk * tm + e.atk) * buffMult(p, 'atk') * (d.atk || 1) * link),
-    def: Math.round(((j.def + j.grow.def * l) * r.def * tm + e.def) * buffMult(p, 'def') * (d.def || 1) * link),
+    maxHp: Math.round(((j.hp + j.grow.hp * l) * r.hp * tm + e.hp) * (d.hp || 1) * (1 + 0.015 * vit)),
+    maxMp: Math.round(((j.mp + j.grow.mp * l) * r.mp * tm + e.mp) * (1 + 0.02 * int)),
+    atk: Math.round(((j.atk + j.grow.atk * l) * r.atk * tm + e.atk) * buffMult(p, 'atk') * (d.atk || 1) * link * (1 + 0.01 * str)),
+    def: Math.round(((j.def + j.grow.def * l) * r.def * tm + e.def) * buffMult(p, 'def') * (d.def || 1) * link * (1 + 0.005 * vit)),
     range: j.range,
-    aspd: j.aspd * r.aspd * buffMult(p, 'aspd') * (d.aspd || 1),
-    speed: 3.6 * r.speed * buffMult(p, 'speed') * (d.speed || 1),
+    aspd: j.aspd * r.aspd * buffMult(p, 'aspd') * (d.aspd || 1) / (1 + 0.015 * agi),
+    speed: 3.6 * r.speed * buffMult(p, 'speed') * (d.speed || 1) * Math.min(1.2, 1 + 0.002 * agi),
+    crit: Math.min(0.5, 0.08 + 0.004 * dex),
+    power: 1 + 0.01 * int, // skills and heals
   };
 }
 function clampVitals(p) {
@@ -166,7 +177,7 @@ function charRecord(p) {
     kin: p.kin ? { type: p.kin.type, lvl: p.kin.lvl, exp: p.kin.exp, out: p.kin.out, evo: p.kin.evo, ai: p.kin.ai } : null,
     extra: {
       tier: p.tier, life: p.life, quests: p.quests, qdone: p.qdone, guild: p.guild, isle: p.isle,
-      daily: p.daily, muteUntil: p.muteUntil,
+      daily: p.daily, muteUntil: p.muteUntil, stp: p.stp,
     },
   };
 }
@@ -350,6 +361,7 @@ function gainExp(p, amount) {
     p.hp = s.maxHp; p.mp = s.maxMp;
     fx(p.map, { k: 'lvl', id: p.id });
     broadcast({ t: 'chat', sys: true, text: `✨ ${p.name} reached level ${p.lvl}!` });
+    sysMsg(p, `💪 You have ${statFree(p)} status points to spend — open 🧝 Character.`);
     for (const sk of JOBS[p.job].skills) if (sk.lvl === p.lvl && skillUnlocked(p, sk)) sysMsg(p, `New skill unlocked: ${sk.name}!`);
     for (const [id, q] of Object.entries(QUESTS)) if (q.lvl === p.lvl && questState(p, id) === 'available') sysMsg(p, `New quest available: ${q.name}`);
     p.qDirty = true;
@@ -378,12 +390,14 @@ function gainLife(p, skill, amount) {
 }
 
 // ---------------------------------------------------------------- combat
-// basic attack: quick, light hits (about 2x the swings at 55% damage each)
-const BASIC_SPEED = 0.5, BASIC_DMG = 0.55;
+// basic attack: very quick, light hits (8x the original swings at 15% damage each)
+const BASIC_SPEED = 0.125, BASIC_DMG = 0.15;
 function damageMob(p, m, mult, opts = {}) {
   const def = MOBS[m.type];
-  const atk = opts.atk ?? stats(p).atk;
-  const crit = Math.random() < 0.08;
+  const ps = p.stp ? stats(p) : null; // players have stat points; Kins borrow their owner's attack
+  const atk = opts.atk ?? ps.atk;
+  const crit = Math.random() < (ps ? ps.crit : 0.08);
+  if (opts.skill && ps) mult *= ps.power;
   const dmg = Math.max(1, Math.round(atk * mult * rand(0.9, 1.1) * (crit ? 1.6 : 1) - def.def * 0.6 * (opts.defMult ?? 1)));
   m.hp -= dmg;
   if (!m.target) m.target = p.id;
@@ -405,8 +419,10 @@ function killMob(p, m) {
   const gold = randi(...def.gold);
   p.gold += gold;
   const loot = [`+${gold} gold`];
-  for (const [id, chance] of def.drops) {
+  for (let [id, chance] of def.drops) {
     if (Math.random() >= chance) continue;
+    if (id.startsWith('@w:')) id = WEAPON_IDS[JOBS[p.job].weapon]?.[id.slice(3)]; // weapon for the killer's job
+    if (!ITEMS[id]) continue;
     if (addItem(p, id, 1)) loot.push(`${ITEMS[id].icon} ${ITEMS[id].name}`);
     else sysMsg(p, `Your bag is full! ${ITEMS[id].name} was lost.`);
   }
@@ -449,7 +465,7 @@ function hurtPlayer(p, dmg, srcName) {
     if (l.hp < 1) { l.hp = 1; breakLink(l, 'Your soul was pushed out — the link broke!'); }
   }
   p.hp -= dmg; p.combatT = 4;
-  fx(p.map, { k: 'dmg', x: r1(p.x), y: r1(p.y), v: dmg, to: 'p' });
+  fx(p.map, { k: 'dmg', x: r1(p.x), y: r1(p.y), v: dmg, to: 'p', id: p.id });
   if (p.hp <= 0) {
     p.hp = 0; p.dead = true; p.path = []; p.target = null; p.act = null; stopGather(p);
     if (p.linkedBy) breakLink(players.get(p.linkedBy), 'Your host fell — the Soul Link broke.');
@@ -472,7 +488,7 @@ function useSkill(p, i) {
     pay();
     for (const o of near(sk.radius)) {
       if (o.dead) continue;
-      const os = stats(o), amt = Math.round(os.maxHp * sk.pct);
+      const os = stats(o), amt = Math.round(os.maxHp * sk.pct * s.power);
       o.hp = Math.min(os.maxHp, o.hp + amt);
       fx(p.map, { k: 'heal', x: r1(o.x), y: r1(o.y), v: amt });
     }
@@ -506,7 +522,7 @@ function useSkill(p, i) {
     const hit = [...mobs.values()].filter((o) => o.map === p.map && dist(o, p) <= sk.radius);
     pay();
     fx(p.map, { k: 'skill', s: sk.id, id: p.id, tx: r1(p.x), ty: r1(p.y) });
-    for (const o of hit) if (mobs.has(o.id)) damageMob(p, o, sk.mult, { atk: s.atk, slow: sk.slow, slowDur: sk.slowDur });
+    for (const o of hit) if (mobs.has(o.id)) damageMob(p, o, sk.mult, { atk: s.atk, slow: sk.slow, slowDur: sk.slowDur, skill: true });
     if (sk.healSelf && !p.dead) {
       const amt = Math.round(s.maxHp * sk.healSelf);
       p.hp = Math.min(s.maxHp, p.hp + amt);
@@ -523,12 +539,12 @@ function useSkill(p, i) {
   p.atkCd = Math.max(p.atkCd, 0.4);
   fx(p.map, { k: 'skill', s: sk.id, id: p.id, tx: r1(m.x), ty: r1(m.y) });
   if (sk.kind === 'hit') {
-    for (let h = 0; h < sk.hits && mobs.has(m.id); h++) damageMob(p, m, sk.mult, { atk: s.atk, slow: sk.slow, slowDur: sk.slowDur });
+    for (let h = 0; h < sk.hits && mobs.has(m.id); h++) damageMob(p, m, sk.mult, { atk: s.atk, slow: sk.slow, slowDur: sk.slowDur, skill: true });
   } else if (sk.kind === 'aoe') {
     const cx = m.x, cy = m.y;
     for (const o of [...mobs.values()]) {
       if (o.map === p.map && Math.hypot(o.x - cx, o.y - cy) <= sk.radius && mobs.has(o.id)) {
-        damageMob(p, o, o === m ? sk.mult : sk.mult * 0.7, { atk: s.atk, slow: sk.slow, slowDur: sk.slowDur });
+        damageMob(p, o, o === m ? sk.mult : sk.mult * 0.7, { atk: s.atk, slow: sk.slow, slowDur: sk.slowDur, skill: true });
       }
     }
   } else if (sk.kind === 'chain') {
@@ -545,7 +561,7 @@ function useSkill(p, i) {
       hit.push(best); cur = best;
     }
     fx(p.map, { k: 'chain', pts: hit.map((o) => [r1(o.x), r1(o.y)]), id: p.id });
-    hit.forEach((o, j) => { if (mobs.has(o.id)) damageMob(p, o, sk.mult * Math.pow(0.8, j), { atk: s.atk }); });
+    hit.forEach((o, j) => { if (mobs.has(o.id)) damageMob(p, o, sk.mult * Math.pow(0.8, j), { atk: s.atk, skill: true }); });
   }
 }
 
@@ -728,7 +744,9 @@ function talkNpc(p, npc, quiet = false) {
 }
 function openShop(p, npc) {
   p.shop = npc.id;
-  send(p, { t: 'shop', npc: npc.name, text: npc.text, items: SHOPS[npc.shop] });
+  const wt = JOBS[p.job].weapon; // weapons are only listed for your own job
+  const items = SHOPS[npc.shop].filter((id) => !ITEMS[id].wtype || ITEMS[id].wtype === wt);
+  send(p, { t: 'shop', npc: npc.name, text: npc.text, items });
 }
 
 function npcOption(p, nid, k) {
@@ -1552,6 +1570,25 @@ function handle(conn, msg) {
       p.path = findPath(map, p.x, p.y, x, y) || [];
       break;
     }
+    case 'stat': { // spend status points: { k: 'str', n: 1 } · reset: { reset: true }
+      if (msg.reset) {
+        if (!statSpent(p)) return;
+        if (p.lvl >= 10 && p.gold < STAT_RESET_COST) return sysMsg(p, `Resetting status costs ${STAT_RESET_COST} gold from level 10.`);
+        if (p.lvl >= 10) p.gold -= STAT_RESET_COST;
+        for (const k of STAT_KEYS) p.stp[k] = 0;
+        clampVitals(p); markSave(p);
+        return sysMsg(p, '💪 Status points reset.');
+      }
+      const k = String(msg.k), n = Math.min(Math.floor(Number(msg.n) || 1), statFree(p));
+      if (!STAT_KEYS.includes(k) || n <= 0) return;
+      const before = stats(p);
+      p.stp[k] += n;
+      const after = stats(p);
+      if (after.maxHp > before.maxHp) p.hp += after.maxHp - before.maxHp;
+      if (after.maxMp > before.maxMp) p.mp += after.maxMp - before.maxMp;
+      markSave(p);
+      return;
+    }
     case 'step': { // held movement key; the client repeats it while the key is down
       if (p.dead) return;
       let dx = Number(msg.dx), dy = Number(msg.dy);
@@ -1742,6 +1779,7 @@ function login(conn, msg) {
     inv: (c.inv || []).map((s) => ({ id: fixId(s.id), n: s.n })).filter((s) => ITEMS[s.id] && s.n > 0), eq, kin,
     life, quests: x.quests || {}, qdone: x.qdone || [], guild: x.guild || null, isle: x.isle || { furn: [], plots: [] },
     daily: x.daily || { last: '', streak: 0 }, muteUntil: x.muteUntil || 0,
+    stp: Object.fromEntries(STAT_KEYS.map((k) => [k, Math.max(0, Math.floor(x.stp?.[k] || 0))])),
     hp: 0, mp: 0, map: 'town', x: 0, y: 0, dir: 1, path: [], target: null, npc: null, shop: null, craftAt: null, act: null, gather: null,
     atkCd: 0, skillCds: JOBS[c.job].skills.map(() => 0), potCd: 0, combatT: 0, regenT: 0, repath: 0,
     dead: false, lastChat: 0, buffs: {}, invDirty: true, qDirty: true, party: null, trade: null, invite: null, link: null, linkedBy: null, doll: null,
@@ -1885,7 +1923,7 @@ function tickPlayer(p, dt) {
   const map = maps[p.map];
   if (!map) { enterMap(p, 'town'); return; }
   const s = stats(p);
-  p.atkCd = Math.max(0, p.atkCd - dt);
+  p.atkCd = Math.max(-0.1, p.atkCd - dt); // keep the leftover of one tick only
   for (let i = 0; i < p.skillCds.length; i++) p.skillCds[i] = Math.max(0, p.skillCds[i] - dt);
   p.potCd = Math.max(0, p.potCd - dt);
   p.combatT = Math.max(0, p.combatT - dt);
@@ -1915,11 +1953,13 @@ function tickPlayer(p, dt) {
       } else {
         p.path = [];
         p.dir = m.x - m.y - (p.x - p.y) >= 0 ? 1 : -1;
-        if (p.atkCd <= 0) {
-          p.atkCd = s.aspd * BASIC_SPEED; p.combatT = 4;
-          fx(p.map, { k: 'atk', id: p.id, tx: r1(m.x), ty: r1(m.y), r: s.range > 2 ? 1 : 0 });
-          damageMob(p, m, BASIC_DMG, { atk: s.atk, defMult: 0.5 });
+        // several swings can land in one 100 ms tick
+        for (let n = 0; p.atkCd <= 0 && n < 4 && mobs.has(m.id); n++) {
+          p.atkCd += s.aspd * BASIC_SPEED; p.combatT = 4;
+          if (n === 0) fx(p.map, { k: 'atk', id: p.id, tx: r1(m.x), ty: r1(m.y), r: s.range > 2 ? 1 : 0 });
+          damageMob(p, m, BASIC_DMG, { atk: s.atk, defMult: 0.25 });
         }
+        if (p.atkCd < 0) p.atkCd = 0;
       }
     }
   }
@@ -2054,7 +2094,7 @@ function tick() {
         ...base,
         me: {
           hp: p.hp, mh: s.maxHp, mp: p.mp, mm: s.maxMp, lvl: p.lvl, exp: p.exp, need: expToNext(p.lvl), gold: p.gold, tier: p.tier,
-          tg: p.target, auto: p.auto ? (p.auto.q || 'train') : null, cds: p.skillCds.map(r1), pcd: r1(p.potCd), dead: p.dead ? 1 : 0, atk: s.atk, def: s.def, buffs,
+          stp: p.stp, sfree: statFree(p), crit: Math.round(s.crit * 100), aspd: r1(s.aspd * BASIC_SPEED), tg: p.target, auto: p.auto ? (p.auto.q || 'train') : null, cds: p.skillCds.map(r1), pcd: r1(p.potCd), dead: p.dead ? 1 : 0, atk: s.atk, def: s.def, buffs,
           kin: p.kin ? { type: p.kin.type, lvl: p.kin.lvl, exp: p.kin.exp, need: kinExpToNext(p.kin.lvl), out: p.kin.out, evo: p.kin.evo, ai: p.kin.ai } : null,
           life: p.life, guild: p.guild, link: p.link ? players.get(p.link)?.name : null, linked: p.linkedBy ? players.get(p.linkedBy)?.name : null,
           party: sendParty ? partyInfo(p) : undefined, gm: isGm(p) ? 1 : 0, vendor: vendors.has(p.key) ? 1 : 0,

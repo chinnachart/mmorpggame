@@ -160,6 +160,20 @@ export function drawMob(ctx, x, y, k, t, dir, hitT, scale = 1, slowed = false) {
     ctx.beginPath(); ctx.moveTo(-14, 0); ctx.quadraticCurveTo(-15, -22, 0, -22); ctx.quadraticCurveTo(15, -22, 14, 0); ctx.closePath(); ctx.fill();
     ellipse(ctx, -5, -15, 3, 2, 'rgba(255,255,255,.7)');
     ellipse(ctx, 3, -10, 1.6, 2.4, '#123'); ellipse(ctx, 8, -10, 1.6, 2.4, '#123');
+  } else if (k === 'gelatus') { // King Gelatus: boss of the first field
+    const sq = Math.sin(t * 3) * 0.07;
+    ctx.scale(1 + sq, 1 - sq);
+    const glow = ctx.createRadialGradient(0, -12, 2, 0, -12, 26);
+    glow.addColorStop(0, 'rgba(255,150,220,.4)'); glow.addColorStop(1, 'rgba(255,150,220,0)');
+    ctx.fillStyle = glow; ctx.fillRect(-28, -40, 56, 44);
+    ctx.fillStyle = 'rgba(236,120,200,.92)';
+    ctx.beginPath(); ctx.moveTo(-15, 0); ctx.quadraticCurveTo(-16, -24, 0, -24); ctx.quadraticCurveTo(16, -24, 15, 0); ctx.closePath(); ctx.fill();
+    ellipse(ctx, -5, -17, 3.4, 2.2, 'rgba(255,255,255,.7)');
+    ellipse(ctx, 3, -11, 1.7, 2.6, '#301'); ellipse(ctx, 9, -11, 1.7, 2.6, '#301');
+    ctx.strokeStyle = '#301'; ctx.lineWidth = 1.2; ctx.beginPath(); ctx.moveTo(1, -15.5); ctx.lineTo(5, -14.5); ctx.moveTo(11, -15.5); ctx.lineTo(7, -14.5); ctx.stroke();
+    ctx.fillStyle = '#ffd34d'; // crown
+    ctx.beginPath(); ctx.moveTo(-8, -22); ctx.lineTo(-9, -32); ctx.lineTo(-4, -27); ctx.lineTo(0, -34); ctx.lineTo(4, -27); ctx.lineTo(9, -32); ctx.lineTo(8, -22); ctx.closePath(); ctx.fill();
+    ellipse(ctx, 0, -26, 1.6, 1.6, '#e33'); ellipse(ctx, -6, -25, 1.1, 1.1, '#3ae'); ellipse(ctx, 6, -25, 1.1, 1.1, '#3ae');
   } else if (k === 'capling') {
     const b = Math.abs(Math.sin(t * 4)) * 2;
     ctx.translate(0, -b);

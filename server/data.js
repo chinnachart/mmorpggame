@@ -120,17 +120,17 @@ export const ITEMS = {
   cloth_tunic:   { name: 'Cloth Tunic',   type: 'equip', slot: 'armor', tier: 1, lvl: 1,  def: 3,  price: 50,  icon: '👕' },
   leather_vest:  { name: 'Leather Vest',  type: 'equip', slot: 'armor', tier: 2, lvl: 5,  def: 8,  hp: 20, price: 260, icon: '🦺' },
   guardian_coat: { name: 'Guardian Coat', type: 'equip', slot: 'armor', tier: 3, lvl: 10, def: 15, hp: 60, price: 900, icon: '🧥' },
-  silver_mail:   { name: 'Silver Mail',   type: 'equip', slot: 'armor', tier: 3, lvl: 15, def: 22, hp: 90, sell: 500, icon: '🥋' },
-  tidal_mail:    { name: 'Tidal Mail',    type: 'equip', slot: 'armor', tier: 4, lvl: 22, def: 30, hp: 140, sell: 900, icon: '🧜' },
+  silver_mail:   { name: 'Silver Mail',   type: 'equip', slot: 'armor', tier: 3, lvl: 15, def: 22, hp: 90, price: 1800, sell: 500, icon: '🥋' },
+  tidal_mail:    { name: 'Tidal Mail',    type: 'equip', slot: 'armor', tier: 4, lvl: 22, def: 30, hp: 140, price: 4000, sell: 900, icon: '🧜' },
   starweave:     { name: 'Starweave Robe',type: 'equip', slot: 'armor', tier: 4, lvl: 30, def: 40, hp: 200, price: 3500, icon: '👘' },
   drake_armor:   { name: 'Drakeguard',    type: 'equip', slot: 'armor', tier: 5, lvl: 40, def: 55, hp: 320, sell: 3000, icon: '🛡️' },
 
   lucky_charm:   { name: 'Lucky Clover',  type: 'equip', slot: 'acc', tier: 1, lvl: 3,  atk: 2, def: 2, price: 140, icon: '🍀' },
-  tusk_amulet:   { name: 'Tusk Amulet',   type: 'equip', slot: 'acc', tier: 2, lvl: 6,  atk: 4, hp: 40, sell: 120, icon: '📿' },
-  copper_ring:   { name: 'Copper Ring',   type: 'equip', slot: 'acc', tier: 2, lvl: 8,  atk: 5, def: 4, sell: 90, icon: '🟠' },
+  tusk_amulet:   { name: 'Tusk Amulet',   type: 'equip', slot: 'acc', tier: 2, lvl: 6,  atk: 4, hp: 40, price: 500, sell: 120, icon: '📿' },
+  copper_ring:   { name: 'Copper Ring',   type: 'equip', slot: 'acc', tier: 2, lvl: 8,  atk: 5, def: 4, price: 450, sell: 90, icon: '🟠' },
   warden_ring:   { name: 'Warden Ring',   type: 'equip', slot: 'acc', tier: 3, lvl: 12, atk: 8, def: 6, hp: 80, mp: 30, sell: 600, icon: '💍' },
-  silver_charm:  { name: 'Silver Charm',  type: 'equip', slot: 'acc', tier: 3, lvl: 18, atk: 10, mp: 60, hp: 60, sell: 450, icon: '🔘' },
-  pearl_pendant: { name: 'Pearl Pendant', type: 'equip', slot: 'acc', tier: 4, lvl: 24, atk: 14, def: 10, hp: 120, sell: 900, icon: '🫧' },
+  silver_charm:  { name: 'Silver Charm',  type: 'equip', slot: 'acc', tier: 3, lvl: 18, atk: 10, mp: 60, hp: 60, price: 1800, sell: 450, icon: '🔘' },
+  pearl_pendant: { name: 'Pearl Pendant', type: 'equip', slot: 'acc', tier: 4, lvl: 24, atk: 14, def: 10, hp: 120, price: 3800, sell: 900, icon: '🫧' },
   star_brooch:   { name: 'Star Brooch',   type: 'equip', slot: 'acc', tier: 4, lvl: 34, atk: 20, def: 14, hp: 160, mp: 60, price: 5000, icon: '⭐' },
   drake_eye:     { name: 'Drake Eye',     type: 'equip', slot: 'acc', tier: 5, lvl: 42, atk: 30, def: 20, hp: 250, mp: 100, sell: 3500, icon: '🧿' },
 
@@ -157,8 +157,8 @@ const WEAPON_TYPES = {
   mace:  { icon: '🔨', names: ['Light Mace', 'Holy Mace', 'Crystal Mace', 'Silver Mace', 'Tidal Mace', 'Starforged Mace', 'Drakefang Mace'] },
 };
 const WEAPON_LINE = [ // tier, lvl, atk, mp, price|sell
-  ['wood', 1, 1, 4, 5, { price: 60 }], ['iron', 2, 5, 11, 20, { price: 300 }], ['crystal', 3, 10, 22, 40, { sell: 400 }],
-  ['silver', 3, 15, 28, 55, { sell: 600 }], ['tidal', 4, 22, 36, 70, { sell: 1100 }], ['star', 4, 30, 46, 90, { sell: 1800 }],
+  ['wood', 1, 1, 4, 5, { price: 60 }], ['iron', 2, 5, 11, 20, { price: 300 }], ['crystal', 3, 10, 22, 40, { price: 1200, sell: 400 }],
+  ['silver', 3, 15, 28, 55, { price: 2400, sell: 600 }], ['tidal', 4, 22, 36, 70, { price: 4800, sell: 1100 }], ['star', 4, 30, 46, 90, { price: 9000, sell: 1800 }],
   ['drake', 5, 40, 60, 120, { sell: 4000 }],
 ];
 export const WEAPON_IDS = {}; // e.g. WEAPON_IDS.sword.iron = 'iron_sword'
@@ -178,7 +178,10 @@ const wl = (key) => WTYPES.map((t) => WEAPON_IDS[t][key]);
 
 export const SHOPS = {
   general: ['hp_potion', 'mp_potion', 'hi_hp_potion', 'hi_mp_potion', 'return_scroll', 'kin_egg', 'kin_treat', 'shop_puppet', 'lucky_charm', 'cat_ears'],
-  smith: [...wl('wood'), 'cloth_tunic', ...wl('iron'), 'leather_vest', 'guardian_coat'],
+  // Smith Garo: gear for every job, bought with gold from monsters (only your own job's weapons are listed)
+  smith: [...wl('wood'), ...wl('iron'), ...wl('crystal'), ...wl('silver'), ...wl('tidal'), ...wl('star'),
+    'cloth_tunic', 'leather_vest', 'guardian_coat', 'silver_mail', 'tidal_mail',
+    'lucky_charm', 'tusk_amulet', 'copper_ring', 'silver_charm', 'pearl_pendant'],
   furniture: ['sky_seed', 'wood_chair', 'round_table', 'flower_pot', 'garden_lantern', 'cozy_bed', 'bookshelf', 'soft_rug'],
   sky: ['hi_hp_potion', 'hi_mp_potion', 'return_scroll', 'starweave', 'star_brooch'],
 };
@@ -223,33 +226,36 @@ export const NODES = {
 export const FISHING = { lvl: 1, exp: 10, drops: [['minnow', 1, 1, 1]], rare: ['goldfin', 4, 0.3] };
 
 // ---------------------------------------------------------------- monsters
-// drops: [itemId, chance]
+// drops: [itemId, chance]. '@w:iron' = an iron weapon for the killer's job (sword, bow, staff or mace)
 export const MOBS = {
   jellopop:  { name: 'Jellopop',  lvl: 1,  hp: 28,  atk: 6,  def: 0,  exp: 6,   gold: [1, 4],   speed: 1.4, aggro: false, aspd: 1.6, range: 1.2,
-    drops: [['jelly_gel', 0.5], ['hp_potion', 0.06], ['jelly_doll', 0.004]] },
+    drops: [['jelly_gel', 0.5], ['hp_potion', 0.06], ['jelly_doll', 0.004], ['@w:wood', 0.02]] },
   capling:   { name: 'Capling',   lvl: 3,  hp: 50,  atk: 9,  def: 2,  exp: 12,  gold: [3, 7],   speed: 1.3, aggro: false, aspd: 1.5, range: 1.2,
-    drops: [['cap_spore', 0.5], ['mp_potion', 0.08], ['lucky_charm', 0.01]] },
+    drops: [['cap_spore', 0.5], ['mp_potion', 0.08], ['lucky_charm', 0.01], ['@w:wood', 0.03]] },
   hopkin:    { name: 'Hopkin',    lvl: 5,  hp: 75,  atk: 13, def: 3,  exp: 20,  gold: [5, 10],  speed: 2.2, aggro: false, aspd: 1.2, range: 1.2,
-    drops: [['hop_fluff', 0.5], ['hp_potion', 0.1]] },
+    drops: [['hop_fluff', 0.5], ['hp_potion', 0.1], ['@w:wood', 0.03], ['@w:iron', 0.008]] },
   thornboar: { name: 'Thornboar', lvl: 8,  hp: 140, atk: 20, def: 6,  exp: 40,  gold: [10, 20], speed: 2.0, aggro: true,  aspd: 1.5, range: 1.3,
-    drops: [['boar_tusk', 0.45], ['tusk_amulet', 0.03], ['hp_potion', 0.12], ['boar_doll', 0.004]] },
+    drops: [['boar_tusk', 0.45], ['tusk_amulet', 0.03], ['hp_potion', 0.12], ['boar_doll', 0.004], ['@w:iron', 0.02], ['leather_vest', 0.02]] },
+  gelatus:   { name: 'King Gelatus', boss: true, lvl: 8, hp: 900, atk: 22, def: 4, exp: 320, gold: [80, 140], speed: 1.2, aggro: false, aspd: 1.5, range: 1.8,
+    respawn: 120, scale: 2.2,
+    drops: [['jelly_gel', 1], ['@w:iron', 0.6], ['@w:wood', 0.5], ['lucky_charm', 0.3], ['jelly_doll', 0.15], ['hp_potion', 1]] },
   lantern_wisp: { name: 'Lantern Wisp', lvl: 5, hp: 60, atk: 8, def: 1, exp: 15, gold: [2, 6], speed: 1.6, aggro: false, aspd: 1.6, range: 1.2,
     drops: [['event_token', 1]] },
   duskwing:  { name: 'Duskwing',  lvl: 10, hp: 170, atk: 26, def: 6,  exp: 60,  gold: [14, 26], speed: 2.6, aggro: true,  aspd: 1.1, range: 1.3, flying: true,
-    drops: [['bat_wing', 0.45], ['mp_potion', 0.12], ['bat_doll', 0.003]] },
+    drops: [['bat_wing', 0.45], ['mp_potion', 0.12], ['bat_doll', 0.003], ['@w:iron', 0.02]] },
   pebblor:   { name: 'Pebblor',   lvl: 12, hp: 320, atk: 32, def: 14, exp: 95,  gold: [20, 35], speed: 1.1, aggro: false, aspd: 1.8, range: 1.4,
-    drops: [['crystal_shard', 0.5], ['silver_ore', 0.15], ...wl('crystal').map((id) => [id, 0.015])] },
+    drops: [['crystal_shard', 0.5], ['silver_ore', 0.15], ['@w:crystal', 0.03]] },
   warden:    { name: 'Crystal Warden', boss: true, lvl: 15, hp: 2400, atk: 48, def: 16, exp: 900, gold: [300, 500], speed: 1.4, aggro: true, aspd: 1.6, range: 1.9,
     respawn: 180, scale: 2,
     drops: [['warden_core', 1], ['warden_ring', 0.35], ['crystal_doll', 0.05], ...wl('crystal').map((id) => [id, 0.15])] },
   ruin_crab: { name: 'Ruin Crab', lvl: 18, hp: 520, atk: 70, def: 20, exp: 160, gold: [25, 45], speed: 1.4, aggro: false, aspd: 1.5, range: 1.3,
-    drops: [['crab_shell', 0.5], ['hi_hp_potion', 0.1], ['silver_ore', 0.25]] },
+    drops: [['crab_shell', 0.5], ['hi_hp_potion', 0.1], ['silver_ore', 0.25], ['@w:silver', 0.015]] },
   drowned_knight: { name: 'Drowned Knight', lvl: 22, hp: 800, atk: 90, def: 26, exp: 240, gold: [35, 60], speed: 1.8, aggro: true, aspd: 1.4, range: 1.4,
-    drops: [['crab_shell', 0.3], ['hi_mp_potion', 0.1], ['tidal_mail', 0.01], ...wl('tidal').map((id) => [id, 0.006])] },
+    drops: [['crab_shell', 0.3], ['hi_mp_potion', 0.1], ['tidal_mail', 0.01], ['@w:tidal', 0.02]] },
   tidecaller: { name: 'Tidecaller', boss: true, lvl: 26, hp: 9000, atk: 140, def: 30, exp: 3500, gold: [800, 1200], speed: 1.5, aggro: true, aspd: 1.7, range: 2.3,
     scale: 2.2, drops: [['tide_pearl', 1], ['pearl_pendant', 0.3], ['tidal_mail', 0.25], ...wl('tidal').map((id) => [id, 0.15])] },
   star_sprite: { name: 'Star Sprite', lvl: 28, hp: 950, atk: 110, def: 28, exp: 330, gold: [40, 70], speed: 2.0, aggro: false, aspd: 1.3, range: 1.4, flying: true,
-    drops: [['star_fragment', 0.35], ['hi_mp_potion', 0.1]] },
+    drops: [['star_fragment', 0.35], ['hi_mp_potion', 0.1], ['@w:star', 0.008]] },
   cliff_golem: { name: 'Cliff Golem', lvl: 32, hp: 1700, atk: 130, def: 38, exp: 480, gold: [55, 90], speed: 1.1, aggro: false, aspd: 1.9, range: 1.5,
     drops: [['star_fragment', 0.5], ['silver_ore', 0.4]] },
   sky_wyvern: { name: 'Sky Wyvern', lvl: 36, hp: 1500, atk: 150, def: 32, exp: 560, gold: [60, 110], speed: 2.6, aggro: true, aspd: 1.3, range: 1.5, flying: true,
@@ -258,6 +264,25 @@ export const MOBS = {
     respawn: 300, scale: 2.4,
     drops: [['drake_scale', 1], ['drake_armor', 0.3], ['drake_eye', 0.3], ['star_crown', 0.1], ...wl('drake').map((id) => [id, 0.12])] },
 };
+
+// Manual balance overrides: server/monsters.json (made from docs/monsters.xlsx by tools/monsters_xlsx.py import)
+// Each entry may replace any base stat, and its drop list. Values are BEFORE the difficulty scaling below.
+try {
+  const fs = await import('node:fs');
+  const file = new URL('./monsters.json', import.meta.url);
+  if (!globalThis.process?.env?.LTO_NO_OVERRIDES && fs.existsSync(file)) {
+    const over = JSON.parse(fs.readFileSync(file, 'utf8'));
+    for (const [id, o] of Object.entries(over)) {
+      const m = MOBS[id];
+      if (!m) { console.warn(`monsters.json: unknown monster "${id}" ignored`); continue; }
+      for (const k of ['name', 'lvl', 'hp', 'atk', 'def', 'exp', 'speed', 'aggro', 'aspd', 'range', 'respawn']) {
+        if (o[k] !== undefined && o[k] !== null && o[k] !== '') m[k] = o[k];
+      }
+      if (Array.isArray(o.gold) && o.gold.length === 2) m.gold = [Math.min(...o.gold), Math.max(...o.gold)];
+      if (Array.isArray(o.drops)) m.drops = o.drops.filter((d) => Array.isArray(d) && d.length === 2 && d[1] > 0);
+    }
+  }
+} catch (e) { console.error('monsters.json could not be read, using built-in monster stats:', e.message); }
 
 // Difficulty: monsters get tougher (HP) and hit harder (ATK); a little more EXP to compensate.
 // DIFFICULTY=1 restores the original balance, higher values make the game harder.

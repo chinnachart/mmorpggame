@@ -9,6 +9,10 @@ import {
 } from './ui.js';
 import { initTips, updateTips, restartTips } from './guide.js';
 import { actionOf } from './keys.js';
+import { unlock, sfx, setMusicMood } from './sound.js';
+// audio may only start after the player interacts with the page
+for (const ev of ['pointerdown', 'keydown']) window.addEventListener(ev, unlock, { passive: true });
+document.addEventListener('click', (e) => { if (e.target.closest('button')) sfx('click'); });
 
 const $ = (id) => document.getElementById(id);
 const unIso = (sx, sy) => {
@@ -125,10 +129,16 @@ function onMsg(m) {
       closeDialog(); closeWindows();
       setMap(map, $('name').value.trim());
       addChat(null, `Entered ${map.name}.`, true);
+      sfx('portal'); setMusicMood(map.id, { isle: map.isle });
       break;
     case 's': onSnap(m); break;
     case 'chat':
       addChat(m.from, m.text, m.sys, m.ch);
+      if (m.sys) {
+        if (m.text.startsWith('🎉 Quest complete')) sfx('quest');
+        else if (m.text.startsWith('🏆')) sfx('boss');
+        else if (m.text.startsWith('You were defeated')) sfx('death');
+      }
       if (m.id && map && m.map === map.id && !m.ch) bubbles.set(m.id, { text: m.text, until: performance.now() + 5000 });
       break;
     case 'dialog': openDialog(m); break;
@@ -191,6 +201,7 @@ let questCount = 0;
 function onFx(f) {
   const now = performance.now();
   if (f.k === 'dmg') {
+    if (f.to === 'p') { if (f.id === myId) sfx('hurt'); } else if (f.c) sfx('crit');
     effects.push({ k: 'text', x: f.x, y: f.y, text: String(f.v), color: f.to === 'p' ? '#ff6a6a' : f.c ? '#ffb43a' : '#fff', big: f.c, t0: now, life: 900 });
     const tgt = f.id && mobs.get(f.id);
     if (tgt) tgt.hitT = 0.12;
@@ -203,18 +214,28 @@ function onFx(f) {
     else effects.push({ k: 'slash', x: f.tx, y: f.ty, t0: now, life: 200 });
   } else if (f.k === 'hatch' || f.k === 'klvl') {
     const p = players.get(f.id);
+    if (f.id === myId) sfx('hatch');
     if (p) effects.push({ k: 'ring', x: p.dx - 0.6, y: p.dy + 0.6, t0: now, life: 900, color: '255,200,240' });
     if (p && f.k === 'klvl') effects.push({ k: 'text', x: p.dx - 0.6, y: p.dy + 0.6, text: 'Kin Lv UP!', color: '#ffc8f0', t0: now, life: 1400 });
   } else if (f.k === 'heal') {
+    const mine = players.get(myId);
+    if (mine && Math.hypot(mine.x - f.x, mine.y - f.y) < 3) sfx('heal');
     if (f.v) effects.push({ k: 'text', x: f.x, y: f.y, text: '+' + f.v, color: '#7dff8a', t0: now, life: 1000 });
     effects.push({ k: 'sparkle', x: f.x, y: f.y, t0: now, life: 900 });
   } else if (f.k === 'atk') {
+    sfx('hit', f.id === myId);
     const p = players.get(f.id);
     if (!p) return;
     if (f.r) effects.push({ k: 'proj', from: { x: p.dx, y: p.dy }, to: { x: f.tx, y: f.ty }, job: p.j, t0: now, life: 220 });
     else { effects.push({ k: 'slash', x: f.tx, y: f.ty, t0: now, life: 220 }); p.swingT = 0.2; }
   } else if (f.k === 'skill') {
     const p = players.get(f.id);
+    if (f.id === myId) {
+      if (['fireball', 'meteor', 'starfall', 'nova', 'judgement', 'bash', 'smite', 'frost'].includes(f.s)) sfx('boom');
+      else if (['heal', 'sanctuary', 'revive'].includes(f.s)) sfx('heal');
+      else if (['guard', 'swift', 'bless', 'warcry', 'focus'].includes(f.s)) sfx('buff');
+      else sfx('skill');
+    }
     if (f.s === 'fireball' && p) {
       effects.push({ k: 'proj', from: { x: p.dx, y: p.dy }, to: { x: f.tx, y: f.ty }, job: 'fire', t0: now, life: 300 });
       effects.push({ k: 'boom', x: f.tx, y: f.ty, t0: now + 300, life: 500 });
@@ -273,15 +294,18 @@ function onFx(f) {
     if (o && p) effects.push({ k: 'proj', from: { x: o.dx, y: o.dy }, to: { x: p.dx, y: p.dy }, job: 'heart', t0: now, life: 400 });
   } else if (f.k === 'craft') {
     const p = players.get(f.id);
+    if (f.id === myId) sfx('craft');
     if (p) { effects.push({ k: 'sparkle', x: p.dx, y: p.dy, t0: now, life: 900 }); effects.push({ k: 'text', x: p.dx, y: p.dy, text: '🔨', color: '#fff', t0: now, life: 900 }); }
   } else if (f.k === 'lvl') {
     const p = players.get(f.id);
+    if (f.id === myId) sfx('lvl');
     if (p) {
       effects.push({ k: 'ring', x: p.dx, y: p.dy, t0: now, life: 1200, color: '255,220,100' });
       effects.push({ k: 'text', x: p.dx, y: p.dy, text: 'LEVEL UP!', color: '#ffe066', big: 1, t0: now, life: 1600 });
     }
   } else if (f.k === 'die') {
     const m = mobs.get(f.id);
+    if (me && me.tg === f.id) { sfx('die'); sfx('coin'); }
     if (m) effects.push({ k: 'puff', x: m.dx, y: m.dy, t0: now, life: 500 });
   } else if (f.k === 'matk') {
     const m = mobs.get(f.id);
@@ -300,6 +324,8 @@ function updateHud() {
   $('bXp').style.width = (100 * me.exp / me.need) + '%';
   $('sGold').textContent = `💰 ${me.gold}`;
   $('sStats').textContent = `ATK ${me.atk} · DEF ${me.def}`;
+  $('sPts').classList.toggle('hidden', !me.sfree);
+  if (me.sfree) $('sPts').textContent = `💪 +${me.sfree}`;
   $('bXp').parentElement.title = `EXP ${me.exp}/${me.need}`;
   $('deadBox').classList.toggle('hidden', !me.dead);
   const tg = me.tg && mobs.get(me.tg);
@@ -374,8 +400,8 @@ function attackKey() {
 }
 const RUN = {
   attack: attackKey,
-  hp: () => sendMsg({ t: 'use', id: bestPotion('hp') }),
-  mp: () => sendMsg({ t: 'use', id: bestPotion('mp') }),
+  hp: () => { sfx('potion'); sendMsg({ t: 'use', id: bestPotion('hp') }); },
+  mp: () => { sfx('potion'); sendMsg({ t: 'use', id: bestPotion('mp') }); },
   bag: () => toggleBag(), kin: () => toggleKin(),
   quest: () => $('btnQuest').click(), menu: () => $('btnMenu').click(), auto: () => $('btnAuto').click(),
 };

@@ -55,7 +55,7 @@ for (const map of Object.values(allMaps)) {
   for (const n of map.npcs) check(seen.has(`${Math.floor(n.x)},${Math.floor(n.y) + 1}`) || seen.has(`${Math.floor(n.x) + 1},${Math.floor(n.y)}`), `${map.id}: NPC ${n.name} reachable`);
 }
 check(RECIPES.every((r) => ITEMS[r.out] && Object.keys(r.ing).every((i) => ITEMS[i])), 'all recipe items exist');
-check(Object.values(MOBS).every((m) => m.drops.every(([id]) => ITEMS[id])), 'all monster drops exist');
+check(Object.values(MOBS).every((m) => m.drops.every(([id]) => ITEMS[id] || (id.startsWith('@w:') && ITEMS['wood_sword'.replace('wood', id.slice(3))]))), 'all monster drops exist');
 check(Object.values(SHOPS).every((l) => l.every((id) => ITEMS[id] && ITEMS[id].price > 0)), 'all shop items exist and have prices');
 check(Object.values(QUESTS).every((q) => (!q.obj.kill || MOBS[q.obj.kill]) && (!q.obj.collect || ITEMS[q.obj.collect]) && (q.reward.items || []).every(([id]) => ITEMS[id])), 'all quest targets and rewards exist');
 check(Object.values(QUESTS).every((q) => !q.prev || QUESTS[q.prev]), 'all quest chains are valid');

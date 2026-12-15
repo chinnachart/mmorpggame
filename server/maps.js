@@ -57,7 +57,7 @@ function makeTown() {
         text: 'Welcome, traveller! Potions, Moon Tea, and Kin Eggs — a Kin will be your loyal partner out in the wilds.' },
       { id: 'n2', name: 'Nurse Pia', kind: 'healer', x: 19.5, y: 13.5, look: { job: 'cleric', hair: '#ff9ab8', body: '#f4f4f4' } },
       { id: 'n3', name: 'Smith Garo', kind: 'shop', shop: 'smith', x: 12.5, y: 19.5, look: { job: 'swordsman', hair: '#c2602a', body: '#5a4a3a' },
-        text: 'Hah! Need a better blade? Or bring me the loot you found — I buy anything.' },
+        text: 'Hah! Weapons for your job, armor and charms — every tier, if you have the gold. Hunt monsters, come back rich! I buy your loot too.' },
       { id: 'n4', name: 'Artisan Lumi', kind: 'craft', x: 19.5, y: 19.5, look: { job: 'archer', hair: '#8ad8b0', body: '#3a7a5a' },
         text: 'Ore from the veins, herbs from the bushes, fish from the pond — bring them here and we will make something lovely.' },
       { id: 'n5', name: 'Captain Bo', kind: 'isle', shop: 'furniture', x: 22.5, y: 13.5, look: { job: 'swordsman', hair: '#3a6ad0', body: '#e8e0c8' },
@@ -106,6 +106,7 @@ function makeMeadow() {
       { type: 'capling', count: 7, area: [14, 22, 14, 14] },
       { type: 'hopkin', count: 6, area: [23, 14, 10, 10] },
       { type: 'thornboar', count: 5, area: [30, 18, 8, 18] },
+      { type: 'gelatus', count: 1, area: [10, 14, 2, 2] }, // boss of the first field
       { type: 'lantern_wisp', count: 8, area: [4, 22, 20, 14], event: 'lantern' },
     ],
   };

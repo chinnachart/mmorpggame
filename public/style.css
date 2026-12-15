@@ -210,3 +210,12 @@ input { width: 100%; padding: 10px 12px; border-radius: 10px; border: 1px solid 
 .kslot { padding: 5px 4px; border-radius: 8px; border: 1px solid rgba(255,255,255,.25); background: rgba(255,255,255,.08); color: #fff; font-size: 12px; }
 .kslot.wait { border-color: #ffd36b; background: rgba(255,211,107,.25); animation: autoPulse 1s infinite; }
 .muted { opacity: .75; font-size: 12px; }
+/* status points */
+.pts { border: 1px solid #ffd36b; background: rgba(255,211,107,.25); color: #fff; border-radius: 8px; padding: 0 6px; font-size: 11px; animation: autoPulse 1.4s infinite; }
+.stats { display: grid; gap: 4px; margin: 6px 0; }
+.srow { display: grid; grid-template-columns: 38px 34px 1fr 40px 40px; gap: 6px; align-items: center; font-size: 13px; }
+.srow .sval { text-align: right; font-weight: bold; color: #ffd36b; }
+.srow small { opacity: .75; font-size: 11px; }
+.srow .plus { padding: 4px 0; border-radius: 8px; border: 1px solid rgba(255,255,255,.3); background: rgba(120,200,120,.25); color: #fff; }
+.srow .plus:disabled { opacity: .35; }
+.srow2 { display: block; padding: 6px 0; font-size: 14px; }

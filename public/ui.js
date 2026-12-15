@@ -1,6 +1,7 @@
 // HUD windows: hotbar, bag/equipment, shop, Kin, quests, crafting, social, trading, vendors, ranking.
 import { drawKin, drawChar, SKILL_ICON, JOB_LOOK } from './art.js';
 import { ACTIONS, getBinds, setBind, resetBinds, keyLabel } from './keys.js';
+import { getSound, setSound } from './sound.js';
 
 const $ = (id) => document.getElementById(id);
 const WEAPON_JOB = { sword: 'Swordsman', bow: 'Archer', staff: 'Mage', mace: 'Cleric' };
@@ -54,6 +55,7 @@ export function initUI(send, hooks) {
   $('btnKin').onclick = toggleKin;
   $('btnQuest').onclick = () => toggleWin('quests');
   $('btnMenu').onclick = () => toggleWin('menu');
+  $('sPts').onclick = () => openWin('char');
   $('btnAuto').onclick = () => send(S.me && S.me.auto ? { t: 'auto', q: null } : { t: 'auto' });
   $('btnHp').onclick = () => send({ t: 'use', id: bestPotion('hp') });
   $('btnMp').onclick = () => send({ t: 'use', id: bestPotion('mp') });
@@ -398,14 +400,21 @@ const GUIDE = [
     'มอนสเตอร์บางตัว (เช่น Thornboar, Duskwing) จะเข้ามาตีเองเมื่อเดินใกล้ ระวังโดนรุม!',
     'ตายแล้วจะฟื้นที่หมู่บ้าน ไม่เสียของ',
   ]],
+  ['💪 อัปสเตตัส', [
+    'ได้ 3 แต้มทุกเลเวล กดปุ่ม 💪 ข้างทอง (หรือ 🧝 Character) เพื่อเพิ่มแต้ม',
+    'STR = พลังโจมตี · AGI = ตีเร็ว เดินเร็ว · VIT = HP และ DEF · INT = MP และพลังสกิล/ฮีล · DEX = คริติคอล',
+    'รีเซ็ตแต้มฟรีก่อน Lv 10 หลังจากนั้น 200 ทอง',
+  ]],
   ['🗺️ แผนที่', [
     'Brightwell Village: เมืองปลอดภัย มีร้านค้าและ NPC ทั้งหมด',
-    'Whisperleaf Meadow (Lv 1–8): ออกประตูวาร์ปฝั่งตะวันออกของเมือง',
+    'Whisperleaf Meadow (Lv 1–8): ออกประตูวาร์ปฝั่งตะวันออกของเมือง มีบอส 👑 King Gelatus (Lv 8) ทางเหนือของทุ่ง',
     'Crystal Cavern (Lv 10–15): ทางเหนือของทุ่ง มีบอส Crystal Warden',
     'Sunken Ruins (Lv 18+): ดันเจี้ยนในถ้ำ แยกห้องตามปาร์ตี้ · Starfall Highlands (Lv 25+): ประตูเหนือของเมือง',
   ]],
   ['🎒 ไอเทมและอุปกรณ์', [
-    'กด 🎒 แล้วแตะอาวุธ/เกราะเพื่อสวมใส่ อุปกรณ์ที่ดีกว่าซื้อได้ที่ Smith Garo หรือดรอปจากมอนสเตอร์',
+    'กด 🎒 แล้วแตะอาวุธ/เกราะเพื่อสวมใส่',
+    'Smith Garo ขายอาวุธของอาชีพคุณทุกระดับ เกราะ และเครื่องประดับ — ตีมอนสเตอร์เก็บเงินแล้วไปซื้อได้เลย',
+    'มอนสเตอร์ทุกตัวมีโอกาสดรอปอาวุธของอาชีพคุณ บอสดรอปบ่อยมาก',
     'ขายของที่ไม่ใช้กับร้านไหนก็ได้ (แท็บ Sell)',
   ]],
   ['🐾 คู่หู Kin', [
@@ -439,7 +448,7 @@ const RENDER = {
       btn('🏰 Guild', () => { S.send({ t: 'guild', a: 'info' }); openWin('guild', { pending: true }); }),
       btn('🏆 Ranking', () => { S.send({ t: 'rank' }); openWin('rank', { pending: true }); }),
       btn('🏝️ My Sky Isle', () => { S.send({ t: 'chat', text: '/isle' }); closeWin(); }),
-      btn('📖 คู่มือเกม', go('guide')), btn('⌨️ ตั้งค่าปุ่ม', go('keys')), btn('💡 เริ่มคำแนะนำใหม่', () => { closeWin(); S.hooks.restartTips?.(); }),
+      btn('📖 คู่มือเกม', go('guide')), btn('⌨️ ตั้งค่าปุ่ม', go('keys')), btn('🔊 เสียง', go('sound')), btn('💡 เริ่มคำแนะนำใหม่', () => { closeWin(); S.hooks.restartTips?.(); }),
       btn('❓ Help', go('help'))));
   },
   help(body, d, title) {
@@ -456,6 +465,17 @@ const RENDER = {
       '💬 /p party · /g guild · /w name text · /guild create Name · /isle name · /leave',
     ];
     for (const l of lines) body.append(el('p', { textContent: l }));
+  },
+  sound(body, d, title) {
+    title('🔊 เสียง');
+    const c = getSound();
+    const toggle = (k, label) => el('label', { class: 'srow2' },
+      el('input', { type: 'checkbox', checked: c[k], onchange: (e) => setSound({ [k]: e.target.checked }) }), ' ' + label);
+    const vol = el('input', { type: 'range', min: 0, max: 100, value: Math.round(c.vol * 100), style: 'width:100%' });
+    vol.oninput = () => setSound({ vol: vol.value / 100 });
+    body.append(toggle('sfx', '🔔 เสียงเอฟเฟกต์ (ตี สกิล เลเวลอัป)'), toggle('music', '🎵 เพลงประกอบ (เปลี่ยนตามแผนที่)'),
+      el('p', { textContent: '🔉 ความดัง' }), vol,
+      el('p', { class: 'muted', textContent: 'มือถือ: ถ้าไม่มีเสียง ให้ปิดโหมดเงียบ (สวิตช์ข้างเครื่อง) แล้วแตะหน้าจอหนึ่งครั้ง' }));
   },
   keys(body, d, title) {
     title('⌨️ ตั้งค่าปุ่ม');
@@ -516,6 +536,21 @@ const RENDER = {
     g.save(); g.translate(45, 92); g.scale(1.3, 1.3);
     drawChar(g, 0, 0, { race: S.hooks.myRace(), job: S.job, dir: 1, tier: me.tier, weapon: S.items[S.eq.weapon]?.tier || 0, armor: S.items[S.eq.armor]?.tier || 0, cos: S.eq.cos }, 0);
     g.restore();
+    // status points
+    const STATS = [
+      ['str', 'STR', 'พลังโจมตี +1%'], ['agi', 'AGI', 'ตีเร็วขึ้น +1.5% · เดินเร็วขึ้นเล็กน้อย'], ['vit', 'VIT', 'HP +1.5% · DEF +0.5%'],
+      ['int', 'INT', 'MP +2% · สกิล/ฮีลแรงขึ้น +1%'], ['dex', 'DEX', 'โอกาสคริติคอล +0.4%'],
+    ];
+    body.append(el('h4', { textContent: `💪 Status — เหลือ ${me.sfree} แต้ม (ได้ 3 แต้มต่อเลเวล)` }));
+    const box = el('div', { class: 'stats' });
+    for (const [k, label, desc] of STATS) {
+      const plus = (n) => el('button', { class: 'plus', textContent: n === 1 ? '+1' : '+5', disabled: me.sfree < 1,
+        onclick: () => { S.send({ t: 'stat', k, n }); setTimeout(() => openWin('char'), 250); } });
+      box.append(el('div', { class: 'srow' }, el('b', { textContent: label }), el('span', { class: 'sval', textContent: me.stp[k] }),
+        el('small', { textContent: desc }), plus(1), plus(5)));
+    }
+    body.append(box, el('p', { class: 'muted', textContent: `คริติคอล ${me.crit}% · ตีธรรมดาทุก ${me.aspd} วินาที` }),
+      btn(me.lvl >= 10 ? '↺ รีเซ็ตแต้ม (200 ทอง)' : '↺ รีเซ็ตแต้ม (ฟรีจนถึง Lv 10)', () => { S.send({ t: 'stat', reset: true }); setTimeout(() => openWin('char'), 250); }));
     body.append(el('h4', { textContent: '🌿 Life skills' }));
     const life = el('div', { class: 'life' });
     const icons = { mining: '⛏️', herb: '🌿', fishing: '🎣', craft: '🔨' };
