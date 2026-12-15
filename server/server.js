@@ -16,6 +16,7 @@ import { G, O, buildMaps, buildRuins, makeIsle, addBlocked } from './maps.js';
 import { QUESTS, questState, questReady, questProgress, countItem } from './quests.js';
 import { openDb } from './db.js';
 import { createCloud } from './cloud.js';
+import { createAudit, createWatch, createAdmin } from './admin.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const PUBLIC = path.join(ROOT, 'public');
@@ -29,6 +30,7 @@ const INSTANCE_TTL = 60; // seconds an empty instance / isle is kept
 // DATABASE_URL (PostgreSQL, e.g. Neon) = keep a cloud backup so data survives redeploys on hosts without a disk
 const cloud = process.env.DATABASE_URL ? createCloud(process.env.DATABASE_URL, DATA_DIR) : null;
 let db = null; // opened in dbReady below; logins wait for it
+let audit = null, watch = null, adminApi = null; // history, anomaly alerts and the /admin API (see admin.js)
 
 // ---------------------------------------------------------------- world state
 const maps = buildMaps();          // id -> map (static maps + live instances and isles)
@@ -39,6 +41,9 @@ const vendors = new Map();         // owner key -> vendor
 const dbReady = (async () => {
   if (cloud) await cloud.restore();
   db = openDb(DATA_DIR);
+  audit = createAudit(db.raw);
+  watch = createWatch(audit);
+  adminApi = createAdmin({ audit, db, admins: GM_NAMES, get mods() { return MOD_NAMES; }, get hashPass() { return hashPass; }, get ops() { return adminOps; } });
   for (const v of db.getVendors()) vendors.set(v.owner, v);
   if (cloud) cloud.start(db.raw, () => flushSaves());
 })().catch((e) => { console.error('database start-up failed', e); process.exit(1); });
@@ -53,6 +58,8 @@ const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
 const r1 = (v) => Math.round(v * 100) / 100;
 const hashPass = (pass, salt) => crypto.scryptSync(pass, salt, 32).toString('hex');
 const isGm = (p) => GM_NAMES.has(p.key);
+// Moderators can look, mute, kick and ban from the admin panel but cannot hand out items or gold.
+const MOD_NAMES = new Set(String(process.env.MOD_NAMES || '').split(',').map((s) => s.trim().toLowerCase()).filter(Boolean));
 
 // ---------------------------------------------------------------- live events
 const eventOverride = {}; // name -> true/false set by a GM; undefined = follow the calendar
@@ -173,11 +180,37 @@ function invTake(inv, id, n, plus = 0) {
   }
   return true;
 }
-function addItem(p, id, n = 1, plus = 0) {
+// `src` says where the item came from (for the history); null = the caller records it itself
+function addItem(p, id, n = 1, plus = 0, src = 'other') {
   const got = invAdd(p.inv, id, n, plus);
-  if (got) markInv(p);
+  if (got) { markInv(p); if (src) noteItem(p, id, got, src, plus); }
   return got;
 }
+const notable = (id) => ITEMS[id].type === 'equip' || (ITEMS[id].price || 0) >= 300 || id === 'kin_egg';
+function noteItem(p, id, n, src, plus = 0) {
+  if ((src === 'mob' || src === 'gather') && !notable(id)) { const f = farmOf(p); f.items[id] = (f.items[id] || 0) + n; return; } // common loot is summed up, not one row each
+  audit.add('item', p.key, { item: id, amount: n, data: { src, ...(plus ? { p: plus } : {}) } });
+}
+// Every gold change goes through here: the economy ledger, the history and the anomaly watch all see it.
+function addGold(p, amount, src, item = '', extra = {}) {
+  amount = Math.round(amount);
+  if (!amount) return;
+  p.gold = Math.max(0, p.gold + amount);
+  audit.econ(src, amount);
+  if (src === 'mob') { const f = farmOf(p); f.gold += amount; f.kills++; }
+  else audit.add('gold', p.key, { item, amount, data: { src, bal: p.gold, ...extra } });
+  watch.gold(p, amount, src);
+}
+const farmOf = (p) => (p.farm ||= { gold: 0, kills: 0, items: {}, t: Date.now() });
+function flushFarm(p) {
+  const f = p.farm;
+  if (!f || (!f.kills && !Object.keys(f.items).length)) return;
+  p.farm = null;
+  audit.add('farm', p.key, { amount: f.gold, data: { kills: f.kills, items: f.items, mins: Math.max(1, Math.round((Date.now() - f.t) / 60000)), map: p.map } });
+}
+// EXP / gold / drop boosts an admin can switch on for a while
+const RATES = { exp: 1, gold: 1, drop: 1, until: 0 };
+const rate = (k) => (Date.now() < RATES.until ? RATES[k] : 1);
 function takeItem(p, id, n = 1) {
   const ok = invTake(p.inv, id, n);
   if (ok) markInv(p);
@@ -191,8 +224,8 @@ function takeFromSlot(p, i, n = 1) {
   markInv(p);
   return true;
 }
-function giveOrDrop(p, id, n) {
-  const got = addItem(p, id, n);
+function giveOrDrop(p, id, n, src = 'other') {
+  const got = addItem(p, id, n, 0, src);
   if (got < n) sysMsg(p, `Your bag is full! ${n - got} × ${ITEMS[id].name} was lost.`);
   return got;
 }
@@ -222,7 +255,7 @@ function flushSaves() {
   try { db.saveMany(list); } catch (e) { console.error('save failed', e); }
 }
 setInterval(flushSaves, 20000);
-const log = (kind, actor, data) => { try { db.log(kind, actor, data); } catch (e) { console.error('log failed', e); } };
+const log = (kind, actor, data) => audit.add(kind, actor, { target: data.with || data.from || data.key || '', item: data.id || '', amount: data.cost || data.to || 0, data });
 
 // ---------------------------------------------------------------- mobs
 function spawnMob(map, sp) {
@@ -462,25 +495,25 @@ function killMob(p, m) {
   mobs.delete(m.id);
   fx(m.map, { k: 'die', id: m.id });
   const rich = m.sh ? 3 : 1; // star-touched monsters give triple
-  const gold = randi(...def.gold) * rich;
-  p.gold += gold;
+  const gold = Math.round(randi(...def.gold) * rich * rate('gold'));
+  addGold(p, gold, 'mob');
   const loot = [`+${gold} gold`];
   for (let [id, chance] of def.drops) {
-    if (Math.random() >= chance) continue;
+    if (Math.random() >= chance * rate('drop')) continue;
     if (id.startsWith('@w:')) id = WEAPON_IDS[JOBS[p.job].weapon]?.[id.slice(3)]; // weapon for the killer's job
     if (!ITEMS[id]) continue;
-    if (addItem(p, id, 1)) loot.push(`${ITEMS[id].icon} ${ITEMS[id].name}`);
+    if (addItem(p, id, 1, 0, 'mob')) loot.push(`${ITEMS[id].icon} ${ITEMS[id].name}`);
     else sysMsg(p, `Your bag is full! ${ITEMS[id].name} was lost.`);
   }
   // upgrade stones: ~6% from normal monsters (more from stronger ones), 2–4 guaranteed from bosses
   const stones = def.boss ? randi(2, 4) : Math.random() < Math.min(0.14, 0.05 + def.lvl * 0.003) ? 1 : 0;
   if (stones) {
-    if (addItem(p, 'upgrade_stone', stones)) loot.push(`💠 Upgrade Stone ×${stones}`);
+    if (addItem(p, 'upgrade_stone', stones, 0, 'mob')) loot.push(`💠 Upgrade Stone ×${stones}`);
     else sysMsg(p, 'Your bag is full! Upgrade Stone was lost.');
   }
   // EXP is shared by party members nearby (+10% per extra member)
   const near = partyMembers(p).filter((o) => o.map === m.map && !o.dead && (o === p || dist(o, m) < 15));
-  const share = Math.ceil((def.exp * rich * (1 + 0.1 * (near.length - 1))) / near.length);
+  const share = Math.ceil((def.exp * rich * rate('exp') * (1 + 0.1 * (near.length - 1))) / near.length);
   sysMsg(p, `Defeated ${m.sh ? '🌟 Star-touched ' : ''}${def.name}: +${share} EXP, ${loot.join(', ')}`);
   if (def.boss) broadcast({ t: 'chat', sys: true, text: `🏆 ${p.name} defeated the ${def.name}!` });
   if (def.trial) p.trialMob = null;
@@ -572,6 +605,7 @@ function capture(p, i) {
   if (m.sh) kin.sh = 1;
   const first = (p.dex[m.type] || 0) < 2;
   giveKin(p, kin);
+  audit.add('capture', p.key, { item: m.type, amount: 1, data: m.sh ? { star: 1 } : {} });
   mission(p, 'capture');
   gainExp(p, Math.ceil(def.exp * 0.5));
   sysMsg(p, `🔷✨ จับ ${m.sh ? '🌟 ' : ''}${def.name} สำเร็จ! ${first ? 'บันทึกลง Kin Dex แล้ว · ' : ''}${p.kin === kin ? 'มันกลายเป็น Kin ของคุณ' : 'เก็บเข้ากล่อง Kin แล้ว (เปิด 🐾 เพื่อสลับตัว)'} · Captured!`);
@@ -584,8 +618,8 @@ function dexClaim(p, g) {
   if (!grp.types.every((t) => p.dex[t] === 2)) return sysMsg(p, 'ยังจับไม่ครบ · Catch every kind in this region first.');
   const test = invCopy(p.inv);
   for (const [id, n] of grp.items) if (invAdd(test, id, n) < n) return sysMsg(p, 'Make some room in your bag first.');
-  p.dexR.push(g); p.gold += grp.gold;
-  for (const [id, n] of grp.items) addItem(p, id, n);
+  p.dexR.push(g); addGold(p, grp.gold, 'dex');
+  for (const [id, n] of grp.items) addItem(p, id, n, 0, 'dex');
   p.kDirty = true; markSave(p);
   sysMsg(p, `📘 Kin Dex: ${grp.name} ครบแล้ว! +${grp.gold} gold และของรางวัล · region complete!`);
   broadcast({ t: 'chat', sys: true, text: `📘 ${p.name} completed the Kin Dex of ${grp.name}!` });
@@ -624,8 +658,8 @@ function missionClaim(p, k) {
   const test = invCopy(p.inv);
   for (const [id, n] of r.items) if (invAdd(test, id, n) < n) return sysMsg(p, 'Make some room in your bag first.');
   mark();
-  p.gold += r.gold;
-  for (const [id, n] of r.items) addItem(p, id, n);
+  addGold(p, r.gold, 'mission');
+  for (const [id, n] of r.items) addItem(p, id, n, 0, 'mission');
   gainExp(p, Math.ceil(expToNext(p.lvl) * (k === 'bonus' ? 0.25 : 0.08)));
   sysMsg(p, `📅 รับรางวัลแล้ว: +${r.gold} gold, ${r.items.map(([id, n]) => `${ITEMS[id].icon} ${ITEMS[id].name} ×${n}`).join(', ')}`);
   p.qDirty = true; markSave(p);
@@ -651,8 +685,8 @@ function worldBossFell(m, near) {
     const o = players.get(id);
     if (!o) continue;
     const gold = 300 + o.lvl * 20;
-    o.gold += gold;
-    giveOrDrop(o, 'upgrade_stone', 3); giveOrDrop(o, 'seal_crystal', 1);
+    addGold(o, gold, 'worldboss');
+    giveOrDrop(o, 'upgrade_stone', 3, 'worldboss'); giveOrDrop(o, 'seal_crystal', 1, 'worldboss');
     if (!near.includes(o)) gainExp(o, Math.ceil(def.exp * 0.5));
     sysMsg(o, `🌕 รางวัลบอสโลก: +${gold} gold, 💠 Upgrade Stone ×3, 🔷 Seal Crystal ×1 · World boss reward!`);
     markSave(o);
@@ -696,7 +730,7 @@ function setBranch(p, b) {
 function switchBranch(p, npc) {
   if ((p.tier || 1) < 2) return;
   if (p.gold < BRANCH_COST) return sysMsg(p, `ต้องใช้ ${BRANCH_COST} gold · You need ${BRANCH_COST} gold.`);
-  p.gold -= BRANCH_COST;
+  addGold(p, -BRANCH_COST, 'job_switch');
   setBranch(p, p.branch === 'b' ? 'a' : 'b');
   const s = stats(p); p.hp = Math.min(p.hp, s.maxHp);
   fx(p.map, { k: 'lvl', id: p.id });
@@ -710,7 +744,7 @@ function bagUp(p) {
   if (k >= BAG_COSTS.length) return sysMsg(p, 'กระเป๋าใหญ่สุดแล้ว · Your bag is already at its largest.');
   if (!maps[p.map].safe) return sysMsg(p, 'ขยายกระเป๋าได้เฉพาะในเมือง · You can only do this in town.');
   if (p.gold < BAG_COSTS[k]) return sysMsg(p, `ต้องใช้ ${BAG_COSTS[k]} gold · You need ${BAG_COSTS[k]} gold.`);
-  p.gold -= BAG_COSTS[k]; p.bagX = k + 1; p.inv.cap = bagCap(p);
+  addGold(p, -BAG_COSTS[k], 'bag'); p.bagX = k + 1; p.inv.cap = bagCap(p);
   markInv(p);
   sysMsg(p, `🎒 กระเป๋าขยายเป็น ${bagCap(p)} ช่อง · Your bag now has ${bagCap(p)} slots.`);
 }
@@ -731,7 +765,7 @@ function sellJunk(p, dry) {
   const gold = idx.reduce((a, i) => a + ITEMS[p.inv[i].id].sell, 0);
   if (dry || !idx.length) return send(p, { t: 'junk', n: idx.length, gold, names: idx.slice(0, 12).map((i) => ITEMS[p.inv[i].id].name) });
   for (const i of idx.reverse()) p.inv.splice(i, 1);
-  p.gold += gold;
+  addGold(p, gold, 'npc_sell', '', { n: idx.length, junk: 1 });
   markInv(p);
   sysMsg(p, `🧹 ขายอุปกรณ์ซ้ำ ${idx.length} ชิ้น ได้ ${gold} gold · Sold ${idx.length} spare gear for ${gold} gold.`);
   send(p, { t: 'junk', n: 0, gold: 0, names: [], sold: idx.length });
@@ -982,9 +1016,9 @@ function buy(p, id, n) {
   n = Math.max(1, Math.min(99, Math.floor(Number(n) || 1)));
   const it = ITEMS[id], cost = it.price * n;
   if (p.gold < cost) return sysMsg(p, 'Not enough gold.');
-  const got = addItem(p, id, n);
+  const got = addItem(p, id, n, 0, null);
   if (!got) return sysMsg(p, 'Your bag is full.');
-  p.gold -= it.price * got;
+  addGold(p, -it.price * got, 'npc_buy', id, { n: got });
   sysMsg(p, `Bought ${got} × ${it.name} for ${it.price * got} gold.`);
   markSave(p);
 }
@@ -1011,14 +1045,14 @@ function enhance(p, msg) {
   if (countItem(p, 'upgrade_stone') < stones) return sysMsg(p, `You need ${stones} 💠 Upgrade Stone${stones > 1 ? 's' : ''} (monsters drop them).`);
   if (p.gold < gold) return sysMsg(p, `You need ${gold} gold.`);
   takeItem(p, 'upgrade_stone', stones);
-  p.gold -= gold;
+  addGold(p, -gold, 'enhance');
   const ok = Math.random() < ENH_RATE[plus];
   let res;
   if (ok) { setPlus(plus + 1); res = plus + 1; }
   else if (plus >= ENH_SAFE) { setPlus(plus - 1); res = plus - 1; }
   else res = plus;
   clampVitals(p); markInv(p); markSave(p);
-  log('enhance', p.key, { id: it.name, from: plus, to: res });
+  audit.add('enhance', p.key, { item: it.name, amount: res, data: { from: plus, to: res, ok, stones, gold } });
   mission(p, 'enhance');
   send(p, { t: 'enhanced', ok, name: it.name, from: plus, to: res });
   sysMsg(p, ok ? `🔨✨ Success! ${it.name} is now +${res}.` : plus >= ENH_SAFE ? `🔨💥 Failed… ${it.name} dropped to +${res}.` : `🔨💨 Failed… ${it.name} stays +${res}.`);
@@ -1034,7 +1068,7 @@ function sell(p, i, n) {
   n = Math.max(1, Math.min(slot.n, Math.floor(Number(n) || 1)));
   if (!it.sell) return sysMsg(p, `${it.name} cannot be sold.`);
   takeFromSlot(p, i, n);
-  p.gold += it.sell * n;
+  addGold(p, it.sell * n, 'npc_sell', slot.id, { n });
   sysMsg(p, `Sold ${n} × ${it.name} for ${it.sell * n} gold.`);
   markSave(p);
 }
@@ -1124,7 +1158,7 @@ function npcOption(p, nid, k) {
     const test = invCopy(p.inv);
     invTake(test, 'event_token', e.cost);
     if (invAdd(test, e.id, e.n) < e.n) return sysMsg(p, 'Your bag is full.');
-    takeItem(p, 'event_token', e.cost); addItem(p, e.id, e.n);
+    takeItem(p, 'event_token', e.cost); addItem(p, e.id, e.n, 0, 'event');
     sysMsg(p, `Exchanged ${e.cost} tokens for ${ITEMS[e.id].name} ×${e.n}.`);
     return npcOption(p, nid, 'event');
   }
@@ -1159,8 +1193,8 @@ function npcOption(p, nid, k) {
     if (q.obj.collect) takeItem(p, q.obj.collect, q.obj.n);
     delete p.quests[id];
     p.qdone.push(id);
-    if (r.gold) p.gold += r.gold;
-    for (const [iid, n] of r.items || []) addItem(p, iid, n);
+    if (r.gold) addGold(p, r.gold, 'quest', '', { quest: id });
+    for (const [iid, n] of r.items || []) addItem(p, iid, n, 0, 'quest');
     if (q.tier) {
       p.tier = q.tier;
       const s = stats(p); p.hp = s.maxHp; p.mp = s.maxMp;
@@ -1422,7 +1456,7 @@ function craft(p, r, n) {
     for (const [id, c] of Object.entries(rec.ing)) invTake(test, id, c);
     if (invAdd(test, rec.out, rec.n) < rec.n) { sysMsg(p, 'Your bag is full.'); break; }
     for (const [id, c] of Object.entries(rec.ing)) takeItem(p, id, c);
-    addItem(p, rec.out, rec.n);
+    addItem(p, rec.out, rec.n, 0, 'craft');
     gainLife(p, 'craft', 6 + rec.lvl * 4);
     made++;
   }
@@ -1477,7 +1511,7 @@ function rollDrops(p, drops) {
   for (const [id, a, b, chance] of drops) {
     if (Math.random() >= chance) continue;
     const n = randi(a, b);
-    if (giveOrDrop(p, id, n)) got.push(`${ITEMS[id].icon} ${ITEMS[id].name} ×${n}`);
+    if (giveOrDrop(p, id, n, 'gather')) got.push(`${ITEMS[id].icon} ${ITEMS[id].name} ×${n}`);
   }
   return got;
 }
@@ -1561,7 +1595,7 @@ function pickupOnIsle(p, x, y) {
   const o = map.obj[y]?.[x];
   const id = Object.keys(ITEMS).find((k) => ITEMS[k].type === 'furn' && ITEMS[k].obj === o);
   if (!id) return;
-  if (!addItem(p, id, 1)) return sysMsg(p, 'Your bag is full.');
+  if (!addItem(p, id, 1, 0, null)) return sysMsg(p, 'Your bag is full.');
   map.obj[y][x] = O.NONE;
   map.isleData.furn = map.isleData.furn.filter((f) => !(f.x === x && f.y === y));
   toMap(map.id, { t: 'tile', x, y, o: 0 });
@@ -1620,8 +1654,8 @@ function vendorBuy(p, owner, k, n) {
   if (p.gold < cost) return sysMsg(p, 'Not enough gold.');
   const test = invCopy(p.inv);
   if (invAdd(test, e.id, n, e.p) < n) return sysMsg(p, 'Your bag is full.');
-  addItem(p, e.id, n, e.p);
-  p.gold -= cost;
+  addItem(p, e.id, n, e.p, null);
+  addGold(p, -cost, 'vendor_buy', e.id, { n, from: v.owner });
   e.n -= n;
   if (!e.n) v.items.splice(Number(k), 1);
   v.earnings += cost;
@@ -1638,9 +1672,9 @@ function vendorClose(p) {
   if (!v) return;
   const test = invCopy(p.inv);
   for (const e of [...v.items, { id: 'shop_puppet', n: 1 }]) if (invAdd(test, e.id, e.n, e.p) < e.n) return sysMsg(p, 'Make room in your bag to take back your goods.');
-  for (const e of v.items) addItem(p, e.id, e.n, e.p);
-  addItem(p, 'shop_puppet', 1);
-  p.gold += v.earnings;
+  for (const e of v.items) addItem(p, e.id, e.n, e.p, null);
+  addItem(p, 'shop_puppet', 1, 0, null);
+  addGold(p, v.earnings, 'vendor_take');
   vendors.delete(p.key);
   db.tx(() => { db.deleteVendor(p.key); db.saveCharacter(p.key, charRecord(p)); });
   toSave.delete(p);
@@ -1810,7 +1844,7 @@ function guildCommand(p, args) {
     if (!GUILD_RE.test(name)) return sysMsg(p, 'Guild names are 3-16 letters, numbers or spaces.');
     if (db.getGuild(name)) return sysMsg(p, 'That guild name is taken.');
     if (p.gold < GUILD_COST) return sysMsg(p, `Founding a guild costs ${GUILD_COST} gold.`);
-    p.gold -= GUILD_COST;
+    addGold(p, -GUILD_COST, 'guild');
     db.createGuild(name, p.key);
     p.guild = name; markSave(p); flushSaves();
     log('guild_create', p.key, { name });
@@ -1892,11 +1926,12 @@ function tradeConfirm(p) {
   const okAdd = ob.items.every((e) => invAdd(ia, e.id, e.n, e.p) === e.n) && oa.items.every((e) => invAdd(ib, e.id, e.n, e.p) === e.n);
   if (!okAdd) return cancelTrade(p, 'Trade cancelled: not enough bag space.');
   A.inv = ia; B.inv = ib;
-  A.gold += ob.gold - oa.gold; B.gold += oa.gold - ob.gold;
+  addGold(A, ob.gold - oa.gold, 'trade'); addGold(B, oa.gold - ob.gold, 'trade');
   markInv(A); markInv(B);
   db.tx(() => { db.saveCharacter(A.key, charRecord(A)); db.saveCharacter(B.key, charRecord(B)); });
   toSave.delete(A); toSave.delete(B);
   log('trade', A.key, { with: B.key, gave: oa, got: ob });
+  watch.trade(A, B, oa, ob);
   A.trade = null; B.trade = null;
   for (const o of [A, B]) { send(o, { t: 'trade', closed: true }); sysMsg(o, '🤝 Trade complete!'); }
 }
@@ -1960,6 +1995,144 @@ function command(p, text) {
   return gmCommand(p, cmd.toLowerCase(), args, rest);
 }
 
+function setEvent(name, on) {
+  eventOverride[name] = on;
+  broadcast({ t: 'chat', sys: true, text: eventActive(name) ? `🏮 ${EVENTS[name].name} has begun! ${EVENTS[name].desc}` : `${EVENTS[name].name} has ended.` });
+  broadcast({ t: 'events', list: activeEvents() });
+  for (const o of players.values()) if (o.map === 'town') send(o, { t: 'npcs', npcs: mapPayload(maps.town).npcs });
+  if (eventActive(name)) for (const map of Object.values(maps)) for (const sp of map.spawns) if (sp.event === name) {
+    const have = [...mobs.values()].filter((m) => m.sp === sp).length;
+    for (let i = have; i < sp.count; i++) spawnMob(map, sp);
+  }
+}
+
+// ---------------------------------------------------------------- admin panel operations (called by admin.js after it checked the role)
+const BOOT = Date.now();
+const itemLabel = (id) => (ITEMS[id] ? `${ITEMS[id].icon} ${ITEMS[id].name}` : id);
+function charView(c) {
+  const x = c.extra || {};
+  return {
+    race: c.race, job: c.job, jobName: jobName(c.job, x.tier || 1, x.branch), lvl: c.lvl, exp: c.exp, gold: c.gold, map: c.map, hp: c.hp, mp: c.mp,
+    inv: c.inv.map((sl) => ({ id: sl.id, n: sl.n, p: sl.p || 0, name: itemLabel(sl.id) })), bag: INV_SLOTS + BAG_STEP * (x.bagX || 0),
+    eq: Object.entries(c.eq || {}).filter(([, id]) => id).map(([slot, id]) => ({ slot, id, name: itemLabel(id), p: (x.eqp || {})[slot] || 0 })),
+    kin: c.kin ? { name: KINS[c.kin.type]?.name || c.kin.type, lvl: c.kin.lvl, sh: c.kin.sh ? 1 : 0 } : null, kins: (x.kins || []).length,
+    guild: x.guild || '', muteUntil: x.muteUntil || 0, quests: Object.keys(x.qdone || {}).length, updated: c.updated || Date.now(),
+  };
+}
+// change a character that may be online (live object) or offline (saved record)
+function editChar(key, online, offline) {
+  const o = findPlayer(key);
+  if (o) { const r = online(o); markSave(o); return r; }
+  const c = db.getCharacter(key);
+  if (!c) return { err: 'บัญชีนี้ยังไม่มีตัวละคร' };
+  const r = offline(c);
+  if (!r || !r.err) db.saveCharacter(key, c);
+  return r;
+}
+const adminOps = {
+  overview: () => ({
+    build: BUILD, uptime: Math.round((Date.now() - BOOT) / 1000), online: players.size, ...db.counts(), errors: recentErrors.map(({ key, ...r }) => r).slice(0, 10),
+    players: [...players.values()].map((o) => ({ key: o.key, name: o.name, lvl: o.lvl, job: pJob(o), map: maps[o.map]?.name || o.map, gold: o.gold, device: o.iph || '' })),
+    wb: wbInfo(), events: Object.keys(EVENTS).map((k) => ({ id: k, name: EVENTS[k].name, on: eventActive(k), forced: eventOverride[k] })),
+    rates: { exp: rate('exp'), gold: rate('gold'), drop: rate('drop'), until: Date.now() < RATES.until ? RATES.until : 0 },
+    richest: db.richest(10), cloud: !!cloud, roles: { admins: [...GM_NAMES], mods: [...MOD_NAMES] },
+  }),
+  search: (q) => db.searchAccounts(q, 60).map((r) => ({ ...r, online: !!findPlayer(r.key) })),
+  detail(key) {
+    const acc = db.getAccount(key);
+    if (!acc) return null;
+    const o = findPlayer(key), c = o ? charRecord(o) : db.getCharacter(key);
+    const device = o?.iph || audit.lastDevice(key);
+    return {
+      key, name: acc.name, created: acc.created, banned_until: acc.banned_until, online: !!o, device,
+      same: device ? audit.sameDevice(device).filter((k) => k !== key) : [], role: GM_NAMES.has(key) ? 'admin' : MOD_NAMES.has(key) ? 'mod' : '',
+      char: c ? charView(c) : null,
+    };
+  },
+  items: () => Object.entries(ITEMS).map(([id, it]) => ({ id, name: it.name, icon: it.icon, type: it.type })),
+  kick(b, key) { const o = findPlayer(key); if (!o) return { err: 'ผู้เล่นไม่ได้ออนไลน์' }; sysMsg(o, 'คุณถูกเชิญออกจากเกมโดยผู้ดูแล · You were kicked by a GM.'); o.ws.close(); },
+  mute(b, key) {
+    const mins = Math.max(1, Math.min(10080, Math.round(Number(b.minutes) || 10)));
+    return editChar(key, (o) => { o.muteUntil = Date.now() + mins * 60000; sysMsg(o, `คุณถูกปิดแชต ${mins} นาที · You were muted for ${mins} minutes.`); },
+      (c) => { c.extra.muteUntil = Date.now() + mins * 60000; });
+  },
+  unmute: (b, key) => editChar(key, (o) => { o.muteUntil = 0; }, (c) => { c.extra.muteUntil = 0; }),
+  ban(b, key) {
+    if (!db.getAccount(key)) return { err: 'ไม่พบบัญชีนี้' };
+    if (GM_NAMES.has(key)) return { err: 'แบนบัญชี Admin ไม่ได้' };
+    const hours = Math.max(0, Number(b.hours) || 0);
+    db.ban(key, Date.now() + (hours ? hours * 3600000 : 100 * 365 * 86400000)); // 0 hours = permanent
+    const o = findPlayer(key); if (o) { sysMsg(o, 'บัญชีนี้ถูกระงับ · This account was banned.'); o.ws.close(); }
+  },
+  unban(b, key) { if (!db.getAccount(key)) return { err: 'ไม่พบบัญชีนี้' }; db.ban(key, 0); },
+  unstuck: (b, key) => editChar(key, (o) => { if (o.link) breakLink(o); enterMap(o, 'town'); sysMsg(o, 'ผู้ดูแลย้ายคุณกลับหมู่บ้าน · A GM moved you back to the village.'); },
+    (c) => { c.map = 'town'; c.x = 16.5; c.y = 19.5; }),
+  announce(b) { const text = String(b.text || '').trim().slice(0, 200); if (!text) return { err: 'ใส่ข้อความก่อน' }; broadcast({ t: 'chat', sys: true, text: `📢 ${text}` }); },
+  giveItem(b, key) {
+    const id = String(b.id || ''), it = ITEMS[id];
+    if (!it) return { err: 'ไม่พบไอเทมนี้' };
+    const n = Math.max(1, Math.min(999, Math.round(Number(b.n) || 1))), plus = it.type === 'equip' ? Math.max(0, Math.min(ENH_MAX, Math.round(Number(b.plus) || 0))) : 0;
+    let got = 0;
+    const r = editChar(key, (o) => { got = addItem(o, id, n, plus, 'admin'); if (got) sysMsg(o, `🎁 ผู้ดูแลมอบ ${it.icon} ${it.name} ×${got} ให้คุณ · A GM gave you an item.`); },
+      (c) => { c.inv.cap = INV_SLOTS + BAG_STEP * (c.extra.bagX || 0); got = invAdd(c.inv, id, n, plus); if (got) audit.add('item', key, { item: id, amount: got, data: { src: 'admin', offline: 1, ...(plus ? { p: plus } : {}) } }); });
+    if (r && r.err) return r;
+    return got ? { got, full: got < n } : { err: 'กระเป๋าของผู้เล่นเต็ม' };
+  },
+  takeItem(b, key) {
+    const id = String(b.id || ''), n = Math.max(1, Math.min(9999, Math.round(Number(b.n) || 1))), plus = Math.max(0, Math.round(Number(b.plus) || 0));
+    if (!ITEMS[id]) return { err: 'ไม่พบไอเทมนี้' };
+    let ok = false;
+    const r = editChar(key, (o) => { if (o.trade) return; ok = invTake(o.inv, id, n, plus); if (ok) { markInv(o); sysMsg(o, `ผู้ดูแลนำ ${ITEMS[id].name} ×${n} ออกจากกระเป๋าของคุณ · A GM removed an item from your bag.`); } },
+      (c) => { ok = invTake(c.inv, id, n, plus); });
+    if (r && r.err) return r;
+    if (!ok) return { err: 'ผู้เล่นมีไอเทมนี้ไม่พอ (เฉพาะของในกระเป๋า ไม่รวมที่สวมอยู่)' };
+    audit.add('item', key, { item: id, amount: -n, data: { src: 'admin_take', ...(plus ? { p: plus } : {}) } });
+  },
+  gold(b, key) {
+    const amount = Math.max(-1e9, Math.min(1e9, Math.round(Number(b.amount) || 0)));
+    if (!amount) return { err: 'ใส่จำนวนทอง (ติดลบ = หักออก)' };
+    let bal = 0;
+    const r = editChar(key, (o) => { addGold(o, amount, 'admin'); bal = o.gold; sysMsg(o, amount > 0 ? `🎁 ผู้ดูแลมอบ ${amount} gold ให้คุณ` : `ผู้ดูแลหัก ${-amount} gold จากคุณ`); },
+      (c) => { c.gold = Math.max(0, c.gold + amount); bal = c.gold; audit.econ('admin', amount); audit.add('gold', key, { amount, data: { src: 'admin', bal, offline: 1 } }); });
+    return r && r.err ? r : { bal };
+  },
+  setPass(b, key) {
+    const pass = String(b.pass || '');
+    if (pass.length < 6 || pass.length > 64) return { err: 'รหัสผ่านใหม่ต้องยาว 6-64 ตัวอักษร' };
+    if (!db.getAccount(key)) return { err: 'ไม่พบบัญชีนี้' };
+    const salt = crypto.randomBytes(16).toString('hex');
+    db.setPass(key, salt, hashPass(pass, salt));
+    const o = findPlayer(key); if (o) { sysMsg(o, 'รหัสผ่านถูกเปลี่ยนโดยผู้ดูแล กรุณาเข้าสู่ระบบใหม่ · Your password was reset.'); o.ws.close(); }
+  },
+  event(b) { const name = String(b.id || ''); if (!EVENTS[name]) return { err: 'ไม่พบอีเวนต์นี้' }; setEvent(name, b.on === true ? true : b.on === false ? false : undefined); return { on: eventActive(name) }; },
+  worldBoss() { if (wb.mob) return { err: 'บอสโลกยังอยู่ในแผนที่' }; spawnWorldBoss(); },
+  rates(b) {
+    const f = (v) => Math.max(1, Math.min(5, Number(v) || 1)), mins = Math.max(0, Math.min(1440, Math.round(Number(b.minutes) || 0)));
+    Object.assign(RATES, { exp: f(b.exp), gold: f(b.gold), drop: f(b.drop), until: mins ? Date.now() + mins * 60000 : 0 });
+    RATES.told = !mins;
+    broadcast({ t: 'chat', sys: true, text: mins ? `🎉 กิจกรรมพิเศษ ${mins} นาที: EXP ×${RATES.exp} · ทอง ×${RATES.gold} · ดรอป ×${RATES.drop}` : '🎉 กิจกรรมโบนัสสิ้นสุดแล้ว' });
+    return { until: RATES.until };
+  },
+  giveAll(b) {
+    const id = String(b.id || ''), it = ITEMS[id];
+    if (!it) return { err: 'ไม่พบไอเทมนี้' };
+    const n = Math.max(1, Math.min(99, Math.round(Number(b.n) || 1)));
+    let got = 0;
+    for (const o of players.values()) if (addItem(o, id, n, 0, 'admin_all')) { got++; sysMsg(o, `🎁 ของขวัญจากทีมงาน: ${it.icon} ${it.name} ×${n}`); markSave(o); }
+    return { players: got };
+  },
+};
+// once a minute: write the economy ledger, close farming summaries, look for anomalies, end boosts
+setInterval(() => {
+  if (!audit) return;
+  guard('audit tick', null, () => {
+    for (const p of players.values()) if (p.farm && Date.now() - p.farm.t > 5 * 60000) flushFarm(p);
+    audit.flush();
+    watch.tick([...players.values()], countItem);
+    if (RATES.until && Date.now() >= RATES.until && !RATES.told) { RATES.told = true; broadcast({ t: 'chat', sys: true, text: '🎉 กิจกรรมโบนัสสิ้นสุดแล้ว' }); }
+  });
+}, 60000);
+
 function gmCommand(p, cmd, args, rest) {
   log('gm', p.key, { cmd, args });
   const target = () => findPlayer(args[0]);
@@ -1967,9 +2140,9 @@ function gmCommand(p, cmd, args, rest) {
     case 'give': {
       const id = args[0], n = Math.max(1, Math.min(999, Number(args[1]) || 1));
       if (!ITEMS[id]) return sysMsg(p, 'Unknown item.');
-      return sysMsg(p, `Gave ${giveOrDrop(p, id, n)} × ${ITEMS[id].name}.`);
+      return sysMsg(p, `Gave ${giveOrDrop(p, id, n, 'gm')} × ${ITEMS[id].name}.`);
     }
-    case 'gold': p.gold = Math.max(0, p.gold + (Number(args[0]) || 0)); markSave(p); return;
+    case 'gold': addGold(p, Math.round(Number(args[0]) || 0), 'gm'); markSave(p); return;
     case 'level': {
       const l = Math.max(1, Math.min(99, Number(args[0]) || 1));
       p.lvl = l; p.exp = 0; const s = stats(p); p.hp = s.maxHp; p.mp = s.maxMp; p.qDirty = true; markSave(p);
@@ -2023,19 +2196,10 @@ function gmCommand(p, cmd, args, rest) {
       return;
     }
     case 'event': {
-      const name = args[0];
-      if (!EVENTS[name]) return sysMsg(p, 'Events: ' + Object.keys(EVENTS).join(', '));
-      eventOverride[name] = args[1] === 'on' ? true : args[1] === 'off' ? false : undefined;
-      broadcast({ t: 'chat', sys: true, text: eventActive(name) ? `🏮 ${EVENTS[name].name} has begun! ${EVENTS[name].desc}` : `${EVENTS[name].name} has ended.` });
-      broadcast({ t: 'events', list: activeEvents() });
-      for (const o of players.values()) if (o.map === 'town') send(o, { t: 'npcs', npcs: mapPayload(maps.town).npcs });
-      if (eventActive(name)) for (const map of Object.values(maps)) for (const sp of map.spawns) if (sp.event === name) {
-        const have = [...mobs.values()].filter((m) => m.sp === sp).length;
-        for (let i = have; i < sp.count; i++) spawnMob(map, sp);
-      }
-      return;
+      if (!EVENTS[args[0]]) return sysMsg(p, 'Events: ' + Object.keys(EVENTS).join(', '));
+      return setEvent(args[0], args[1] === 'on' ? true : args[1] === 'off' ? false : undefined);
     }
-    case 'logs': return send(p, { t: 'chat', sys: true, text: JSON.stringify(db.getLogs(args[0] || 'trade', 5)) });
+    case 'logs': return send(p, { t: 'chat', sys: true, text: JSON.stringify(audit.query({ kind: args[0] || 'trade', limit: 5 }).map((r) => ({ kind: r.kind, actor: r.actor, data: r.data }))) });
     case 'who': return sysMsg(p, [...players.values()].map((o) => `${o.name}(${o.map})`).join(', '));
   }
   sysMsg(p, 'GM: /give id n · /gold n · /level n · /tier n · /heal · /tp map [x y] · /summon name · /announce text · /kick name · /ban name hours · /unban name · /mute name min · /unmute name · /spawn mob n · /event name on|off|auto · /logs kind · /who');
@@ -2066,7 +2230,7 @@ function handle(conn, msg) {
       if (msg.reset) {
         if (!statSpent(p)) return;
         if (p.lvl >= 10 && p.gold < STAT_RESET_COST) return sysMsg(p, `Resetting status costs ${STAT_RESET_COST} gold from level 10.`);
-        if (p.lvl >= 10) p.gold -= STAT_RESET_COST;
+        if (p.lvl >= 10) addGold(p, -STAT_RESET_COST, 'stat_reset');
         for (const k of STAT_KEYS) p.stp[k] = 0;
         clampVitals(p); markSave(p);
         return sysMsg(p, '💪 Status points reset.');
@@ -2124,7 +2288,7 @@ function handle(conn, msg) {
     }
     case 'equip': equip(p, idx(msg.i)); break;
     case 'unequip': if (['weapon', 'armor', 'acc', 'cos'].includes(msg.slot)) unequip(p, msg.slot); break;
-    case 'discard': if (p.inv[idx(msg.i)] && !p.trade) takeFromSlot(p, idx(msg.i), p.inv[idx(msg.i)].n); break;
+    case 'discard': if (p.inv[idx(msg.i)] && !p.trade) { const sl = p.inv[idx(msg.i)]; if (notable(sl.id)) audit.add('discard', p.key, { item: sl.id, amount: -sl.n, data: sl.p ? { p: sl.p } : {} }); takeFromSlot(p, idx(msg.i), sl.n); } break;
     case 'buy': if (typeof msg.id === 'string') buy(p, msg.id, msg.n); break;
     case 'sell': if (!p.trade) sell(p, idx(msg.i), msg.n); break;
     case 'craft': if (!p.trade) craft(p, idx(msg.r), msg.n); break;
@@ -2260,6 +2424,10 @@ function handle(conn, msg) {
   }
 }
 
+// Wrong-password limits per 10 minutes. Phone networks share one address between many people, so the per-network limit is loose.
+const LOGIN_FAILS_DEVICE = 30, LOGIN_FAILS_ACCOUNT = 50;
+// behind Render / Cloudflare the socket address is the proxy: take the address the proxy reports
+const clientIp = (req) => String(req.headers['cf-connecting-ip'] || String(req.headers['x-forwarded-for'] || '').split(',')[0] || req.socket.remoteAddress || '').trim();
 const NAME_RE = /^[\p{L}\p{M}\p{N}_]{3,14}$/u;
 const dayStr = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 const fixId = (id) => (id && ITEM_ALIASES[id]) || id;
@@ -2275,10 +2443,17 @@ function login(conn, msg) {
   if (!NAME_RE.test(name)) return fail('Name must be 3-14 letters/numbers.');
   if (pass.length < 4 || pass.length > 64) return fail('Password must be 4-64 characters.');
   const key = name.toLowerCase();
+  const dev = audit.iph(conn.ip);
   let acc = db.getAccount(key);
   let c;
   if (acc) {
-    if (hashPass(pass, acc.salt) !== acc.hash) return fail('Wrong password for this name.');
+    const rf = watch.recentFails(key, dev);
+    if (rf.d >= LOGIN_FAILS_DEVICE || rf.a >= LOGIN_FAILS_ACCOUNT) return fail('ใส่รหัสผ่านผิดหลายครั้งเกินไป กรุณารอ 10 นาทีแล้วลองใหม่ · Too many wrong passwords, wait 10 minutes.');
+    if (hashPass(pass, acc.salt) !== acc.hash) {
+      audit.add('login_fail', key, { data: { device: dev } });
+      watch.loginFail(key, dev);
+      return fail('Wrong password for this name.');
+    }
     if (acc.banned_until > Date.now()) return fail(`This account is banned until ${new Date(acc.banned_until).toLocaleString()}.`);
     // kick an existing session first and save it, so no progress is lost
     for (const o of players.values()) {
@@ -2294,6 +2469,7 @@ function login(conn, msg) {
     const salt = crypto.randomBytes(16).toString('hex');
     db.createAccount(key, name, salt, hashPass(pass, salt));
     acc = db.getAccount(key);
+    audit.add('register', key, { data: { device: dev, race: msg.race, job: msg.job } });
   }
   if (!c) {
     c = {
@@ -2342,6 +2518,8 @@ function login(conn, msg) {
   p.hp = c.hp > 0 ? Math.min(s.maxHp, c.hp) : s.maxHp;
   p.mp = Math.min(s.maxMp, c.mp ?? s.maxMp);
   conn.player = p;
+  p.iph = dev;
+  audit.add('login', key, { data: { device: dev, lvl: p.lvl } });
   players.set(p.id, p);
   db.saveCharacter(key, charRecord(p));
   const okPos = c.map && maps[c.map] && !maps[c.map].instance && !maps[c.map].isle && Number.isFinite(c.x) && !maps[c.map].blocked(c.x, c.y);
@@ -2365,14 +2543,16 @@ function dailyReward(p) {
   p.daily.streak = p.daily.last === dayStr(y) ? p.daily.streak + 1 : 1;
   p.daily.last = today;
   const r = DAILY[(p.daily.streak - 1) % DAILY.length];
-  p.gold += r.gold;
-  for (const [id, n] of r.items) giveOrDrop(p, id, n);
+  addGold(p, r.gold, 'login_reward');
+  for (const [id, n] of r.items) giveOrDrop(p, id, n, 'login_reward');
   markSave(p);
   send(p, { t: 'daily', day: p.daily.streak, gold: r.gold, items: r.items, week: DAILY });
 }
 
 // tidy up all the social state a player holds (disconnect or kick)
 function cleanupPlayer(p) {
+  flushFarm(p);
+  audit.add('logout', p.key, { data: { lvl: p.lvl, gold: p.gold } });
   if (p.duel) { const o = players.get(p.duel.with); endDuel(p, o || null, 'opponent left'); }
   if (p.trade) cancelTrade(p, 'Trade cancelled: your partner left.');
   if (p.link) breakLink(p);
@@ -2725,6 +2905,8 @@ const server = http.createServer((req, res) => {
   try { url = decodeURIComponent((req.url || '/').split('?')[0]); } catch { res.writeHead(400); return res.end(); }
   if (url === '/') url = '/home.html';          // the game's website
   if (url === '/play' || url === '/play/') url = '/index.html'; // the game itself
+  if (url === '/admin' || url === '/admin/') url = '/admin.html';
+  if (url.startsWith('/admin/api/')) { if (!adminApi) { res.writeHead(503); return res.end(); } adminApi(req, res, url, clientIp(req)); return; }
   if (url === '/status') { res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }); return res.end(JSON.stringify({ online: players.size })); }
   if (url === '/health') { res.writeHead(200); return res.end('ok'); }
   if (url === '/diag') { res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }); return res.end(JSON.stringify({ build: BUILD, online: players.size, errors: recentErrors.map(({ key, ...r }) => r) }, null, 1)); }
@@ -2742,8 +2924,8 @@ const server = http.createServer((req, res) => {
 });
 
 const wss = new WebSocketServer({ server, path: '/ws', maxPayload: 8192 });
-wss.on('connection', (ws) => {
-  const conn = { ws, player: null, msgs: 0, window: Date.now() };
+wss.on('connection', (ws, req) => {
+  const conn = { ws, player: null, msgs: 0, window: Date.now(), ip: clientIp(req) };
   ws.on('message', (raw) => {
     const now = Date.now();
     if (now - conn.window > 1000) { conn.window = now; conn.msgs = 0; }
@@ -2769,8 +2951,9 @@ async function shutdown() {
   if (shuttingDown) return;
   shuttingDown = true;
   if (db) {
-    for (const p of players.values()) markSave(p);
+    for (const p of players.values()) { markSave(p); flushFarm(p); }
     flushSaves();
+    audit.flush();
     if (cloud) await cloud.finish(db.raw); // final backup + hand over to the next server
     db.close();
   }

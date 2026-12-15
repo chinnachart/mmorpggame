@@ -91,7 +91,7 @@ fs.writeFileSync(path.join(DATA_DIR, 'players.json'), JSON.stringify({
   raw.close();
 }
 const srv = spawn(process.execPath, ['--disable-warning=ExperimentalWarning', 'server/server.js'], {
-  env: { ...process.env, PORT, DATA_DIR, GM_NAMES: 'gmo,smithy,duela,kira,betty' }, stdio: ['ignore', 'pipe', 'inherit'],
+  env: { ...process.env, PORT, DATA_DIR, GM_NAMES: 'gmo,smithy,duela,kira,betty', MOD_NAMES: 'modsy' }, stdio: ['ignore', 'pipe', 'inherit'],
 });
 
 // ------------------------------------------------------------------ bot helpers
@@ -967,6 +967,136 @@ try {
   check(g4.snap.me.lvl === g3.snap.me.lvl, 'second login from another device keeps progress');
   const bad = await bot('Alice', 'mage', 'nope1234').then(() => 'ok', (e) => e.message);
   check(/Wrong password/.test(bad), 'rejects wrong password');
+
+  // ------------------------------------------------------------ admin panel, audit log, alerts
+  {
+    const base = `http://localhost:${PORT}/admin`;
+    const waitFor = async (fn, ms) => { const end = Date.now() + ms; while (Date.now() < end) { if (fn()) return true; await sleep(100); } return false; };
+    const api = async (name, body = {}, token = '') => {
+      const r = await fetch(`${base}/api/${name}`, { method: 'POST', headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: 'Bearer ' + token } : {}) }, body: JSON.stringify(body) });
+      return { code: r.status, ...(await r.json()) };
+    };
+    const page = await fetch(base);
+    check(page.status === 200 && (await page.text()).includes('Admin Panel'), 'admin page is served at /admin');
+    check((await fetch(`${base}/api/overview`)).status === 405 && (await api('overview')).code === 401, 'admin API refuses GET and calls without a session');
+    const md = await bot('Modsy', 'mage', 'modpass12'); md.ws.close();
+    check((await api('login', { name: 'gmo', pass: 'wrong-pass' })).code === 401, 'admin login rejects a wrong password');
+    const notStaff = await api('login', { name: 'bob', pass: 'secret1' });
+    check(notStaff.code === 401 && !notStaff.token, 'admin login rejects a normal player with the right password');
+    const A = await api('login', { name: 'Gmo', pass: 'secret1' }), M = await api('login', { name: 'modsy', pass: 'modpass12' });
+    check(A.role === 'admin' && A.token && M.role === 'mod' && M.token, 'staff log in with their game account: admin and mod roles');
+    const adm = (n, body) => api(n, body, A.token), mod = (n, body) => api(n, body, M.token);
+    const ov = await adm('overview');
+    check(ov.online >= 2 && ov.accounts > 5 && ov.players.some((x) => x.key === 'bob') && ov.audit.n > 50 && ov.econ.some((e) => e.src === 'mob' && e.amount > 0) && ov.me.role === 'admin', 'overview: online players, account count, economy by source');
+    check(ov.econ.some((e) => e.amount < 0), 'economy ledger records gold leaving the game (sinks)');
+    // roles
+    const deny = await mod('giveItem', { name: 'bob', id: 'hp_potion', n: 1 });
+    check(deny.code === 403 && (await mod('gold', { name: 'bob', amount: 5 })).code === 403 && (await mod('setPass', { name: 'bob', pass: 'hacked123' })).code === 403 && (await mod('rates', { exp: 5, minutes: 10 })).code === 403, 'mod cannot give items, change gold, reset passwords or start boosts');
+    check((await mod('overview')).code === 200 && (await mod('player', { name: 'bob' })).char.lvl === b2.snap.me.lvl, 'mod can view players');
+    // give / take / gold on an online player
+    const stones0 = count(b2, 'upgrade_stone'), gold0 = b2.snap.me.gold;
+    const gv = await adm('giveItem', { name: 'Bob', id: 'upgrade_stone', n: 7 });
+    await waitFor(() => count(b2, 'upgrade_stone') === stones0 + 7, 3000);
+    check(gv.got === 7 && count(b2, 'upgrade_stone') === stones0 + 7, 'admin gives an item to an online player');
+    await adm('takeItem', { name: 'bob', id: 'upgrade_stone', n: 3 });
+    await waitFor(() => count(b2, 'upgrade_stone') === stones0 + 4, 3000);
+    check(count(b2, 'upgrade_stone') === stones0 + 4 && (await adm('takeItem', { name: 'bob', id: 'upgrade_stone', n: 9999 })).code === 400, 'admin takes an item back; cannot take more than the player has');
+    const gg = await adm('gold', { name: 'bob', amount: 777 });
+    await waitFor(() => b2.snap.me.gold === gold0 + 777, 3000);
+    check(gg.bal === gold0 + 777 && b2.snap.me.gold === gold0 + 777, 'admin adds gold to an online player');
+    check((await adm('giveItem', { name: 'bob', id: 'no_such_item' })).code === 400 && (await adm('gold', { name: 'nobody-here', amount: 5 })).code === 400, 'admin actions on unknown items or accounts fail cleanly');
+    // offline player
+    const al0 = (await adm('player', { name: 'alice' })).char;
+    const go = await adm('giveItem', { name: 'alice', id: 'iron_sword', n: 1, plus: 3 });
+    await adm('gold', { name: 'alice', amount: -10 });
+    const al1 = (await adm('player', { name: 'alice' })).char;
+    check(go.got === 1 && al1.inv.some((x) => x.id === 'iron_sword' && x.p === 3) && al1.gold === al0.gold - 10, 'admin edits an offline player (item +3 and gold)');
+    // moderation
+    await mod('mute', { name: 'bob', minutes: 5 });
+    const nChat = a.chats.length + b2.chats.length; b2.send({ t: 'chat', text: 'can anyone hear me' }); await sleep(400);
+    check(!b2.chats.slice(nChat).some((m) => m.text === 'can anyone hear me' && !m.sys), 'a muted player cannot chat');
+    await mod('unmute', { name: 'bob' });
+    check((await mod('ban', { name: 'gmo', hours: 1 })).code === 400, 'an admin account cannot be banned from the panel');
+    await mod('ban', { name: 'alice', hours: 2 });
+    check(/banned/.test(await bot('Alice', 'archer').then(() => 'ok', (e) => e.message)), 'panel ban blocks login');
+    await mod('unban', { name: 'alice' });
+    await adm('setPass', { name: 'alice', pass: 'newpass99' });
+    const oldP = await bot('Alice', 'archer').then(() => 'ok', (e) => e.message);
+    const a9 = await bot('Alice', 'archer', 'newpass99');
+    check(/Wrong password/.test(oldP) && a9.welcome && count(a9, 'iron_sword') >= 1, 'unban works; password reset replaces the old password; offline gift is in the bag');
+    await a9.send({ t: 'move', x: 30, y: 12 }); await sleep(300);
+    await mod('unstuck', { name: 'alice' }); await waitFor(() => a9.map && a9.map.id === 'town', 3000);
+    check(a9.map.id === 'town', 'unstuck moves a player back to the village');
+    await mod('kick', { name: 'alice' }); await waitFor(() => a9.ws.readyState === 3, 3000);
+    check(a9.ws.readyState === 3 && (await mod('kick', { name: 'alice' })).code === 400, 'kick disconnects an online player');
+    // events
+    const c0 = b2.chats.length;
+    await mod('announce', { text: 'server patch soon' }); await waitFor(() => b2.chats.slice(c0).some((m) => /📢 server patch soon/.test(m.text)), 3000);
+    check(b2.chats.slice(c0).some((m) => /📢 server patch soon/.test(m.text)), 'announcement reaches players');
+    const rt = await adm('rates', { exp: 2, gold: 3, drop: 9, minutes: 30 }), ov2 = await adm('overview');
+    check(rt.until > Date.now() && ov2.rates.exp === 2 && ov2.rates.gold === 3 && ov2.rates.drop === 5, 'boost event sets rates (capped at x5)');
+    await adm('rates', { minutes: 0 });
+    check((await adm('overview')).rates.until === 0 && (await adm('overview')).rates.exp === 1, 'boost can be stopped');
+    const ev = ov.events[0];
+    const on = await adm('event', { id: ev.id, on: true }), off = await adm('event', { id: ev.id, on: false });
+    await adm('event', { id: ev.id, on: null });
+    check(on.on === true && off.on === false, 'in-game event can be switched on and off');
+    const wbr = await adm('worldBoss'), wb2 = await adm('worldBoss');
+    check((wbr.ok || wbr.code === 400) && wb2.code === 400 && (await adm('overview')).wb.alive, 'world boss can be summoned once');
+    const hp0 = count(b2, 'hp_potion'), ga = await adm('giveAll', { id: 'hp_potion', n: 2 });
+    await waitFor(() => count(b2, 'hp_potion') === hp0 + 2, 3000);
+    check(ga.players >= 1 && count(b2, 'hp_potion') === hp0 + 2, 'gift to everyone online');
+    // logs
+    const lg = (await adm('logs', { kind: 'admin', limit: 200 })).rows;
+    const acts = new Set(lg.map((r) => r.data.act));
+    check(['giveItem', 'takeItem', 'gold', 'ban', 'unban', 'mute', 'setPass', 'announce', 'rates', 'event', 'worldBoss', 'giveAll', 'kick'].every((x) => acts.has(x)), 'every staff action is in the log');
+    check(lg.every((r) => !JSON.stringify(r).includes('newpass99')) && lg.some((r) => r.data.act === 'setPass' && r.data.pass === '***'), 'passwords never reach the log');
+    check(lg.some((r) => r.actor === 'modsy' && r.data.act === 'ban' && r.target === 'alice') && lg.some((r) => r.actor === 'gmo' && r.data.act === 'gold' && r.amount === 777), 'log names the staff member, the target and the amount');
+    const kinds = async (kind, extra = {}) => (await adm('logs', { kind, limit: 200, ...extra })).rows;
+    const tr = await kinds('trade'), en = await kinds('enhance'), gl = await kinds('gold', { who: 'bob' }), li = await kinds('login'), lf = await kinds('login_fail'), fm = await kinds('farm'), it = await kinds('item', { item: 'iron_sword' });
+    check(tr.length >= 2 && tr[0].target && tr[0].data.gave && tr[0].data.got, 'trades are logged for both sides with what moved');
+    check(en.some((r) => r.data.ok) && en.every((r) => r.data.to !== undefined && r.item), 'enhancement attempts are logged with the result');
+    check(gl.length > 3 && gl.every((r) => r.actor === 'bob' && r.data.src) && gl.some((r) => r.data.src === 'admin'), 'gold changes are logged with their source; filter by player works');
+    check(li.length > 10 && li.every((r) => /^[0-9a-f]{10}$/.test(r.data.device)) && lf.length >= 2 && !JSON.stringify(li).includes('127.0.0.1'), 'logins and wrong passwords are logged with a device hash, never the address');
+    check(fm.length >= 1 && fm.some((r) => r.data.kills > 0), 'monster farming is summarised per player');
+    check(it.some((r) => r.actor === 'alice' && r.data.offline && r.data.p === 3), 'filter by item finds the offline gift');
+    const pg = await adm('logs', { limit: 5 }), pg2 = await adm('logs', { limit: 5, before: pg.rows[4].id });
+    check(pg.rows.length === 5 && pg2.rows.length === 5 && pg2.rows[0].id < pg.rows[4].id, 'log pages go back in time');
+    const det = await mod('player', { name: 'bob' });
+    check(det.logs.length > 5 && det.device && Array.isArray(det.same) && det.same.includes('gmo') && det.char.inv.length > 0, 'player page: bag, history, device and accounts on the same network');
+    // alerts
+    await gm(g4, '/gold 900000'); await sleep(400);
+    let alerts = (await mod('alerts', { status: 'open' })).list;
+    const spike = alerts.find((x) => x.kind === 'gold_spike' && x.actor === 'gmo');
+    check(!!spike && spike.sev === 2 && /900000|ได้ทอง/.test(spike.text), 'sudden gold raises an alert');
+    check(alerts.some((x) => x.kind === 'trade_pair' || x.kind === 'one_sided_trade') || tr.length < 10, 'repeated trades between two accounts raise an alert');
+    const closed = await mod('alertClose', { id: spike.id, note: 'GM test' });
+    alerts = (await mod('alerts', { status: 'open' })).list;
+    const done = (await mod('alerts', { status: 'closed' })).list.find((x) => x.id === spike.id);
+    check(closed.ok && !alerts.some((x) => x.id === spike.id) && done.by === 'modsy' && done.note === 'GM test', 'an alert is closed with a note and the name of who checked it');
+    check((await adm('player', { name: 'gmo' })).alerts.some((x) => x.id === spike.id), 'alerts stay on the player page');
+    // session handling
+    await mod('logout');
+    check((await mod('overview')).code === 401, 'logout ends the staff session');
+    // tamper check: change one row behind the server's back
+    const v1 = await adm('verify');
+    const { DatabaseSync } = await import('node:sqlite');
+    const side = new DatabaseSync(path.join(DATA_DIR, 'game.db'));
+    const victim = gl.find((r) => r.data.src === 'admin');
+    side.exec('PRAGMA busy_timeout = 3000'); side.prepare('UPDATE audit SET amount = 5 WHERE id = ?').run(victim.id); side.close();
+    const v2 = await adm('verify');
+    check(v1.ok && v1.rows > 100 && v2.ok === false && v2.badId === victim.id, 'log chain check passes, then pinpoints a row edited in the database');
+    // lock-outs (last: they block this machine for a while)
+    let codes = [];
+    for (let i = 0; i < 5; i++) codes.push((await api('login', { name: 'gmo', pass: 'guess' + i })).code);
+    const locked = await api('login', { name: 'gmo', pass: 'secret1' });
+    check(codes.includes(401) && codes[codes.length - 1] === 429 && locked.code === 429, 'admin login locks after repeated failures, even with the right password');
+    check((await adm('alerts', { status: 'open' })).list.some((x) => x.kind === 'admin_login_fail'), 'failed admin logins raise an alert');
+    for (let i = 0; i < 31; i++) await bot('Bob', 'mage', 'bad' + i).catch(() => {});
+    const blocked = await bot('Bob', 'mage').then(() => 'ok', (e) => e.message);
+    check(/Too many wrong/.test(blocked), 'game login pauses a device after many wrong passwords');
+    check((await adm('alerts', { status: 'open' })).list.some((x) => x.kind === 'login_fail' && x.actor === 'bob'), 'password guessing on one account raises an alert');
+  }
 } catch (e) {
   console.error(e); failed = true;
 } finally {

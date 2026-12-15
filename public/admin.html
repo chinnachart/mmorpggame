@@ -1,0 +1,356 @@
+<!doctype html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>Admin · Lumina Tales Online</title>
+<link rel="icon" href="icon.svg">
+<style>
+  :root { --bg: #17131f; --panel: #231c33; --panel2: #2c2440; --line: #43365f; --ink: #f1eaff; --dim: #a99bc8; --gold: #ffd36b; --ok: #6be38a; --warn: #ffb84d; --bad: #ff7a8a; --info: #7fc4ff; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink); font: 14px/1.5 system-ui, -apple-system, "Segoe UI", "Noto Sans Thai", "Leelawadee UI", Tahoma, sans-serif; }
+  button, input, select, textarea { font: inherit; color: inherit; }
+  button { background: var(--panel2); border: 1px solid var(--line); border-radius: 8px; padding: 6px 12px; cursor: pointer; }
+  button:hover { border-color: var(--gold); }
+  button.pri { background: #ffcf6b; color: #3a2400; border-color: #ffcf6b; font-weight: 700; }
+  button.bad { border-color: var(--bad); color: var(--bad); }
+  button:disabled { opacity: .45; cursor: default; }
+  input, select, textarea { background: #15111d; border: 1px solid var(--line); border-radius: 8px; padding: 6px 10px; min-width: 0; }
+  input:focus, select:focus, textarea:focus { outline: 2px solid var(--gold); outline-offset: -1px; }
+  h1 { font-size: 17px; margin: 0; }
+  h2 { font-size: 15px; margin: 0 0 10px; color: var(--gold); }
+  h3 { font-size: 14px; margin: 14px 0 6px; }
+  .hidden { display: none !important; }
+  .dim { color: var(--dim); }
+  .small { font-size: 12.5px; }
+  header { position: sticky; top: 0; z-index: 3; background: var(--panel); border-bottom: 1px solid var(--line); padding: 10px 16px; display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
+  header .who { margin-left: auto; display: flex; gap: 10px; align-items: center; }
+  nav { display: flex; gap: 6px; flex-wrap: wrap; }
+  nav button.on { background: var(--gold); color: #3a2400; border-color: var(--gold); font-weight: 700; }
+  .badge { display: inline-block; min-width: 18px; padding: 0 6px; border-radius: 9px; background: var(--bad); color: #2a0010; font-size: 12px; font-weight: 700; text-align: center; margin-left: 4px; }
+  main { max-width: 1200px; margin: 0 auto; padding: 16px; }
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 14px; margin-bottom: 14px; }
+  .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; margin-bottom: 14px; }
+  .stat { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 12px; }
+  .stat b { display: block; font-size: 22px; }
+  .stat span { color: var(--dim); font-size: 12.5px; }
+  .cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(330px, 1fr)); gap: 14px; }
+  .scroll { overflow-x: auto; }
+  .scroll table { min-width: 620px; }
+  table { width: 100%; border-collapse: collapse; }
+  th, td { text-align: left; padding: 6px 8px; border-bottom: 1px solid #332949; vertical-align: top; }
+  th { color: var(--dim); font-weight: 600; font-size: 12.5px; white-space: nowrap; }
+  td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  tr.click { cursor: pointer; }
+  tr.click:hover td { background: #2a2140; }
+  .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin: 6px 0; }
+  .row label { color: var(--dim); font-size: 12.5px; }
+  .tag { display: inline-block; border-radius: 6px; padding: 0 7px; font-size: 12px; border: 1px solid var(--line); white-space: nowrap; }
+  .tag.ok { color: var(--ok); border-color: var(--ok); } .tag.bad { color: var(--bad); border-color: var(--bad); } .tag.warn { color: var(--warn); border-color: var(--warn); } .tag.info { color: var(--info); border-color: var(--info); }
+  .plus { color: var(--ok); } .minus { color: var(--bad); }
+  .link { color: var(--info); cursor: pointer; text-decoration: underline; background: none; border: 0; padding: 0; }
+  #login { max-width: 360px; margin: 12vh auto 0; }
+  #login input { width: 100%; margin: 4px 0 10px; }
+  #toast { position: fixed; right: 16px; bottom: 16px; background: var(--panel2); border: 1px solid var(--gold); border-radius: 10px; padding: 10px 14px; max-width: 80vw; z-index: 9; }
+  #toast.err { border-color: var(--bad); color: var(--bad); }
+  .inv { display: flex; flex-wrap: wrap; gap: 6px; }
+  .inv span { background: var(--panel2); border: 1px solid var(--line); border-radius: 7px; padding: 2px 8px; font-size: 12.5px; }
+  .alert { border-left: 4px solid var(--info); padding: 8px 12px; background: var(--panel2); border-radius: 8px; margin-bottom: 8px; }
+  .alert.s2 { border-left-color: var(--warn); } .alert.s3 { border-left-color: var(--bad); }
+  .note { background: #1d1730; border: 1px dashed var(--line); border-radius: 8px; padding: 8px 12px; color: var(--dim); font-size: 12.5px; }
+</style>
+</head>
+<body>
+<div id="login" class="card">
+  <h2>🛡️ Admin Panel · Lumina Tales Online</h2>
+  <p class="dim small">เข้าด้วยชื่อและรหัสผ่านของบัญชีในเกมที่มีสิทธิ์ผู้ดูแล (ตั้งชื่อไว้ใน GM_NAMES หรือ MOD_NAMES บนเซิร์ฟเวอร์)</p>
+  <form id="loginForm">
+    <label class="small dim">ชื่อบัญชี</label><input id="lName" autocomplete="username" required>
+    <label class="small dim">รหัสผ่าน</label><input id="lPass" type="password" autocomplete="current-password" required>
+    <label class="small dim">รหัสชั้นที่สอง (ใส่เฉพาะเมื่อเซิร์ฟเวอร์ตั้ง ADMIN_KEY)</label><input id="lKey" type="password" autocomplete="off">
+    <button class="pri" style="width:100%">เข้าสู่ระบบ</button>
+  </form>
+  <p id="lErr" class="minus small"></p>
+</div>
+
+<div id="app" class="hidden">
+  <header>
+    <h1>🛡️ Admin</h1>
+    <nav id="nav"></nav>
+    <div class="who"><span id="me" class="small dim"></span><button id="refresh" title="โหลดข้อมูลใหม่">⟳</button><button id="logout">ออก</button></div>
+  </header>
+  <main id="view"></main>
+</div>
+<div id="toast" class="hidden"></div>
+
+<script>
+'use strict';
+// ---- tiny helpers: every piece of game data is put in the page as text, never as HTML
+const $ = (id) => document.getElementById(id);
+function el(tag, props, ...kids) {
+  const e = document.createElement(tag);
+  for (const [k, v] of Object.entries(props || {})) { if (k === 'class') e.className = v; else if (k.startsWith('on')) e[k] = v; else if (k === 'text') e.textContent = v; else if (v !== undefined && v !== false) e.setAttribute(k, v); }
+  for (const kid of kids.flat(Infinity)) if (kid !== null && kid !== undefined && kid !== false) e.append(kid.nodeType ? kid : document.createTextNode(String(kid)));
+  return e;
+}
+const fmt = (n) => Number(n || 0).toLocaleString('en-US');
+const when = (ts) => { const d = new Date(ts); return d.toLocaleDateString('th-TH', { day: '2-digit', month: 'short' }) + ' ' + d.toLocaleTimeString('th-TH', { hour12: false }); };
+const dur = (s) => (s >= 86400 ? Math.floor(s / 86400) + ' วัน ' : '') + Math.floor((s % 86400) / 3600) + ' ชม. ' + Math.floor((s % 3600) / 60) + ' นาที';
+let toastT;
+function toast(text, err) { const t = $('toast'); t.textContent = text; t.className = err ? 'err' : ''; clearTimeout(toastT); toastT = setTimeout(() => t.classList.add('hidden'), err ? 6000 : 3000); }
+
+let token = sessionStorage.getItem('lt.admin') || '', me = null, items = {}, tab = 'overview', curPlayer = '';
+async function api(name, body) {
+  const r = await fetch('/admin/api/' + name, { method: 'POST', headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: 'Bearer ' + token } : {}) }, body: JSON.stringify(body || {}) });
+  let d = {}; try { d = await r.json(); } catch { /* not json */ }
+  if (r.status === 401 && name !== 'login') { token = ''; sessionStorage.removeItem('lt.admin'); showLogin(); throw new Error(d.err || 'หมดเวลา'); }
+  if (!r.ok) throw new Error(d.err || ('ผิดพลาด ' + r.status));
+  return d;
+}
+// run an action, tell the result, then reload the current view
+async function act(name, body, okText, sure) {
+  if (sure && !confirm(sure)) return;
+  try { const d = await api(name, body); toast(okText ? (typeof okText === 'function' ? okText(d) : okText) : 'เรียบร้อย'); await show(tab); return d; } catch (e) { toast(e.message, true); }
+}
+const isAdmin = () => me && me.role === 'admin';
+const itemName = (id) => (items[id] ? items[id].icon + ' ' + items[id].name : id);
+
+// ---- login
+function showLogin() { $('app').classList.add('hidden'); $('login').classList.remove('hidden'); }
+$('loginForm').onsubmit = async (e) => {
+  e.preventDefault(); $('lErr').textContent = '';
+  try {
+    const d = await api('login', { name: $('lName').value, pass: $('lPass').value, key: $('lKey').value });
+    token = d.token; sessionStorage.setItem('lt.admin', token); $('lPass').value = ''; $('lKey').value = '';
+    start();
+  } catch (err) { $('lErr').textContent = err.message; }
+};
+$('logout').onclick = async () => { try { await api('logout'); } catch { /* already out */ } token = ''; sessionStorage.removeItem('lt.admin'); showLogin(); };
+$('refresh').onclick = () => show(tab);
+
+const TABS = [['overview', '📊 ภาพรวม'], ['players', '👥 ผู้เล่น'], ['events', '🎉 กิจกรรม'], ['logs', '📜 Log'], ['alerts', '🚨 แจ้งเตือน']];
+async function start() {
+  try {
+    const o = await api('overview'); me = o.me;
+    items = Object.fromEntries((await api('items')).items.map((i) => [i.id, i]));
+    $('login').classList.add('hidden'); $('app').classList.remove('hidden');
+    $('me').textContent = `${me.name} · ${me.role === 'admin' ? 'Admin (สิทธิ์เต็ม)' : 'ผู้ช่วยดูแล (ดู/ปิดแชต/แบน)'}`;
+    show('overview', o);
+  } catch { showLogin(); }
+}
+function drawNav(alerts) {
+  $('nav').replaceChildren(...TABS.map(([id, label]) => el('button', { class: tab === id ? 'on' : '', onclick: () => show(id) }, label, id === 'alerts' && alerts ? el('span', { class: 'badge', text: alerts }) : null)));
+}
+let navAlerts = 0;
+async function show(id, pre) {
+  tab = id; drawNav(navAlerts);
+  const v = $('view');
+  try { await VIEWS[id](v, pre); } catch (e) { toast(e.message, true); }
+  drawNav(navAlerts);
+}
+
+// ---- labels
+const SRC = { mob: 'ล่ามอนสเตอร์', quest: 'เควส', mission: 'ภารกิจรายวัน', dex: 'รางวัล Kin Dex', worldboss: 'บอสโลก', npc_sell: 'ขายให้ร้าน NPC', npc_buy: 'ซื้อจากร้าน NPC', enhance: 'ค่าตีบวก',
+  vendor_buy: 'ซื้อจากแผงผู้เล่น', vendor_take: 'เก็บรายได้แผง', trade: 'เทรด', guild: 'ตั้งกิลด์', bag: 'ขยายกระเป๋า', job_switch: 'สลับสายอาชีพ', stat_reset: 'รีเซ็ตสเตตัส', login_reward: 'รางวัลล็อกอิน',
+  gm: 'คำสั่ง GM ในเกม', admin: 'Admin Panel', admin_all: 'แจกทั้งเซิร์ฟ', admin_take: 'Admin ยึดคืน', gather: 'เก็บวัตถุดิบ', craft: 'คราฟต์', event: 'แลกของอีเวนต์', other: 'อื่นๆ' };
+const src = (k) => SRC[k] || k;
+const KIND = { login: 'เข้าเกม', logout: 'ออกเกม', register: 'สมัครบัญชี', login_fail: 'รหัสผิด', gold: 'ทอง', item: 'ไอเทม', farm: 'ฟาร์ม', trade: 'เทรด', enhance: 'ตีบวก', capture: 'จับ Kin', discard: 'ทิ้งของ',
+  vendor_open: 'เปิดแผง', vendor_buy: 'ซื้อจากแผง', vendor_close: 'ปิดแผง', guild_create: 'ตั้งกิลด์', gm: 'คำสั่ง GM', ban: 'แบน (GM)', admin: 'Admin', admin_login: 'Admin เข้าระบบ', admin_login_fail: 'Admin เข้าไม่สำเร็จ' };
+const ACT = { kick: 'เชิญออก', mute: 'ปิดแชต', unmute: 'เปิดแชต', ban: 'แบน', unban: 'ปลดแบน', unstuck: 'ย้ายกลับหมู่บ้าน', announce: 'ประกาศ', giveItem: 'มอบไอเทม', takeItem: 'ยึดไอเทม', gold: 'ปรับทอง',
+  setPass: 'ตั้งรหัสผ่านใหม่', event: 'เปิด/ปิดอีเวนต์', worldBoss: 'เรียกบอสโลก', rates: 'ตั้งโบนัส', giveAll: 'แจกของทั้งเซิร์ฟ', alertClose: 'ปิดเรื่องแจ้งเตือน' };
+const offer = (o) => [o.gold ? fmt(o.gold) + ' ทอง' : '', ...(o.items || []).map((e) => `${itemName(e.id)}${e.p ? ' +' + e.p : ''} ×${e.n}`)].filter(Boolean).join(', ') || 'ไม่มี';
+function describe(r) {
+  const d = r.data || {}, sign = (n) => el('b', { class: n >= 0 ? 'plus' : 'minus', text: (n >= 0 ? '+' : '') + fmt(n) });
+  switch (r.kind) {
+    case 'gold': return [sign(r.amount), ' ทอง · ', src(d.src), r.item ? ` · ${itemName(r.item)}${d.n ? ' ×' + d.n : ''}` : '', d.bal !== undefined ? ` · คงเหลือ ${fmt(d.bal)}` : '', d.offline ? ' (ออฟไลน์)' : ''];
+    case 'item': return [sign(r.amount), ' ', itemName(r.item), d.p ? ' +' + d.p : '', ' · ', src(d.src), d.offline ? ' (ออฟไลน์)' : ''];
+    case 'farm': return [`ล่า ${fmt(d.kills)} ตัวใน ${d.mins} นาที · `, sign(r.amount), ' ทอง', Object.keys(d.items || {}).length ? ' · ' + Object.entries(d.items).map(([k, n]) => `${itemName(k)} ×${n}`).join(', ') : '', d.map ? ` · ${d.map}` : ''];
+    case 'trade': return [`ให้: ${offer(d.gave || {})} ⇄ ได้: ${offer(d.got || {})}`];
+    case 'enhance': return [`${r.item} +${d.from} → +${d.to} `, el('span', { class: 'tag ' + (d.ok ? 'ok' : 'bad'), text: d.ok ? 'สำเร็จ' : 'ล้มเหลว' }), d.gold ? ` · ใช้ ${fmt(d.gold)} ทอง ${d.stones} หิน` : ''];
+    case 'capture': return [`จับ ${r.item}${d.star ? ' 🌟' : ''}`];
+    case 'discard': return [`ทิ้ง ${itemName(r.item)}${d.p ? ' +' + d.p : ''} ×${-r.amount}`];
+    case 'login': return [`อุปกรณ์ #${d.device} · Lv ${d.lvl}`];
+    case 'logout': return [`Lv ${d.lvl} · ทอง ${fmt(d.gold)}`];
+    case 'register': return [`อุปกรณ์ #${d.device} · ${d.race} ${d.job}`];
+    case 'login_fail': case 'admin_login_fail': return [`อุปกรณ์ #${d.device}`];
+    case 'admin_login': return [`สิทธิ์ ${d.role} · อุปกรณ์ #${d.device}`];
+    case 'vendor_buy': return [`${itemName(d.id)} ×${d.n} ราคา ${fmt(d.cost)} ทอง`];
+    case 'vendor_open': return [`วางขาย ${(d.items || []).length} รายการ`];
+    case 'vendor_close': return [`รายได้ ${fmt(d.earnings)} ทอง`];
+    case 'gm': return [`/${d.cmd} ${(d.args || []).join(' ')}`];
+    case 'admin': { const { act: a, role, name, ...rest } = d; return [el('b', { text: ACT[a] || a }), ' ', Object.entries(rest).map(([k, v]) => `${k}=${k === 'id' ? itemName(v) : v}`).join(' · ')]; }
+    default: return [JSON.stringify(d)];
+  }
+}
+function logTable(rows, onWho) {
+  if (!rows.length) return el('p', { class: 'dim', text: 'ไม่มีรายการ' });
+  const who = (k) => (k ? el('button', { class: 'link', text: k, onclick: () => onWho(k) }) : '');
+  return el('div', { class: 'scroll' }, el('table', {}, el('thead', {}, el('tr', {}, ['#', 'เวลา', 'ประเภท', 'บัญชี', 'เกี่ยวข้อง', 'รายละเอียด'].map((h) => el('th', { text: h })))),
+    el('tbody', {}, rows.map((r) => el('tr', {}, el('td', { class: 'dim small', text: r.id }), el('td', { class: 'small', style: 'white-space:nowrap', text: when(r.ts) }),
+      el('td', {}, el('span', { class: 'tag ' + (r.kind.startsWith('admin') || r.kind === 'gm' ? 'warn' : r.kind.includes('fail') ? 'bad' : ''), text: KIND[r.kind] || r.kind })),
+      el('td', {}, who(r.actor)), el('td', {}, who(r.target)), el('td', {}, describe(r)))))));
+}
+const openPlayer = (k) => { curPlayer = k; show('players'); };
+
+// ---- views
+const VIEWS = {
+  async overview(v, pre) {
+    const o = pre || await api('overview'); navAlerts = o.alerts;
+    const today = new Date().toISOString().slice(0, 10);
+    const days = [...new Set(o.econ.map((e) => e.day))];
+    const econDay = (day) => { const rows = o.econ.filter((e) => e.day === day); return { rows, inn: rows.filter((e) => e.amount > 0).reduce((a, e) => a + e.amount, 0), out: rows.filter((e) => e.amount < 0).reduce((a, e) => a + e.amount, 0) }; };
+    const t = econDay(today);
+    v.replaceChildren(
+      el('div', { class: 'stats' },
+        el('div', { class: 'stat' }, el('b', { text: o.online }), el('span', { text: 'ออนไลน์ตอนนี้' })),
+        el('div', { class: 'stat' }, el('b', { text: fmt(o.accounts) }), el('span', { text: 'บัญชีทั้งหมด' })),
+        el('div', { class: 'stat' }, el('b', { text: fmt(o.totalGold) }), el('span', { text: 'ทองรวมในเกม (ที่บันทึกแล้ว)' })),
+        el('div', { class: 'stat' }, el('b', { class: o.alerts ? 'minus' : '', text: o.alerts }), el('span', { text: 'แจ้งเตือนที่ยังไม่ตรวจ' })),
+        el('div', { class: 'stat' }, el('b', { class: 'small', style: 'font-size:15px', text: dur(o.uptime) }), el('span', { text: 'เซิร์ฟเวอร์เปิดมาแล้ว · build ' + o.build })),
+        el('div', { class: 'stat' }, el('b', { class: o.errors.length ? 'minus' : 'plus', text: o.errors.length }), el('span', { text: 'error ล่าสุดของเซิร์ฟเวอร์' }))),
+      el('div', { class: 'cols' },
+        el('div', { class: 'card' }, el('h2', { text: `👥 ผู้เล่นออนไลน์ (${o.players.length})` }),
+          o.players.length ? el('div', { class: 'scroll' }, el('table', {}, el('thead', {}, el('tr', {}, ['ชื่อ', 'Lv', 'อาชีพ', 'แผนที่', 'ทอง', 'เครือข่าย'].map((h) => el('th', { text: h })))),
+            el('tbody', {}, o.players.map((p) => el('tr', { class: 'click', onclick: () => openPlayer(p.key) }, el('td', { text: p.name }), el('td', { text: p.lvl }), el('td', { text: p.job }), el('td', { text: p.map }), el('td', { class: 'num', text: fmt(p.gold) }), el('td', { class: 'dim small', text: '#' + p.device })))))) : el('p', { class: 'dim', text: 'ยังไม่มีใครออนไลน์' })),
+        el('div', { class: 'card' }, el('h2', { text: '💰 เศรษฐกิจวันนี้ (ทองเข้า–ออกระบบ)' }),
+          el('p', {}, 'เข้า ', el('b', { class: 'plus', text: '+' + fmt(t.inn) }), ' · ออก ', el('b', { class: 'minus', text: fmt(t.out) }), ' · สุทธิ ', el('b', { text: fmt(t.inn + t.out) })),
+          t.rows.length ? el('table', {}, el('thead', {}, el('tr', {}, el('th', { text: 'แหล่ง' }), el('th', { class: 'num', text: 'ทอง' }), el('th', { class: 'num', text: 'ครั้ง' }))),
+            el('tbody', {}, t.rows.sort((a, b) => b.amount - a.amount).map((e) => el('tr', {}, el('td', { text: src(e.src) }), el('td', { class: 'num ' + (e.amount >= 0 ? 'plus' : 'minus'), text: (e.amount > 0 ? '+' : '') + fmt(e.amount) }), el('td', { class: 'num dim', text: fmt(e.n) }))))) : el('p', { class: 'dim', text: 'วันนี้ยังไม่มีรายการ' }),
+          days.length > 1 ? el('p', { class: 'small dim', text: 'ย้อนหลัง: ' + days.filter((d) => d !== today).map((d) => { const x = econDay(d); return `${d} เข้า +${fmt(x.inn)} ออก ${fmt(x.out)}`; }).join(' · ') }) : null,
+          el('p', { class: 'note', text: 'ถ้าทองเข้ามากกว่าออกต่อเนื่องหลายวัน เงินในเกมจะเฟ้อ ควรเพิ่มทางใช้ทอง (ค่าตีบวก, ขยายกระเป๋า, ค่าธรรมเนียม)' })),
+        el('div', { class: 'card' }, el('h2', { text: '🏆 ถือทองมากที่สุด' }), el('table', {}, el('tbody', {}, o.richest.map((r) => el('tr', { class: 'click', onclick: () => openPlayer(r.name.toLowerCase()) }, el('td', { text: r.name }), el('td', { class: 'dim', text: 'Lv ' + r.lvl }), el('td', { class: 'num', text: fmt(r.gold) })))))),
+        el('div', { class: 'card' }, el('h2', { text: '🔒 ระบบ' }),
+          el('p', { class: 'small' }, 'สำรองข้อมูลขึ้นคลาวด์: ', el('span', { class: 'tag ' + (o.cloud ? 'ok' : 'bad'), text: o.cloud ? 'เปิดอยู่' : 'ไม่ได้ตั้ง DATABASE_URL' })),
+          el('p', { class: 'small', text: `Log ที่เก็บ: ${fmt(o.audit.n)} รายการ (เก็บล่าสุดไม่เกิน ${fmt(o.audit.max)})` }),
+          el('p', { class: 'small' }, 'กุญแจกันแก้ Log (AUDIT_KEY): ', el('span', { class: 'tag ' + (o.audit.keyed ? 'ok' : 'warn'), text: o.audit.keyed ? 'ตั้งแล้ว' : 'ยังไม่ได้ตั้ง' })),
+          el('div', { class: 'row' }, el('button', { text: '🔍 ตรวจว่า Log ถูกแก้ไขหรือไม่', onclick: async (e) => { e.target.disabled = true; try { const r = await api('verify'); $('verifyOut').textContent = r.ok ? `✅ Log ครบถ้วน ${fmt(r.rows)} รายการ ไม่พบการแก้ไข` : `❌ พบความผิดปกติที่รายการ #${r.badId} (ตรวจผ่าน ${fmt(r.rows)} รายการก่อนหน้า)`; $('verifyOut').className = r.ok ? 'plus' : 'minus'; } catch (err) { toast(err.message, true); } e.target.disabled = false; } }), el('span', { id: 'verifyOut' })),
+          el('p', { class: 'small dim', text: `Admin: ${o.roles.admins.join(', ') || '-'} · ผู้ช่วยดูแล: ${o.roles.mods.join(', ') || '-'}` }),
+          o.errors.length ? el('div', {}, el('h3', { text: 'error ล่าสุด' }), o.errors.map((e) => el('p', { class: 'small minus', text: `${e.where || ''} ×${e.n || 1}: ${e.msg || JSON.stringify(e)}` }))) : null)));
+  },
+
+  async players(v) {
+    const box = el('input', { placeholder: 'ค้นหาชื่อบัญชี (เว้นว่าง = ล่าสุด)', style: 'flex:1', value: '' });
+    const list = el('div'), detail = el('div');
+    const search = async () => {
+      const d = await api('players', { q: box.value });
+      list.replaceChildren(d.list.length ? el('div', { class: 'scroll' }, el('table', {}, el('thead', {}, el('tr', {}, ['ชื่อ', 'สถานะ', 'Lv', 'อาชีพ', 'ทอง', 'เล่นล่าสุด'].map((h) => el('th', { text: h })))),
+        el('tbody', {}, d.list.map((r) => el('tr', { class: 'click', onclick: () => { curPlayer = r.key; load(); } }, el('td', { text: r.name }),
+          el('td', {}, r.online ? el('span', { class: 'tag ok', text: 'ออนไลน์' }) : null, r.banned_until > Date.now() ? el('span', { class: 'tag bad', text: 'ถูกแบน' }) : null),
+          el('td', { text: r.lvl ?? '-' }), el('td', { text: r.job ?? '-' }), el('td', { class: 'num', text: r.gold === null ? '-' : fmt(r.gold) }), el('td', { class: 'small dim', text: r.updated ? when(r.updated) : '-' })))))) : el('p', { class: 'dim', text: 'ไม่พบบัญชี' }));
+    };
+    const load = async () => {
+      if (!curPlayer) return detail.replaceChildren();
+      let d; try { d = await api('player', { name: curPlayer }); } catch (e) { toast(e.message, true); return detail.replaceChildren(); }
+      const c = d.char, banned = d.banned_until > Date.now();
+      const num = (ph, w = 90) => el('input', { type: 'number', placeholder: ph, style: `width:${w}px` });
+      const itemSel = () => el('select', { style: 'max-width:230px' }, Object.values(items).sort((a, b) => a.name.localeCompare(b.name)).map((i) => el('option', { value: i.id, text: `${i.icon} ${i.name}` })));
+      const gSel = itemSel(), gN = num('จำนวน', 80), gP = num('+', 60), tSel = itemSel(), tN = num('จำนวน', 80), tP = num('+', 60), gold = num('ทอง (ติดลบ = หัก)', 160), mins = num('นาที', 80), hours = num('ชั่วโมง (0 = ถาวร)', 150), pass = el('input', { type: 'text', placeholder: 'รหัสผ่านใหม่ (6 ตัวขึ้นไป)', autocomplete: 'off' });
+      const a = (name, body, ok, sure) => act(name, { name: d.key, ...body }, ok, sure);
+      detail.replaceChildren(el('div', { class: 'card' },
+        el('h2', {}, `👤 ${d.name} `, d.online ? el('span', { class: 'tag ok', text: 'ออนไลน์' }) : el('span', { class: 'tag', text: 'ออฟไลน์' }), ' ', banned ? el('span', { class: 'tag bad', text: 'ถูกแบนถึง ' + (d.banned_until - Date.now() > 50 * 365 * 86400000 ? 'ถาวร' : when(d.banned_until)) }) : null, ' ', d.role ? el('span', { class: 'tag warn', text: d.role === 'admin' ? 'Admin' : 'ผู้ช่วยดูแล' }) : null),
+        el('p', { class: 'small dim', text: `สมัครเมื่อ ${when(d.created)} · เครือข่ายล่าสุด #${d.device || '-'}` }),
+        d.same.length ? el('p', { class: 'small' }, 'บัญชีอื่นที่เคยใช้เครือข่ายเดียวกัน: ', d.same.map((k, i) => [i ? ', ' : '', el('button', { class: 'link', text: k, onclick: () => { curPlayer = k; load(); } })]), el('span', { class: 'dim', text: ' (เน็ตมือถือ/ร้านเน็ตใช้เลขเดียวกันได้ ไม่ได้แปลว่าเป็นคนเดียวกัน)' })) : null,
+        c ? el('div', {},
+          el('div', { class: 'stats', style: 'margin-top:10px' },
+            el('div', { class: 'stat' }, el('b', { text: 'Lv ' + c.lvl }), el('span', { text: c.jobName + ' · ' + c.race })),
+            el('div', { class: 'stat' }, el('b', { text: fmt(c.gold) }), el('span', { text: 'ทอง' })),
+            el('div', { class: 'stat' }, el('b', { text: `${c.inv.length}/${c.bag}` }), el('span', { text: 'ช่องกระเป๋า' })),
+            el('div', { class: 'stat' }, el('b', { style: 'font-size:15px', text: c.map }), el('span', { text: `แผนที่ · เควสสำเร็จ ${c.quests} · กิลด์ ${c.guild || '-'}` }))),
+          el('h3', { text: 'สวมใส่' }), el('div', { class: 'inv' }, c.eq.length ? c.eq.map((e) => el('span', { text: `${e.slot}: ${e.name}${e.p ? ' +' + e.p : ''}` })) : el('span', { class: 'dim', text: 'ไม่มี' }), c.kin ? el('span', { text: `Kin: ${c.kin.sh ? '🌟 ' : ''}${c.kin.name} Lv ${c.kin.lvl} (+${c.kins} ในกล่อง)` }) : null),
+          el('h3', { text: 'กระเป๋า' }), el('div', { class: 'inv' }, c.inv.length ? c.inv.map((s) => el('span', { title: s.id, text: `${s.name}${s.p ? ' +' + s.p : ''} ×${s.n}` })) : el('span', { class: 'dim', text: 'ว่าง' })),
+          c.muteUntil > Date.now() ? el('p', { class: 'small minus', text: 'ถูกปิดแชตถึง ' + when(c.muteUntil) }) : null) : el('p', { class: 'dim', text: 'บัญชีนี้ยังไม่มีตัวละคร' }),
+        el('h3', { text: 'จัดการ' }),
+        el('div', { class: 'row' },
+          el('button', { text: '🚪 เชิญออก', disabled: !d.online, onclick: () => a('kick', {}, 'เชิญออกแล้ว') }),
+          el('button', { text: '🏠 ย้ายกลับหมู่บ้าน (ตัวละครติด)', onclick: () => a('unstuck', {}, 'ย้ายแล้ว') }),
+          mins, el('button', { text: '🔇 ปิดแชต', onclick: () => a('mute', { minutes: mins.value || 10 }, 'ปิดแชตแล้ว') }), el('button', { text: '🔊 เปิดแชต', onclick: () => a('unmute', {}, 'เปิดแชตแล้ว') })),
+        el('div', { class: 'row' }, hours,
+          el('button', { class: 'bad', text: '⛔ แบน', onclick: () => a('ban', { hours: hours.value || 0 }, 'แบนแล้ว', `แบน ${d.name} ${Number(hours.value) ? hours.value + ' ชั่วโมง' : 'ถาวร'}?`) }),
+          el('button', { text: 'ปลดแบน', disabled: !banned, onclick: () => a('unban', {}, 'ปลดแบนแล้ว') })),
+        isAdmin() ? el('div', {},
+          el('div', { class: 'row' }, el('label', { text: 'มอบไอเทม' }), gSel, gN, gP, el('button', { class: 'pri', text: '🎁 มอบ', onclick: () => a('giveItem', { id: gSel.value, n: gN.value || 1, plus: gP.value || 0 }, (r) => `มอบแล้ว ${r.got} ชิ้น${r.full ? ' (กระเป๋าเต็ม ได้ไม่ครบ)' : ''}`, `มอบ ${itemName(gSel.value)} ×${gN.value || 1} ให้ ${d.name}?`) })),
+          el('div', { class: 'row' }, el('label', { text: 'ยึดไอเทม' }), tSel, tN, tP, el('button', { class: 'bad', text: 'ยึดคืน', onclick: () => a('takeItem', { id: tSel.value, n: tN.value || 1, plus: tP.value || 0 }, 'ยึดคืนแล้ว', `ยึด ${itemName(tSel.value)} ×${tN.value || 1} จาก ${d.name}?`) })),
+          el('div', { class: 'row' }, el('label', { text: 'ปรับทอง' }), gold, el('button', { class: 'pri', text: 'ปรับ', onclick: () => a('gold', { amount: gold.value }, (r) => `คงเหลือ ${fmt(r.bal)} ทอง`, `ปรับทองของ ${d.name} ${gold.value}?`) })),
+          el('div', { class: 'row' }, el('label', { text: 'รหัสผ่าน' }), pass, el('button', { text: 'ตั้งรหัสใหม่', onclick: () => a('setPass', { pass: pass.value }, 'เปลี่ยนรหัสผ่านแล้ว', `ตั้งรหัสผ่านใหม่ให้ ${d.name}? ผู้เล่นจะถูกตัดออกจากเกม`) }))) : el('p', { class: 'note', text: 'การมอบ/ยึดไอเทม ปรับทอง และตั้งรหัสผ่าน ทำได้เฉพาะ Admin' }),
+        d.alerts.length ? el('div', {}, el('h3', { text: '🚨 แจ้งเตือนของบัญชีนี้' }), d.alerts.map((x) => el('p', { class: 'small', text: `${when(x.ts)} · ${x.text} ${x.status === 'open' ? '(ยังไม่ตรวจ)' : '(ตรวจแล้ว: ' + (x.note || '-') + ')'}` }))) : null,
+        el('h3', {}, 'ประวัติล่าสุด ', el('button', { class: 'link', text: 'ดูทั้งหมดในหน้า Log', onclick: () => { logFilter.who = d.key; show('logs'); } })),
+        logTable(d.logs, (k) => { curPlayer = k; load(); })));
+    };
+    v.replaceChildren(el('div', { class: 'card' }, el('h2', { text: '👥 ผู้เล่น' }), el('form', { class: 'row', onsubmit: (e) => { e.preventDefault(); search(); } }, box, el('button', { class: 'pri', text: 'ค้นหา' })), list), detail);
+    await search(); await load();
+  },
+
+  async events(v) {
+    const o = await api('overview'); navAlerts = o.alerts;
+    const text = el('input', { placeholder: 'ข้อความประกาศถึงทุกคนในเกม', style: 'flex:1', maxlength: 200 });
+    const rx = (val) => el('select', {}, [1, 1.5, 2, 3, 5].map((n) => el('option', { value: n, text: '×' + n, selected: n === val })));
+    const exp = rx(2), gold = rx(1), drop = rx(1), mins = el('input', { type: 'number', value: 60, style: 'width:90px' });
+    const sel = el('select', { style: 'max-width:240px' }, Object.values(items).sort((a, b) => a.name.localeCompare(b.name)).map((i) => el('option', { value: i.id, text: `${i.icon} ${i.name}`, selected: i.id === 'hp_potion' }))), n = el('input', { type: 'number', value: 1, style: 'width:80px' });
+    const adminOnly = !isAdmin();
+    v.replaceChildren(
+      el('div', { class: 'card' }, el('h2', { text: '📢 ประกาศ' }), el('form', { class: 'row', onsubmit: (e) => { e.preventDefault(); act('announce', { text: text.value }, 'ประกาศแล้ว'); } }, text, el('button', { class: 'pri', text: 'ส่งประกาศ' }))),
+      el('p', { class: adminOnly ? 'note' : 'hidden', text: 'เมนูด้านล่างใช้ได้เฉพาะ Admin' }),
+      el('div', { class: 'cols' },
+        el('div', { class: 'card' }, el('h2', { text: '🎉 โบนัส EXP / ทอง / ดรอป' }),
+          el('p', { class: 'small' }, 'ตอนนี้: ', o.rates.until ? el('b', { class: 'plus', text: `EXP ×${o.rates.exp} · ทอง ×${o.rates.gold} · ดรอป ×${o.rates.drop} ถึง ${when(o.rates.until)}` }) : el('span', { class: 'dim', text: 'ไม่มีโบนัส' })),
+          el('div', { class: 'row' }, el('label', { text: 'EXP' }), exp, el('label', { text: 'ทอง' }), gold, el('label', { text: 'ดรอป' }), drop, el('label', { text: 'นาน (นาที)' }), mins),
+          el('div', { class: 'row' }, el('button', { class: 'pri', text: 'เริ่มโบนัส', disabled: adminOnly, onclick: () => act('rates', { exp: exp.value, gold: gold.value, drop: drop.value, minutes: mins.value }, 'เริ่มโบนัสแล้ว', `เริ่มโบนัส ${mins.value} นาที?`) }),
+            el('button', { text: 'หยุดโบนัส', disabled: adminOnly || !o.rates.until, onclick: () => act('rates', { minutes: 0 }, 'หยุดโบนัสแล้ว') })),
+          el('p', { class: 'note', text: 'โบนัสจะหายเมื่อเซิร์ฟเวอร์รีสตาร์ท (เช่นตอนอัปแพตช์) ต้องเปิดใหม่' })),
+        el('div', { class: 'card' }, el('h2', { text: '🏮 อีเวนต์ในเกม' }),
+          o.events.map((e) => el('div', { class: 'row' }, el('b', { text: e.name }), el('span', { class: 'tag ' + (e.on ? 'ok' : ''), text: e.on ? 'เปิดอยู่' : 'ปิด' }), e.forced !== undefined && e.forced !== null ? el('span', { class: 'dim small', text: '(สั่งด้วยมือ)' }) : el('span', { class: 'dim small', text: '(ตามปฏิทิน)' }),
+            el('button', { text: 'เปิด', disabled: adminOnly, onclick: () => act('event', { id: e.id, on: true }, 'เปิดอีเวนต์แล้ว') }), el('button', { text: 'ปิด', disabled: adminOnly, onclick: () => act('event', { id: e.id, on: false }, 'ปิดอีเวนต์แล้ว') }), el('button', { text: 'ตามปฏิทิน', disabled: adminOnly, onclick: () => act('event', { id: e.id, on: null }, 'กลับไปตามปฏิทิน') }))),
+          el('h3', { text: '🌕 บอสโลก' }),
+          el('div', { class: 'row' }, el('span', { class: 'small', text: o.wb.alive ? 'Moonfall Titan อยู่ในแผนที่ตอนนี้' : 'รอบถัดไป ' + when(o.wb.at) }), el('button', { text: 'เรียกบอสโลกเดี๋ยวนี้', disabled: adminOnly || !!o.wb.alive, onclick: () => act('worldBoss', {}, 'เรียกบอสโลกแล้ว', 'เรียก Moonfall Titan ตอนนี้?') }))),
+        el('div', { class: 'card' }, el('h2', { text: '🎁 แจกของให้ทุกคนที่ออนไลน์' }),
+          el('div', { class: 'row' }, sel, n, el('button', { class: 'pri', text: 'แจก', disabled: adminOnly, onclick: () => act('giveAll', { id: sel.value, n: n.value }, (r) => `แจกแล้ว ${r.players} คน`, `แจก ${itemName(sel.value)} ×${n.value} ให้ทุกคนที่ออนไลน์ (${o.online} คน)?`) })),
+          el('p', { class: 'note', text: 'ได้เฉพาะคนที่ออนไลน์และกระเป๋าไม่เต็ม ทุกการแจกถูกบันทึกใน Log พร้อมชื่อผู้แจก' }))));
+  },
+
+  async logs(v) {
+    const kinds = ['', ...Object.keys(KIND)];
+    const kind = el('select', {}, kinds.map((k) => el('option', { value: k, text: k ? KIND[k] : 'ทุกประเภท', selected: k === (logFilter.kind || '') })));
+    const who = el('input', { placeholder: 'ชื่อบัญชี', value: logFilter.who || '', style: 'width:150px' });
+    const item = el('input', { placeholder: 'รหัสไอเทม เช่น upgrade_stone', value: logFilter.item || '', style: 'width:220px', list: 'itemIds' });
+    const out = el('div'); let rows = [];
+    const load = async (more) => {
+      Object.assign(logFilter, { kind: kind.value, who: who.value.trim().toLowerCase(), item: item.value.trim() });
+      const d = await api('logs', { ...logFilter, limit: 100, before: more && rows.length ? rows[rows.length - 1].id : 0 });
+      rows = more ? rows.concat(d.rows) : d.rows;
+      out.replaceChildren(logTable(rows, (k) => { who.value = k; load(); }), el('div', { class: d.rows.length === 100 ? 'row' : 'hidden' }, el('button', { text: 'โหลดเพิ่ม', onclick: () => load(true) })));
+    };
+    v.replaceChildren(el('datalist', { id: 'itemIds' }, Object.keys(items).map((id) => el('option', { value: id }))),
+      el('div', { class: 'card' }, el('h2', { text: '📜 ประวัติการทำรายการ (Log)' }),
+        el('form', { class: 'row', onsubmit: (e) => { e.preventDefault(); load(); } }, kind, who, item, el('button', { class: 'pri', text: 'กรอง' }), el('button', { type: 'button', text: 'ล้าง', onclick: () => { kind.value = ''; who.value = ''; item.value = ''; load(); } })),
+        el('p', { class: 'note', text: 'ของดรอปทั่วไปและทองจากมอนสเตอร์ถูกรวมเป็นรายการ "ฟาร์ม" ทุก 5 นาทีต่อผู้เล่น ส่วนอุปกรณ์ ของแพง เทรด ตีบวก และทุกการกระทำของผู้ดูแลบันทึกแยกทีละรายการ Log แก้ไขหรือลบผ่านหน้านี้ไม่ได้' }), out));
+    await load();
+  },
+
+  async alerts(v) {
+    const status = el('select', {}, el('option', { value: 'open', text: 'ยังไม่ตรวจ' }), el('option', { value: 'closed', text: 'ตรวจแล้ว' }));
+    const out = el('div');
+    const load = async () => {
+      const d = await api('alerts', { status: status.value });
+      if (status.value === 'open') navAlerts = d.list.length;
+      out.replaceChildren(...(d.list.length ? d.list.map((x) => {
+        const note = el('input', { placeholder: 'บันทึกผลการตรวจ เช่น "เล่นปกติ" หรือ "ใช้บั๊ก แก้แล้ว"', style: 'flex:1' });
+        const names = x.actor.includes('~') ? x.actor.split('~') : [x.actor];
+        return el('div', { class: 'alert s' + x.sev }, el('div', {}, el('b', { text: x.text })),
+          el('div', { class: 'small dim', text: `${when(x.ts)} · ${x.kind}` + (x.status === 'closed' ? ` · ตรวจโดย ${x.by}: ${x.note || '-'}` : '') }),
+          el('div', { class: 'row' }, names.filter((k) => /^[^#]/.test(k) && !/^[0-9a-f]{10}$/.test(k)).map((k) => el('button', { text: '👤 ดู ' + k, onclick: () => openPlayer(k) })),
+            x.status === 'open' ? [note, el('button', { class: 'pri', text: 'ปิดเรื่อง', onclick: async () => { try { await api('alertClose', { id: x.id, note: note.value }); toast('ปิดเรื่องแล้ว'); load(); drawNav(navAlerts); } catch (e) { toast(e.message, true); } } })] : null));
+      }) : [el('p', { class: 'dim', text: status.value === 'open' ? 'ไม่มีแจ้งเตือนค้างตรวจ 🎉' : 'ยังไม่มีรายการ' })]));
+      drawNav(navAlerts);
+    };
+    status.onchange = load;
+    v.replaceChildren(el('div', { class: 'card' }, el('h2', { text: '🚨 แจ้งเตือนความผิดปกติ' }), el('div', { class: 'row' }, status),
+      el('p', { class: 'note', text: 'ระบบแค่ชี้ให้ไปดู ไม่ได้ตัดสินว่าใครโกงและไม่ลงโทษใครเอง กดดูผู้เล่นเพื่อเปิดประวัติย้อนหลังก่อนตัดสินใจ' }), out));
+    await load();
+  },
+};
+const logFilter = {};
+if (token) start(); else showLogin();
+</script>
+</body>
+</html>

@@ -74,6 +74,11 @@ export function openDb(dir) {
         gold=excluded.gold, map=excluded.map, x=excluded.x, y=excluded.y, hp=excluded.hp, mp=excluded.mp,
         inv=excluded.inv, eq=excluded.eq, kin=excluded.kin, extra=excluded.extra, updated=excluded.updated`),
     ban: db.prepare('UPDATE accounts SET banned_until = ? WHERE key = ?'),
+    setPass: db.prepare('UPDATE accounts SET salt = ?, hash = ? WHERE key = ?'),
+    search: db.prepare(`SELECT a.key, a.name, a.created, a.banned_until, c.lvl, c.job, c.gold, c.map, c.updated FROM accounts a
+      LEFT JOIN characters c ON c.account = a.key WHERE a.key LIKE ? ESCAPE '\\' ORDER BY c.updated DESC LIMIT ?`),
+    counts: db.prepare('SELECT (SELECT COUNT(*) FROM accounts) AS accounts, (SELECT COALESCE(SUM(gold), 0) FROM characters) AS totalGold'),
+    richest: db.prepare('SELECT a.name, c.lvl, c.gold FROM characters c JOIN accounts a ON a.key = c.account ORDER BY c.gold DESC LIMIT ?'),
     getGuild: db.prepare('SELECT * FROM guilds WHERE name = ? COLLATE NOCASE'),
     addGuild: db.prepare('INSERT INTO guilds (name, leader, created) VALUES (?, ?, ?)'),
     delGuild: db.prepare('DELETE FROM guilds WHERE name = ?'),
@@ -113,6 +118,10 @@ export function openDb(dir) {
       try { const r = fn(); db.exec('COMMIT'); return r; } catch (e) { db.exec('ROLLBACK'); throw e; }
     },
     ban: (key, until) => q.ban.run(until, key),
+    setPass: (key, salt, hash) => q.setPass.run(salt, hash, key),
+    searchAccounts: (text, n = 50) => q.search.all('%' + String(text).replace(/[\\%_]/g, (ch) => '\\' + ch) + '%', n),
+    counts: () => q.counts.get(),
+    richest: (n = 10) => q.richest.all(n),
     getGuild: (name) => q.getGuild.get(name) || null,
     createGuild: (name, leader) => q.addGuild.run(name, leader, Date.now()),
     deleteGuild: (name) => q.delGuild.run(name),
