@@ -185,6 +185,8 @@ function onMsg(m) {
     case 'craft': closeDialog(); openWin('craft'); break;
     case 'runes': closeDialog(); openWin('runes'); break;
     case 'runed': sfx('quest'); break;
+    case 'bank': closeDialog(); openWin('bank', m); break;
+    case 'bosses': if (winKind() === 'bosses') openWin('bosses', m); break;
     case 'vsetup': closeWindows(); openWin('vsetup'); break;
     case 'vshop': closeDialog(); onWin('vshop', m); break;
     case 'rank': if (winKind() === 'rank') openWin('rank', m); break;
@@ -265,7 +267,7 @@ function onSnap(s) {
   // lowest observed (arrival - server time), allowed to creep up slowly so clock drift can't freeze motion
   const est = nowL - ts;
   clockOff = clockOff === null || est < clockOff ? est : clockOff + Math.min(2, (est - clockOff) * 0.02);
-  syncEnt(players, s.p, ['x', 'y', 'd', 'hp', 'mh', 'mv', 'dead', 'l', 'n', 'r', 'j', 'w', 'a', 'b', 'tr', 'g', 'cs', 'dl', 'ln', 'pt', 'ga', 'wl', 'wp', 'al', 'lk', 'du'], ts);
+  syncEnt(players, s.p, ['x', 'y', 'd', 'hp', 'mh', 'mv', 'dead', 'l', 'n', 'r', 'j', 'w', 'a', 'b', 'tr', 'g', 'cs', 'dl', 'ln', 'pt', 'ga', 'wl', 'wp', 'al', 'lk', 'du', 'rb'], ts);
   syncEnt(mobs, s.m, ['x', 'y', 'd', 'hp', 'mh', 'k', 'sl', 'sh', 'ow'], ts);
   for (const f of s.fx) onFx(f);
   me = s.me;
@@ -461,7 +463,7 @@ function updateHud() {
   if (!me) return;
   const p = players.get(myId);
   $('sName').textContent = p ? p.n : '';
-  $('sLvl').textContent = `Lv ${me.lvl} ${(myJobNames && myJobNames[(me.tier || 1) - 1]) || (p ? JOB_LOOK[p.j].label : '')}`;
+  $('sLvl').textContent = `${me.rb ? '🌟' + me.rb + ' ' : ''}Lv ${me.lvl} ${(myJobNames && myJobNames[(me.tier || 1) - 1]) || (p ? JOB_LOOK[p.j].label : '')}`;
   $('bHp').style.width = (100 * me.hp / me.mh) + '%'; $('tHp').textContent = `HP ${me.hp}/${me.mh}`;
   $('bMp').style.width = (100 * me.mp / me.mm) + '%'; $('tMp').textContent = `MP ${me.mp}/${me.mm}`;
   $('bXp').style.width = (100 * me.exp / me.need) + '%';
@@ -908,7 +910,7 @@ function render(dt, t, now) {
         atk: p.atk && now - p.atk.t0 < p.atk.dur ? { p: (now - p.atk.t0) / p.atk.dur, c: p.atk.c, n: p.atk.n } : null, seed: p.seed, weapon: p.w, armor: p.a, aura: p.b, tier: p.tr, cos: p.cs, wl: p.wl, wp: p.wp, al: p.al, look: p.lk }, t);
       const mineP = players.get(myId);
       const ally = mineP && p.pt && p.pt === mineP.pt && p.id !== myId;
-      label(ctx, s.x, s.y - 74, `${p.n}  Lv${p.l}`, p.id === myId ? '#9fe0ff' : ally ? '#8aff9a' : '#ffffff');
+      label(ctx, s.x, s.y - 74, `${p.rb ? '🌟' + p.rb + ' ' : ''}${p.n}  Lv${p.l}`, p.id === myId ? '#9fe0ff' : ally ? '#8aff9a' : '#ffffff');
       if (p.g) label(ctx, s.x, s.y - 86, `«${p.g}»`, '#ffb86b');
       if (p.ga) { ctx.font = '14px sans-serif'; ctx.textAlign = 'center'; ctx.fillText('✨', s.x + 14, s.y - 52 + Math.sin(t * 8) * 3); }
       if (p.id !== myId) hpBar(ctx, s.x, s.y - 68, p.hp / p.mh, '#7dff8a');

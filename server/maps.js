@@ -59,6 +59,8 @@ function makeTown() {
         text: 'Welcome, traveller! I heal the weary, sell potions and Kin Eggs, and my airship flies to your own Sky Isle.' },
       { id: 'n3', name: 'Smith Garo', kind: 'shop', roles: ['shop', 'craft', 'rune'], shop: 'smith', x: 12.5, y: 19.5, look: { job: 'swordsman', hair: '#c2602a', body: '#5a4a3a' },
         text: 'Hah! Weapons, armor, crafting, enhancing and runes — everything made of metal or stone goes through me. I buy your loot too.' },
+      { id: 'n8', name: 'Keeper Nori', kind: 'bank', roles: ['bank'], x: 12.5, y: 16.5, look: { job: 'cleric', hair: '#3a5a8a', body: '#2f6f6a' },
+        text: 'ฝากของไว้กับฉันได้ คลังของคุณปลอดภัยเสมอ · I keep your things safe in storage.' },
       { id: 'n6', name: 'Master Kael', kind: 'job', roles: ['job'], x: 16.5, y: 11.5, look: { job: 'swordsman', hair: '#f0f0f0', body: '#7a2a3a' },
         text: 'Strength is not just levels. Prove yourself and I will guide you to the next path of your job.' },
     ],

@@ -291,3 +291,10 @@ body.duel-on #tip { display: none; }
 .toggle { display: flex; align-items: center; gap: 8px; font-size: 12px; margin: 4px 0; }
 .toggle button { min-width: 54px; padding: 4px 8px; border-radius: 12px; border: 1px solid rgba(255,255,255,.3); background: rgba(255,255,255,.1); color: #fff; font-size: 12px; }
 .toggle button.on { background: rgba(125,255,207,.35); border-color: #7dffcf; }
+
+.bossbox { border: 1px solid rgba(255,255,255,.15); border-radius: 12px; padding: 8px 10px; margin-bottom: 8px; background: rgba(0,0,0,.2); font-size: 13px; }
+.bossbox > small { opacity: .7; }
+.droprow { display: flex; flex-wrap: wrap; gap: 6px; padding: 3px 0; border-top: 1px solid rgba(255,255,255,.07); }
+.droprow span { flex: 1; } .droprow b { color: #ffd36b; } .droprow small { flex-basis: 100%; opacity: .7; font-size: 11px; }
+.droprow.relic span { color: #ff9df0; } .droprow.relic b { color: #ff9df0; }
+.runerow .nm { min-width: 0; } .runerow button { flex: none; white-space: nowrap; }

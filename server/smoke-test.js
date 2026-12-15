@@ -91,11 +91,11 @@ fs.writeFileSync(path.join(DATA_DIR, 'players.json'), JSON.stringify({
   raw.close();
 }
 const srv = spawn(process.execPath, ['--disable-warning=ExperimentalWarning', 'server/server.js'], {
-  env: { ...process.env, PORT, DATA_DIR, GM_NAMES: 'gmo,smithy,duela,kira,betty', MOD_NAMES: 'modsy', RELIC_RATE: '1000' }, stdio: ['ignore', 'pipe', 'inherit'],
+  env: { ...process.env, PORT, DATA_DIR, GM_NAMES: 'gmo,smithy,duela,kira,betty', MOD_NAMES: 'modsy', RELIC_RATE: '1000', EXP_RATE: '1' }, stdio: ['ignore', 'pipe', 'inherit'],
 });
 
 // ------------------------------------------------------------------ bot helpers
-const LISTEN = ['runes', 'enhanced', 'duel', 'quests', 'invite', 'trade', 'vsetup', 'vshop', 'rank', 'guild', 'daily', 'cast', 'dep', 'tile', 'job', 'craft', 'vendors', 'npcs', 'inspect', 'kins', 'junk', 'wb'];
+const LISTEN = ['bank', 'bosses', 'runes', 'enhanced', 'duel', 'quests', 'invite', 'trade', 'vsetup', 'vshop', 'rank', 'guild', 'daily', 'cast', 'dep', 'tile', 'job', 'craft', 'vendors', 'npcs', 'inspect', 'kins', 'junk', 'wb'];
 function bot(name, job, pass = 'secret1', race = 'sylvan') {
   return new Promise((resolve, reject) => {
     const ws = new WebSocket(`ws://localhost:${PORT}/ws`);
@@ -980,7 +980,7 @@ try {
     section('runes, auto-sell, merged villagers');
     const R = g4.welcome.runes;
     check(R && R.slots.length === 3 && R.fuse === 3 && g4.welcome.items.rune_atk_1.rune.k === 'atk' && g4.welcome.items.rune_exp_5, 'rune data is sent to the client');
-    check(g4.map.npcs.length === 3 && ['n1', 'n3', 'n6'].every((id) => g4.map.npcs.some((n) => n.id === id)), 'the village has three villagers');
+    check(g4.map.npcs.length === 4 && ['n1', 'n3', 'n6', 'n8'].every((id) => g4.map.npcs.some((n) => n.id === id)), 'the village has four villagers');
     await gm(g4, '/level 30');
     await gm(g4, '/give rune_atk_1 7'); await gm(g4, '/give rune_hp_1 1'); await gm(g4, '/give rune_atk_2 1');
     const slotOf = (b, id) => b.inv.findIndex((x) => x.id === id);
@@ -1050,9 +1050,59 @@ try {
     check(await wait(() => g4.chats.slice(ng).some((c) => /ช่วยชีวิตคุณไว้/.test(c.text)), 30000) && !g4.snap.me.dead, "Warden's Heart saves its wearer from a fatal hit");
     await gm(g4, '/tp town 14.5 14.5'); await wait(() => g4.map.id === 'town');
     await gm(g4, '/level 30'); await gm(g4, '/heal');
+    section('bag sorting, storage, boss drops, rebirth');
+    await gm(g4, '/give jelly_gel 120'); await gm(g4, '/give cap_spore 5'); await gm(g4, '/give iron_sword 1');
+    // split one stack by hand through storage later; first make sure sorting joins and orders
+    const before = g4.inv.length;
+    g4.send({ t: 'sortBag' });
+    await wait(() => g4.chats.some((c) => /จัดกระเป๋าแล้ว/.test(c.text)), 3000);
+    const types = g4.inv.map((s) => ({ use: 0, equip: 1, rune: 2, mat: 3 })[g4.welcome.items[s.id].type] ?? 4);
+    check(g4.inv.length <= before && types.every((t, i) => !i || types[i - 1] <= t) && count(g4, 'jelly_gel') >= 120, 'the bag is sorted by kind and nothing is lost');
+    g4.send({ t: 'bossInfo' });
+    check(await wait(() => g4.last.bosses, 3000) && g4.last.bosses.list.length === 6 && g4.last.bosses.list[0].type === 'gelatus' && g4.last.bosses.list[0].relic.id === 'relic_crown'
+      && g4.last.bosses.list[0].relic.c === 1 && g4.last.bosses.list.every((b) => b.map && b.drops.length), 'boss drop list names every boss, its map, drops and relic chance');
+    g4.send({ t: 'bank', a: 'in', i: slot(g4, 'jelly_gel'), n: 'all' });
+    check(await wait(() => g4.chats.some((c) => /Keeper Nori/.test(c.text)), 3000) && !g4.last.bank, 'storage needs Keeper Nori');
+    await gm(g4, '/tp town 13.5 16.5');
+    g4.send({ t: 'npc', id: 'n8' });
+    check(await wait(() => g4.dialogs.some((d) => d.nid === 'n8' && d.opts.some((o) => o.k === 'bank')), 4000), 'Keeper Nori offers storage');
+    g4.send({ t: 'opt', npc: 'n8', k: 'bank' });
+    check(await wait(() => g4.last.bank && g4.last.bank.cap === 80, 3000), 'the storage window opens');
+    const gel = count(g4, 'jelly_gel'), spore = count(g4, 'cap_spore');
+    g4.send({ t: 'bank', a: 'mats' });
+    const bankN = (id) => g4.last.bank.items.filter((s) => s.id === id).reduce((a, s) => a + s.n, 0);
+    check(await wait(() => bankN('jelly_gel') === gel && bankN('cap_spore') === spore && !count(g4, 'jelly_gel'), 3000), 'all materials go to storage in one tap');
+    g4.send({ t: 'bank', a: 'in', i: slot(g4, 'iron_sword'), n: 1 });
+    await wait(() => bankN('iron_sword') === 1, 3000);
+    g4.send({ t: 'bank', a: 'out', i: g4.last.bank.items.findIndex((s) => s.id === 'cap_spore'), n: 2 });
+    check(await wait(() => count(g4, 'cap_spore') === 2 && bankN('cap_spore') === spore - 2 && bankN('iron_sword') === 1 && !count(g4, 'iron_sword'), 3000), 'items move into storage and back out');
+    // rebirth
+    const openKael = async (k) => { const n = g4.dialogs.length; g4.send({ t: 'opt', npc: 'n6', k }); await wait(() => g4.dialogs.length > n, 3000); return g4.dialogs[g4.dialogs.length - 1]; };
+    await gm(g4, '/tp town 16.5 12.5');
+    g4.send({ t: 'npc', id: 'n6' });
+    check(await wait(() => g4.dialogs.some((d) => d.nid === 'n6' && d.opts.some((o) => o.k === 'rb')), 4000), 'Master Kael offers rebirth');
+    g4.send({ t: 'opt', npc: 'n6', k: 'rb!' });
+    await sleep(600);
+    check(g4.snap.me.lvl === 30 && !g4.snap.me.rb, 'no rebirth below level 60');
+    await gm(g4, '/level 60'); await gm(g4, '/heal');
+    await gm(g4, '/level 1'); await sleep(300);
+    const base1 = { atk: g4.snap.me.atk, mh: g4.snap.me.mh }; // level 1, no status points spent is what rebirth gives back
+    await gm(g4, '/level 60');
+    check((await openKael('rb')).opts.some((o) => o.k === 'rb!'), 'rebirth asks to confirm first');
+    g4.send({ t: 'opt', npc: 'n6', k: 'rb!' });
+    check(await wait(() => g4.snap.me.rb === 1 && g4.snap.me.lvl === 1 && g4.snap.me.elv === 60, 4000), 'rebirth returns to level 1 and remembers the best level');
+    check(g4.eq.relic === 'relic_heart' && g4.invMsg.rslots === 3 && g4.invMsg.runes[0] === 'rune_atk_2', 'gear and rune slots stay usable after rebirth');
+    check(g4.snap.me.sfree === 0 && Object.values(g4.snap.me.stp).every((v) => !v), 'status points start over');
+    await gm(g4, '/level 10'); await sleep(300);
+    g4.send({ t: 'stat', reset: true }); await sleep(300);
+    const s10 = { atk: g4.snap.me.atk, mh: g4.snap.me.mh };
+    console.log('   rebirth stats at Lv 10:', JSON.stringify(s10), 'Lv 1 before:', JSON.stringify(base1));
     g4.ws.close(); await sleep(400);
     const g5 = await bot('Gmo', 'cleric');
     check(g5.eq.relic === 'relic_heart', 'the worn relic is kept after logging in again');
+    check(g5.snap.me.rb === 1 && g5.snap.me.elv === 60, 'rebirth is kept after logging in again');
+    g5.send({ t: 'npc', id: 'n8' }); await sleep(800); g5.send({ t: 'opt', npc: 'n8', k: 'bank' });
+    check(await wait(() => g5.last.bank && g5.last.bank.items.some((s) => s.id === 'iron_sword'), 4000), 'storage is kept after logging in again');
     check(g5.invMsg.runes[0] === 'rune_atk_2' && g5.invMsg.as.gear === false, 'runes and settings are kept after logging in again');
     g4 = g5;
   }

@@ -7,7 +7,7 @@ import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { WebSocketServer } from 'ws';
 import {
-  TICK_MS, INV_SLOTS, STACK_MAX, PARTY_MAX, GUILD_COST, RACES, JOBS, jobName, jobNames, skillsOf, TIER_MULT, ITEMS, SHOPS, STARTER_WEAPON, RUNE_KINDS, RUNE_MAX, RUNE_FUSE, RUNE_SLOT_LVL, runeFuseCost, runeBonus, relicFx,
+  TICK_MS, INV_SLOTS, STACK_MAX, PARTY_MAX, GUILD_COST, RACES, JOBS, jobName, jobNames, skillsOf, TIER_MULT, ITEMS, SHOPS, STARTER_WEAPON, RUNE_KINDS, RUNE_MAX, RUNE_FUSE, RUNE_SLOT_LVL, runeFuseCost, runeBonus, relicFx, BANK_SLOTS, REBIRTH,
   ELEMENTS, elMult, SETS, setBonus, BAG_STEP, BAG_COSTS, KIN_BOX, DEX_GROUPS, SHINY_RATE, MISSIONS, MISSION_BONUS, WORLD_BOSS,
   RECIPES, LIFE, lifeExpToNext, NODES, FISHING, MOBS, DOLLS, DOLL_TIME, KINS, KIN_EVOLVE, KIN_AI_DEFAULT,
   expToNext, kinExpToNext, EVENTS, DAILY, ITEM_ALIASES, WEAPON_IDS, WEAPON_LOOK, ARMOR_LOOK,
@@ -108,6 +108,8 @@ const STAT_KEYS = ['str', 'agi', 'vit', 'int', 'dex'];
 const STAT_PER_LVL = 3, STAT_RESET_COST = 200;
 const statTotal = (p) => (p.lvl - 1) * STAT_PER_LVL;
 const statSpent = (p) => STAT_KEYS.reduce((a, k) => a + (p.stp[k] || 0), 0);
+// a reborn character keeps what its best level had opened: gear, skills, rune slots and roads
+const effLvl = (p) => Math.max(p.lvl, p.peak || 0);
 const statFree = (p) => Math.max(0, statTotal(p) - statSpent(p));
 function stats(p) {
   const j = JOBS[p.job], r = RACES[p.race], l = p.lvl - 1, tm = TIER_MULT[p.tier] || 1;
@@ -121,13 +123,13 @@ function stats(p) {
   const d = dollOf(p) || {};
   const link = p.linkedBy ? 1.15 : 1;
   const sb = setBonus(p.eq) || { hp: 1, def: 1, atk: 1 };
-  const st = p.stp || {}, rb = runeBonus(p.runes), rf = relicFx(p.eq);
+  const st = p.stp || {}, rb = runeBonus(p.runes), rf = relicFx(p.eq), rm = 1 + REBIRTH.bonus * (p.rb || 0);
   const str = st.str || 0, agi = st.agi || 0, vit = st.vit || 0, int = st.int || 0, dex = st.dex || 0;
   return {
-    maxHp: Math.round(((j.hp + j.grow.hp * l) * r.hp * tm + e.hp) * (d.hp || 1) * (1 + 0.015 * vit) * sb.hp * (1 + rb.hp)),
-    maxMp: Math.round(((j.mp + j.grow.mp * l) * r.mp * tm + e.mp) * (1 + 0.02 * int) * (1 + rb.mp) * (1 + (rf.mp || 0))),
-    atk: Math.round(((j.atk + j.grow.atk * l) * r.atk * tm + e.atk) * buffMult(p, 'atk') * (d.atk || 1) * link * (1 + 0.01 * str) * sb.atk * (1 + rb.atk)),
-    def: Math.round(((j.def + j.grow.def * l) * r.def * tm + e.def) * buffMult(p, 'def') * (d.def || 1) * link * (1 + 0.005 * vit) * sb.def * (1 + rb.def)),
+    maxHp: Math.round(((j.hp + j.grow.hp * l) * r.hp * tm + e.hp) * (d.hp || 1) * (1 + 0.015 * vit) * sb.hp * (1 + rb.hp) * rm),
+    maxMp: Math.round(((j.mp + j.grow.mp * l) * r.mp * tm + e.mp) * (1 + 0.02 * int) * (1 + rb.mp) * (1 + (rf.mp || 0)) * rm),
+    atk: Math.round(((j.atk + j.grow.atk * l) * r.atk * tm + e.atk) * buffMult(p, 'atk') * (d.atk || 1) * link * (1 + 0.01 * str) * sb.atk * (1 + rb.atk) * rm),
+    def: Math.round(((j.def + j.grow.def * l) * r.def * tm + e.def) * buffMult(p, 'def') * (d.def || 1) * link * (1 + 0.005 * vit) * sb.def * (1 + rb.def) * rm),
     range: j.range,
     aspd: j.aspd * r.aspd * buffMult(p, 'aspd') * (d.aspd || 1) / (1 + 0.015 * agi) / (1 + rb.aspd),
     speed: 3.6 * r.speed * buffMult(p, 'speed') * (d.speed || 1) * Math.min(1.2, 1 + 0.002 * agi),
@@ -141,7 +143,7 @@ function clampVitals(p) {
   p.hp = Math.min(p.hp, s.maxHp);
   p.mp = Math.min(p.mp, s.maxMp);
 }
-const skillUnlocked = (p, sk) => p.lvl >= sk.lvl && (p.tier || 1) >= (sk.tier || 1);
+const skillUnlocked = (p, sk) => effLvl(p) >= sk.lvl && (p.tier || 1) >= (sk.tier || 1);
 const pSkills = (p) => skillsOf(p.job, p.branch);
 const pJob = (p, tier = p.tier) => jobName(p.job, tier, p.branch);
 const jobMsg = (p) => ({ t: 'job', tier: p.tier, branch: p.branch, name: pJob(p), names: jobNames(p.job, p.branch), skills: pSkills(p) });
@@ -212,7 +214,8 @@ function flushFarm(p) {
 }
 // EXP / gold / drop boosts an admin can switch on for a while
 const RATES = { exp: 1, gold: 1, drop: 1, until: 0 };
-const rate = (k) => (Date.now() < RATES.until ? RATES[k] : 1);
+const BASE_EXP = Math.max(0.1, Number(process.env.EXP_RATE ?? 2) || 1); // open beta: EXP ×2 (set EXP_RATE=1 to end it)
+const rate = (k) => (Date.now() < RATES.until ? RATES[k] : 1) * (k === 'exp' ? BASE_EXP : 1);
 function takeItem(p, id, n = 1) {
   const ok = invTake(p.inv, id, n);
   if (ok) markInv(p);
@@ -246,7 +249,7 @@ function charRecord(p) {
     extra: {
       branch: p.branch, bagX: p.bagX, kins: p.kins, dex: p.dex, dexR: p.dexR, dm: p.dm,
       tier: p.tier, life: p.life, quests: p.quests, qdone: p.qdone, guild: p.guild, isle: p.isle,
-      daily: p.daily, muteUntil: p.muteUntil, stp: p.stp, eqp: p.eqp, look: p.look, runes: p.runes, as: p.as,
+      daily: p.daily, muteUntil: p.muteUntil, stp: p.stp, eqp: p.eqp, look: p.look, runes: p.runes, as: p.as, rb: p.rb, peak: p.peak, bank: p.bank,
     },
   };
 }
@@ -469,7 +472,7 @@ function gainLife(p, skill, amount) {
 
 // ---------------------------------------------------------------- combat
 // basic attack: very quick, light hits (8x the original swings at 15% damage each)
-const BASIC_SPEED = 0.125, BASIC_DMG = 0.15;
+const BASIC_SPEED = 0.5, BASIC_DMG = 0.6, BASIC_DEF = 1; // one basic hit every ~0.5 s
 function damageMob(p, m, mult, opts = {}) {
   const def = MOBS[m.type];
   const ps = p.stp ? stats(p) : null; // players have stat points; Kins borrow their owner's attack
@@ -769,11 +772,90 @@ function switchBranch(p, npc) {
 function bagUp(p) {
   const k = p.bagX || 0;
   if (k >= BAG_COSTS.length) return sysMsg(p, 'กระเป๋าใหญ่สุดแล้ว · Your bag is already at its largest.');
-  if (!maps[p.map].safe) return sysMsg(p, 'ขยายกระเป๋าได้เฉพาะในเมือง · You can only do this in town.');
   if (p.gold < BAG_COSTS[k]) return sysMsg(p, `ต้องใช้ ${BAG_COSTS[k]} gold · You need ${BAG_COSTS[k]} gold.`);
   addGold(p, -BAG_COSTS[k], 'bag'); p.bagX = k + 1; p.inv.cap = bagCap(p);
   markInv(p);
   sysMsg(p, `🎒 กระเป๋าขยายเป็น ${bagCap(p)} ช่อง · Your bag now has ${bagCap(p)} slots.`);
+}
+// tidy the bag: join split stacks, then group by kind
+const SORT_ORDER = { use: 0, equip: 1, rune: 2, mat: 3 };
+function sortBag(p) {
+  if (p.trade || p.dead) return;
+  const all = p.inv.map((s) => ({ ...s })), cap = p.inv.cap;
+  const out = []; out.cap = 9999;
+  for (const s of all) invAdd(out, s.id, s.n, plusOf(s));
+  const key = (s) => { const it = ITEMS[s.id]; return [SORT_ORDER[it.type] ?? 4, it.slot || '', it.lvl || 0, s.id, -plusOf(s)]; };
+  out.sort((a, b) => { const ka = key(a), kb = key(b); for (let i = 0; i < ka.length; i++) if (ka[i] !== kb[i]) return ka[i] < kb[i] ? -1 : 1; return 0; });
+  const freed = p.inv.length - out.length;
+  p.inv.splice(0, p.inv.length, ...out); p.inv.cap = cap;
+  markInv(p);
+  sysMsg(p, freed > 0 ? `🧺 จัดกระเป๋าแล้ว ได้ช่องว่างคืน ${freed} ช่อง · Bag sorted, ${freed} slots freed.` : '🧺 จัดกระเป๋าแล้ว · Bag sorted.');
+}
+// ---------------------------------------------------------------- storage (Keeper Nori)
+const bankNpc = (p) => { const n = p.bankAt && nearNpc(p, p.bankAt); return n && does(n, 'bank') ? n : null; };
+const sendBank = (p) => send(p, { t: 'bank', items: p.bank, cap: BANK_SLOTS });
+function bankAct(p, msg) {
+  if (p.trade || p.dead) return;
+  if (!bankNpc(p)) return sysMsg(p, 'ไปหา Keeper Nori ในหมู่บ้านเพื่อใช้คลัง · Talk to Keeper Nori to use storage.');
+  const i = Math.floor(Number(msg.i)), all = msg.n === 'all';
+  const put = (idx, want) => { // bag -> storage; returns how many moved
+    const s = p.inv[idx];
+    if (!s) return 0;
+    const got = invAdd(p.bank, s.id, Math.max(1, Math.min(s.n, want)), plusOf(s));
+    if (got) takeFromSlot(p, idx, got);
+    return got;
+  };
+  if (msg.a === 'in') {
+    const s = p.inv[i];
+    if (!s) return;
+    if (!put(i, all ? s.n : Math.floor(Number(msg.n)) || 1)) sysMsg(p, 'คลังเต็มแล้ว · Storage is full.');
+  } else if (msg.a === 'mats') { // every material in one tap
+    let n = 0;
+    for (let k = p.inv.length - 1; k >= 0; k--) if (ITEMS[p.inv[k].id].type === 'mat') n += put(k, p.inv[k].n);
+    sysMsg(p, n ? `📦 ฝากวัตถุดิบ ${n} ชิ้นเข้าคลัง · Stored ${n} materials.` : 'ไม่มีวัตถุดิบให้ฝาก หรือคลังเต็ม · Nothing to store.');
+  } else if (msg.a === 'out') {
+    const s = p.bank[i];
+    if (!s) return;
+    const got = invAdd(p.inv, s.id, Math.max(1, Math.min(s.n, all ? s.n : Math.floor(Number(msg.n)) || 1)), plusOf(s));
+    if (!got) return sysMsg(p, 'กระเป๋าเต็ม · Your bag is full.');
+    s.n -= got;
+    if (s.n <= 0) p.bank.splice(i, 1);
+  } else return;
+  markInv(p);
+  sendBank(p);
+}
+// ---------------------------------------------------------------- rebirth (Master Kael)
+function rebirth(p, npc) {
+  if (p.trade || p.dead || p.duel) return;
+  if ((p.rb || 0) >= REBIRTH.max) return sysMsg(p, 'คุณจุติครบทุกครั้งแล้ว · You have been reborn as many times as one can.');
+  if (p.lvl < REBIRTH.lvl) return sysMsg(p, `ต้องถึง Lv ${REBIRTH.lvl} ก่อนจึงจะจุติได้ · Reach level ${REBIRTH.lvl} first.`);
+  const from = p.lvl;
+  p.peak = effLvl(p); p.rb = (p.rb || 0) + 1;
+  p.lvl = 1; p.exp = 0; p.stp = Object.fromEntries(STAT_KEYS.map((k) => [k, 0]));
+  const s = stats(p);
+  p.hp = s.maxHp; p.mp = s.maxMp;
+  audit.add('rebirth', p.key, { amount: p.rb, data: { from } });
+  fx(p.map, { k: 'lvl', id: p.id });
+  markInv(p);
+  const pct = Math.round(REBIRTH.bonus * p.rb * 100);
+  sysMsg(p, `🌟 จุติครั้งที่ ${p.rb} สำเร็จ! กลับไปเริ่มที่ Lv 1 พร้อมพลังทุกอย่าง +${pct}% ถาวร อุปกรณ์ สกิล และช่องรูนยังใช้ได้เหมือนเดิม · Reborn! All powers +${pct}% for good.`);
+  broadcast({ t: 'chat', sys: true, text: `🌟 ${p.name} จุติเป็นครั้งที่ ${p.rb}! · ${p.name} has been reborn (${p.rb})!` });
+  send(p, { t: 'dialog', npc: npc.name, nid: npc.id, text: `A new life begins, ${p.name}. Your strength is now ${100 + pct}% of what it would be.`, opts: [] });
+}
+// ---------------------------------------------------------------- what bosses drop, with the chances as they are right now
+function bossInfo(p) {
+  const pct = (c) => Math.min(1, c);
+  const list = Object.entries(MOBS).filter(([, d]) => d.boss && !d.trial).sort((a, b) => a[1].lvl - b[1].lvl).map(([type, d]) => {
+    const where = d.world ? WORLD_BOSS.map : [...Object.keys(maps), 'ruins'].find((id) => !maps[id] ? spawnsOf(id).some((sp) => sp.type === type) : !maps[id].instance && !maps[id].isle && spawnsOf(id).some((sp) => sp.type === type));
+    const drops = [];
+    for (let [id, c] of d.drops || []) {
+      if (id.startsWith('@w:')) id = WEAPON_IDS[JOBS[p.job].weapon]?.[id.slice(3)];
+      if (ITEMS[id]) drops.push({ id, c: pct(c * rate('drop')) });
+    }
+    return { type, name: d.name, lvl: d.lvl, el: d.el, world: d.world ? 1 : 0, map: maps[where]?.name || (where === 'ruins' ? 'Sunken Ruins (ดันเจี้ยน)' : ''), respawn: d.world ? WORLD_BOSS.every : d.respawn || 0,
+      drops, relic: d.relic ? { id: d.relic[0], c: pct(d.relic[1] * RELIC_RATE) } : null, stones: '2–4', rune: d.lvl >= 15 ? 2 : 1 };
+  });
+  send(p, { t: 'bosses', list, exp: rate('exp'), drop: rate('drop') });
 }
 // spare gear = not enhanced, and either for another job or no better than what is worn in that slot
 // would this fresh drop be thrown away anyway? (the player's own auto-sell switches decide)
@@ -795,7 +877,7 @@ function setAutoSell(p, msg) {
   sysMsg(p, p.as.gear || p.as.mats ? `🧹 ขายอัตโนมัติ: ${[p.as.gear && 'อุปกรณ์ที่ไม่ดีกว่าของที่ใส่', p.as.mats && 'วัตถุดิบจากมอนสเตอร์'].filter(Boolean).join(' + ')} · Auto-sell is on.` : '🧹 ปิดขายอัตโนมัติแล้ว · Auto-sell is off.');
 }
 // ---------------------------------------------------------------- runes
-const runeSlots = (p) => RUNE_SLOT_LVL.filter((l) => p.lvl >= l).length;
+const runeSlots = (p) => RUNE_SLOT_LVL.filter((l) => effLvl(p) >= l).length;
 function runeAct(p, msg) {
   if (p.trade || p.dead) return;
   const slot = Math.floor(Number(msg.slot));
@@ -1071,7 +1153,7 @@ function equip(p, i) {
   const slot = p.inv[i];
   const it = slot && ITEMS[slot.id];
   if (!it || it.type !== 'equip') return;
-  if (p.lvl < it.lvl) return sysMsg(p, `You need level ${it.lvl} to equip ${it.name}.`);
+  if (effLvl(p) < it.lvl) return sysMsg(p, `You need level ${it.lvl} to equip ${it.name}.`);
   if (it.wtype && it.wtype !== JOBS[p.job].weapon) return sysMsg(p, `A ${pJob(p)} cannot use ${it.name}.`);
   const old = p.eq[it.slot], oldP = p.eqp[it.slot] || 0;
   p.inv.splice(i, 1);
@@ -1215,6 +1297,7 @@ function talkNpc(p, npc, quiet = false) {
   if (does(npc, 'isle')) opts.push({ k: 'isle', label: '🏝️ ไป Sky Isle ของฉัน · Fly to my Sky Isle' });
   if (npc.shop2) opts.push({ k: 'shop2', label: '🪑 ร้านเฟอร์นิเจอร์ · Furniture shop' });
   if (does(npc, 'event')) opts.push({ k: 'event', label: '🏮 แลก Lantern Token · Exchange tokens' });
+  if (does(npc, 'bank')) opts.push({ k: 'bank', label: '📦 เปิดคลังเก็บของ · Open storage' });
   if (does(npc, 'job')) {
     const next = (p.tier || 1) + 1;
     if (next === 2) text += ` Your path: ${pJob(p)} → ${jobName(p.job, 2, 'a')} or ${jobName(p.job, 2, 'b')} (Lv 20, three trials).`;
@@ -1222,6 +1305,7 @@ function talkNpc(p, npc, quiet = false) {
     else text = `You have walked every path, ${pJob(p, 3)}. There is nothing more I can teach you.`;
     if (questState(p, 'adv2') === 'ready') text = 'You have beaten my Phantom. Now choose the path you will walk — เลือกสายอาชีพของคุณ:';
     else if (p.quests.adv2) opts.push({ k: 'trial', label: '⚔️ เริ่มการทดสอบ: สู้กับร่างเงาของ Kael · Begin the duel' });
+    if ((p.rb || 0) < REBIRTH.max) opts.push({ k: 'rb', label: `🌟 จุติ (ครั้งที่ ${(p.rb || 0) + 1}/${REBIRTH.max}) — ต้อง Lv ${REBIRTH.lvl} · Rebirth` });
     if ((p.tier || 1) >= 2) opts.push({ k: 'sw', label: `🔁 เปลี่ยนสายเป็น ${jobName(p.job, p.tier, p.branch === 'b' ? 'a' : 'b')} (${BRANCH_COST} gold)` });
   }
   // with only a shop and nothing else to say, open the shop right away
@@ -1241,6 +1325,13 @@ function npcOption(p, nid, k) {
   if (!npc || typeof k !== 'string') return;
   if (k === 'shop' && npc.shop) return openShop(p, npc);
   if (k === 'shop2' && npc.shop2) return openShop(p, npc, true);
+  if (k === 'bank' && does(npc, 'bank')) { p.bankAt = npc.id; return sendBank(p); }
+  if (k === 'rb' && does(npc, 'job')) {
+    if (p.lvl < REBIRTH.lvl) return send(p, { t: 'dialog', npc: npc.name, nid: npc.id, text: `จุติได้เมื่อถึง Lv ${REBIRTH.lvl} (ตอนนี้ Lv ${p.lvl}) · Come back at level ${REBIRTH.lvl}.`, opts: [] });
+    const pct = Math.round(REBIRTH.bonus * 100);
+    return send(p, { t: 'dialog', npc: npc.name, nid: npc.id, text: `จุติ = กลับไปเริ่ม Lv 1 ใหม่ แต้มสเตตัสถูกรีเซ็ต แลกกับ ATK / DEF / HP / MP +${pct}% ถาวรทุกครั้ง (สะสมได้ ${REBIRTH.max} ครั้ง) อาชีพ อุปกรณ์ ทอง สกิล รูน และ Kin อยู่ครบ · Rebirth returns you to level 1 for a lasting +${pct}% to every power.`, opts: [{ k: 'rb!', label: '🌟 ยืนยันจุติ · Yes, be reborn' }] });
+  }
+  if (k === 'rb!' && does(npc, 'job')) return rebirth(p, npc);
   if (k === 'craft' && does(npc, 'craft')) { p.craftAt = npc.id; return send(p, { t: 'craft' }); }
   if (k === 'rune' && does(npc, 'rune')) return send(p, { t: 'runes' });
   if (k === 'isle' && does(npc, 'isle')) { const m = getIsle(p.key); if (m) enterMap(p, m.id); return; }
@@ -2407,6 +2498,9 @@ function handle(conn, msg) {
     case 'sellJunk': if (!p.trade) sellJunk(p, !!msg.dry); break;
     case 'autoSell': setAutoSell(p, msg); break;
     case 'rune': runeAct(p, msg); break;
+    case 'sortBag': sortBag(p); break;
+    case 'bank': bankAct(p, msg); break;
+    case 'bossInfo': bossInfo(p); break;
     case 'mclaim': missionClaim(p, msg.k); break;
     case 'dexClaim': if (typeof msg.g === 'string') dexClaim(p, msg.g); break;
     case 'kin': {
@@ -2607,6 +2701,9 @@ function login(conn, msg) {
   };
   for (const id of Object.keys(p.quests)) if (!QUESTS[id]) delete p.quests[id];
   p.inv.cap = bagCap(p);
+  if (BASE_EXP !== 1) setTimeout(() => { if (players.has(p.id)) sysMsg(p, `🎉 Open Beta: EXP ×${BASE_EXP} ตลอดช่วงเบต้า!`); }, 2500);
+  p.rb = Math.max(0, Math.min(REBIRTH.max, Math.floor(x.rb) || 0)); p.peak = Math.max(0, Math.floor(x.peak) || 0);
+  p.bank = (Array.isArray(x.bank) ? x.bank : []).map((s) => cleanSlot(fixId(s.id), s.n, s.p)).filter((s) => ITEMS[s.id] && s.n > 0).slice(0, BANK_SLOTS); p.bank.cap = BANK_SLOTS;
   // the old single-step job quest became the second of three trials
   if (p.quests.adv2 && !p.qdone.includes('adv2_2')) {
     delete p.quests.adv2;
@@ -2625,7 +2722,7 @@ function login(conn, msg) {
   const okPos = c.map && maps[c.map] && !maps[c.map].instance && !maps[c.map].isle && Number.isFinite(c.x) && !maps[c.map].blocked(c.x, c.y);
   send(p, {
     t: 'welcome', id: p.id, job: p.job, tier: p.tier, branch: p.branch, jobNames: jobNames(p.job, p.branch), skills: pSkills(p), items: ITEMS, kins: KINS,
-    elements: ELEMENTS, sets: SETS, bagCosts: BAG_COSTS, bagStep: BAG_STEP, dexGroups: DEX_GROUPS, wb: wbInfo(),
+    rebirth: REBIRTH, expRate: BASE_EXP, elements: ELEMENTS, sets: SETS, bagCosts: BAG_COSTS, bagStep: BAG_STEP, dexGroups: DEX_GROUPS, wb: wbInfo(),
     recipes: RECIPES, life: LIFE, events: activeEvents(), gm: isGm(p), kinEvolve: KIN_EVOLVE,
     runes: { kinds: RUNE_KINDS, slots: RUNE_SLOT_LVL, fuse: RUNE_FUSE, max: RUNE_MAX, costs: Array.from({ length: RUNE_MAX }, (_, i) => runeFuseCost(i)) },
     mobs: Object.fromEntries(Object.entries(MOBS).map(([k, v]) => [k, { name: v.name, lvl: v.lvl, boss: !!v.boss, scale: v.scale || 1, flying: !!v.flying, el: v.el || null, tame: !!KINS[k] }])),
@@ -2794,7 +2891,7 @@ function tickPlayer(p, dt) {
         const tx = r1(o.x), ty = r1(o.y);
         for (; p.atkCd <= 0 && swings < 4 && p.duel; swings++) {
           p.atkCd += s.aspd * BASIC_SPEED;
-          crit = damageDuel(p, o, BASIC_DMG, { defMult: 0.25 }) || crit;
+          crit = damageDuel(p, o, BASIC_DMG, { defMult: BASIC_DEF }) || crit;
         }
         if (swings) fx(p.map, { k: 'atk', id: p.id, tx, ty, r: s.range > 2 ? 1 : 0, c: crit ? 1 : 0, mid: o.id });
         if (p.atkCd < 0) p.atkCd = 0;
@@ -2816,7 +2913,7 @@ function tickPlayer(p, dt) {
         const tx = r1(m.x), ty = r1(m.y);
         for (; p.atkCd <= 0 && swings < 4 && mobs.has(m.id); swings++) {
           p.atkCd += s.aspd * BASIC_SPEED; p.combatT = 4;
-          damageMob(p, m, BASIC_DMG, { atk: s.atk, defMult: 0.25 });
+          damageMob(p, m, BASIC_DMG, { atk: s.atk, defMult: BASIC_DEF });
           crit ||= m.lastCrit;
         }
         // one animation cue per tick; c = a critical hit landed (clients play the critical move)
@@ -2850,7 +2947,7 @@ function tickPlayer(p, dt) {
 
   const portal = map.portals.find((o) => o.x === Math.floor(p.x) && o.y === Math.floor(p.y));
   if (portal) {
-    if (portal.minLvl && p.lvl < portal.minLvl) {
+    if (portal.minLvl && effLvl(p) < portal.minLvl) {
       p.x = p.lastSafe.x; p.y = p.lastSafe.y; p.path = [];
       if (t - (p.portalMsgT || 0) > 3) { p.portalMsgT = t; sysMsg(p, `🔒 You need level ${portal.minLvl} to go this way.`); }
     } else if (p.trade) {
@@ -2960,7 +3057,7 @@ function tick() {
       w: tier(p.eq.weapon), a: tier(p.eq.armor), b: Object.keys(p.buffs).length || p.linkedBy ? 1 : 0,
       g: p.guild || 0, cs: p.eq.cos || 0, dl: dollOf(p) ? p.doll.type : 0, ln: p.link ? 1 : 0, pt: p.party || 0,
       ga: p.gather ? 1 : 0, wl: WEAPON_LOOK[p.eq.weapon] || 0, wp: p.eqp.weapon || 0, al: ARMOR_LOOK[p.eq.armor] || 0, lk: p.look || 0,
-      du: p.duel ? p.duel.with : 0,
+      du: p.duel ? p.duel.with : 0, rb: p.rb || 0,
       k: p.kin && p.kin.out && !p.link ? { t: p.kin.type, x: r1(p.kin.x), y: r1(p.kin.y), l: p.kin.lvl, d: p.kin.dir, e: p.kin.evo ? 1 : 0, s: p.kin.sh ? 1 : 0 } : null,
     }))).filter(Boolean);
     const snapM = (mobsByMap[mapId] || []).map((m) => ({
@@ -2981,7 +3078,7 @@ function tick() {
         ...base,
         me: {
           hp: p.hp, mh: s.maxHp, mp: p.mp, mm: s.maxMp, lvl: p.lvl, exp: p.exp, need: expToNext(p.lvl), gold: p.gold, tier: p.tier,
-          stp: p.stp, sfree: statFree(p), crit: Math.round(s.crit * 100), aspd: r1(s.aspd * BASIC_SPEED), tg: p.target, auto: p.auto ? (p.auto.hunt ? 'hunt:' + p.auto.hunt : p.auto.q || 'train') : null, look: p.look, cds: p.skillCds.map(r1), pcd: r1(p.potCd), dead: p.dead ? 1 : 0, atk: s.atk, def: s.def, buffs,
+          rb: p.rb || 0, elv: effLvl(p), stp: p.stp, sfree: statFree(p), crit: Math.round(s.crit * 100), aspd: r1(s.aspd * BASIC_SPEED), tg: p.target, auto: p.auto ? (p.auto.hunt ? 'hunt:' + p.auto.hunt : p.auto.q || 'train') : null, look: p.look, cds: p.skillCds.map(r1), pcd: r1(p.potCd), dead: p.dead ? 1 : 0, atk: s.atk, def: s.def, buffs,
           kin: p.kin ? { type: p.kin.type, lvl: p.kin.lvl, exp: p.kin.exp, need: kinExpToNext(p.kin.lvl), out: p.kin.out, evo: p.kin.evo, ai: p.kin.ai, sh: p.kin.sh ? 1 : 0 } : null,
           el: playerEl(p),
           life: p.life, guild: p.guild, link: p.link ? players.get(p.link)?.name : null, linked: p.linkedBy ? players.get(p.linkedBy)?.name : null,

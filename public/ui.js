@@ -49,7 +49,7 @@ const gearLook = () => ({
 function reqText(it) {
   const me = S.me;
   const out = [];
-  if (it.lvl) out.push(el('span', { class: me && me.lvl < it.lvl ? 'bad' : '', textContent: `Lv ${it.lvl}` }));
+  if (it.lvl) out.push(el('span', { class: me && myLvl() < it.lvl ? 'bad' : '', textContent: `Lv ${it.lvl}` }));
   if (it.wtype) out.push(el('span', { class: JOB_WEAPON[S.job] !== it.wtype ? 'bad' : '', textContent: ` · ${WEAPON_JOB[it.wtype]} only` }));
   return out;
 }
@@ -64,6 +64,8 @@ const count = (id) => S.inv.filter((s) => s.id === id).reduce((a, s) => a + s.n,
 const kindKey = (s) => s.id + '|' + (s.p || 0);
 const countKind = (key) => S.inv.filter((s) => kindKey(s) === key).reduce((a, s) => a + s.n, 0);
 const slotOfKind = (key) => S.inv.findIndex((s) => kindKey(s) === key);
+const myLvl = () => (S.me ? S.me.elv || S.me.lvl : 1); // a reborn character keeps what its best level opened
+const pct = (c) => (c >= 0.1 ? Math.round(c * 100) : Math.round(c * 1000) / 10) + '%';
 const jobTitle = () => S.jobNames[Math.max(0, ((S.me && S.me.tier) || 1) - 1)] || '';
 
 // ------------------------------------------------------------------ setup
@@ -165,7 +167,7 @@ export function setInv(inv, eq, eqp, m = {}) {
   $('btnMp').classList.toggle('off', !mp);
   if (isOpen('bag')) renderBag();
   if (isOpen('shop') && S.tab !== 'buy') renderShop();
-  if (S.win && ['craft', 'trade', 'vsetup', 'char', 'look', 'runes'].includes(S.win.kind)) renderWin();
+  if (S.win && ['craft', 'trade', 'vsetup', 'char', 'look', 'runes', 'bank'].includes(S.win.kind)) renderWin();
   updateAdvice(true);
 }
 
@@ -183,7 +185,7 @@ export function setMe(me) {
   }
   S.skills.forEach((sk, i) => {
     const b = $('btnSkill' + i);
-    const locked = me.lvl < sk.lvl || tier < (sk.tier || 1);
+    const locked = myLvl() < sk.lvl || tier < (sk.tier || 1);
     b.classList.toggle('locked', locked);
     b.classList.toggle('off', !locked && me.mp < sk.mp);
     b.querySelector('small').textContent = locked ? `Lv ${sk.lvl}` : sk.name;
@@ -319,14 +321,14 @@ function renderItemInfo() {
     if (S.junkNote) box.append(el('div', { class: 'muted', textContent: S.junkNote }));
     const row = el('div', { class: 'btns' });
     row.append(el('button', { id: 'btnJunk', textContent: '🧹 ขายอุปกรณ์ซ้ำ', disabled: !town, title: 'ขายอาวุธ/เกราะที่ไม่ได้ตีบวก และไม่ดีกว่าของที่ใส่อยู่ (ทำได้ในเมือง)', onclick: () => { S.junkNote = ''; S.send({ t: 'sellJunk', dry: true }); } }));
-    if (cost) row.append(el('button', { id: 'btnBagUp', textContent: `🎒 +${S.bagStep} ช่อง (${cost}g)`, disabled: !town || !S.me || S.me.gold < cost, title: 'ขยายกระเป๋า (ทำได้ในเมือง)', onclick: () => S.send({ t: 'bagup' }) }));
-    row.append(btn('🔮 รูน', () => openWin('runes')));
+    if (cost) row.append(el('button', { id: 'btnBagUp', textContent: `🎒 +${S.bagStep} ช่อง (${cost}g)`, disabled: !S.me || S.me.gold < cost, title: 'ขยายกระเป๋า', onclick: () => S.send({ t: 'bagup' }) }));
+    row.append(btn('🧺 จัดเรียง', () => S.send({ t: 'sortBag' })), btn('🔮 รูน', () => openWin('runes')));
     box.append(row);
     const as = S.as || {}, sw = (k, label) => el('div', { class: 'toggle' }, el('button', { id: 'as_' + k, class: as[k] ? 'on' : '', textContent: as[k] ? 'เปิด' : 'ปิด',
       onclick: () => S.send({ t: 'autoSell', gear: k === 'gear' ? !as.gear : !!as.gear, mats: k === 'mats' ? !as.mats : !!as.mats }) }), label);
     box.append(el('div', { class: 'muted', style: 'margin-top:6px', textContent: '🧹 ขายอัตโนมัติตอนมอนสเตอร์ดรอป (ได้ทองทันที ไม่กินช่องกระเป๋า):' }),
       sw('gear', 'อุปกรณ์ที่ไม่ดีกว่าของที่ใส่อยู่ หรืออาชีพอื่น'), sw('mats', 'วัตถุดิบจากมอนสเตอร์ (ยกเว้นของที่เควสต้องใช้)'));
-    if (!town) box.append(el('div', { class: 'muted', style: 'font-size:11px', textContent: 'ขายของและขยายกระเป๋าได้ในเมือง' }));
+    if (!town) box.append(el('div', { class: 'muted', style: 'font-size:11px', textContent: 'ขายของได้ในเมือง · ฝากของได้ที่ Keeper Nori' }));
     return;
   }
   if (S.sel.slot) {
@@ -623,7 +625,7 @@ function findAdvice() {
   let best = null;
   S.inv.forEach((sl, i) => {
     const it = S.items[sl.id];
-    if (!it || it.type !== 'equip' || it.slot === 'cos' || (it.lvl || 0) > me.lvl || (it.wtype && it.wtype !== jw)) return;
+    if (!it || it.type !== 'equip' || it.slot === 'cos' || (it.lvl || 0) > myLvl() || (it.wtype && it.wtype !== jw)) return;
     const cur = S.items[S.eq[it.slot]];
     if ((!cur || (it.tier || 0) > (cur.tier || 0)) && (!best || (it.tier || 0) > (S.items[S.inv[best].id].tier || 0))) best = i;
   });
@@ -721,6 +723,7 @@ const RENDER = {
     const go = (k) => () => openWin(k);
     body.append(el('div', { class: 'menu' },
       btn('📜 Quests', go('quests')), btn('🧝 Character', go('char')), btn('👗 แต่งตัว', go('look')), btn('🎯 ออโต้ล่ามอน', go('hunt')), btn('🔮 รูน', go('runes')),
+      btn('👑 บอส & ดรอป', () => { S.send({ t: 'bossInfo' }); openWin('bosses', { pending: true }); }),
       btn('🎒 Bag', () => { closeWin(); toggleBag(); }), btn('🐾 Kin', () => { closeWin(); toggleKin(); }),
       btn('🏰 Guild', () => { S.send({ t: 'guild', a: 'info' }); openWin('guild', { pending: true }); }),
       btn('🏆 Ranking', () => { S.send({ t: 'rank' }); openWin('rank', { pending: true }); }),
@@ -847,7 +850,7 @@ const RENDER = {
     const cv = el('canvas', { width: 90, height: 100 });
     body.append(el('div', { class: 'kinhead', style: 'display:flex;gap:10px;align-items:center' }, cv,
       el('div', {}, el('b', { textContent: `${S.myName} · ${jobTitle()}` }), el('br'),
-        `Level ${me.lvl} · EXP ${me.exp}/${me.need}`, el('br'), `ATK ${me.atk} · DEF ${me.def} · HP ${me.mh} · MP ${me.mm}`, el('br'),
+        `Level ${me.lvl}${me.rb ? ` · 🌟 จุติ ${me.rb} ครั้ง (พลังทุกอย่าง +${me.rb * 10}%)` : ''} · EXP ${me.exp}/${me.need}`, el('br'), `ATK ${me.atk} · DEF ${me.def} · HP ${me.mh} · MP ${me.mm}`, el('br'),
         `💰 ${me.gold}${me.guild ? ` · 🏰 ${me.guild}` : ''}`, el('br'),
         el('small', { textContent: `Job path: ${S.jobNames.join(' → ')}`, style: 'opacity:.7' }), el('br'),
         el('small', { textContent: me.el && S.elements[me.el] ? `ธาตุโจมตี: ${S.elements[me.el].icon} ${EL_TH[me.el]} (จาก Kin)` : 'ธาตุโจมตี: ไม่มี (เรียก Kin ออกมาเพื่อรับธาตุ)', style: 'opacity:.7' }),
@@ -882,7 +885,7 @@ const RENDER = {
     body.append(life);
     body.append(el('h4', { textContent: '✨ Skills' }));
     for (const sk of S.skills) {
-      const locked = me.lvl < sk.lvl || (me.tier || 1) < (sk.tier || 1);
+      const locked = myLvl() < sk.lvl || (me.tier || 1) < (sk.tier || 1);
       body.append(el('p', { class: locked ? 'bad' : '', textContent: `${SKILL_ICON[sk.id] || '⭐'} ${sk.name} — ${sk.mp} MP, ${sk.cd}s${locked ? ` (Lv ${sk.lvl}${sk.tier ? ', ' + S.jobNames[sk.tier - 1] : ''})` : ''}` }));
     }
   },
@@ -914,6 +917,36 @@ const RENDER = {
         el('button', { textContent: same >= 0 ? 'ใส่แทน' : 'ใส่', disabled: slot < 0 || !better, title: slot < 0 ? 'ไม่มีช่องว่าง' : '',
           onclick: () => S.send({ t: 'rune', a: 'set', slot, i: S.inv.findIndex((x) => x.id === id) }) }),
         r.lv < R.max ? el('button', { textContent: `หลอม ${R.fuse}→1 (${cost}g)`, disabled: n < R.fuse || me.gold < cost, onclick: () => S.send({ t: 'rune', a: 'fuse', id }) }) : ''));
+    }
+  },
+  bank(body, d, title) {
+    title('📦 คลังเก็บของ · Storage');
+    const items = d.items || [], cap = d.cap || 0;
+    const row = (s, label, msg) => { const it = S.items[s.id]; return el('div', { class: 'runerow' }, el('span', { textContent: it.icon }),
+      el('span', { class: 'nm' }, `${plusName(it, s.p)}${s.n > 1 ? ' ×' + s.n : ''}`, el('small', { textContent: it.type === 'equip' ? statText(it, s.p) || 'เรลิก' : it.type === 'rune' ? runeText(it) : '' })),
+      s.n > 1 ? el('button', { class: 'ghost', textContent: label + ' 1', onclick: () => S.send({ ...msg, n: 1 }) }) : '', el('button', { textContent: s.n > 1 ? label + 'หมด' : label, onclick: () => S.send({ ...msg, n: 'all' }) })); };
+    body.append(el('p', { class: 'muted', textContent: `ของในคลังไม่หายเมื่อตายหรือจุติ และใช้ร่วมกับกระเป๋าได้ทุกเมื่อที่มาหา Keeper Nori · คลัง ${items.length}/${cap} ช่อง · กระเป๋า ${S.inv.length}/${S.cap}` }),
+      el('div', { class: 'btns' }, btn('📦 ฝากวัตถุดิบทั้งหมด', () => S.send({ t: 'bank', a: 'mats' })), btn('🧺 จัดเรียงกระเป๋า', () => S.send({ t: 'sortBag' }))));
+    body.append(el('h4', { textContent: `ในคลัง (${items.length})` }));
+    if (!items.length) body.append(el('p', { class: 'muted', textContent: 'คลังยังว่าง แตะ "ฝาก" ที่ของในกระเป๋าด้านล่าง' }));
+    items.forEach((s, i) => body.append(row(s, 'ถอน', { t: 'bank', a: 'out', i })));
+    body.append(el('h4', { textContent: `ในกระเป๋า (${S.inv.length})` }));
+    S.inv.forEach((s, i) => { if (S.items[s.id]) body.append(row(s, 'ฝาก', { t: 'bank', a: 'in', i })); });
+  },
+  bosses(body, d, title) {
+    title('👑 บอส & โอกาสดรอป');
+    if (d.pending || !d.list) { body.append(el('p', { textContent: 'กำลังโหลด…' })); return; }
+    body.append(el('p', { class: 'muted', textContent: `โอกาสต่อการล้มบอส 1 ครั้ง (รวมโบนัสกิจกรรมตอนนี้แล้ว) · EXP ตอนนี้ ×${d.exp}${d.drop !== 1 ? ` · ดรอป ×${d.drop}` : ''} · อาวุธแสดงตามอาชีพของคุณ` }));
+    for (const b of d.list) {
+      const mins = Math.round(b.respawn / 60);
+      const box = el('div', { class: 'bossbox' }, el('b', { textContent: `${S.elements?.[b.el]?.icon || ''} ${b.name} · Lv ${b.lvl}` }),
+        el('small', { textContent: ` ${b.map}${b.world ? ' · บอสโลก มาทุก ' + mins + ' นาที' : ' · เกิดใหม่ทุก ' + mins + ' นาที'}` }));
+      if (b.relic && S.items[b.relic.id]) { const it = S.items[b.relic.id]; box.append(el('div', { class: 'droprow relic' }, el('span', { textContent: `${it.icon} ${it.name}` }), el('b', { textContent: pct(b.relic.c) }), el('small', { textContent: it.desc })));
+      }
+      for (const dr of [...b.drops].sort((x, y) => x.c - y.c)) { const it = S.items[dr.id]; if (it) box.append(el('div', { class: 'droprow' }, el('span', { textContent: `${it.icon} ${it.name}` }), el('b', { textContent: pct(dr.c) }))); }
+      box.append(el('div', { class: 'droprow' }, el('span', { textContent: '💠 Upgrade Stone ×' + b.stones }), el('b', { textContent: '100%' })),
+        el('div', { class: 'droprow' }, el('span', { textContent: `🔮 รูนสุ่มชนิด ระดับ ${b.rune === 2 ? 'II' : 'I'}` }), el('b', { textContent: '100%' })));
+      body.append(box);
     }
   },
   craft(body, d, title) {
