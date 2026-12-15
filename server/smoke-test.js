@@ -225,6 +225,12 @@ try {
   b.send({ t: 'buy', id: 'iron_sword', n: 1 });
   await sleep(250);
   check(count(b, 'iron_sword') === 0, 'cannot buy from a shop that does not sell it');
+  { // selling from the bag works anywhere in town, not only next to the shopkeeper
+    await walk(b, 20.5, 24.5);
+    const g1 = b.snap.me.gold, n1 = count(b, 'hp_potion');
+    b.send({ t: 'sell', i: slot(b, 'hp_potion'), n: 1 });
+    check(await wait(() => count(b, 'hp_potion') === n1 - 1 && b.snap.me.gold > g1, 3000), 'can sell from the bag anywhere in town');
+  }
 
   section('party');
   a.send({ t: 'pinvite', id: b.id });
@@ -240,7 +246,7 @@ try {
   check(a.map.id === 'meadow' && b.map.id === 'meadow', 'portal moves both to the meadow');
   await sleep(300);
   { // a skill without a selected target picks the nearest monster in reach
-    const near = b.snap.m.filter((m) => !BOSSES.has(m.k)).map((m) => ({ m, d: Math.hypot(m.x - meOf(b).x, m.y - meOf(b).y) })).sort((x, y) => x.d - y.d)[0].m;
+    const near = b.snap.m.filter((m) => m.k === 'jellopop').map((m) => ({ m, d: Math.hypot(m.x - meOf(b).x, m.y - meOf(b).y) })).sort((x, y) => x.d - y.d)[0].m;
     await walk(b, Math.floor(near.x) + 0.5, Math.floor(near.y) + 1.5);
     b.send({ t: 'move', x: meOf(b).x, y: meOf(b).y }); await sleep(300); // drop the target
     const mp1 = b.snap.me.mp; b.skillFx = [];
