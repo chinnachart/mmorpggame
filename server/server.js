@@ -571,8 +571,8 @@ function damageMob(p, m, mult, opts = {}) {
   if (opts.skill && ps) mult *= ps.power;
   if (m.owner && m.owner !== p.id) return; // a trial opponent can only be fought by its challenger
   const em = elMult(playerEl(p), def.el);
-  const rf = ps && opts.atk === undefined ? relicFx(p.eq) : {}; // relics work on the player's own hits, not the Kin's
-  const dmg = Math.max(1, Math.round((atk * mult * rand(0.9, 1.1) * (crit ? (ps ? ps.critM : 1.6) : 1) - def.def * 0.6 * (opts.defMult ?? 1)) * em * (def.boss ? 1 + (rf.boss || 0) + (ps && opts.atk === undefined ? SOUL_PERKS.boss.per * (p.soul?.boss || 0) : 0) : 1)));
+  const rf = ps && !opts.kin ? relicFx(p.eq) : {}; // relics work on the player's own hits, not the Kin's
+  const dmg = Math.max(1, Math.round((atk * mult * rand(0.9, 1.1) * (crit ? (ps ? ps.critM : 1.6) : 1) - def.def * 0.6 * (opts.defMult ?? 1)) * em * (def.boss ? 1 + (rf.boss || 0) + (ps && !opts.kin ? SOUL_PERKS.boss.per * (p.soul?.boss || 0) : 0) : 1)));
   m.hp -= dmg;
   if (rf.leech && !p.dead && p.hp < ps.maxHp) p.hp = Math.min(ps.maxHp, p.hp + Math.max(1, Math.round(dmg * rf.leech)));
   if (!m.target) m.target = p.id;
@@ -3014,12 +3014,12 @@ function tickKin(p, dt) {
         fx(p.map, { k: 'kskill', id: p.id, s: k.type, tx: r1(m.x), ty: r1(m.y) });
         const atk = kinAtk(p);
         if (def.skill.kind === 'aoe') {
-          for (const o of [...mobs.values()]) if (o.map === p.map && dist(o, m) <= def.skill.radius && mobs.has(o.id)) damageMob(p, o, def.skill.mult, { atk });
-        } else damageMob(p, m, def.skill.mult, { atk });
+          for (const o of [...mobs.values()]) if (o.map === p.map && dist(o, m) <= def.skill.radius && mobs.has(o.id)) damageMob(p, o, def.skill.mult, { atk, kin: true });
+        } else damageMob(p, m, def.skill.mult, { atk, kin: true });
       } else if (k.cd <= 0) {
         k.cd = def.aspd;
         fx(p.map, { k: 'katk', id: p.id, tx: r1(m.x), ty: r1(m.y), r: def.range > 2 ? 1 : 0 });
-        damageMob(p, m, 1, { atk: kinAtk(p) });
+        damageMob(p, m, 1, { atk: kinAtk(p), kin: true });
       }
     }
   } else {

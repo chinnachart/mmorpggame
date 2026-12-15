@@ -91,7 +91,7 @@ fs.writeFileSync(path.join(DATA_DIR, 'players.json'), JSON.stringify({
   raw.close();
 }
 const srv = spawn(process.execPath, ['--disable-warning=ExperimentalWarning', 'server/server.js'], {
-  env: { ...process.env, PORT, DATA_DIR, GM_NAMES: 'gmo,smithy,duela,kira,betty', MOD_NAMES: 'modsy', RELIC_RATE: '1000', EXP_RATE: '1' }, stdio: ['ignore', 'pipe', 'inherit'],
+  env: { ...process.env, PORT, DATA_DIR, GM_NAMES: 'gmo,smithy,duela,kira,betty,relica', MOD_NAMES: 'modsy', RELIC_RATE: '1000', EXP_RATE: '1' }, stdio: ['ignore', 'pipe', 'inherit'],
 });
 
 // ------------------------------------------------------------------ bot helpers
@@ -108,6 +108,7 @@ function bot(name, job, pass = 'secret1', race = 'sylvan') {
       if (m.t === 's') { b.snap = m; if (m.me.party !== undefined) b.party = m.me.party; for (const f of m.fx) if (f.k === 'skill') (b.skillFx ||= []).push(f); }
       if (m.t === 'inv') { b.inv = m.inv; b.eq = m.eq; b.eqp = m.eqp; b.invMsg = m; }
       if (m.t === 's') for (const f of m.fx) if (f.k === 'dmg' && f.e) (b.elFx ||= []).push(f);
+      if (m.t === 's') for (const f of m.fx) if (f.k === 'dmg' && f.to === 'm') (b.hits ||= []).push(f);
       if (m.t === 'duel') (b.duels ||= []).push(m);
       if (m.t === 'chat') b.chats.push(m);
       if (m.t === 'dialog') b.dialogs.push(m);
@@ -1215,6 +1216,46 @@ try {
       if (z.last.enhanced && !z.last.enhanced.ok) failAt = z.last.enhanced;
     }
     check(failAt && failAt.to === 9 && await wait(() => count(z, 'blessed_stone') === 11, 2000), `a failed +9 → +10 keeps +9 when a Blessed Stone breaks instead (${failAt && failAt.to})`);
+    section('relic effects measured in a fight');
+    {
+      const r = await bot('Relica', 'swordsman', 'relicpass');
+      await gm(r, '/level 40');
+      for (const id of ['relic_crown', 'relic_moon', 'relic_core']) await gm(r, `/give ${id} 1`);
+      await gm(r, '/tp meadow 13.5 18.5'); await wait(() => r.map.id === 'meadow');
+      const mean = (a) => a.reduce((x, y) => x + y, 0) / (a.length || 1);
+      // fight one spawned King Gelatus with plain hits; returns the EXP gained and the hits that landed on it
+      const fight = async () => {
+        await gm(r, '/heal');
+        const e0 = r.snap.me.exp, h0 = (r.hits || []).length, seen = new Set(r.snap.m.filter((m) => m.k === 'gelatus').map((m) => m.id));
+        await gm(r, '/spawn gelatus 1');
+        await wait(() => r.snap.m.some((m) => m.k === 'gelatus' && !seen.has(m.id)), 5000);
+        const g = r.snap.m.find((m) => m.k === 'gelatus' && !seen.has(m.id));
+        if (!g) return null;
+        r.send({ t: 'atk', id: g.id });
+        await wait(() => !r.snap.m.some((m) => m.id === g.id), 90000);
+        await sleep(400);
+        const hs = (r.hits || []).slice(h0).filter((f) => f.id === g.id);
+        return { exp: r.snap.me.exp - e0, non: hs.filter((f) => !f.c).map((f) => f.v), crits: hs.filter((f) => f.c).map((f) => f.v) };
+      };
+      const wear = async (id) => { r.send({ t: 'equip', i: slot(r, id) }); return wait(() => r.eq.relic === id, 3000); };
+      const base = await fight();
+      check(base && base.exp > 0 && base.non.length >= 5, `a boss fight without a relic: +${base && base.exp} EXP, ${base && base.non.length} plain hits`);
+      await wear('relic_crown');
+      const crown = await fight();
+      check(crown && crown.exp === Math.round(base.exp * 1.1), `Jelly Crown gives 10% more EXP (${base.exp} -> ${crown && crown.exp})`);
+      await wear('relic_moon');
+      const moon = await fight();
+      const ratio = moon ? mean(moon.non) / mean(base.non.concat(crown.non)) : 0;
+      check(ratio > 1.12 && ratio < 1.28, `Moonfall Shard adds about 20% damage to bosses on plain hits (x${ratio.toFixed(2)})`);
+      const crit0 = r.snap.me.crit;
+      await wear('relic_core');
+      check(await wait(() => r.snap.me.crit === crit0 + 5, 3000), `Star Core adds 5% critical chance (${crit0}% -> ${r.snap.me.crit}%)`);
+      let core = { non: [], crits: [] };
+      for (let i = 0; i < 6 && !core.crits.length; i++) { const f = await fight(); if (f) { core.non.push(...f.non); core.crits.push(...f.crits); } }
+      const cm = core.crits.length ? Math.max(...core.crits) / mean(core.non) : 0;
+      check(cm > 1.75, `Star Core critical hits land at about x2.0 instead of x1.6 (x${cm.toFixed(2)})`);
+      r.ws.close();
+    }
     section('after rebirth: soul perks, EXP catch-up, rising level requirement');
     await gm(z, '/level 100'); await gm(z, '/tp town 16.5 12.5'); await talk(z, 'n6');
     z.send({ t: 'opt', npc: 'n6', k: 'rb!' });
