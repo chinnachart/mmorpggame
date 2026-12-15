@@ -1,12 +1,12 @@
 // Lumina Tales Online - browser client (desktop + mobile).
 import {
-  TW, TH, iso, RACE_LOOK, JOB_LOOK, ellipse, drawChar, drawMob, drawKin, drawTree, drawRock, drawWall, drawLamp,
+  TW, TH, iso, RACE_LOOK, JOB_LOOK, ellipse, drawChar, drawMob, drawKin, drawShiny, drawTree, drawRock, drawWall, drawLamp,
   drawPortal, drawCrystal, drawNode, drawPillar, drawFurn, drawCrop, drawStall, prerenderGround, prerenderMini,
   attackPose, ATK_RELEASE,
 } from './art.js';
 import {
   initUI, setGameData, setInv, setMe, setMap, openShop, closeWindows, anyWindowOpen, toggleBag, toggleKin, openWin, closeWin, winKind,
-  setQuests, questMarks, onTrade, onWin, openPlayerMenu, showInvite, setBanner, bestPotion, el, onEnhanced,
+  setQuests, questMarks, onTrade, onWin, openPlayerMenu, showInvite, setBanner, bestPotion, el, onEnhanced, setJob, setKins, onJunk, setWb,
 } from './ui.js';
 import { initTips, updateTips, restartTips } from './guide.js';
 import { actionOf } from './keys.js';
@@ -45,7 +45,7 @@ resize();
 const BUILD = document.querySelector('meta[name="build"]')?.content || '';
 // Safari can restore a page from memory after a deploy: load it fresh instead.
 window.addEventListener('pageshow', (e) => { if (e.persisted) location.reload(); });
-let myJobNames = null;
+let myJobNames = null, elInfo = {};
 let race = localStorage.getItem('lt.race') || 'human';
 let job = localStorage.getItem('lt.job') || 'swordsman';
 $('name').value = localStorage.getItem('lt.name') || '';
@@ -140,11 +140,11 @@ function onMsg(m) {
       if (m.reload && !sessionStorage.getItem('lt.reloaded')) { sessionStorage.setItem('lt.reloaded', '1'); location.reload(); }
       break;
     case 'welcome':
-      myJobNames = m.jobNames;
+      myJobNames = m.jobNames; elInfo = m.elements || {};
       sessionStorage.removeItem('lt.reloaded');
       myId = m.id; mobInfo = m.mobs; items = m.items; events = m.events; myRace = race;
       $('login').classList.add('hidden'); $('hud').classList.remove('hidden');
-      setGameData(m);
+      setGameData(m); setWb(m.wb);
       initTips($('name').value.trim());
       setTimeout(() => $('help').classList.add('hidden'), 12000);
       break;
@@ -172,7 +172,10 @@ function onMsg(m) {
       break;
     case 'dialog': openDialog(m); break;
     case 'shop': closeDialog(); openShop(m); break;
-    case 'inv': invCache = m.inv; setInv(m.inv, m.eq, m.eqp); break;
+    case 'inv': invCache = m.inv; setInv(m.inv, m.eq, m.eqp, m); break;
+    case 'kins': setKins(m); break;
+    case 'junk': onJunk(m); break;
+    case 'wb': setWb(m); break;
     case 'enhanced': sfx(m.ok ? 'quest' : 'fail'); onEnhanced(m); break;
     case 'duel': onDuel(m); break;
     case 'quests': questCount = m.list.length; setQuests(m); break;
@@ -186,6 +189,7 @@ function onMsg(m) {
     case 'inspect': openWin('inspect', m); break;
     case 'daily': setTimeout(() => openWin('daily', m), 800); break;
     case 'job':
+      myJobNames = m.names; setJob(m);
       addChat(null, `🎖️ You are now a ${m.name}! New skills are on your hotbar.`, true);
       break;
     case 'cast':
@@ -246,7 +250,7 @@ function syncEnt(store, list, fields, ts) {
     pushSample(e, ts, d.x, d.y);
     if (d.k && typeof d.k === 'object') { // Kin
       if (!e.kin || e.kin.t !== d.k.t) e.kin = { ...d.k, dx: d.k.x, dy: d.k.y };
-      Object.assign(e.kin, { x: d.k.x, y: d.k.y, l: d.k.l, d: d.k.d, e: d.k.e });
+      Object.assign(e.kin, { x: d.k.x, y: d.k.y, l: d.k.l, d: d.k.d, e: d.k.e, s: d.k.s });
       pushSample(e.kin, ts, d.k.x, d.k.y);
     } else if ('k' in d && store === players) e.kin = null;
   }
@@ -259,7 +263,7 @@ function onSnap(s) {
   const est = nowL - ts;
   clockOff = clockOff === null || est < clockOff ? est : clockOff + Math.min(2, (est - clockOff) * 0.02);
   syncEnt(players, s.p, ['x', 'y', 'd', 'hp', 'mh', 'mv', 'dead', 'l', 'n', 'r', 'j', 'w', 'a', 'b', 'tr', 'g', 'cs', 'dl', 'ln', 'pt', 'ga', 'wl', 'wp', 'al', 'lk', 'du'], ts);
-  syncEnt(mobs, s.m, ['x', 'y', 'd', 'hp', 'mh', 'k', 'sl'], ts);
+  syncEnt(mobs, s.m, ['x', 'y', 'd', 'hp', 'mh', 'k', 'sl', 'sh', 'ow'], ts);
   for (const f of s.fx) onFx(f);
   me = s.me;
   updateHud();
@@ -308,14 +312,21 @@ function startAttack(p, f, now) {
   }
 }
 
+const FX_ALIAS = {
+  cleave: 'slash', frenzy: 'warcry', quake: 'judgement', volley: 'double', deadeye: 'focus', eclipse: 'pierce',
+  icelance: 'holy', blizzard: 'rain', zero: 'frost', verdict: 'smite', zeal: 'warcry', wrath: 'judgement',
+};
 function onFx(f) {
   const now = performance.now();
   if (f.k === 'dmg') {
     if (f.to === 'p' && f.id === myId) sfx('hurt');
     // fast hits on the same target add up in one number instead of piling into a tower
     const prev = effects.find((e) => e.k === 'text' && e.tid === f.id && e.to === f.to && now - e.t0 < 260 && (!f.c || e.big));
-    if (prev) { prev.v += f.v; prev.big ||= f.c; prev.color = f.to === 'p' ? '#ff6a6a' : prev.big ? '#ffb43a' : '#fff'; prev.text = prev.v + (prev.big ? '!' : ''); prev.pop = now; }
-    else effects.push({ k: 'text', x: f.x, y: f.y, ox: (Math.random() - 0.5) * 22, v: f.v, tid: f.id, to: f.to, text: f.c ? f.v + '!' : String(f.v), color: f.to === 'p' ? '#ff6a6a' : f.c ? '#ffb43a' : '#fff', big: f.c, pop: now, t0: now, life: f.c ? 1100 : 900 });
+    // e: element advantage (▲ x1.5, cyan) or disadvantage (▽ x0.75, grey)
+    const mark = f.e === 1 ? '▲' : f.e === -1 ? '▽' : '';
+    const col = (big) => (f.to === 'p' ? '#ff6a6a' : f.e === 1 ? '#6ff0ff' : f.e === -1 ? '#aab' : big ? '#ffb43a' : '#fff');
+    if (prev) { prev.v += f.v; prev.big ||= f.c; prev.color = col(prev.big); prev.text = prev.v + (prev.big ? '!' : '') + mark; prev.pop = now; }
+    else effects.push({ k: 'text', x: f.x, y: f.y, ox: (Math.random() - 0.5) * 22, v: f.v, tid: f.id, to: f.to, text: (f.c ? f.v + '!' : String(f.v)) + mark, color: col(f.c), big: f.c, pop: now, t0: now, life: f.c ? 1100 : 900 });
     const tgt = f.to !== 'p' && f.id && mobs.get(f.id);
     if (tgt) { if (f.c) { tgt.hitT = 0.22; tgt.kbT = 0.2; } else if (tgt.hitT <= 0.02) tgt.hitT = 0.12; }
   } else if (f.k === 'mana') {
@@ -351,6 +362,7 @@ function onFx(f) {
       else { const l = Math.hypot(f.tx - p.x, f.ty - p.y) || 1, ax = p.dx + (f.tx - p.x) / l * 1.1, ay = p.dy + (f.ty - p.y) / l * 1.1; effects.push({ k: 'slash', x: ax, y: ay, t0: now + 120, life: 320, big: 1 }, { k: 'cut', x: ax, y: ay, ang: 0.5 * (f.tx - f.ty - (p.x - p.y) >= 0 ? 1 : -1), t0: now + 120, life: 220 }); }
       return;
     }
+    if (FX_ALIAS[f.s]) f = { ...f, s: FX_ALIAS[f.s] }; // path-B skills reuse the look of a similar skill
     if (f.id === myId) {
       if (['fireball', 'meteor', 'starfall', 'nova', 'judgement', 'bash', 'smite', 'frost'].includes(f.s)) sfx('boom');
       else if (['heal', 'sanctuary', 'revive'].includes(f.s)) sfx('heal');
@@ -406,6 +418,13 @@ function onFx(f) {
     else if (f.s === 'fluffkin') effects.push({ k: 'slash', x: f.tx, y: f.ty, t0: now, life: 300, big: 1 });
     else effects.push({ k: 'sparkle', x: f.tx, y: f.ty, t0: now, life: 900 });
     if (p.kin) effects.push({ k: 'text', x: p.kin.dx, y: p.kin.dy, text: '★', color: '#ffc8f0', t0: now, life: 700 });
+  } else if (f.k === 'seal') { // a Seal Crystal flies to the monster
+    const p = players.get(f.id);
+    if (p) effects.push({ k: 'proj', from: { x: p.dx, y: p.dy }, to: { x: f.x, y: f.y }, job: 'mage', t0: now, life: 220 });
+    effects.push({ k: 'ring', x: f.x, y: f.y, t0: now + 200, life: 700, color: f.ok ? '120,220,255' : '200,200,210', big: f.ok ? 1 : 0 });
+    if (f.ok) effects.push({ k: 'sparkle', x: f.x, y: f.y, t0: now + 250, life: 900 });
+    effects.push({ k: 'text', x: f.x, y: f.y, text: f.ok ? '🔷 Captured!' : '💨 Broke free', color: f.ok ? '#8fe8ff' : '#ccd', t0: now + 250, life: 1300 });
+    if (f.id === myId) sfx(f.ok ? 'quest' : 'fail');
   } else if (f.k === 'puff2') {
     effects.push({ k: 'puff', x: f.x, y: f.y, t0: now, life: 600 });
     effects.push({ k: 'ring', x: f.x, y: f.y, t0: now, life: 600, color: '255,200,240' });
@@ -451,9 +470,26 @@ function updateHud() {
   $('deadBox').classList.toggle('hidden', !me.dead);
   const tg = me.tg && (mobs.get(me.tg) || (!duel && players.get(me.tg))); // the duel bar shows the opponent
   $('targetFrame').classList.toggle('hidden', !tg);
-  if (tg && tg.k) { const mi = mobInfo[tg.k] || {}; $('tgName').textContent = `${mi.name || tg.k}  Lv ${mi.lvl || '?'}`; $('tgHp').style.width = (100 * tg.hp / tg.mh) + '%'; }
+  let seal = false;
+  if (tg && tg.k) {
+    const mi = mobInfo[tg.k] || {}, ei = elInfo[mi.el], mine = elInfo[me.el];
+    const adv = mine && ei ? (mine.beats === mi.el ? ' ▲' : ei.beats === me.el ? ' ▽' : '') : '';
+    $('tgName').textContent = `${tg.sh ? '🌟 ' : ''}${ei ? ei.icon + ' ' : ''}${mi.name || tg.k}  Lv ${mi.lvl || '?'}${adv}`; $('tgHp').style.width = (100 * tg.hp / tg.mh) + '%';
+    const crystals = invCache.filter((x) => x.id === 'seal_crystal').reduce((a, x) => a + x.n, 0);
+    if (mi.tame && !tg.ow && crystals) {
+      seal = true;
+      let c = 0.08 + 0.8 * (1 - Math.max(0, tg.hp) / tg.mh);
+      if (mi.boss) c *= 0.05;
+      if (tg.sh) c *= 0.6;
+      if (mi.lvl > me.lvl) c *= Math.max(0.25, 1 - (mi.lvl - me.lvl) * 0.1);
+      else if (!mi.boss) c += Math.min(0.45, (me.lvl - mi.lvl) * 0.03);
+      $('tgSeal').textContent = `🔷 จับ ${Math.round(Math.max(0.01, Math.min(0.9, c)) * 100)}% (${crystals})`;
+    }
+  }
   else if (tg) { $('tgName').textContent = `⚔️ ${tg.n}  Lv ${tg.l}`; $('tgHp').style.width = (100 * tg.hp / tg.mh) + '%'; }
+  $('tgSeal').classList.toggle('hidden', !seal);
 }
+$('tgSeal').onclick = (e) => { e.stopPropagation(); sendMsg({ t: 'use', id: 'seal_crystal' }); };
 
 // chat tabs: all · party · guild · whisper. Typing in a tab sends to that channel.
 let chatTab = 'all', whisperPeer = '';
@@ -824,7 +860,7 @@ function render(dt, t, now) {
       label(ctx, s.x, s.y - 54, `🎎 ${d.v.title}`, '#ffd36b');
     } else if (d.kin) {
       const s = iso(d.kin.dx, d.kin.dy);
-      drawKin(ctx, s.x, s.y, d.kin.t, t + d.owner.seed, d.kin.d, d.kin.e);
+      drawKin(ctx, s.x, s.y, d.kin.t, t + d.owner.seed, d.kin.d, d.kin.e, d.kin.s);
       if (d.owner.id === myId) label(ctx, s.x, s.y - 30, `Lv${d.kin.l}`, '#ffc8f0');
     } else if (d.npc) {
       const n = d.npc, s = iso(n.x, n.y);
@@ -843,8 +879,9 @@ function render(dt, t, now) {
       if (hop) { ctx.save(); ctx.translate(s.x, s.y - hop); ctx.rotate(Math.sin(m.walkPh) * 0.07 * (m.d || 1)); ctx.translate(-s.x, -s.y); }
       drawMob(ctx, s.x, s.y, m.k, t + m.seed, m.d, m.hitT, sc, m.sl);
       if (hop) ctx.restore();
+      if (m.sh) drawShiny(ctx, s.x, s.y - top * 0.3, t + m.seed, 18 * sc);
       if (m.hp < m.mh || (me && me.tg === m.id) || mi.boss) hpBar(ctx, s.x, s.y - top, m.hp / m.mh, '#ff6a6a', mi.boss ? 2 : 1);
-      if ((me && me.tg === m.id) || mi.boss) label(ctx, s.x, s.y - top - 6, `${mi.name} Lv${mi.lvl}`, mi.boss ? '#e0b0ff' : '#ffb0b0');
+      if ((me && me.tg === m.id) || mi.boss) label(ctx, s.x, s.y - top - 6, `${m.sh ? '🌟 ' : ''}${elInfo[mi.el] ? elInfo[mi.el].icon : ''}${mi.name} Lv${mi.lvl}`, m.sh ? '#fff3a0' : mi.boss ? '#e0b0ff' : '#ffb0b0');
     } else {
       const p = d.pl, s = iso(p.dx, p.dy);
       if (p.ln) continue; // Soul Linked: travelling inside the host

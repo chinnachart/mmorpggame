@@ -21,6 +21,8 @@ export const SKILL_ICON = {
   fireball: '🔥', frost: '❄️', meteor: '☄️', heal: '✨', holy: '🌟', bless: '🙏',
   bash: '💥', warcry: '📯', judgement: '⚖️', pierce: '🎯', snare: '🕸️', starfall: '🌠',
   chain: '⚡', focus: '🔮', nova: '💫', sanctuary: '⛪', smite: '🔆', revive: '🕊️',
+  cleave: '🪓', frenzy: '🩸', quake: '🌋', volley: '🎯', deadeye: '👁️', eclipse: '🌑',
+  icelance: '🧊', blizzard: '🌨️', zero: '💠', verdict: '⚡', zeal: '🔥', wrath: '☀️',
   doll: '🎭', link: '💞',
 };
 // weapon blade/tip colour by tier (0 = bare hands, 1 starter, 2 steel, 3 crystal)
@@ -501,7 +503,27 @@ export function drawMob(ctx, x, y, k, t, dir, hitT, scale = 1, slowed = false) {
 }
 
 // ------------------------------------------------------------------ Kin companions
-export function drawKin(ctx, x, y, type, t, dir = 1, evo = false) {
+const STARTER_KIN = new Set(['fluffkin', 'emberkit', 'sproutling']);
+// star-touched (rare) creatures get a ring of twinkling stars
+export function drawShiny(ctx, x, y, t, r = 16) {
+  ctx.save();
+  ctx.fillStyle = '#fff3a0';
+  for (let i = 0; i < 4; i++) {
+    const a = t * 1.6 + i * 1.57, tw = 1.2 + Math.sin(t * 6 + i * 2) * 0.9;
+    const px = x + Math.cos(a) * r, py = y - 16 + Math.sin(a) * r * 0.45 - (i % 2) * 8;
+    ctx.beginPath(); ctx.moveTo(px, py - tw * 2); ctx.lineTo(px + tw * 0.6, py); ctx.lineTo(px, py + tw * 2); ctx.lineTo(px - tw * 0.6, py); ctx.fill();
+    ctx.beginPath(); ctx.moveTo(px - tw * 2, py); ctx.lineTo(px, py + tw * 0.6); ctx.lineTo(px + tw * 2, py); ctx.lineTo(px, py - tw * 0.6); ctx.fill();
+  }
+  ctx.restore();
+}
+export function drawKin(ctx, x, y, type, t, dir = 1, evo = false, shiny = false) {
+  if (!STARTER_KIN.has(type)) { // a captured monster: the same creature, smaller
+    if (evo) drawKinEvo(ctx, x, y, t);
+    drawMob(ctx, x, y, type, t, dir, 0, evo ? 0.78 : 0.62);
+    if (shiny) drawShiny(ctx, x, y, t, 13);
+    return;
+  }
+  if (shiny) drawShiny(ctx, x, y, t, 13);
   ctx.save();
   ellipse(ctx, x, y, 8, 3, 'rgba(0,0,0,.22)');
   if (evo) drawKinEvo(ctx, x, y, t);
@@ -689,6 +711,82 @@ function drawHat(ctx, id, t) {
 
 // ------------------------------------------------------------------ monsters added in later phases
 const MORE_MOBS = {
+  glowmite(ctx, t) { // a drifting ember-bug of the Glimmer Hollow
+    const fl = Math.sin(t * 4) * 3, w = Math.sin(t * 22) * 0.5;
+    ctx.translate(0, -26 + fl);
+    const g = ctx.createRadialGradient(0, 0, 1, 0, 0, 20);
+    g.addColorStop(0, 'rgba(255,190,90,.55)'); g.addColorStop(1, 'rgba(255,190,90,0)');
+    ctx.fillStyle = g; ctx.fillRect(-20, -20, 40, 40);
+    ctx.fillStyle = 'rgba(255,240,200,.6)';
+    ctx.beginPath(); ctx.ellipse(-7, -6, 8, 4, -0.5 + w, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.ellipse(5, -7, 8, 4, 0.5 - w, 0, Math.PI * 2); ctx.fill();
+    ellipse(ctx, -3, 2, 7, 5.5, '#ff9a3a'); ellipse(ctx, -5, 3, 4, 3.5, '#ffe27a');
+    ellipse(ctx, 5, 0, 5, 4.5, '#8a4a2a');
+    ellipse(ctx, 6, -1, 1.3, 1.6, '#fff6c0'); ellipse(ctx, 9, -1, 1.1, 1.4, '#fff6c0');
+  },
+  geode_brute(ctx, t) { // a walking boulder with a glowing core
+    const b = Math.abs(Math.sin(t * 2.5)) * 1.5;
+    ctx.translate(0, -b);
+    ctx.fillStyle = '#4b4658'; ctx.fillRect(-13, -8, 9, 8); ctx.fillRect(4, -8, 9, 8);
+    ctx.fillStyle = '#5d576e';
+    ctx.beginPath(); ctx.moveTo(-18, -6); ctx.lineTo(-20, -24); ctx.lineTo(-9, -36); ctx.lineTo(10, -36); ctx.lineTo(20, -24); ctx.lineTo(18, -6); ctx.closePath(); ctx.fill();
+    ctx.fillStyle = '#756f88'; ctx.beginPath(); ctx.moveTo(-9, -36); ctx.lineTo(10, -36); ctx.lineTo(5, -27); ctx.lineTo(-6, -27); ctx.closePath(); ctx.fill();
+    ctx.fillStyle = '#4b4658'; ctx.fillRect(-26, -26, 8, 16); ctx.fillRect(18, -26, 8, 16);
+    const pulse = 0.6 + Math.sin(t * 4) * 0.25;
+    ctx.fillStyle = `rgba(190,110,255,${pulse})`;
+    ctx.beginPath(); ctx.moveTo(0, -24); ctx.lineTo(6, -17); ctx.lineTo(0, -9); ctx.lineTo(-6, -17); ctx.closePath(); ctx.fill();
+    ellipse(ctx, 3, -30, 2, 1.6, '#e0b0ff'); ellipse(ctx, 9, -30, 2, 1.6, '#e0b0ff');
+  },
+  matriarch(ctx, t) { // Hollow Matriarch: queen of the Glowmites
+    const fl = Math.sin(t * 2.5) * 3, w = Math.sin(t * 16) * 0.35;
+    ctx.translate(0, -30 + fl);
+    const g = ctx.createRadialGradient(0, 0, 2, 0, 0, 34);
+    g.addColorStop(0, 'rgba(255,150,70,.5)'); g.addColorStop(1, 'rgba(255,150,70,0)');
+    ctx.fillStyle = g; ctx.fillRect(-34, -34, 68, 68);
+    ctx.fillStyle = 'rgba(255,230,190,.55)';
+    for (const sg of [-1, 1]) { ctx.beginPath(); ctx.ellipse(sg * 12, -9, 15, 6, sg * (0.5 - w), 0, Math.PI * 2); ctx.fill(); ctx.beginPath(); ctx.ellipse(sg * 10, 0, 11, 4.5, sg * (0.2 - w), 0, Math.PI * 2); ctx.fill(); }
+    ellipse(ctx, -5, 6, 11, 9, '#ff8a2a'); ellipse(ctx, -7, 8, 7, 6, '#ffe27a');
+    ellipse(ctx, 7, 0, 8, 7, '#7a3a22');
+    ctx.fillStyle = '#ffd36b'; ctx.beginPath(); ctx.moveTo(2, -6); ctx.lineTo(4, -15); ctx.lineTo(7, -8); ctx.lineTo(10, -16); ctx.lineTo(12, -6); ctx.closePath(); ctx.fill();
+    ellipse(ctx, 8, -1, 1.8, 2.2, '#fff6c0'); ellipse(ctx, 12, -1, 1.6, 2, '#fff6c0');
+  },
+  kael_phantom(ctx, t) { // a pale spirit swordsman
+    const fl = Math.sin(t * 2.2) * 2;
+    ctx.translate(0, fl - 2);
+    ctx.globalAlpha *= 0.82;
+    const g = ctx.createRadialGradient(0, -22, 2, 0, -22, 30);
+    g.addColorStop(0, 'rgba(190,220,255,.4)'); g.addColorStop(1, 'rgba(190,220,255,0)');
+    ctx.fillStyle = g; ctx.fillRect(-30, -54, 60, 60);
+    ctx.fillStyle = '#c8dcff';
+    ctx.beginPath(); ctx.moveTo(-9, 0); ctx.quadraticCurveTo(-12, -18, -8, -30); ctx.lineTo(8, -30); ctx.quadraticCurveTo(12, -18, 7, 0); ctx.quadraticCurveTo(3, -5, 0, 0); ctx.quadraticCurveTo(-4, -5, -9, 0); ctx.fill();
+    ellipse(ctx, 0, -37, 8, 8, '#e6f0ff');
+    ctx.fillStyle = '#f0f0ff'; ctx.beginPath(); ctx.moveTo(-8, -40); ctx.quadraticCurveTo(0, -52, 9, -40); ctx.quadraticCurveTo(0, -44, -8, -40); ctx.fill();
+    ellipse(ctx, 2, -37, 1.4, 1.8, '#3a5a9a'); ellipse(ctx, 6, -37, 1.2, 1.6, '#3a5a9a');
+    ctx.save(); ctx.translate(11, -22); ctx.rotate(-0.5 + Math.sin(t * 3) * 0.15);
+    ctx.fillStyle = '#f4f8ff'; ctx.fillRect(-1.5, -24, 3, 24); ctx.fillStyle = '#9ab0e0'; ctx.fillRect(-5, -1, 10, 2.5);
+    ctx.restore();
+  },
+  titan(ctx, t) { // Moonfall Titan: world boss
+    const b = Math.sin(t * 1.6) * 1.5;
+    ctx.translate(0, b);
+    const g = ctx.createRadialGradient(0, -30, 4, 0, -30, 44);
+    g.addColorStop(0, 'rgba(160,170,255,.4)'); g.addColorStop(1, 'rgba(160,170,255,0)');
+    ctx.fillStyle = g; ctx.fillRect(-46, -76, 92, 86);
+    ctx.fillStyle = '#2e2b4a'; ctx.fillRect(-14, -10, 10, 10); ctx.fillRect(4, -10, 10, 10);
+    ctx.fillStyle = '#3d3966';
+    ctx.beginPath(); ctx.moveTo(-18, -8); ctx.lineTo(18, -8); ctx.lineTo(22, -40); ctx.lineTo(-22, -40); ctx.closePath(); ctx.fill();
+    ctx.fillStyle = '#2e2b4a'; ctx.fillRect(-31, -40, 9, 24); ctx.fillRect(22, -40, 9, 24);
+    ellipse(ctx, -26, -14, 6, 5, '#4d4980'); ellipse(ctx, 26, -14, 6, 5, '#4d4980');
+    ctx.fillStyle = '#f6f2c8'; // crescent on the chest
+    ctx.beginPath(); ctx.arc(0, -24, 8, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#3d3966'; ctx.beginPath(); ctx.arc(3.5, -26, 7, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#4d4980'; ctx.beginPath(); ctx.moveTo(-10, -40); ctx.lineTo(10, -40); ctx.lineTo(8, -54); ctx.lineTo(-8, -54); ctx.closePath(); ctx.fill();
+    ctx.fillStyle = '#f6f2c8';
+    ctx.beginPath(); ctx.moveTo(-8, -52); ctx.lineTo(-15, -66); ctx.lineTo(-4, -54); ctx.fill();
+    ctx.beginPath(); ctx.moveTo(8, -52); ctx.lineTo(15, -66); ctx.lineTo(4, -54); ctx.fill();
+    const e = 0.7 + Math.sin(t * 5) * 0.3;
+    ellipse(ctx, 2, -47, 2, 1.6, `rgba(255,250,170,${e})`); ellipse(ctx, 7, -47, 2, 1.6, `rgba(255,250,170,${e})`);
+  },
   lantern_wisp(ctx, t) {
     const fl = Math.sin(t * 3) * 4;
     ctx.translate(0, -24 + fl);

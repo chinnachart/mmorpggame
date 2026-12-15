@@ -93,6 +93,10 @@ function makeMeadow() {
     else if (v < 0.07) obj[j][i] = O.ROCK;
   }
   // gathering nodes, placed on free tiles next to the paths
+  // Moonfall Titan clearing (world boss)
+  for (let j = 1; j < h - 1; j++) for (let i = 1; i < w - 1; i++) {
+    if (Math.hypot(i - 15, j - 6) < 4.2 || (i + j - 21 > 0 && i + j - 21 < 7 && Math.abs(i - j - 9) < 5)) { if (obj[j][i] === O.TREE || obj[j][i] === O.ROCK) obj[j][i] = O.NONE; }
+  }
   for (const [x, y] of [[8, 17], [11, 23], [16, 16], [24, 24], [18, 30]]) { ground[y][x] = G.GRASS; obj[y][x] = O.COPPER; }
   for (const [x, y] of [[6, 10], [12, 7], [9, 30], [25, 17], [33, 28], [23, 7]]) { ground[y][x] = G.FLOWER; obj[y][x] = O.HERB; }
   return {
@@ -123,11 +127,13 @@ function makeCave() {
   }
   rect(ground, 17, 26, 2, 10, G.DIRT);
   rect(ground, 30, 16, 6, 3, G.DIRT); // east tunnel to the Sunken Ruins
-  border(obj, w, h, [[17, 35], [18, 35], [35, 16], [35, 17]], O.ROCK);
+  rect(ground, 0, 4, 5, 2, G.DIRT); // west tunnel to the Glimmer Hollow
+  border(obj, w, h, [[17, 35], [18, 35], [35, 16], [35, 17], [0, 4], [0, 5]], O.ROCK);
   for (let j = 1; j < h - 1; j++) for (let i = 1; i < w - 1; i++) {
     if (ground[j][i] !== G.CAVE) continue;
     if (j > 27 && i > 13 && i < 22) continue;
     if (Math.hypot(i - 18, j - 7) < 5) continue; // boss arena
+    if (i < 6 && j > 2 && j < 7) { r(); continue; } // west tunnel
     const v = r();
     if (v < 0.04) obj[j][i] = O.CRYSTAL;
     else if (v < 0.08) obj[j][i] = O.ROCK;
@@ -139,6 +145,7 @@ function makeCave() {
     portals: [
       ...portal2(17, 35, 1, 0, 'meadow', 20.5, 1.5, 1, 0),
       ...portal2(35, 16, 0, 1, 'ruins', 2.5, 14.5, 0, 1, { minLvl: 16, instance: true }),
+      ...portal2(0, 4, 0, 1, 'depths', 31.5, 16.5, 0, 1, { minLvl: 12 }),
     ],
     npcs: [],
     spawns: [
@@ -150,7 +157,42 @@ function makeCave() {
   };
 }
 
-// Sunken Ruins: an instanced dungeon. Each party gets its own copy; monsters do not respawn.
+// Glimmer Hollow: the deep cave west of the Crystal Cavern (Lv 13-19).
+function makeDepths() {
+  const w = 34, h = 34, r = rng(4242);
+  const ground = grid(w, h, G.CAVE), obj = grid(w, h, O.NONE);
+  for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) {
+    const a = (i - 22) / 4, b = (j - 26) / 3, c = (i - 9) / 3, d = (j - 14) / 4.5;
+    if (a * a + b * b < 1 || c * c + d * d < 1) ground[j][i] = G.CHASM;
+    else if (r() < 0.05) ground[j][i] = G.STONE;
+  }
+  rect(ground, 24, 16, 10, 2, G.DIRT);
+  border(obj, w, h, [[33, 16], [33, 17]], O.ROCK);
+  for (let j = 1; j < h - 1; j++) for (let i = 1; i < w - 1; i++) {
+    if (ground[j][i] === G.CHASM || ground[j][i] === G.DIRT) continue;
+    if (Math.hypot(i - 16, j - 6) < 5) continue; // Matriarch's nest
+    if (i > 26 && j > 13 && j < 20) continue;    // entrance
+    const v = r();
+    if (v < 0.06) obj[j][i] = O.CRYSTAL;
+    else if (v < 0.09) obj[j][i] = O.ROCK;
+  }
+  for (const [x, y] of [[28, 22], [20, 12], [5, 24], [12, 28], [27, 8]]) { ground[y][x] = G.CAVE; obj[y][x] = O.SILVER; }
+  return {
+    id: 'depths', name: 'Glimmer Hollow', w, h, ground, obj, safe: false, dark: true, minLvl: 12,
+    spawn: { x: 31.5, y: 16.5 },
+    portals: portal2(33, 16, 0, 1, 'cave', 1.5, 4.5, 0, 1),
+    npcs: [],
+    spawns: [
+      { type: 'glowmite', count: 8, area: [16, 12, 14, 12] },
+      { type: 'glowmite', count: 3, area: [22, 3, 9, 8] },
+      { type: 'geode_brute', count: 7, area: [3, 20, 14, 11] },
+      { type: 'geode_brute', count: 3, area: [2, 3, 9, 6] },
+      { type: 'matriarch', count: 1, area: [15, 5, 2, 2] },
+    ],
+  };
+}
+
+// Sunken Ruins: an instanced dungeon. Each party gets its own copy.
 function makeRuins() {
   const w = 30, h = 30, r = rng(1234);
   const ground = grid(w, h, G.SAND), obj = grid(w, h, O.NONE);
@@ -171,10 +213,10 @@ function makeRuins() {
     portals: portal2(0, 14, 0, 1, 'cave', 33.5, 16.5, 0, 1),
     npcs: [],
     spawns: [
-      { type: 'ruin_crab', count: 7, area: [6, 17, 14, 10], noRespawn: true },
-      { type: 'ruin_crab', count: 4, area: [3, 2, 12, 9], noRespawn: true },
-      { type: 'drowned_knight', count: 6, area: [12, 10, 14, 8], noRespawn: true },
-      { type: 'tidecaller', count: 1, area: [22, 5, 2, 2], noRespawn: true },
+      { type: 'ruin_crab', count: 7, area: [6, 17, 14, 10], respawn: 40 },
+      { type: 'ruin_crab', count: 4, area: [3, 2, 12, 9], respawn: 40 },
+      { type: 'drowned_knight', count: 6, area: [12, 10, 14, 8], respawn: 50 },
+      { type: 'tidecaller', count: 1, area: [22, 5, 2, 2] },
     ],
   };
 }
@@ -253,7 +295,7 @@ export function addBlocked(m) {
 }
 
 export function buildMaps() {
-  const maps = { town: makeTown(), meadow: makeMeadow(), cave: makeCave(), highlands: makeHighlands() };
+  const maps = { town: makeTown(), meadow: makeMeadow(), cave: makeCave(), depths: makeDepths(), highlands: makeHighlands() };
   for (const m of Object.values(maps)) addBlocked(m);
   return maps;
 }

@@ -39,6 +39,12 @@ export const JOBS = {
       { id: 'warcry', name: 'War Cry', lvl: 25, tier: 2, mp: 30, cd: 30, kind: 'pbuff', buff: { atk: 1.3 }, dur: 20, radius: 5 },
       { id: 'judgement', name: 'Judgement', lvl: 40, tier: 3, mp: 50, cd: 14, kind: 'aoeSelf', mult: 4.5, radius: 3, healSelf: 0.2 },
     ],
+    pathA: 'สายป้องกัน: ถึก ทำให้ศัตรูช้า บัฟเพื่อน · Guardian: sturdy, slows foes, buffs allies',
+    alt: { names: ['Berserker', 'Warlord'], path: 'สายโจมตี: ฟันรัว ดาเมจสูง แต่เกราะบาง · Attacker: fast heavy hits, thinner armor', skills: [
+      { id: 'cleave', name: 'Rending Cleave', lvl: 20, tier: 2, mp: 18, cd: 5, kind: 'hit', mult: 2.3, hits: 2 },
+      { id: 'frenzy', name: 'Blood Frenzy', lvl: 25, tier: 2, mp: 28, cd: 30, kind: 'buff', buff: { atk: 1.35, aspd: 0.75, def: 0.85 }, dur: 15 },
+      { id: 'quake', name: 'Earthsplitter', lvl: 40, tier: 3, mp: 55, cd: 14, kind: 'aoeSelf', mult: 5.6, radius: 3.2 },
+    ] },
   },
   archer: {
     names: ['Archer', 'Ranger', 'Starshot'], weapon: 'bow', hp: 85, mp: 40, atk: 11, def: 3, range: 5, aspd: 1.1,
@@ -51,6 +57,12 @@ export const JOBS = {
       { id: 'snare', name: 'Snare Trap', lvl: 25, tier: 2, mp: 26, cd: 10, kind: 'aoe', mult: 2.2, radius: 2.5, slow: 0.3, slowDur: 5 },
       { id: 'starfall', name: 'Starfall Volley', lvl: 40, tier: 3, mp: 55, cd: 14, kind: 'aoe', mult: 5.2, radius: 3 },
     ],
+    pathA: 'สายควบคุม: ยิงทะลุ วางกับดัก โจมตีวงกว้าง · Control: piercing shots, traps, area damage',
+    alt: { names: ['Stalker', 'Nightshade'], path: 'สายสังหาร: ยิงรัวเป้าเดียว ดาเมจสูงมาก · Assassin: rapid single-target damage', skills: [
+      { id: 'volley', name: 'Rapid Volley', lvl: 20, tier: 2, mp: 20, cd: 5, kind: 'hit', mult: 1.25, hits: 4 },
+      { id: 'deadeye', name: 'Deadeye', lvl: 25, tier: 2, mp: 26, cd: 30, kind: 'buff', buff: { atk: 1.3, aspd: 0.7 }, dur: 15 },
+      { id: 'eclipse', name: 'Eclipse Shot', lvl: 40, tier: 3, mp: 55, cd: 12, kind: 'hit', mult: 9.5, hits: 1 },
+    ] },
   },
   mage: {
     names: ['Mage', 'Sorcerer', 'Archmage'], weapon: 'staff', hp: 70, mp: 70, atk: 13, def: 2, range: 5, aspd: 1.4,
@@ -63,6 +75,12 @@ export const JOBS = {
       { id: 'focus', name: 'Arcane Focus', lvl: 25, tier: 2, mp: 30, cd: 30, kind: 'buff', buff: { atk: 1.4 }, dur: 15 },
       { id: 'nova', name: 'Astral Nova', lvl: 40, tier: 3, mp: 70, cd: 15, kind: 'aoeSelf', mult: 6, radius: 3.6 },
     ],
+    pathA: 'สายสายฟ้า: ดาเมจระเบิด เพิ่มพลังเวท · Storm: burst damage, power buff',
+    alt: { names: ['Frostweaver', 'Glacier Sage'], path: 'สายน้ำแข็ง: ทำให้ศัตรูช้า โจมตีวงกว้าง · Frost: slows everything, wide areas', skills: [
+      { id: 'icelance', name: 'Ice Lance', lvl: 20, tier: 2, mp: 24, cd: 4, kind: 'hit', mult: 3.9, hits: 1, slow: 0.4, slowDur: 3 },
+      { id: 'blizzard', name: 'Blizzard', lvl: 25, tier: 2, mp: 34, cd: 10, kind: 'aoe', mult: 2.8, radius: 3, slow: 0.5, slowDur: 4 },
+      { id: 'zero', name: 'Absolute Zero', lvl: 40, tier: 3, mp: 70, cd: 16, kind: 'aoeSelf', mult: 5.2, radius: 4, slow: 0.2, slowDur: 4 },
+    ] },
   },
   cleric: {
     names: ['Cleric', 'Priest', 'Saint'], weapon: 'mace', hp: 90, mp: 60, atk: 9, def: 4, range: 3.5, aspd: 1.2,
@@ -75,9 +93,35 @@ export const JOBS = {
       { id: 'smite', name: 'Smite', lvl: 25, tier: 2, mp: 20, cd: 4, kind: 'hit', mult: 3.6, hits: 1 },
       { id: 'revive', name: 'Miracle', lvl: 40, tier: 3, mp: 60, cd: 60, kind: 'revive', radius: 6 },
     ],
+    pathA: 'สายสนับสนุน: ฮีลแรง ชุบชีวิตเพื่อน · Support: strong heals, revive',
+    alt: { names: ['Inquisitor', 'Templar'], path: 'สายต่อสู้: โจมตีด้วยแสง ฮีลตัวเอง · Battle: holy damage, self-heal', skills: [
+      { id: 'verdict', name: 'Verdict', lvl: 20, tier: 2, mp: 20, cd: 4, kind: 'hit', mult: 3.9, hits: 1 },
+      { id: 'zeal', name: 'Zeal', lvl: 25, tier: 2, mp: 28, cd: 30, kind: 'buff', buff: { atk: 1.4, aspd: 0.8 }, dur: 15 },
+      { id: 'wrath', name: 'Divine Wrath', lvl: 40, tier: 3, mp: 60, cd: 14, kind: 'aoeSelf', mult: 5, radius: 3.2, healSelf: 0.25 },
+    ] },
   },
 };
-export const jobName = (job, tier) => JOBS[job].names[Math.max(0, (tier || 1) - 1)];
+// Each job splits into two paths at the first job change: 'a' (the `names`/`skills` above) or 'b' (`alt`).
+export const jobName = (job, tier, branch) => {
+  const j = JOBS[job], t = Math.max(1, tier || 1);
+  return t >= 2 && branch === 'b' ? j.alt.names[t - 2] : j.names[t - 1];
+};
+export const jobNames = (job, branch) => (branch === 'b' ? [JOBS[job].names[0], ...JOBS[job].alt.names] : JOBS[job].names);
+export const skillsOf = (job, branch) => (branch === 'b' ? [...JOBS[job].skills.slice(0, 3), ...JOBS[job].alt.skills] : JOBS[job].skills);
+
+// ---------------------------------------------------------------- elements
+// water > fire > plant > water, light <> dark. Advantage deals x1.5, disadvantage x0.75.
+export const ELEMENTS = {
+  water: { icon: '💧', name: 'Water', th: 'น้ำ', beats: 'fire' }, fire: { icon: '🔥', name: 'Fire', th: 'ไฟ', beats: 'plant' },
+  plant: { icon: '🌿', name: 'Plant', th: 'พืช', beats: 'water' }, light: { icon: '✨', name: 'Light', th: 'แสง', beats: 'dark' },
+  dark: { icon: '🌙', name: 'Dark', th: 'มืด', beats: 'light' },
+};
+export function elMult(att, def) {
+  if (!att || !def || !ELEMENTS[att] || !ELEMENTS[def]) return 1;
+  if (ELEMENTS[att].beats === def) return 1.5;
+  if (ELEMENTS[def].beats === att) return 0.75;
+  return 1;
+}
 
 // ---------------------------------------------------------------- items
 // Item types: use (consumable), mat (material), equip (slot weapon/armor/acc/cos),
@@ -116,12 +160,16 @@ export const ITEMS = {
   tide_pearl:    { name: 'Tide Pearl', type: 'mat', icon: '🦪', sell: 400, desc: 'Dropped by the Tidecaller.' },
   drake_scale:   { name: 'Drake Scale', type: 'mat', icon: '🐉', sell: 900, desc: 'A shimmering scale of the Starfall Drake.' },
   upgrade_stone: { name: 'Upgrade Stone', type: 'mat', icon: '💠', sell: 8, desc: 'Dropped by monsters. Smith Garo uses it to enhance weapons and armor (+1 … +10).' },
+  glow_dust:     { name: 'Glow Dust', type: 'mat', icon: '🌟', sell: 22, desc: 'Warm glittering dust from a Glowmite.' },
+  geode_heart:   { name: 'Geode Heart', type: 'mat', icon: '🪨', sell: 45, desc: 'The pulsing core of a Geode Brute.' },
+  seal_crystal:  { name: 'Seal Crystal', type: 'use', icon: '🔷', price: 60, use: { seal: true }, desc: 'ผลึกผนึก: เลือกมอนสเตอร์เป็นเป้าหมายแล้วใช้ เพื่อจับมาเป็น Kin ยิ่ง HP ต่ำยิ่งติดง่าย · Target a weakened monster and use this to capture it as a Kin.' },
   event_token:   { name: 'Lantern Token', type: 'mat', icon: '🏮', sell: 0, desc: 'Festival token. Trade with Festival Host Mimi.' },
 
   cloth_tunic:   { name: 'Cloth Tunic',   type: 'equip', slot: 'armor', tier: 1, lvl: 1,  def: 3,  price: 50,  icon: '👕' },
   leather_vest:  { name: 'Leather Vest',  type: 'equip', slot: 'armor', tier: 2, lvl: 5,  def: 8,  hp: 20, price: 260, icon: '🦺' },
   guardian_coat: { name: 'Guardian Coat', type: 'equip', slot: 'armor', tier: 3, lvl: 10, def: 15, hp: 60, price: 900, icon: '🧥' },
   silver_mail:   { name: 'Silver Mail',   type: 'equip', slot: 'armor', tier: 3, lvl: 15, def: 22, hp: 90, price: 1800, sell: 500, icon: '🥋' },
+  adept_garb:    { name: "Adept's Garb", type: 'equip', slot: 'armor', tier: 3, lvl: 20, def: 27, hp: 130, sell: 700, icon: '🥻', desc: 'Awarded by Master Kael for passing the job trial.' },
   tidal_mail:    { name: 'Tidal Mail',    type: 'equip', slot: 'armor', tier: 4, lvl: 22, def: 30, hp: 140, price: 4000, sell: 900, icon: '🧜' },
   starweave:     { name: 'Starweave Robe',type: 'equip', slot: 'armor', tier: 4, lvl: 30, def: 40, hp: 200, price: 3500, icon: '👘' },
   drake_armor:   { name: 'Drakeguard',    type: 'equip', slot: 'armor', tier: 5, lvl: 40, def: 55, hp: 320, sell: 3000, icon: '🛡️' },
@@ -132,6 +180,7 @@ export const ITEMS = {
   warden_ring:   { name: 'Warden Ring',   type: 'equip', slot: 'acc', tier: 3, lvl: 12, atk: 8, def: 6, hp: 80, mp: 30, sell: 600, icon: '💍' },
   silver_charm:  { name: 'Silver Charm',  type: 'equip', slot: 'acc', tier: 3, lvl: 18, atk: 10, mp: 60, hp: 60, price: 1800, sell: 450, icon: '🔘' },
   pearl_pendant: { name: 'Pearl Pendant', type: 'equip', slot: 'acc', tier: 4, lvl: 24, atk: 14, def: 10, hp: 120, price: 3800, sell: 900, icon: '🫧' },
+  titan_band:    { name: 'Titan Band', type: 'equip', slot: 'acc', tier: 4, lvl: 18, atk: 15, def: 12, hp: 150, mp: 40, sell: 1200, icon: '🌕', desc: 'A ring of moonstone from the Moonfall Titan.' },
   star_brooch:   { name: 'Star Brooch',   type: 'equip', slot: 'acc', tier: 4, lvl: 34, atk: 20, def: 14, hp: 160, mp: 60, price: 5000, icon: '⭐' },
   drake_eye:     { name: 'Drake Eye',     type: 'equip', slot: 'acc', tier: 5, lvl: 42, atk: 30, def: 20, hp: 250, mp: 100, sell: 3500, icon: '🧿' },
 
@@ -178,11 +227,12 @@ for (const it of Object.values(ITEMS)) if (it.sell === undefined) it.sell = Math
 export const WEAPON_LOOK = {};
 for (const ids of Object.values(WEAPON_IDS)) WEAPON_LINE.forEach(([key], i) => { WEAPON_LOOK[ids[key]] = i + 1; });
 export const ARMOR_LOOK = Object.fromEntries(['cloth_tunic', 'leather_vest', 'guardian_coat', 'silver_mail', 'tidal_mail', 'starweave', 'drake_armor'].map((id, i) => [id, i + 1]));
+ARMOR_LOOK.adept_garb = 4;
 export const WTYPES = Object.keys(WEAPON_TYPES);
 const wl = (key) => WTYPES.map((t) => WEAPON_IDS[t][key]);
 
 export const SHOPS = {
-  general: ['hp_potion', 'mp_potion', 'hi_hp_potion', 'hi_mp_potion', 'return_scroll', 'kin_egg', 'kin_treat', 'shop_puppet', 'lucky_charm', 'cat_ears'],
+  general: ['hp_potion', 'mp_potion', 'hi_hp_potion', 'hi_mp_potion', 'return_scroll', 'seal_crystal', 'kin_egg', 'kin_treat', 'shop_puppet', 'lucky_charm', 'cat_ears'],
   // Smith Garo: gear for every job, bought with gold from monsters (only your own job's weapons are listed)
   smith: [...wl('wood'), ...wl('iron'), ...wl('crystal'), ...wl('silver'), ...wl('tidal'), ...wl('star'),
     'cloth_tunic', 'leather_vest', 'guardian_coat', 'silver_mail', 'tidal_mail',
@@ -190,6 +240,27 @@ export const SHOPS = {
   furniture: ['sky_seed', 'wood_chair', 'round_table', 'flower_pot', 'garden_lantern', 'cozy_bed', 'bookshelf', 'soft_rug'],
   sky: ['hi_hp_potion', 'hi_mp_potion', 'return_scroll', 'starweave', 'star_brooch'],
 };
+
+// Gear sets: weapon (any job) + armor + accessory. 2 pieces: HP and DEF +8%. 3 pieces: also ATK +10%.
+export const SETS = {
+  iron:    { name: 'Iron Set',    ids: [...wl('iron'), 'leather_vest', 'tusk_amulet'] },
+  crystal: { name: 'Crystal Set', ids: [...wl('crystal'), 'guardian_coat', 'warden_ring'] },
+  silver:  { name: 'Silver Set',  ids: [...wl('silver'), 'silver_mail', 'silver_charm'] },
+  tidal:   { name: 'Tidal Set',   ids: [...wl('tidal'), 'tidal_mail', 'pearl_pendant'] },
+  star:    { name: 'Star Set',    ids: [...wl('star'), 'starweave', 'star_brooch'] },
+  drake:   { name: 'Drake Set',   ids: [...wl('drake'), 'drake_armor', 'drake_eye'] },
+};
+for (const [sid, st] of Object.entries(SETS)) for (const id of st.ids) ITEMS[id].set = sid;
+export function setBonus(eq) {
+  const n = {};
+  for (const id of [eq.weapon, eq.armor, eq.acc]) { const sid = id && ITEMS[id]?.set; if (sid) n[sid] = (n[sid] || 0) + 1; }
+  const best = Object.entries(n).sort((a, b) => b[1] - a[1])[0];
+  if (!best || best[1] < 2) return best ? { id: best[0], name: SETS[best[0]].name, n: best[1], hp: 1, def: 1, atk: 1 } : null;
+  return { id: best[0], name: SETS[best[0]].name, n: best[1], hp: 1.08, def: 1.08, atk: best[1] >= 3 ? 1.1 : 1 };
+}
+// bag expansion: +10 slots each, bought from Elder Tomo
+export const BAG_STEP = 10;
+export const BAG_COSTS = [1000, 3000, 8000, 20000];
 
 export const STARTER_WEAPON = { swordsman: 'wood_sword', archer: 'wood_bow', mage: 'wood_staff', cleric: 'wood_mace' };
 
@@ -233,39 +304,52 @@ export const FISHING = { lvl: 1, exp: 10, drops: [['minnow', 1, 1, 1]], rare: ['
 // ---------------------------------------------------------------- monsters
 // drops: [itemId, chance]. '@w:iron' = an iron weapon for the killer's job (sword, bow, staff or mace)
 export const MOBS = {
-  jellopop:  { name: 'Jellopop',  lvl: 1,  hp: 28,  atk: 6,  def: 0,  exp: 6,   gold: [1, 4],   speed: 1.4, aggro: false, aspd: 1.6, range: 1.2,
+  jellopop:  { name: 'Jellopop', el: 'water',  lvl: 1,  hp: 28,  atk: 6,  def: 0,  exp: 6,   gold: [1, 4],   speed: 1.4, aggro: false, aspd: 1.6, range: 1.2,
     drops: [['jelly_gel', 0.5], ['hp_potion', 0.06], ['jelly_doll', 0.004], ['@w:wood', 0.02]] },
-  capling:   { name: 'Capling',   lvl: 3,  hp: 50,  atk: 9,  def: 2,  exp: 12,  gold: [3, 7],   speed: 1.3, aggro: false, aspd: 1.5, range: 1.2,
+  capling:   { name: 'Capling', el: 'plant',   lvl: 3,  hp: 50,  atk: 9,  def: 2,  exp: 12,  gold: [3, 7],   speed: 1.3, aggro: false, aspd: 1.5, range: 1.2,
     drops: [['cap_spore', 0.5], ['mp_potion', 0.08], ['lucky_charm', 0.01], ['@w:wood', 0.03]] },
-  hopkin:    { name: 'Hopkin',    lvl: 5,  hp: 75,  atk: 13, def: 3,  exp: 20,  gold: [5, 10],  speed: 2.2, aggro: false, aspd: 1.2, range: 1.2,
+  hopkin:    { name: 'Hopkin', el: 'light',    lvl: 5,  hp: 75,  atk: 13, def: 3,  exp: 20,  gold: [5, 10],  speed: 2.2, aggro: false, aspd: 1.2, range: 1.2,
     drops: [['hop_fluff', 0.5], ['hp_potion', 0.1], ['@w:wood', 0.03], ['@w:iron', 0.008]] },
-  thornboar: { name: 'Thornboar', lvl: 8,  hp: 140, atk: 20, def: 6,  exp: 40,  gold: [10, 20], speed: 2.0, aggro: true,  aspd: 1.5, range: 1.3,
+  thornboar: { name: 'Thornboar', el: 'plant', lvl: 8,  hp: 140, atk: 20, def: 6,  exp: 40,  gold: [10, 20], speed: 2.0, aggro: true,  aspd: 1.5, range: 1.3,
     drops: [['boar_tusk', 0.45], ['tusk_amulet', 0.03], ['hp_potion', 0.12], ['boar_doll', 0.004], ['@w:iron', 0.02], ['leather_vest', 0.02]] },
-  gelatus:   { name: 'King Gelatus', boss: true, lvl: 8, hp: 900, atk: 22, def: 4, exp: 320, gold: [80, 140], speed: 1.2, aggro: false, aspd: 1.5, range: 1.8,
+  gelatus:   { name: 'King Gelatus', el: 'water', boss: true, lvl: 8, hp: 900, atk: 22, def: 4, exp: 320, gold: [80, 140], speed: 1.2, aggro: false, aspd: 1.5, range: 1.8,
     respawn: 120, scale: 2.2,
     drops: [['jelly_gel', 1], ['@w:iron', 0.6], ['@w:wood', 0.5], ['lucky_charm', 0.3], ['jelly_doll', 0.15], ['hp_potion', 1]] },
-  lantern_wisp: { name: 'Lantern Wisp', lvl: 5, hp: 60, atk: 8, def: 1, exp: 15, gold: [2, 6], speed: 1.6, aggro: false, aspd: 1.6, range: 1.2,
+  lantern_wisp: { name: 'Lantern Wisp', el: 'fire', lvl: 5, hp: 60, atk: 8, def: 1, exp: 15, gold: [2, 6], speed: 1.6, aggro: false, aspd: 1.6, range: 1.2,
     drops: [['event_token', 1]] },
-  duskwing:  { name: 'Duskwing',  lvl: 10, hp: 170, atk: 26, def: 6,  exp: 60,  gold: [14, 26], speed: 2.6, aggro: true,  aspd: 1.1, range: 1.3, flying: true,
+  duskwing:  { name: 'Duskwing', el: 'dark',  lvl: 10, hp: 170, atk: 26, def: 6,  exp: 60,  gold: [14, 26], speed: 2.6, aggro: true,  aspd: 1.1, range: 1.3, flying: true,
     drops: [['bat_wing', 0.45], ['mp_potion', 0.12], ['bat_doll', 0.003], ['@w:iron', 0.02]] },
-  pebblor:   { name: 'Pebblor',   lvl: 12, hp: 320, atk: 32, def: 14, exp: 95,  gold: [20, 35], speed: 1.1, aggro: false, aspd: 1.8, range: 1.4,
+  pebblor:   { name: 'Pebblor', el: 'light',   lvl: 12, hp: 320, atk: 32, def: 14, exp: 95,  gold: [20, 35], speed: 1.1, aggro: false, aspd: 1.8, range: 1.4,
     drops: [['crystal_shard', 0.5], ['silver_ore', 0.15], ['@w:crystal', 0.03]] },
-  warden:    { name: 'Crystal Warden', boss: true, lvl: 15, hp: 2400, atk: 48, def: 16, exp: 900, gold: [300, 500], speed: 1.4, aggro: true, aspd: 1.6, range: 1.9,
+  warden:    { name: 'Crystal Warden', el: 'light', boss: true, lvl: 15, hp: 2400, atk: 48, def: 16, exp: 900, gold: [300, 500], speed: 1.4, aggro: true, aspd: 1.6, range: 1.9,
     respawn: 180, scale: 2,
     drops: [['warden_core', 1], ['warden_ring', 0.35], ['crystal_doll', 0.05], ...wl('crystal').map((id) => [id, 0.15])] },
-  ruin_crab: { name: 'Ruin Crab', lvl: 18, hp: 520, atk: 70, def: 20, exp: 160, gold: [25, 45], speed: 1.4, aggro: false, aspd: 1.5, range: 1.3,
+  glowmite:  { name: 'Glowmite', el: 'fire', lvl: 14, hp: 360, atk: 40, def: 12, exp: 115, gold: [22, 38], speed: 1.9, aggro: false, aspd: 1.3, range: 1.3, flying: true,
+    drops: [['glow_dust', 0.5], ['mp_potion', 0.12], ['silver_ore', 0.12], ['@w:crystal', 0.02]] },
+  geode_brute: { name: 'Geode Brute', el: 'dark', lvl: 16, hp: 470, atk: 54, def: 20, exp: 140, gold: [24, 42], speed: 1.3, aggro: true, aspd: 1.7, range: 1.4,
+    drops: [['geode_heart', 0.35], ['crystal_shard', 0.3], ['hi_hp_potion', 0.08], ['@w:silver', 0.012], ['silver_mail', 0.008]] },
+  matriarch: { name: 'Hollow Matriarch', el: 'fire', boss: true, lvl: 19, hp: 4200, atk: 78, def: 22, exp: 1800, gold: [450, 700], speed: 1.5, aggro: true, aspd: 1.6, range: 2,
+    respawn: 240, scale: 2.1, flying: true,
+    drops: [['glow_dust', 1], ['geode_heart', 1], ['silver_charm', 0.3], ['silver_mail', 0.25], ...wl('silver').map((id) => [id, 0.15])] },
+  // Master Kael's job trial: summoned for one player only, never spawns in the wild
+  kael_phantom: { name: "Kael's Phantom", el: 'light', trial: true, lvl: 20, hp: 1300, atk: 48, def: 14, exp: 400, gold: [0, 0], speed: 2.0, aggro: true, aspd: 1.5, range: 1.5,
+    scale: 1.25, drops: [] },
+  // world boss: appears in Whisperleaf Meadow on a timer, everyone who helps is rewarded
+  titan: { name: 'Moonfall Titan', el: 'dark', boss: true, world: true, lvl: 24, hp: 42000, atk: 90, def: 24, exp: 5000, gold: [1200, 2000], speed: 1.2, aggro: false, aspd: 1.9, range: 2.4,
+    scale: 2.7, drops: [['titan_band', 0.35], ['upgrade_stone', 1], ['seal_crystal', 1], ['hi_hp_potion', 1]] },
+  ruin_crab: { name: 'Ruin Crab', el: 'water', lvl: 18, hp: 520, atk: 70, def: 20, exp: 160, gold: [25, 45], speed: 1.4, aggro: false, aspd: 1.5, range: 1.3,
     drops: [['crab_shell', 0.5], ['hi_hp_potion', 0.1], ['silver_ore', 0.25], ['@w:silver', 0.015]] },
-  drowned_knight: { name: 'Drowned Knight', lvl: 22, hp: 800, atk: 90, def: 26, exp: 240, gold: [35, 60], speed: 1.8, aggro: true, aspd: 1.4, range: 1.4,
+  drowned_knight: { name: 'Drowned Knight', el: 'dark', lvl: 22, hp: 800, atk: 90, def: 26, exp: 240, gold: [35, 60], speed: 1.8, aggro: true, aspd: 1.4, range: 1.4,
     drops: [['crab_shell', 0.3], ['hi_mp_potion', 0.1], ['tidal_mail', 0.01], ['@w:tidal', 0.02]] },
-  tidecaller: { name: 'Tidecaller', boss: true, lvl: 26, hp: 9000, atk: 140, def: 30, exp: 3500, gold: [800, 1200], speed: 1.5, aggro: true, aspd: 1.7, range: 2.3,
-    scale: 2.2, drops: [['tide_pearl', 1], ['pearl_pendant', 0.3], ['tidal_mail', 0.25], ...wl('tidal').map((id) => [id, 0.15])] },
-  star_sprite: { name: 'Star Sprite', lvl: 28, hp: 950, atk: 110, def: 28, exp: 330, gold: [40, 70], speed: 2.0, aggro: false, aspd: 1.3, range: 1.4, flying: true,
+  tidecaller: { name: 'Tidecaller', el: 'water', boss: true, lvl: 26, hp: 9000, atk: 140, def: 30, exp: 3500, gold: [800, 1200], speed: 1.5, aggro: true, aspd: 1.7, range: 2.3,
+    respawn: 300, scale: 2.2, drops: [['tide_pearl', 1], ['pearl_pendant', 0.3], ['tidal_mail', 0.25], ...wl('tidal').map((id) => [id, 0.15])] },
+  star_sprite: { name: 'Star Sprite', el: 'light', lvl: 28, hp: 950, atk: 110, def: 28, exp: 330, gold: [40, 70], speed: 2.0, aggro: false, aspd: 1.3, range: 1.4, flying: true,
     drops: [['star_fragment', 0.35], ['hi_mp_potion', 0.1], ['@w:star', 0.008]] },
-  cliff_golem: { name: 'Cliff Golem', lvl: 32, hp: 1700, atk: 130, def: 38, exp: 480, gold: [55, 90], speed: 1.1, aggro: false, aspd: 1.9, range: 1.5,
+  cliff_golem: { name: 'Cliff Golem', el: 'dark', lvl: 32, hp: 1700, atk: 130, def: 38, exp: 480, gold: [55, 90], speed: 1.1, aggro: false, aspd: 1.9, range: 1.5,
     drops: [['star_fragment', 0.5], ['silver_ore', 0.4]] },
-  sky_wyvern: { name: 'Sky Wyvern', lvl: 36, hp: 1500, atk: 150, def: 32, exp: 560, gold: [60, 110], speed: 2.6, aggro: true, aspd: 1.3, range: 1.5, flying: true,
+  sky_wyvern: { name: 'Sky Wyvern', el: 'fire', lvl: 36, hp: 1500, atk: 150, def: 32, exp: 560, gold: [60, 110], speed: 2.6, aggro: true, aspd: 1.3, range: 1.5, flying: true,
     drops: [['star_fragment', 0.3], ['hi_hp_potion', 0.15]] },
-  starfall_drake: { name: 'Starfall Drake', boss: true, lvl: 42, hp: 30000, atk: 240, def: 45, exp: 20000, gold: [3000, 5000], speed: 1.6, aggro: true, aspd: 1.8, range: 2.6,
+  starfall_drake: { name: 'Starfall Drake', el: 'light', boss: true, lvl: 42, hp: 30000, atk: 240, def: 45, exp: 20000, gold: [3000, 5000], speed: 1.6, aggro: true, aspd: 1.8, range: 2.6,
     respawn: 300, scale: 2.4,
     drops: [['drake_scale', 1], ['drake_armor', 0.3], ['drake_eye', 0.3], ['star_crown', 0.1], ...wl('drake').map((id) => [id, 0.12])] },
 };
@@ -310,13 +394,49 @@ export const DOLL_TIME = 300;
 
 // ---------------------------------------------------------------- Kin
 export const KINS = {
-  fluffkin:   { name: 'Fluffkin',   atk: 5, grow: 1.6, range: 1.4, aspd: 1.3, desc: 'A fluffy cloud-cat. Balanced fighter.',
+  fluffkin:   { name: 'Fluffkin',   el: 'light', atk: 5, grow: 1.6, range: 1.4, aspd: 1.3, desc: 'A fluffy cloud-cat. Balanced fighter.',
     skill: { name: 'Pounce', kind: 'hit', mult: 3, cd: 8 } },
-  emberkit:   { name: 'Emberkit',   atk: 7, grow: 2.0, range: 3.5, aspd: 1.6, desc: 'A little fire fox that spits embers.',
+  emberkit:   { name: 'Emberkit',   el: 'fire', atk: 7, grow: 2.0, range: 3.5, aspd: 1.6, desc: 'A little fire fox that spits embers.',
     skill: { name: 'Flame Burst', kind: 'aoe', mult: 2, radius: 2, cd: 9 } },
-  sproutling: { name: 'Sproutling', atk: 3, grow: 1.0, range: 3.0, aspd: 1.5, heal: 0.12, desc: 'A leafy sprite that heals you when hurt.',
+  sproutling: { name: 'Sproutling', el: 'plant', atk: 3, grow: 1.0, range: 3.0, aspd: 1.5, heal: 0.12, desc: 'A leafy sprite that heals you when hurt.',
     skill: { name: 'Bloom', kind: 'heal', pct: 0.25, cd: 12 } },
 };
+// Every wild monster can be captured with a Seal Crystal and becomes a Kin of its own kind.
+const TAME_SKILL = { water: ['Tidal Splash', 'aoe'], fire: ['Flame Burst', 'aoe'], plant: ['Thorn Lash', 'hit'], light: ['Radiant Strike', 'hit'], dark: ['Shadow Bite', 'hit'] };
+for (const [id, m] of Object.entries(MOBS)) {
+  if (m.trial || m.world || id === 'lantern_wisp') continue;
+  const [sn, kind] = TAME_SKILL[m.el] || ['Strike', 'hit'];
+  KINS[id] = {
+    name: m.name, el: m.el, mob: true, boss: !!m.boss, atk: Math.round(4 + m.lvl * 0.55 + (m.boss ? 6 : 0)), grow: Math.round((1.3 + m.lvl * 0.05 + (m.boss ? 0.5 : 0)) * 100) / 100,
+    range: m.flying ? 3 : Math.min(2, m.range), aspd: 1.4, desc: `A tamed ${m.name} (wild Lv ${m.lvl}).`,
+    skill: kind === 'aoe' ? { name: sn, kind: 'aoe', mult: 2, radius: 2, cd: 9 } : { name: sn, kind: 'hit', mult: 3, cd: 8 },
+  };
+}
+export const KIN_BOX = 11; // Kin kept in reserve besides the active one
+// Kin Dex groups: catch every kind of a region for a reward
+export const DEX_GROUPS = {
+  meadow:    { name: 'Whisperleaf Meadow', types: ['jellopop', 'capling', 'hopkin', 'thornboar'], gold: 400, items: [['upgrade_stone', 3], ['seal_crystal', 3]] },
+  cave:      { name: 'Crystal Cavern', types: ['duskwing', 'pebblor'], gold: 900, items: [['upgrade_stone', 5], ['seal_crystal', 3]] },
+  depths:    { name: 'Glimmer Hollow', types: ['glowmite', 'geode_brute'], gold: 1600, items: [['upgrade_stone', 6], ['kin_treat', 3]] },
+  ruins:     { name: 'Sunken Ruins', types: ['ruin_crab', 'drowned_knight'], gold: 2600, items: [['upgrade_stone', 8], ['kin_treat', 4]] },
+  highlands: { name: 'Starfall Highlands', types: ['star_sprite', 'cliff_golem', 'sky_wyvern'], gold: 5000, items: [['upgrade_stone', 12], ['kin_treat', 6]] },
+};
+export const SHINY_RATE = 1 / 200; // rare star-touched monsters
+
+// ---------------------------------------------------------------- daily missions
+// three are picked for each player every day; finishing all three gives a bonus
+export const MISSIONS = {
+  hunt:    { th: 'ล่ามอนสเตอร์ 30 ตัว', en: 'Defeat 30 monsters', n: 30, gold: 250, items: [['upgrade_stone', 2]] },
+  boss:    { th: 'ปราบบอส 1 ตัว', en: 'Defeat a boss', n: 1, gold: 400, items: [['upgrade_stone', 3]] },
+  enhance: { th: 'ตีบวกอุปกรณ์ 1 ครั้ง', en: 'Enhance gear once', n: 1, gold: 200, items: [['upgrade_stone', 1]] },
+  capture: { th: 'จับมอนสเตอร์ 1 ตัว', en: 'Capture a monster', n: 1, gold: 200, items: [['seal_crystal', 2]] },
+  gather:  { th: 'เก็บวัตถุดิบ 5 ครั้ง', en: 'Gather 5 times', n: 5, gold: 200, items: [['hp_potion', 5]] },
+  duel:    { th: 'ดวลกับผู้เล่น 1 ครั้ง', en: 'Finish a duel', n: 1, gold: 200, items: [['hi_hp_potion', 2]] },
+  quest:   { th: 'ทำเควสสำเร็จ 1 เควส', en: 'Complete a quest', n: 1, gold: 250, items: [['mp_potion', 5]] },
+};
+export const MISSION_BONUS = { gold: 500, items: [['seal_crystal', 2], ['upgrade_stone', 2]] };
+export const WORLD_BOSS = { type: 'titan', map: 'meadow', x: 15.5, y: 6.5, every: 1800, stay: 900 };
+
 export const KIN_EVOLVE = 15;
 export const KIN_AI_DEFAULT = { mode: 'attack', target: 'owner', skill: 'always', healAt: 70 };
 export const kinExpToNext = (lvl) => Math.floor(20 * Math.pow(lvl, 1.5));

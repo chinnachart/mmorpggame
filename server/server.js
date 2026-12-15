@@ -7,7 +7,8 @@ import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { WebSocketServer } from 'ws';
 import {
-  TICK_MS, INV_SLOTS, STACK_MAX, PARTY_MAX, GUILD_COST, RACES, JOBS, jobName, TIER_MULT, ITEMS, SHOPS, STARTER_WEAPON,
+  TICK_MS, INV_SLOTS, STACK_MAX, PARTY_MAX, GUILD_COST, RACES, JOBS, jobName, jobNames, skillsOf, TIER_MULT, ITEMS, SHOPS, STARTER_WEAPON,
+  ELEMENTS, elMult, SETS, setBonus, BAG_STEP, BAG_COSTS, KIN_BOX, DEX_GROUPS, SHINY_RATE, MISSIONS, MISSION_BONUS, WORLD_BOSS,
   RECIPES, LIFE, lifeExpToNext, NODES, FISHING, MOBS, DOLLS, DOLL_TIME, KINS, KIN_EVOLVE, KIN_AI_DEFAULT,
   expToNext, kinExpToNext, EVENTS, DAILY, ITEM_ALIASES, WEAPON_IDS, WEAPON_LOOK, ARMOR_LOOK,
 } from './data.js';
@@ -112,13 +113,14 @@ function stats(p) {
   }
   const d = dollOf(p) || {};
   const link = p.linkedBy ? 1.15 : 1;
+  const sb = setBonus(p.eq) || { hp: 1, def: 1, atk: 1 };
   const st = p.stp || {};
   const str = st.str || 0, agi = st.agi || 0, vit = st.vit || 0, int = st.int || 0, dex = st.dex || 0;
   return {
-    maxHp: Math.round(((j.hp + j.grow.hp * l) * r.hp * tm + e.hp) * (d.hp || 1) * (1 + 0.015 * vit)),
+    maxHp: Math.round(((j.hp + j.grow.hp * l) * r.hp * tm + e.hp) * (d.hp || 1) * (1 + 0.015 * vit) * sb.hp),
     maxMp: Math.round(((j.mp + j.grow.mp * l) * r.mp * tm + e.mp) * (1 + 0.02 * int)),
-    atk: Math.round(((j.atk + j.grow.atk * l) * r.atk * tm + e.atk) * buffMult(p, 'atk') * (d.atk || 1) * link * (1 + 0.01 * str)),
-    def: Math.round(((j.def + j.grow.def * l) * r.def * tm + e.def) * buffMult(p, 'def') * (d.def || 1) * link * (1 + 0.005 * vit)),
+    atk: Math.round(((j.atk + j.grow.atk * l) * r.atk * tm + e.atk) * buffMult(p, 'atk') * (d.atk || 1) * link * (1 + 0.01 * str) * sb.atk),
+    def: Math.round(((j.def + j.grow.def * l) * r.def * tm + e.def) * buffMult(p, 'def') * (d.def || 1) * link * (1 + 0.005 * vit) * sb.def),
     range: j.range,
     aspd: j.aspd * r.aspd * buffMult(p, 'aspd') * (d.aspd || 1) / (1 + 0.015 * agi),
     speed: 3.6 * r.speed * buffMult(p, 'speed') * (d.speed || 1) * Math.min(1.2, 1 + 0.002 * agi),
@@ -132,6 +134,13 @@ function clampVitals(p) {
   p.mp = Math.min(p.mp, s.maxMp);
 }
 const skillUnlocked = (p, sk) => p.lvl >= sk.lvl && (p.tier || 1) >= (sk.tier || 1);
+const pSkills = (p) => skillsOf(p.job, p.branch);
+const pJob = (p, tier = p.tier) => jobName(p.job, tier, p.branch);
+const jobMsg = (p) => ({ t: 'job', tier: p.tier, branch: p.branch, name: pJob(p), names: jobNames(p.job, p.branch), skills: pSkills(p) });
+// the element a player attacks with is lent by the Kin at their side
+const playerEl = (p) => (p.kin && p.kin.out && KINS[p.kin.type] ? KINS[p.kin.type].el : null);
+const bagCap = (p) => INV_SLOTS + BAG_STEP * (p.bagX || 0);
+function invCopy(inv) { const c = inv.map((x) => ({ ...x })); c.cap = inv.cap; return c; }
 
 // ---------------------------------------------------------------- inventory (pure helpers work on any inv array)
 const plusOf = (s) => s.p || 0;
@@ -147,7 +156,7 @@ function invAdd(inv, id, n, plus = 0) {
       if (!left) break;
     }
   }
-  while (left > 0 && inv.length < INV_SLOTS) {
+  while (left > 0 && inv.length < (inv.cap || INV_SLOTS)) {
     const k = it.type === 'equip' ? 1 : Math.min(left, STACK_MAX);
     inv.push(it.type === 'equip' && plus > 0 ? { id, n: k, p: plus } : { id, n: k }); left -= k;
   }
@@ -198,8 +207,9 @@ function charRecord(p) {
     race: p.race, job: p.job, lvl: p.lvl, exp: p.exp, gold: p.gold,
     map: onStatic ? p.map : 'town', x: onStatic ? p.x : 16.5, y: onStatic ? p.y : 19.5, hp: p.hp, mp: p.mp,
     inv: p.inv, eq: p.eq,
-    kin: p.kin ? { type: p.kin.type, lvl: p.kin.lvl, exp: p.kin.exp, out: p.kin.out, evo: p.kin.evo, ai: p.kin.ai } : null,
+    kin: p.kin ? { type: p.kin.type, lvl: p.kin.lvl, exp: p.kin.exp, out: p.kin.out, evo: p.kin.evo, ai: p.kin.ai, sh: p.kin.sh ? 1 : 0 } : null,
     extra: {
+      branch: p.branch, bagX: p.bagX, kins: p.kins, dex: p.dex, dexR: p.dexR, dm: p.dm,
       tier: p.tier, life: p.life, quests: p.quests, qdone: p.qdone, guild: p.guild, isle: p.isle,
       daily: p.daily, muteUntil: p.muteUntil, stp: p.stp, eqp: p.eqp, look: p.look,
     },
@@ -227,7 +237,10 @@ function spawnMob(map, sp) {
     id: 'm' + nextId++, type: sp.type, map: map.id, x, y, hx: x, hy: y, dir: 1,
     hp: def.hp, maxHp: def.hp, target: null, cd: 0, wander: rand(1, 4), goal: null, sp, slowUntil: 0, slow: 1,
   };
+  // star-touched: a rare, tougher, more rewarding monster (and a prize to capture)
+  if (sp.shiny || (!def.boss && !sp.event && Math.random() < SHINY_RATE)) { m.sh = 1; m.hp = m.maxHp = def.hp * 2; }
   mobs.set(m.id, m);
+  return m;
 }
 function spawnAll(map) { for (const sp of map.spawns) for (let i = 0; i < sp.count; i++) spawnMob(map, sp); }
 for (const map of Object.values(maps)) spawnAll(map);
@@ -387,9 +400,10 @@ function gainExp(p, amount) {
     fx(p.map, { k: 'lvl', id: p.id });
     broadcast({ t: 'chat', sys: true, text: `✨ ${p.name} reached level ${p.lvl}!` });
     sysMsg(p, `💪 You have ${statFree(p)} status points to spend — open 🧝 Character.`);
-    for (const sk of JOBS[p.job].skills) if (sk.lvl === p.lvl && skillUnlocked(p, sk)) sysMsg(p, `New skill unlocked: ${sk.name}!`);
+    for (const sk of pSkills(p)) if (sk.lvl === p.lvl && skillUnlocked(p, sk)) sysMsg(p, `New skill unlocked: ${sk.name}!`);
     const nextTier = (p.tier || 1) + 1;
-    if (nextTier <= 3 && p.lvl >= (nextTier === 2 ? 20 : 40)) sysMsg(p, `🎓 เปลี่ยนอาชีพได้แล้ว! ไปหา Master Kael ที่ Brightwell Village เพื่อเป็น ${jobName(p.job, nextTier)} · You can advance to ${jobName(p.job, nextTier)} — visit Master Kael.`);
+    const nextName = nextTier === 2 ? `${jobName(p.job, 2, 'a')} / ${jobName(p.job, 2, 'b')}` : pJob(p, nextTier);
+    if (nextTier <= 3 && p.lvl === (nextTier === 2 ? 20 : 40)) sysMsg(p, `🎓 เปลี่ยนอาชีพได้แล้ว! ไปหา Master Kael ที่ Brightwell Village เพื่อเริ่มบททดสอบเป็น ${nextName} · Visit Master Kael to begin the trial for ${nextName}.`);
     for (const [id, q] of Object.entries(QUESTS)) if (q.lvl === p.lvl && questState(p, id) === 'available') sysMsg(p, `New quest available: ${q.name}`);
     p.qDirty = true;
     markSave(p);
@@ -425,12 +439,15 @@ function damageMob(p, m, mult, opts = {}) {
   const atk = opts.atk ?? ps.atk;
   const crit = Math.random() < (ps ? ps.crit : 0.08);
   if (opts.skill && ps) mult *= ps.power;
-  const dmg = Math.max(1, Math.round(atk * mult * rand(0.9, 1.1) * (crit ? 1.6 : 1) - def.def * 0.6 * (opts.defMult ?? 1)));
+  if (m.owner && m.owner !== p.id) return; // a trial opponent can only be fought by its challenger
+  const em = elMult(playerEl(p), def.el);
+  const dmg = Math.max(1, Math.round((atk * mult * rand(0.9, 1.1) * (crit ? 1.6 : 1) - def.def * 0.6 * (opts.defMult ?? 1)) * em));
   m.hp -= dmg;
   if (!m.target) m.target = p.id;
   m.lastCrit = crit;
+  if (def.world) (m.hitters ||= new Set()).add(p.id);
   if (opts.slow) { m.slow = opts.slow; m.slowUntil = clock() + opts.slowDur; }
-  fx(m.map, { k: 'dmg', x: r1(m.x), y: r1(m.y), v: dmg, c: crit ? 1 : 0, to: 'm', id: m.id });
+  fx(m.map, { k: 'dmg', x: r1(m.x), y: r1(m.y), v: dmg, c: crit ? 1 : 0, to: 'm', id: m.id, ...(em !== 1 ? { e: em > 1 ? 1 : -1 } : {}) });
   if (m.hp <= 0) killMob(p, m);
 }
 
@@ -444,7 +461,8 @@ function killMob(p, m) {
   if (!mobs.has(m.id)) return;
   mobs.delete(m.id);
   fx(m.map, { k: 'die', id: m.id });
-  const gold = randi(...def.gold);
+  const rich = m.sh ? 3 : 1; // star-touched monsters give triple
+  const gold = randi(...def.gold) * rich;
   p.gold += gold;
   const loot = [`+${gold} gold`];
   for (let [id, chance] of def.drops) {
@@ -462,11 +480,16 @@ function killMob(p, m) {
   }
   // EXP is shared by party members nearby (+10% per extra member)
   const near = partyMembers(p).filter((o) => o.map === m.map && !o.dead && (o === p || dist(o, m) < 15));
-  const share = Math.ceil((def.exp * (1 + 0.1 * (near.length - 1))) / near.length);
-  sysMsg(p, `Defeated ${def.name}: +${share} EXP, ${loot.join(', ')}`);
+  const share = Math.ceil((def.exp * rich * (1 + 0.1 * (near.length - 1))) / near.length);
+  sysMsg(p, `Defeated ${m.sh ? '🌟 Star-touched ' : ''}${def.name}: +${share} EXP, ${loot.join(', ')}`);
   if (def.boss) broadcast({ t: 'chat', sys: true, text: `🏆 ${p.name} defeated the ${def.name}!` });
+  if (def.trial) p.trialMob = null;
+  if (def.world) worldBossFell(m, near);
   for (const o of near) {
     gainExp(o, share);
+    dexMark(o, m.type, 1);
+    mission(o, 'hunt');
+    if (def.boss) mission(o, 'boss');
     if (o !== p) sysMsg(o, `Party: +${share} EXP`);
     const l = o.linkedBy && players.get(o.linkedBy);
     if (l) gainExp(l, Math.ceil(share * 0.5));
@@ -484,9 +507,234 @@ function killMob(p, m) {
   }
   if (p.kin && p.kin.out && dist(p.kin, m) < 10) gainKinExp(p, Math.ceil(def.exp * 0.6));
   markSave(p);
+  mobGone(m);
+}
+// forget a monster that died or was captured, and bring a new one back later
+function mobGone(m) {
+  const def = MOBS[m.type];
   for (const o of players.values()) if (o.target === m.id) o.target = null;
   for (const o of players.values()) if (o.kin && o.kin.target === m.id) o.kin.target = null;
-  if (!m.sp.noRespawn) setTimeout(() => spawnMob(maps[m.map], m.sp), (def.respawn || 12) * 1000);
+  if (!m.sp.noRespawn) setTimeout(() => { const map = maps[m.map]; if (map) spawnMob(map, m.sp); }, (m.sp.respawn || def.respawn || 12) * 1000);
+}
+
+// ---------------------------------------------------------------- Kin box, Kin Dex, capture
+function sendKins(p) {
+  p.kDirty = false;
+  send(p, { t: 'kins', box: p.kins.map((k) => ({ type: k.type, lvl: k.lvl, evo: !!k.evo, sh: k.sh ? 1 : 0 })), dex: p.dex, dexR: p.dexR, max: KIN_BOX });
+}
+function dexMark(p, type, v) {
+  if (!KINS[type] || (p.dex[type] || 0) >= v) return;
+  p.dex[type] = v; p.kDirty = true; markSave(p);
+}
+const kinRoom = (p) => !p.kin || p.kins.length < KIN_BOX;
+function giveKin(p, kin) {
+  if (!p.kin) p.kin = kin;
+  else p.kins.push({ type: kin.type, lvl: kin.lvl, exp: kin.exp, evo: !!kin.evo, sh: kin.sh ? 1 : 0, ai: kin.ai });
+  dexMark(p, kin.type, 2);
+  p.kDirty = true; markSave(p);
+}
+function captureChance(p, m) {
+  const def = MOBS[m.type];
+  let c = 0.08 + 0.8 * (1 - Math.max(0, m.hp) / m.maxHp);
+  if (def.boss) c *= 0.05;
+  if (m.sh) c *= 0.6;
+  const over = def.lvl - p.lvl;
+  if (over > 0) c *= Math.max(0.25, 1 - over * 0.1);
+  else if (!def.boss) c += Math.min(0.45, -over * 0.03); // far stronger than it: no need to weaken it first (it would die in one hit)
+  return Math.max(0.01, Math.min(0.9, c));
+}
+function capture(p, i) {
+  let m = mobs.get(p.target);
+  if (!m || m.map !== p.map) { // no target: throw at the nearest monster that can be caught
+    m = null; let best = 6;
+    for (const o of mobs.values()) {
+      if (o.map !== p.map || o.owner || !KINS[o.type] || MOBS[o.type].boss) continue;
+      const d = dist(p, o); if (d < best) { best = d; m = o; }
+    }
+    if (!m) return sysMsg(p, '🔷 ไม่มีมอนสเตอร์ที่จับได้อยู่ใกล้ๆ เข้าไปใกล้อีกหรือเลือกเป้าหมายก่อน · No monster close enough — target a monster first.');
+  }
+  const def = MOBS[m.type];
+  if (!KINS[m.type] || m.owner) return sysMsg(p, `🔷 ${def.name} จับไม่ได้ · ${def.name} cannot be captured.`);
+  if (dist(p, m) > 7) return sysMsg(p, '🔷 ไกลเกินไป เข้าไปใกล้อีก · Too far away.');
+  if (!kinRoom(p)) return sysMsg(p, `🔷 Kin เต็มแล้ว (${KIN_BOX + 1} ตัว) ปล่อยบางตัวก่อนที่หน้าต่าง 🐾 · Your Kin box is full.`);
+  if (p.sealCd > 0) return;
+  takeFromSlot(p, i);
+  p.sealCd = 1.2; p.combatT = 4;
+  const chance = captureChance(p, m), ok = p.lucky || Math.random() < chance, pct = Math.round(chance * 100);
+  fx(p.map, { k: 'seal', id: p.id, x: r1(m.x), y: r1(m.y), ok: ok ? 1 : 0 });
+  if (!ok) {
+    if (!m.target) m.target = p.id;
+    return sysMsg(p, `🔷 ${def.name} หลุดออกมา! (โอกาส ${pct}%) ตีให้ HP ต่ำลงแล้วลองใหม่ · It broke free (${pct}% chance) — weaken it more.`);
+  }
+  mobs.delete(m.id);
+  fx(m.map, { k: 'die', id: m.id });
+  const kin = newKin(m.type, p);
+  if (m.sh) kin.sh = 1;
+  const first = (p.dex[m.type] || 0) < 2;
+  giveKin(p, kin);
+  mission(p, 'capture');
+  gainExp(p, Math.ceil(def.exp * 0.5));
+  sysMsg(p, `🔷✨ จับ ${m.sh ? '🌟 ' : ''}${def.name} สำเร็จ! ${first ? 'บันทึกลง Kin Dex แล้ว · ' : ''}${p.kin === kin ? 'มันกลายเป็น Kin ของคุณ' : 'เก็บเข้ากล่อง Kin แล้ว (เปิด 🐾 เพื่อสลับตัว)'} · Captured!`);
+  if (def.boss || m.sh) broadcast({ t: 'chat', sys: true, text: `🔷 ${p.name} captured ${m.sh ? 'a 🌟 Star-touched ' : 'the mighty '}${def.name}!` });
+  mobGone(m);
+}
+function dexClaim(p, g) {
+  const grp = DEX_GROUPS[g];
+  if (!grp || p.dexR.includes(g)) return;
+  if (!grp.types.every((t) => p.dex[t] === 2)) return sysMsg(p, 'ยังจับไม่ครบ · Catch every kind in this region first.');
+  const test = invCopy(p.inv);
+  for (const [id, n] of grp.items) if (invAdd(test, id, n) < n) return sysMsg(p, 'Make some room in your bag first.');
+  p.dexR.push(g); p.gold += grp.gold;
+  for (const [id, n] of grp.items) addItem(p, id, n);
+  p.kDirty = true; markSave(p);
+  sysMsg(p, `📘 Kin Dex: ${grp.name} ครบแล้ว! +${grp.gold} gold และของรางวัล · region complete!`);
+  broadcast({ t: 'chat', sys: true, text: `📘 ${p.name} completed the Kin Dex of ${grp.name}!` });
+}
+
+// ---------------------------------------------------------------- daily missions
+function missionsFor(p) {
+  const today = dayStr(new Date());
+  if (!p.dm || p.dm.day !== today || !Array.isArray(p.dm.list)) {
+    const pool = Object.keys(MISSIONS).filter((id) => id !== 'hunt' && (id !== 'duel' || players.size >= 2));
+    for (let i = pool.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [pool[i], pool[j]] = [pool[j], pool[i]]; }
+    p.dm = { day: today, list: ['hunt', pool[0], pool[1]].map((id) => ({ id, c: 0, got: 0 })), bonus: 0 };
+    p.qDirty = true; markSave(p);
+  }
+  p.dm.list = p.dm.list.filter((e) => MISSIONS[e.id]);
+  return p.dm;
+}
+function mission(p, id, n = 1) {
+  const e = missionsFor(p).list.find((x) => x.id === id), def = MISSIONS[id];
+  if (!e || e.c >= def.n) return;
+  e.c = Math.min(def.n, e.c + n);
+  p.qDirty = true; markSave(p);
+  if (e.c >= def.n) sysMsg(p, `📅 ภารกิจรายวันสำเร็จ: ${def.th} — รับรางวัลที่หน้าต่าง 📜 เควส · Daily mission done: ${def.en}`);
+}
+function missionClaim(p, k) {
+  const dm = missionsFor(p);
+  let r, mark;
+  if (k === 'bonus') {
+    if (dm.bonus || !dm.list.length || !dm.list.every((e) => e.got)) return;
+    r = MISSION_BONUS; mark = () => { dm.bonus = 1; };
+  } else {
+    const e = dm.list[Number(k)];
+    if (!e || e.got || e.c < MISSIONS[e.id].n) return;
+    r = MISSIONS[e.id]; mark = () => { e.got = 1; };
+  }
+  const test = invCopy(p.inv);
+  for (const [id, n] of r.items) if (invAdd(test, id, n) < n) return sysMsg(p, 'Make some room in your bag first.');
+  mark();
+  p.gold += r.gold;
+  for (const [id, n] of r.items) addItem(p, id, n);
+  gainExp(p, Math.ceil(expToNext(p.lvl) * (k === 'bonus' ? 0.25 : 0.08)));
+  sysMsg(p, `📅 รับรางวัลแล้ว: +${r.gold} gold, ${r.items.map(([id, n]) => `${ITEMS[id].icon} ${ITEMS[id].name} ×${n}`).join(', ')}`);
+  p.qDirty = true; markSave(p);
+}
+
+// ---------------------------------------------------------------- world boss
+const WB_EVERY = Number(process.env.WORLD_BOSS_EVERY) || WORLD_BOSS.every;
+const wb = { mob: null, next: clock() + Math.min(WB_EVERY, 600), until: 0 };
+const wbInfo = () => ({ t: 'wb', alive: wb.mob ? 1 : 0, at: Math.round(wb.next * 1000), name: MOBS[WORLD_BOSS.type].name, map: maps[WORLD_BOSS.map].name });
+function spawnWorldBoss() {
+  const map = maps[WORLD_BOSS.map];
+  const m = spawnMob(map, { type: WORLD_BOSS.type, count: 1, area: [WORLD_BOSS.x, WORLD_BOSS.y, 0.1, 0.1], noRespawn: true });
+  if (!m) return;
+  m.sh = 0; m.hp = m.maxHp = MOBS[m.type].hp;
+  wb.mob = m.id; wb.until = clock() + WORLD_BOSS.stay; wb.next = clock() + WB_EVERY;
+  broadcast({ t: 'chat', sys: true, text: `🌕 บอสโลก ${MOBS[m.type].name} (Lv ${MOBS[m.type].lvl}) ปรากฏตัวทางเหนือของ ${map.name}! ทุกคนที่ช่วยตีได้รางวัล · World boss has appeared — everyone who helps is rewarded!` });
+  broadcast(wbInfo());
+}
+function worldBossFell(m, near) {
+  wb.mob = null;
+  const def = MOBS[m.type];
+  for (const id of m.hitters || []) {
+    const o = players.get(id);
+    if (!o) continue;
+    const gold = 300 + o.lvl * 20;
+    o.gold += gold;
+    giveOrDrop(o, 'upgrade_stone', 3); giveOrDrop(o, 'seal_crystal', 1);
+    if (!near.includes(o)) gainExp(o, Math.ceil(def.exp * 0.5));
+    sysMsg(o, `🌕 รางวัลบอสโลก: +${gold} gold, 💠 Upgrade Stone ×3, 🔷 Seal Crystal ×1 · World boss reward!`);
+    markSave(o);
+  }
+  setTimeout(() => broadcast(wbInfo()), 100);
+}
+setInterval(() => {
+  const t = clock();
+  if (wb.mob && !mobs.has(wb.mob)) { wb.mob = null; broadcast(wbInfo()); }
+  if (wb.mob && t > wb.until) {
+    const m = mobs.get(wb.mob);
+    mobs.delete(wb.mob); wb.mob = null;
+    if (m) { fx(m.map, { k: 'die', id: m.id }); for (const o of players.values()) if (o.target === m.id) o.target = null; }
+    broadcast({ t: 'chat', sys: true, text: `🌕 ${MOBS[WORLD_BOSS.type].name} จากไปแล้ว… จะกลับมาอีกครั้ง · The world boss has left.` });
+    broadcast(wbInfo());
+  }
+  if (!wb.mob && t >= wb.next) spawnWorldBoss();
+}, 3000);
+
+// ---------------------------------------------------------------- job trial and paths
+const BRANCH_COST = 2000;
+function startTrial(p, npc) {
+  if (!p.quests.adv2 || questReady(p, 'adv2')) return;
+  if (p.trialMob && mobs.has(p.trialMob)) return sysMsg(p, 'ร่างเงาของ Kael รออยู่แล้ว · The Phantom is already waiting for you.');
+  let x = npc.x + 1.5, y = npc.y + 2;
+  if (maps[p.map].blocked(x, y)) { x = p.x; y = p.y; }
+  const m = spawnMob(maps[p.map], { type: 'kael_phantom', count: 1, area: [x, y, 0.1, 0.1], noRespawn: true });
+  if (!m) return;
+  m.sh = 0; m.hp = m.maxHp = MOBS[m.type].hp;
+  m.owner = p.id; m.target = p.id; m.until = clock() + 150;
+  p.trialMob = m.id; p.target = m.id; p.repath = 0;
+  fx(p.map, { k: 'puff2', x: r1(x), y: r1(y) });
+  sysMsg(p, '⚔️ ร่างเงาของ Kael ปรากฏแล้ว! เอาชนะให้ได้ใน 150 วินาที · Defeat the Phantom within 150 seconds!');
+}
+function setBranch(p, b) {
+  p.branch = b;
+  p.skillCds = pSkills(p).map(() => 0);
+  send(p, jobMsg(p));
+  markSave(p);
+}
+function switchBranch(p, npc) {
+  if ((p.tier || 1) < 2) return;
+  if (p.gold < BRANCH_COST) return sysMsg(p, `ต้องใช้ ${BRANCH_COST} gold · You need ${BRANCH_COST} gold.`);
+  p.gold -= BRANCH_COST;
+  setBranch(p, p.branch === 'b' ? 'a' : 'b');
+  const s = stats(p); p.hp = Math.min(p.hp, s.maxHp);
+  fx(p.map, { k: 'lvl', id: p.id });
+  sysMsg(p, `🔁 คุณเปลี่ยนสายเป็น ${pJob(p)} แล้ว · You now walk the path of the ${pJob(p)}.`);
+  send(p, { t: 'dialog', npc: npc.name, nid: npc.id, text: `A new path, ${pJob(p)}. Walk it well.`, opts: [] });
+}
+
+// ---------------------------------------------------------------- bag: expansion and selling spare gear
+function bagUp(p) {
+  const k = p.bagX || 0;
+  if (k >= BAG_COSTS.length) return sysMsg(p, 'กระเป๋าใหญ่สุดแล้ว · Your bag is already at its largest.');
+  if (!maps[p.map].safe) return sysMsg(p, 'ขยายกระเป๋าได้เฉพาะในเมือง · You can only do this in town.');
+  if (p.gold < BAG_COSTS[k]) return sysMsg(p, `ต้องใช้ ${BAG_COSTS[k]} gold · You need ${BAG_COSTS[k]} gold.`);
+  p.gold -= BAG_COSTS[k]; p.bagX = k + 1; p.inv.cap = bagCap(p);
+  markInv(p);
+  sysMsg(p, `🎒 กระเป๋าขยายเป็น ${bagCap(p)} ช่อง · Your bag now has ${bagCap(p)} slots.`);
+}
+// spare gear = not enhanced, and either for another job or no better than what is worn in that slot
+function junkSlots(p) {
+  const wt = JOBS[p.job].weapon, out = [];
+  p.inv.forEach((sl, i) => {
+    const it = ITEMS[sl.id];
+    if (!it || it.type !== 'equip' || it.slot === 'cos' || plusOf(sl) || !it.sell) return;
+    const cur = ITEMS[p.eq[it.slot]];
+    if ((it.wtype && it.wtype !== wt) || (cur && (it.lvl || 0) <= (cur.lvl || 0) && (it.tier || 0) <= (cur.tier || 0))) out.push(i);
+  });
+  return out;
+}
+function sellJunk(p, dry) {
+  if (!shopNpc(p) && !maps[p.map].safe) return sysMsg(p, 'ขายของได้เฉพาะในเมืองหรือที่ร้านค้า · You can only sell in town or at a shop.');
+  const idx = junkSlots(p);
+  const gold = idx.reduce((a, i) => a + ITEMS[p.inv[i].id].sell, 0);
+  if (dry || !idx.length) return send(p, { t: 'junk', n: idx.length, gold, names: idx.slice(0, 12).map((i) => ITEMS[p.inv[i].id].name) });
+  for (const i of idx.reverse()) p.inv.splice(i, 1);
+  p.gold += gold;
+  markInv(p);
+  sysMsg(p, `🧹 ขายอุปกรณ์ซ้ำ ${idx.length} ชิ้น ได้ ${gold} gold · Sold ${idx.length} spare gear for ${gold} gold.`);
+  send(p, { t: 'junk', n: 0, gold: 0, names: [], sold: idx.length });
 }
 
 function hurtPlayer(p, dmg, srcName) {
@@ -512,7 +760,7 @@ function hurtPlayer(p, dmg, srcName) {
 }
 
 function useSkill(p, i) {
-  const sk = JOBS[p.job].skills[i];
+  const sk = pSkills(p)[i];
   if (!sk || p.dead || p.link || !skillUnlocked(p, sk) || p.skillCds[i] > 0 || p.mp < sk.mp) return;
   if (dollOf(p)) return sysMsg(p, 'You cannot use skills in Doll Form.');
   const s = stats(p);
@@ -633,12 +881,13 @@ function useItem(p, i) {
   if (it.type !== 'use') return;
   const s = stats(p);
   const u = it.use;
+  if (u.seal) return capture(p, i);
   if (u.kin) {
-    if (p.kin) return sysMsg(p, 'You already have a Kin companion.');
-    const types = Object.keys(KINS);
+    if (!kinRoom(p)) return sysMsg(p, `Kin เต็มแล้ว ปล่อยบางตัวก่อน · Your Kin box is full (${KIN_BOX + 1}).`);
+    const types = Object.keys(KINS).filter((k) => !KINS[k].mob);
     const type = types[Math.floor(Math.random() * types.length)];
     takeFromSlot(p, i);
-    p.kin = newKin(type, p);
+    giveKin(p, newKin(type, p));
     fx(p.map, { k: 'hatch', id: p.id });
     broadcast({ t: 'chat', sys: true, text: `🥚 ${p.name}'s egg hatched into a ${KINS[type].name}!` });
     markSave(p);
@@ -700,7 +949,7 @@ function equip(p, i) {
   const it = slot && ITEMS[slot.id];
   if (!it || it.type !== 'equip') return;
   if (p.lvl < it.lvl) return sysMsg(p, `You need level ${it.lvl} to equip ${it.name}.`);
-  if (it.wtype && it.wtype !== JOBS[p.job].weapon) return sysMsg(p, `A ${jobName(p.job, p.tier)} cannot use ${it.name}.`);
+  if (it.wtype && it.wtype !== JOBS[p.job].weapon) return sysMsg(p, `A ${pJob(p)} cannot use ${it.name}.`);
   const old = p.eq[it.slot], oldP = p.eqp[it.slot] || 0;
   p.inv.splice(i, 1);
   if (old) p.inv.splice(i, 0, oldP ? { id: old, n: 1, p: oldP } : { id: old, n: 1 });
@@ -712,7 +961,7 @@ function equip(p, i) {
 function unequip(p, slotName) {
   const id = p.eq[slotName];
   if (!id) return;
-  if (p.inv.length >= INV_SLOTS) return sysMsg(p, 'Your bag is full.');
+  if (p.inv.length >= bagCap(p)) return sysMsg(p, 'Your bag is full.');
   const pl = p.eqp[slotName] || 0;
   p.eq[slotName] = null; p.eqp[slotName] = 0;
   p.inv.push(pl ? { id, n: 1, p: pl } : { id, n: 1 });
@@ -770,6 +1019,7 @@ function enhance(p, msg) {
   else res = plus;
   clampVitals(p); markInv(p); markSave(p);
   log('enhance', p.key, { id: it.name, from: plus, to: res });
+  mission(p, 'enhance');
   send(p, { t: 'enhanced', ok, name: it.name, from: plus, to: res });
   sysMsg(p, ok ? `🔨✨ Success! ${it.name} is now +${res}.` : plus >= ENH_SAFE ? `🔨💥 Failed… ${it.name} dropped to +${res}.` : `🔨💨 Failed… ${it.name} stays +${res}.`);
   if (ok && res >= 7) broadcast({ t: 'chat', sys: true, text: `🌟 ${p.name} enhanced ${it.name} to +${res}!` });
@@ -805,7 +1055,11 @@ function sendQuests(p) {
     const npc = Object.values(maps).flatMap((m) => m.npcs || []).find((n) => n.id === q.turnin);
     return { id, name: q.name, ch: q.ch || 0, side: !!q.side, job: !!q.job, text: q.text, progress: questProgress(p, id), ready: questReady(p, id), to: npc ? npc.name : '', obj: q.obj };
   });
-  send(p, { t: 'quests', list, done: p.qdone.length, marks: questMarks(p) });
+  const dm = missionsFor(p);
+  const daily = {
+    list: dm.list.map((e) => ({ ...MISSIONS[e.id], id: e.id, c: e.c, got: e.got })), bonus: dm.bonus, bonusReward: MISSION_BONUS,
+  };
+  send(p, { t: 'quests', list, done: p.qdone.length, marks: questMarks(p), daily });
 }
 
 function talkNpc(p, npc, quiet = false) {
@@ -815,7 +1069,10 @@ function talkNpc(p, npc, quiet = false) {
   const opts = [];
   for (const [id, q] of Object.entries(QUESTS)) {
     const st = questState(p, id);
-    if (q.turnin === npc.id && st === 'ready') opts.push({ k: 'qt:' + id, label: `✅ ${q.name}` });
+    if (q.turnin === npc.id && st === 'ready') {
+      if (q.choose) opts.push({ k: 'br:a', label: `🎖️ ${jobName(p.job, 2, 'a')} — ${JOBS[p.job].pathA}` }, { k: 'br:b', label: `🎖️ ${jobName(p.job, 2, 'b')} — ${JOBS[p.job].alt.path}` });
+      else opts.push({ k: 'qt:' + id, label: `✅ ${q.name}` });
+    }
     if (q.giver === npc.id && st === 'available') opts.push({ k: 'qa:' + id, label: `❗ ${q.name}` });
   }
   let text = npc.text || '';
@@ -832,8 +1089,12 @@ function talkNpc(p, npc, quiet = false) {
   if (npc.kind === 'event') opts.push({ k: 'event', label: '🏮 Exchange tokens' });
   if (npc.kind === 'job') {
     const next = (p.tier || 1) + 1;
-    if (next <= 3) text += ` Your path: ${jobName(p.job, p.tier)} → ${jobName(p.job, next)} (Lv ${next === 2 ? 20 : 40}).`;
-    else text = `You have walked every path, ${jobName(p.job, 3)}. There is nothing more I can teach you.`;
+    if (next === 2) text += ` Your path: ${pJob(p)} → ${jobName(p.job, 2, 'a')} or ${jobName(p.job, 2, 'b')} (Lv 20, three trials).`;
+    else if (next === 3) text += ` Your path: ${pJob(p)} → ${pJob(p, 3)} (Lv 40).`;
+    else text = `You have walked every path, ${pJob(p, 3)}. There is nothing more I can teach you.`;
+    if (questState(p, 'adv2') === 'ready') text = 'You have beaten my Phantom. Now choose the path you will walk — เลือกสายอาชีพของคุณ:';
+    else if (p.quests.adv2) opts.push({ k: 'trial', label: '⚔️ เริ่มการทดสอบ: สู้กับร่างเงาของ Kael · Begin the duel' });
+    if ((p.tier || 1) >= 2) opts.push({ k: 'sw', label: `🔁 เปลี่ยนสายเป็น ${jobName(p.job, p.tier, p.branch === 'b' ? 'a' : 'b')} (${BRANCH_COST} gold)` });
   }
   // with only a shop and nothing else to say, open the shop right away
   if (npc.kind === 'shop' && opts.length === 1) return openShop(p, npc);
@@ -860,12 +1121,20 @@ function npcOption(p, nid, k) {
     const e = EVENTS[npc.event].exchange[Number(k.slice(3))];
     if (!e) return;
     if (countItem(p, 'event_token') < e.cost) return sysMsg(p, 'Not enough Lantern Tokens.');
-    const test = p.inv.map((s) => ({ ...s }));
+    const test = invCopy(p.inv);
     invTake(test, 'event_token', e.cost);
     if (invAdd(test, e.id, e.n) < e.n) return sysMsg(p, 'Your bag is full.');
     takeItem(p, 'event_token', e.cost); addItem(p, e.id, e.n);
     sysMsg(p, `Exchanged ${e.cost} tokens for ${ITEMS[e.id].name} ×${e.n}.`);
     return npcOption(p, nid, 'event');
+  }
+  if (k === 'trial' && npc.kind === 'job') return startTrial(p, npc);
+  if (k === 'sw' && npc.kind === 'job') return switchBranch(p, npc);
+  let chosen = false;
+  if (k.startsWith('br:') && npc.kind === 'job') {
+    const b = k.slice(3);
+    if ((b !== 'a' && b !== 'b') || questState(p, 'adv2') !== 'ready') return;
+    p.branch = b; chosen = true; k = 'qt:adv2';
   }
   const [kind, id] = k.split(':');
   const q = QUESTS[id];
@@ -882,8 +1151,9 @@ function npcOption(p, nid, k) {
     return talkNpc(p, npc, !!p.auto);
   }
   if (kind === 'qt' && q.turnin === npc.id && questState(p, id) === 'ready') {
+    if (q.choose && !chosen) return talkNpc(p, npc);
     const r = q.reward || {};
-    const test = p.inv.map((s) => ({ ...s }));
+    const test = invCopy(p.inv);
     if (q.obj.collect) invTake(test, q.obj.collect, q.obj.n);
     for (const [iid, n] of r.items || []) if (invAdd(test, iid, n) < n) return sysMsg(p, 'Make some room in your bag first.');
     if (q.obj.collect) takeItem(p, q.obj.collect, q.obj.n);
@@ -895,9 +1165,10 @@ function npcOption(p, nid, k) {
       p.tier = q.tier;
       const s = stats(p); p.hp = s.maxHp; p.mp = s.maxMp;
       fx(p.map, { k: 'lvl', id: p.id });
-      broadcast({ t: 'chat', sys: true, text: `🎖️ ${p.name} became a ${jobName(p.job, p.tier)}!` });
-      send(p, { t: 'job', tier: p.tier, name: jobName(p.job, p.tier) });
+      broadcast({ t: 'chat', sys: true, text: `🎖️ ${p.name} became a ${pJob(p)}!` });
+      setBranch(p, p.branch);
     }
+    mission(p, 'quest');
     if (r.exp) gainExp(p, r.exp);
     sysMsg(p, `🎉 Quest complete: ${q.name}${r.exp ? ` (+${r.exp} EXP)` : ''}${r.gold ? ` (+${r.gold} gold)` : ''}`);
     if (q.ch === 1 && id === 'c1_6') broadcast({ t: 'chat', sys: true, text: `📖 ${p.name} finished Chapter 1: The Glowing Cavern!` });
@@ -993,7 +1264,7 @@ function itemSource(p, item) {
   return mob ? { kill: mob[0] } : null;
 }
 function mapWith(test) {
-  const order = ['meadow', 'cave', 'ruins', 'highlands', 'town'];
+  const order = ['meadow', 'cave', 'depths', 'ruins', 'highlands', 'town'];
   return order.find(test) || null;
 }
 // walk somewhere on another map, or return false when already there
@@ -1092,7 +1363,7 @@ function tickAuto(p, dt) {
   } else {
     const m = mobs.get(p.target);
     if (m && m.map === p.map) {
-      const sk = JOBS[p.job].skills.findIndex((k, i) => i === 0 && p.skillCds[0] <= 0 && p.mp >= k.mp);
+      const sk = pSkills(p).findIndex((k, i) => i === 0 && p.skillCds[0] <= 0 && p.mp >= k.mp);
       if (sk === 0 && dist(p, m) <= s.range + 0.3) useSkill(p, 0);
       return;
     }
@@ -1116,8 +1387,15 @@ function tickAuto(p, dt) {
   }
   if (st === 'locked') return startTraining(p);
   if (st === 'available') return autoNpc(p, q.giver, (npc) => npcOption(p, npc.id, 'qy:' + id));
-  if (st === 'ready') return autoNpc(p, q.turnin, (npc) => npcOption(p, npc.id, 'qt:' + id));
+  if (st === 'ready') {
+    if (q.choose) return autoNpc(p, q.turnin, (npc) => { talkNpc(p, npc); autoStop(p, '🧭 เลือกสายอาชีพของคุณที่ Master Kael · Choose your path.'); });
+    return autoNpc(p, q.turnin, (npc) => npcOption(p, npc.id, 'qt:' + id));
+  }
   const o = q.obj;
+  if (o.kill && MOBS[o.kill].trial) {
+    if (p.trialMob && mobs.has(p.trialMob)) { if (!p.target) { p.target = p.trialMob; p.repath = 0; } return; }
+    return autoNpc(p, q.giver, (npc) => npcOption(p, npc.id, 'trial'));
+  }
   if (o.talk) return autoNpc(p, o.talk, (npc) => talkNpc(p, npc, true));
   if (o.kill) return autoHunt(p, o.kill);
   if (o.visit === 'isle') return autoNpc(p, 'n5', (npc) => npcOption(p, npc.id, 'isle'));
@@ -1140,7 +1418,7 @@ function craft(p, r, n) {
   let made = 0;
   for (let k = 0; k < n; k++) {
     if (Object.entries(rec.ing).some(([id, c]) => countItem(p, id) < c)) break;
-    const test = p.inv.map((s) => ({ ...s }));
+    const test = invCopy(p.inv);
     for (const [id, c] of Object.entries(rec.ing)) invTake(test, id, c);
     if (invAdd(test, rec.out, rec.n) < rec.n) { sysMsg(p, 'Your bag is full.'); break; }
     for (const [id, c] of Object.entries(rec.ing)) takeItem(p, id, c);
@@ -1214,6 +1492,7 @@ function finishGather(p) {
     const node = NODES[map.obj[g.y][g.x]];
     got = rollDrops(p, node.drops);
     gainLife(p, node.skill, node.exp);
+    mission(p, 'gather');
     (map.dep ||= new Map()).set(key, clock() + node.respawn);
     toMap(p.map, { t: 'dep', list: [...map.dep.keys()] });
   } else if (g.kind === 'fish') {
@@ -1339,7 +1618,7 @@ function vendorBuy(p, owner, k, n) {
   if (!e || n < 1 || n > e.n) return;
   const cost = e.price * n;
   if (p.gold < cost) return sysMsg(p, 'Not enough gold.');
-  const test = p.inv.map((s) => ({ ...s }));
+  const test = invCopy(p.inv);
   if (invAdd(test, e.id, n, e.p) < n) return sysMsg(p, 'Your bag is full.');
   addItem(p, e.id, n, e.p);
   p.gold -= cost;
@@ -1357,7 +1636,7 @@ function vendorBuy(p, owner, k, n) {
 function vendorClose(p) {
   const v = vendors.get(p.key);
   if (!v) return;
-  const test = p.inv.map((s) => ({ ...s }));
+  const test = invCopy(p.inv);
   for (const e of [...v.items, { id: 'shop_puppet', n: 1 }]) if (invAdd(test, e.id, e.n, e.p) < e.n) return sysMsg(p, 'Make room in your bag to take back your goods.');
   for (const e of v.items) addItem(p, e.id, e.n, e.p);
   addItem(p, 'shop_puppet', 1);
@@ -1471,6 +1750,7 @@ function endDuel(p, winner, why) {
   const o = p.duel && players.get(p.duel.with);
   for (const x of [p, o]) {
     if (!x || !x.duel) continue;
+    if (winner) mission(x, 'duel');
     x.duel = null;
     if (x.target && x.target[0] === 'p') x.target = null;
     send(x, { t: 'duel', end: true, win: winner ? winner.name : null, why });
@@ -1606,7 +1886,7 @@ function tradeConfirm(p) {
   if (A.map !== B.map || dist(A, B) > 8) return cancelTrade(p, 'Trade cancelled: you moved too far apart.');
   const oa = t.offer[A.id], ob = t.offer[B.id];
   // simulate both inventories first; only commit if everything fits
-  const ia = A.inv.map((s) => ({ ...s })), ib = B.inv.map((s) => ({ ...s }));
+  const ia = invCopy(A.inv), ib = invCopy(B.inv);
   const okTake = oa.items.every((e) => invTake(ia, e.id, e.n, e.p)) && ob.items.every((e) => invTake(ib, e.id, e.n, e.p));
   if (!okTake || A.gold < oa.gold || B.gold < ob.gold) return cancelTrade(p, 'Trade cancelled: items or gold changed.');
   const okAdd = ob.items.every((e) => invAdd(ia, e.id, e.n, e.p) === e.n) && oa.items.every((e) => invAdd(ib, e.id, e.n, e.p) === e.n);
@@ -1695,7 +1975,15 @@ function gmCommand(p, cmd, args, rest) {
       p.lvl = l; p.exp = 0; const s = stats(p); p.hp = s.maxHp; p.mp = s.maxMp; p.qDirty = true; markSave(p);
       return sysMsg(p, `Level set to ${l}.`);
     }
-    case 'tier': p.tier = Math.max(1, Math.min(3, Number(args[0]) || 1)); send(p, { t: 'job', tier: p.tier, name: jobName(p.job, p.tier) }); markSave(p); return;
+    case 'tier': p.tier = Math.max(1, Math.min(3, Number(args[0]) || 1)); if (args[1] === 'a' || args[1] === 'b') p.branch = args[1]; setBranch(p, p.branch); return;
+    case 'worldboss': if (!wb.mob) spawnWorldBoss(); return;
+    case 'lucky': p.lucky = !p.lucky; return sysMsg(p, `Lucky captures ${p.lucky ? 'on' : 'off'}.`); // every Seal Crystal succeeds
+    case 'mission': for (const e of missionsFor(p).list) e.c = MISSIONS[e.id].n; p.qDirty = true; return;
+    case 'slay': { const m = mobs.get(p.target); if (m) m.hp = 1; return; } // leave the target at 1 HP
+    case 'quest': { // /quest id : mark a quest (and what leads to it) as done
+      for (let id = args[0]; QUESTS[id] && !p.qdone.includes(id); id = QUESTS[id].prev) { p.qdone.push(id); delete p.quests[id]; }
+      p.qDirty = true; markSave(p); return;
+    }
     case 'heal': { const s = stats(p); p.hp = s.maxHp; p.mp = s.maxMp; return; }
     case 'plus': { // set the equipped weapon's enhancement level (testing)
       if (!p.eq.weapon) return;
@@ -1731,7 +2019,7 @@ function gmCommand(p, cmd, args, rest) {
       const type = args[0];
       if (!MOBS[type]) return sysMsg(p, 'Unknown monster.');
       const n = Math.max(1, Math.min(10, Number(args[1]) || 1));
-      for (let i = 0; i < n; i++) spawnMob(maps[p.map], { type, count: 1, area: [p.x - 2, p.y - 2, 4, 4], noRespawn: true });
+      for (let i = 0; i < n; i++) spawnMob(maps[p.map], { type, count: 1, area: [p.x - 2, p.y - 2, 4, 4], noRespawn: true, shiny: args[2] === 'shiny' });
       return;
     }
     case 'event': {
@@ -1854,7 +2142,24 @@ function handle(conn, msg) {
     }
     case 'place': if (!p.trade) placeOnIsle(p, idx(msg.i), msg.x, msg.y); break;
     case 'pickup': pickupOnIsle(p, msg.x, msg.y); break;
+    case 'bagup': bagUp(p); break;
+    case 'sellJunk': if (!p.trade) sellJunk(p, !!msg.dry); break;
+    case 'mclaim': missionClaim(p, msg.k); break;
+    case 'dexClaim': if (typeof msg.g === 'string') dexClaim(p, msg.g); break;
     case 'kin': {
+      if (msg.a === 'swap' || msg.a === 'release') {
+        const bi = Math.floor(Number(msg.i)), b = p.kins[bi];
+        if (!b || p.link) return;
+        if (msg.a === 'release') { p.kins.splice(bi, 1); sysMsg(p, `🕊️ ปล่อย ${KINS[b.type].name} กลับสู่ธรรมชาติ · Released.`); } else {
+          const cur = p.kin;
+          p.kins.splice(bi, 1);
+          if (cur) p.kins.push({ type: cur.type, lvl: cur.lvl, exp: cur.exp, evo: !!cur.evo, sh: cur.sh ? 1 : 0, ai: cur.ai });
+          p.kin = { ...newKin(b.type, p), lvl: b.lvl, exp: b.exp, evo: !!b.evo, sh: b.sh ? 1 : 0, ai: { ...KIN_AI_DEFAULT, ...(b.ai || {}) }, map: p.map };
+          fx(p.map, { k: 'hatch', id: p.id });
+        }
+        p.kDirty = true; markSave(p);
+        break;
+      }
       if (!p.kin) return;
       if (msg.a === 'out') {
         if (p.link) return;
@@ -1930,7 +2235,7 @@ function handle(conn, msg) {
     case 'inspect': {
       const o = players.get(msg.id);
       if (!o || o.map !== p.map) return;
-      send(p, { t: 'inspect', id: o.id, n: o.name, l: o.lvl, race: o.race, job: o.job, tier: o.tier, guild: o.guild, eq: o.eq, eqp: o.eqp, isle: !maps[o.map].instance });
+      send(p, { t: 'inspect', id: o.id, n: o.name, l: o.lvl, race: o.race, job: o.job, tier: o.tier, jobName: pJob(o), guild: o.guild, eq: o.eq, eqp: o.eqp, isle: !maps[o.map].instance });
       break;
     }
     case 'guild': guildCommand(p, [msg.a]); break;
@@ -2002,12 +2307,19 @@ function login(conn, msg) {
   let kin = null;
   if (c.kin && KINS[c.kin.type]) {
     const oldMode = c.kin.mode === 'follow' ? 'follow' : 'assist';
-    kin = { ...newKin(c.kin.type, { x: 0, y: 0 }), lvl: c.kin.lvl, exp: c.kin.exp, out: c.kin.out !== false, evo: !!c.kin.evo || c.kin.lvl >= KIN_EVOLVE, ai: { ...KIN_AI_DEFAULT, ...(c.kin.ai || { mode: oldMode }) } };
+    kin = { ...newKin(c.kin.type, { x: 0, y: 0 }), lvl: c.kin.lvl, exp: c.kin.exp, out: c.kin.out !== false, evo: !!c.kin.evo || c.kin.lvl >= KIN_EVOLVE, sh: c.kin.sh ? 1 : 0, ai: { ...KIN_AI_DEFAULT, ...(c.kin.ai || { mode: oldMode }) } };
   }
+  const kins = (Array.isArray(x.kins) ? x.kins : []).filter((k) => k && KINS[k.type]).slice(0, KIN_BOX)
+    .map((k) => ({ type: k.type, lvl: Math.max(1, Math.floor(k.lvl) || 1), exp: Math.max(0, Number(k.exp) || 0), evo: !!k.evo, sh: k.sh ? 1 : 0, ai: { ...KIN_AI_DEFAULT, ...(k.ai || {}) } }));
+  const dex = {};
+  for (const [k, v] of Object.entries(x.dex || {})) if (KINS[k]) dex[k] = v === 2 ? 2 : 1;
+  for (const k of [kin, ...kins]) if (k) dex[k.type] = 2;
   const life = {};
   for (const k of Object.keys(LIFE)) life[k] = { l: x.life?.[k]?.l || 1, e: x.life?.[k]?.e || 0 };
   const p = {
-    id: 'p' + nextId++, key, ws: conn.ws, name: acc.name, race: c.race, job: c.job, tier: x.tier || 1, lvl: c.lvl, exp: c.exp, gold: c.gold,
+    id: 'p' + nextId++, key, ws: conn.ws, name: acc.name, race: c.race, job: c.job, tier: x.tier || 1, branch: x.branch === 'b' ? 'b' : 'a', lvl: c.lvl,
+    bagX: Math.max(0, Math.min(BAG_COSTS.length, Math.floor(x.bagX) || 0)), kins, dex, dexR: (Array.isArray(x.dexR) ? x.dexR : []).filter((g) => DEX_GROUPS[g]),
+    dm: x.dm && typeof x.dm === 'object' ? x.dm : null, kDirty: true, sealCd: 0, trialMob: null, exp: c.exp, gold: c.gold,
     inv: (c.inv || []).map((s) => cleanSlot(fixId(s.id), s.n, s.p)).filter((s) => ITEMS[s.id] && s.n > 0), eq, kin,
     eqp: Object.fromEntries(['weapon', 'armor', 'acc', 'cos'].map((k) => [k, eq[k] ? clampPlus(x.eqp?.[k]) : 0])), look: cleanLook(x.look),
     life, quests: x.quests || {}, qdone: x.qdone || [], guild: x.guild || null, isle: x.isle || { furn: [], plots: [] },
@@ -2018,6 +2330,12 @@ function login(conn, msg) {
     dead: false, lastChat: 0, buffs: {}, invDirty: true, duel: null, qDirty: true, party: null, trade: null, invite: null, link: null, linkedBy: null, doll: null,
   };
   for (const id of Object.keys(p.quests)) if (!QUESTS[id]) delete p.quests[id];
+  p.inv.cap = bagCap(p);
+  // the old single-step job quest became the second of three trials
+  if (p.quests.adv2 && !p.qdone.includes('adv2_2')) {
+    delete p.quests.adv2;
+    if (p.tier < 2) { if (!p.qdone.includes('adv2_1')) p.qdone.push('adv2_1'); p.quests.adv2_2 = { c: 0 }; }
+  }
   if (p.guild && !db.getGuild(p.guild)) p.guild = null;
   if (maps['isle:' + key]) p.isle = maps['isle:' + key].isleData; // someone is visiting the isle right now
   const s = stats(p);
@@ -2028,9 +2346,10 @@ function login(conn, msg) {
   db.saveCharacter(key, charRecord(p));
   const okPos = c.map && maps[c.map] && !maps[c.map].instance && !maps[c.map].isle && Number.isFinite(c.x) && !maps[c.map].blocked(c.x, c.y);
   send(p, {
-    t: 'welcome', id: p.id, job: p.job, tier: p.tier, jobNames: JOBS[p.job].names, skills: JOBS[p.job].skills, items: ITEMS, kins: KINS,
+    t: 'welcome', id: p.id, job: p.job, tier: p.tier, branch: p.branch, jobNames: jobNames(p.job, p.branch), skills: pSkills(p), items: ITEMS, kins: KINS,
+    elements: ELEMENTS, sets: SETS, bagCosts: BAG_COSTS, bagStep: BAG_STEP, dexGroups: DEX_GROUPS, wb: wbInfo(),
     recipes: RECIPES, life: LIFE, events: activeEvents(), gm: isGm(p), kinEvolve: KIN_EVOLVE,
-    mobs: Object.fromEntries(Object.entries(MOBS).map(([k, v]) => [k, { name: v.name, lvl: v.lvl, boss: !!v.boss, scale: v.scale || 1, flying: !!v.flying }])),
+    mobs: Object.fromEntries(Object.entries(MOBS).map(([k, v]) => [k, { name: v.name, lvl: v.lvl, boss: !!v.boss, scale: v.scale || 1, flying: !!v.flying, el: v.el || null, tame: !!KINS[k] }])),
   });
   enterMap(p, okPos ? c.map : 'town', okPos ? c.x : undefined, okPos ? c.y : undefined);
   broadcast({ t: 'chat', sys: true, text: `${p.name} joined the world.` });
@@ -2088,7 +2407,7 @@ function steer(e, mapId, tx, ty, speed, dt) {
 
 function kinAtk(p) {
   const k = p.kin, def = KINS[k.type];
-  return Math.round((def.atk + def.grow * (k.lvl - 1) + stats(p).atk * 0.15) * (k.evo ? 1.3 : 1));
+  return Math.round((def.atk + def.grow * (k.lvl - 1) + stats(p).atk * 0.15) * (k.evo ? 1.3 : 1) * (k.sh ? 1.15 : 1));
 }
 function tickKin(p, dt) {
   const k = p.kin;
@@ -2161,6 +2480,7 @@ function tickPlayer(p, dt) {
   for (let i = 0; i < p.skillCds.length; i++) p.skillCds[i] = Math.max(0, p.skillCds[i] - dt);
   p.potCd = Math.max(0, p.potCd - dt);
   p.whiffCd = Math.max(0, (p.whiffCd || 0) - dt);
+  p.sealCd = Math.max(0, (p.sealCd || 0) - dt);
   p.combatT = Math.max(0, p.combatT - dt);
   const t = clock();
   for (const [id, b] of Object.entries(p.buffs)) if (b.until <= t) { delete p.buffs[id]; clampVitals(p); }
@@ -2278,6 +2598,15 @@ function tickMob(m, dt) {
   const def = MOBS[m.type];
   if (!maps[m.map]) { mobs.delete(m.id); return; }
   const t = clock();
+  if (m.owner) { // job trial opponent: exists only for its challenger
+    const o = players.get(m.owner);
+    if (!o || o.dead || o.map !== m.map || t > m.until) {
+      mobs.delete(m.id); fx(m.map, { k: 'die', id: m.id });
+      if (o) { o.trialMob = null; if (o.target === m.id) o.target = null; sysMsg(o, 'ร่างเงาของ Kael หายไป — คุยกับ Master Kael เพื่อลองใหม่ได้ทุกเมื่อ · The Phantom faded. Talk to Master Kael to try again.'); }
+      return;
+    }
+    m.target = o.id; m.hx = m.x; m.hy = m.y;
+  }
   const speedMul = m.slowUntil > t ? m.slow : 1;
   m.cd = Math.max(0, m.cd - dt);
   let p = m.target ? players.get(m.target) : null;
@@ -2345,21 +2674,23 @@ function tick() {
     const ps = byMap[mapId];
     if (!ps) { fxByMap[mapId] = []; continue; }
     const snapP = ps.map((p) => guard('snapPlayer', p.name, () => ({
-      id: p.id, n: p.name, r: p.race, j: p.job, tr: p.tier, l: p.lvl, x: r1(p.x), y: r1(p.y), d: p.dir,
+      id: p.id, n: p.name, r: p.race, j: p.job, tr: p.tier, br: p.branch === 'b' ? 1 : 0, l: p.lvl, x: r1(p.x), y: r1(p.y), d: p.dir,
       hp: p.hp, mh: stats(p).maxHp, mv: p.path.length || p.step ? 1 : 0, dead: p.dead ? 1 : 0,
       w: tier(p.eq.weapon), a: tier(p.eq.armor), b: Object.keys(p.buffs).length || p.linkedBy ? 1 : 0,
       g: p.guild || 0, cs: p.eq.cos || 0, dl: dollOf(p) ? p.doll.type : 0, ln: p.link ? 1 : 0, pt: p.party || 0,
       ga: p.gather ? 1 : 0, wl: WEAPON_LOOK[p.eq.weapon] || 0, wp: p.eqp.weapon || 0, al: ARMOR_LOOK[p.eq.armor] || 0, lk: p.look || 0,
       du: p.duel ? p.duel.with : 0,
-      k: p.kin && p.kin.out && !p.link ? { t: p.kin.type, x: r1(p.kin.x), y: r1(p.kin.y), l: p.kin.lvl, d: p.kin.dir, e: p.kin.evo ? 1 : 0 } : null,
+      k: p.kin && p.kin.out && !p.link ? { t: p.kin.type, x: r1(p.kin.x), y: r1(p.kin.y), l: p.kin.lvl, d: p.kin.dir, e: p.kin.evo ? 1 : 0, s: p.kin.sh ? 1 : 0 } : null,
     }))).filter(Boolean);
     const snapM = (mobsByMap[mapId] || []).map((m) => ({
       id: m.id, k: m.type, x: r1(m.x), y: r1(m.y), d: m.dir || 1, hp: m.hp, mh: m.maxHp, sl: m.slowUntil > t ? 1 : 0,
+      ...(m.sh ? { sh: 1 } : {}), ...(m.owner ? { ow: m.owner } : {}),
     }));
     const base = { t: 's', ts: now, p: snapP, m: snapM, fx: fxByMap[mapId] || [] };
     fxByMap[mapId] = [];
     for (const p of ps) guard('snapSelf', p.name, () => {
-      if (p.invDirty) { p.invDirty = false; send(p, { t: 'inv', inv: p.inv, eq: p.eq, eqp: p.eqp }); }
+      if (p.invDirty) { p.invDirty = false; send(p, { t: 'inv', inv: p.inv, eq: p.eq, eqp: p.eqp, cap: bagCap(p), bagX: p.bagX || 0, set: setBonus(p.eq) }); }
+      if (p.kDirty) sendKins(p);
       if (p.qDirty) sendQuests(p);
       const s = stats(p);
       const buffs = Object.entries(p.buffs).map(([id, b]) => ({ id, name: b.name, left: Math.ceil(b.until - t) }));
@@ -2370,7 +2701,8 @@ function tick() {
         me: {
           hp: p.hp, mh: s.maxHp, mp: p.mp, mm: s.maxMp, lvl: p.lvl, exp: p.exp, need: expToNext(p.lvl), gold: p.gold, tier: p.tier,
           stp: p.stp, sfree: statFree(p), crit: Math.round(s.crit * 100), aspd: r1(s.aspd * BASIC_SPEED), tg: p.target, auto: p.auto ? (p.auto.hunt ? 'hunt:' + p.auto.hunt : p.auto.q || 'train') : null, look: p.look, cds: p.skillCds.map(r1), pcd: r1(p.potCd), dead: p.dead ? 1 : 0, atk: s.atk, def: s.def, buffs,
-          kin: p.kin ? { type: p.kin.type, lvl: p.kin.lvl, exp: p.kin.exp, need: kinExpToNext(p.kin.lvl), out: p.kin.out, evo: p.kin.evo, ai: p.kin.ai } : null,
+          kin: p.kin ? { type: p.kin.type, lvl: p.kin.lvl, exp: p.kin.exp, need: kinExpToNext(p.kin.lvl), out: p.kin.out, evo: p.kin.evo, ai: p.kin.ai, sh: p.kin.sh ? 1 : 0 } : null,
+          el: playerEl(p),
           life: p.life, guild: p.guild, link: p.link ? players.get(p.link)?.name : null, linked: p.linkedBy ? players.get(p.linkedBy)?.name : null,
           party: sendParty ? partyInfo(p) : undefined, gm: isGm(p) ? 1 : 0, vendor: vendors.has(p.key) ? 1 : 0,
         },
@@ -2381,7 +2713,7 @@ function tick() {
 setInterval(tick, TICK_MS);
 
 // ---------------------------------------------------------------- http + ws
-const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.png': 'image/png', '.svg': 'image/svg+xml', '.json': 'application/json', '.webmanifest': 'application/manifest+json' };
+const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.png': 'image/png', '.jpg': 'image/jpeg', '.svg': 'image/svg+xml', '.json': 'application/json', '.webmanifest': 'application/manifest+json' };
 // Build id = hash of the client files, so a page from an older deploy can tell it is stale.
 const BUILD = (() => {
   const h = crypto.createHash('sha1');
@@ -2391,7 +2723,9 @@ const BUILD = (() => {
 const server = http.createServer((req, res) => {
   let url;
   try { url = decodeURIComponent((req.url || '/').split('?')[0]); } catch { res.writeHead(400); return res.end(); }
-  if (url === '/') url = '/index.html';
+  if (url === '/') url = '/home.html';          // the game's website
+  if (url === '/play' || url === '/play/') url = '/index.html'; // the game itself
+  if (url === '/status') { res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }); return res.end(JSON.stringify({ online: players.size })); }
   if (url === '/health') { res.writeHead(200); return res.end('ok'); }
   if (url === '/diag') { res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }); return res.end(JSON.stringify({ build: BUILD, online: players.size, errors: recentErrors.map(({ key, ...r }) => r) }, null, 1)); }
   if (url === '/version') { res.writeHead(200, { 'Content-Type': 'text/plain', 'Cache-Control': 'no-store' }); return res.end(BUILD); }

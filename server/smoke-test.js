@@ -7,7 +7,7 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import { WebSocket } from 'ws';
 import { buildMaps, buildRuins, makeIsle, addBlocked, O } from './maps.js';
-import { NODES, ITEMS, RECIPES, MOBS, SHOPS, DAILY } from './data.js';
+import { NODES, ITEMS, RECIPES, MOBS, SHOPS, DAILY, KINS, JOBS, SETS, DEX_GROUPS, MISSIONS, ELEMENTS, elMult, jobName, skillsOf } from './data.js';
 import { QUESTS } from './quests.js';
 
 const PORT = 3900 + Math.floor(Math.random() * 90);
@@ -61,6 +61,15 @@ check(Object.values(MOBS).every((m) => m.drops.every(([id]) => ITEMS[id] || (id.
 check(Object.values(SHOPS).every((l) => l.every((id) => ITEMS[id] && ITEMS[id].price > 0)), 'all shop items exist and have prices');
 check(Object.values(QUESTS).every((q) => (!q.obj.kill || MOBS[q.obj.kill]) && (!q.obj.collect || ITEMS[q.obj.collect]) && (q.reward.items || []).every(([id]) => ITEMS[id])), 'all quest targets and rewards exist');
 check(Object.values(QUESTS).every((q) => !q.prev || QUESTS[q.prev]), 'all quest chains are valid');
+check(Object.values(MOBS).every((m) => ELEMENTS[m.el]), 'every monster has an element');
+check(Object.entries(MOBS).every(([id, m]) => m.trial || m.world || id === 'lantern_wisp' || (KINS[id] && KINS[id].el === m.el)), 'every wild monster can become a Kin');
+check(Object.values(DEX_GROUPS).every((g) => g.types.every((t) => KINS[t]) && g.items.every(([id]) => ITEMS[id])), 'Kin Dex groups are valid');
+check(Object.values(SETS).every((st) => st.ids.length === 6 && st.ids.every((id) => ITEMS[id].set)), 'gear sets are valid');
+check(Object.values(MISSIONS).every((m) => m.n > 0 && m.items.every(([id]) => ITEMS[id])), 'daily missions are valid');
+check(Object.keys(JOBS).every((j) => skillsOf(j, 'b').length === 6 && new Set([...skillsOf(j, 'a'), ...skillsOf(j, 'b')].map((x) => x.id)).size === 9 && jobName(j, 2, 'b') !== jobName(j, 2, 'a')), 'every job has two paths with their own skills');
+check(elMult('water', 'fire') === 1.5 && elMult('fire', 'water') === 0.75 && elMult('light', 'dark') === 1.5 && elMult('dark', 'light') === 1.5 && elMult(null, 'fire') === 1 && elMult('water', 'water') === 1, 'element chart');
+check(allMaps.ruins.spawns.every((sp) => !sp.noRespawn), 'dungeon monsters respawn');
+check(Object.values(QUESTS).filter((q) => q.obj.visit).every((q) => q.obj.visit === 'isle' || allMaps[q.obj.visit]), 'visit quests point at real maps');
 
 // ------------------------------------------------------------------ seed saves from older phases
 fs.writeFileSync(path.join(DATA_DIR, 'players.json'), JSON.stringify({
@@ -82,11 +91,11 @@ fs.writeFileSync(path.join(DATA_DIR, 'players.json'), JSON.stringify({
   raw.close();
 }
 const srv = spawn(process.execPath, ['--disable-warning=ExperimentalWarning', 'server/server.js'], {
-  env: { ...process.env, PORT, DATA_DIR, GM_NAMES: 'gmo,smithy,duela,kira' }, stdio: ['ignore', 'pipe', 'inherit'],
+  env: { ...process.env, PORT, DATA_DIR, GM_NAMES: 'gmo,smithy,duela,kira,betty' }, stdio: ['ignore', 'pipe', 'inherit'],
 });
 
 // ------------------------------------------------------------------ bot helpers
-const LISTEN = ['enhanced', 'duel', 'quests', 'invite', 'trade', 'vsetup', 'vshop', 'rank', 'guild', 'daily', 'cast', 'dep', 'tile', 'job', 'craft', 'vendors', 'npcs', 'inspect'];
+const LISTEN = ['enhanced', 'duel', 'quests', 'invite', 'trade', 'vsetup', 'vshop', 'rank', 'guild', 'daily', 'cast', 'dep', 'tile', 'job', 'craft', 'vendors', 'npcs', 'inspect', 'kins', 'junk', 'wb'];
 function bot(name, job, pass = 'secret1', race = 'sylvan') {
   return new Promise((resolve, reject) => {
     const ws = new WebSocket(`ws://localhost:${PORT}/ws`);
@@ -97,7 +106,8 @@ function bot(name, job, pass = 'secret1', race = 'sylvan') {
       if (m.t === 'welcome') { b.id = m.id; b.welcome = m; }
       if (m.t === 'map') { b.map = m.map; if (!b.ready) { b.ready = true; setTimeout(() => resolve(b), 300); } }
       if (m.t === 's') { b.snap = m; if (m.me.party !== undefined) b.party = m.me.party; for (const f of m.fx) if (f.k === 'skill') (b.skillFx ||= []).push(f); }
-      if (m.t === 'inv') { b.inv = m.inv; b.eq = m.eq; b.eqp = m.eqp; }
+      if (m.t === 'inv') { b.inv = m.inv; b.eq = m.eq; b.eqp = m.eqp; b.invMsg = m; }
+      if (m.t === 's') for (const f of m.fx) if (f.k === 'dmg' && f.e) (b.elFx ||= []).push(f);
       if (m.t === 'duel') (b.duels ||= []).push(m);
       if (m.t === 'chat') b.chats.push(m);
       if (m.t === 'dialog') b.dialogs.push(m);
@@ -140,7 +150,10 @@ const quest = (b, id) => b.last.quests && b.last.quests.list.find((q) => q.id ==
 try {
   for (let i = 0; i < 50; i++) { try { await fetch(`http://localhost:${PORT}/health`); break; } catch { await sleep(100); } }
   section('http');
-  const html = await (await fetch(`http://localhost:${PORT}/`)).text();
+  const home = await (await fetch(`http://localhost:${PORT}/`)).text();
+  check(home.includes('href="/play"') && home.includes('Lumina Tales'), 'website front page links to the game');
+  check(typeof (await (await fetch(`http://localhost:${PORT}/status`)).json()).online === 'number', 'website can show how many are online');
+  const html = await (await fetch(`http://localhost:${PORT}/play`)).text();
   check(html.includes('Lumina Tales'), 'serves index.html');
   for (const f of ['game.js', 'art.js', 'ui.js', 'style.css', 'manifest.webmanifest']) check((await fetch(`http://localhost:${PORT}/${f}`)).status === 200, `serves ${f}`);
   check((await fetch(`http://localhost:${PORT}/../server/server.js`)).status !== 200, 'blocks path traversal');
@@ -257,7 +270,7 @@ try {
   }
   const bExp0 = b.snap.me.exp, aGold0 = a.snap.me.gold;
   let kills = 0;
-  for (let i = 0; i < 6; i++) if (await killNearest(a, 'jellopop')) kills++;
+  for (let i = 0; i < 16 && (i < 6 || !count(a, 'jelly_gel')); i++) if (await killNearest(a, 'jellopop')) kills++; // the gel is a 50% drop: keep going until one falls
   await sleep(300);
   check(kills >= 5, `Alice killed ${kills} Jellopops`);
   check(a.snap.me.gold > aGold0 && count(a, 'jelly_gel') > 0, `gained gold and looted Jelly Gel ×${count(a, 'jelly_gel')}`);
@@ -378,8 +391,7 @@ try {
   check(b.snap.me.atk > bAtk, `host ATK boosted ${bAtk} → ${b.snap.me.atk}`);
   check(meOf(a).ln === 1, 'linker is hidden inside the host');
   await walk(b, 12.5, 19.5);
-  await sleep(300);
-  check(Math.hypot(meOf(a).x - meOf(b).x, meOf(a).y - meOf(b).y) < 0.3, 'linker travels with the host');
+  check(await wait(() => Math.hypot(meOf(a).x - meOf(b).x, meOf(a).y - meOf(b).y) < 0.3, 3000), 'linker travels with the host');
   const aExp = a.snap.me.exp, aLvl = a.snap.me.lvl;
   await killNearest(b);
   await sleep(300);
@@ -434,7 +446,7 @@ try {
   check(said(g, /garden soil/) && count(g, 'sky_seed') === 2, 'seeds only go in the garden soil');
   g.send({ t: 'place', i: slot(g, 'sky_seed'), x: 5, y: 12 });
   check(await wait(() => g.map.obj[12][5] === O.SPROUT), 'planted a Sky Seed');
-  check(count(g, 'sky_seed') === 1, 'seed used');
+  check(await wait(() => count(g, 'sky_seed') === 1), 'seed used');
   g.send({ t: 'place', i: slot(g, 'wood_chair'), x: 10, y: 6 });
   await sleep(300);
   check(said(g, /cannot place/) || count(g, 'wood_chair') === 0, 'cannot place on an occupied tile');
@@ -490,22 +502,57 @@ try {
   check(g2.snap.me.gold === gg + 50 && count(g2, 'boar_tusk') === 3, 'closing the stall returns gold, unsold goods and the puppet');
   check(count(g2, 'wood_chair') === 0, 'isle furniture persisted (chair is still placed)');
 
-  section('job advancement');
-  await gm(g2, '/level 20');
+  section('job advancement: three trials and two paths');
+  await gm(g2, '/level 40');
+  await talk(g2, 'n6');
+  check(lastDialog(g2).opts.some((o) => o.k === 'qa:adv2_1') && !lastDialog(g2).opts.some((o) => o.k === 'qa:adv2'), 'Master Kael offers the first trial only');
+  await opt(g2, 'n6', 'qa:adv2_1'); await opt(g2, 'n6', 'qy:adv2_1');
+  check(await wait(() => quest(g2, 'adv2_1')), 'Trial of Might accepted');
+  await gm(g2, '/quest adv2_1');
   await gm(g2, '/give warden_core 1');
   await talk(g2, 'n6');
-  check(lastDialog(g2).opts.some((o) => o.k === 'qa:adv2'), 'Master Kael offers the 2nd job quest');
+  await opt(g2, 'n6', 'qa:adv2_2'); await opt(g2, 'n6', 'qy:adv2_2');
+  await talk(g2, 'n6');
+  await opt(g2, 'n6', 'qt:adv2_2');
+  check(await wait(() => count(g2, 'warden_core') === 0), 'Warden Core handed in for the second trial');
+  await talk(g2, 'n6');
   await opt(g2, 'n6', 'qa:adv2'); await opt(g2, 'n6', 'qy:adv2');
   await talk(g2, 'n6');
-  await opt(g2, 'n6', 'qt:adv2');
-  check(await wait(() => g2.last.job && g2.last.job.tier === 2), `became a ${g2.last.job && g2.last.job.name}`);
-  check(await wait(() => count(g2, 'warden_core') === 0), 'quest item was handed in');
+  check(lastDialog(g2).opts.some((o) => o.k === 'trial'), 'Kael offers the duel with his Phantom');
+  g2.send({ t: 'opt', npc: 'n6', k: 'trial' });
+  check(await wait(() => g2.snap.m.some((m) => m.k === 'kael_phantom' && m.ow === g2.id)), 'the Phantom appears for the challenger');
+  {
+    const ph = g2.snap.m.find((m) => m.k === 'kael_phantom');
+    a.send({ t: 'atk', id: ph.id }); // someone else must not be able to hurt it
+    await sleep(1500);
+    const hp0 = g2.snap.m.find((m) => m.k === 'kael_phantom')?.hp;
+    a.send({ t: 'move', x: meOf(a).x, y: meOf(a).y });
+    check(hp0 === ph.mh || g2.snap.me.tg === ph.id, 'only the challenger can hurt the Phantom');
+  }
+  check(await killNearest(g2, 'kael_phantom', 90000), 'defeated the Phantom');
+  check(await wait(() => quest(g2, 'adv2') && quest(g2, 'adv2').ready), 'final trial ready to hand in');
+  await talk(g2, 'n6');
+  check(lastDialog(g2).opts.some((o) => o.k === 'br:a') && lastDialog(g2).opts.some((o) => o.k === 'br:b'), 'Kael offers two paths');
+  g2.send({ t: 'opt', npc: 'n6', k: 'qt:adv2' });
+  await sleep(600);
+  check(g2.snap.me.tier === 1, 'the trial cannot be handed in without choosing a path');
+  await opt(g2, 'n6', 'br:b');
+  check(await wait(() => g2.last.job && g2.last.job.tier === 2 && g2.last.job.name === 'Inquisitor' && g2.last.job.skills[3].id === 'verdict'), `became an ${g2.last.job && g2.last.job.name} with path B skills`);
+  check(await wait(() => count(g2, 'adept_garb') === 1), "received Adept's Garb");
   check(await wait(() => meOf(g2).tr === 2), 'job tier visible to others');
   const mh1 = g2.snap.me.mh;
   check(mh1 > 0, `tier 2 max HP ${mh1}`);
+  g2.send({ t: 'skill', i: 4 }); // Zeal (self buff)
+  await sleep(300);
+  check(g2.snap.me.cds[4] > 0 && g2.snap.me.buffs.some((x) => x.name === 'Zeal'), 'path B skill works');
+  await talk(g2, 'n6');
+  check(lastDialog(g2).opts.some((o) => o.k === 'sw') && !lastDialog(g2).opts.some((o) => o.k === 'qa:adv2_1'), 'advanced characters can switch path and are not offered the trials again');
+  { const gold = g2.snap.me.gold; await opt(g2, 'n6', 'sw');
+    check(await wait(() => g2.last.job.name === 'Priest' && g2.last.job.skills[3].id === 'sanctuary' && g2.snap.me.gold === gold - 2000), 'switched to the Priest path for 2000 gold'); }
   g2.send({ t: 'skill', i: 3 }); // Sanctuary (heal, no target)
   await sleep(300);
   check(g2.snap.me.cds[3] > 0, 'tier 2 skill unlocked');
+  await gm(g2, '/level 20');
 
   section('instanced dungeon');
   await gm(g2, '/tp cave 33.5 16.5');
@@ -542,10 +589,11 @@ try {
   await gm(g2, '/event lantern on');
   check(await wait(() => g2.last.npcs && g2.last.npcs.npcs.some((n) => n.id === 'n7')), 'Festival Host appears when the event starts');
   await gm(g2, '/give event_token 12');
+  const tok0 = count(g2, 'event_token');
   await talk(g2, 'n7');
   await opt(g2, 'n7', 'event');
   await opt(g2, 'n7', 'ex:0');
-  check(await wait(() => count(g2, 'lantern_hat') === 1 && count(g2, 'event_token') === 2), `exchanged 10 tokens for a Lantern Hat (hat ${count(g2, 'lantern_hat')}, tokens ${count(g2, 'event_token')})`);
+  check(await wait(() => count(g2, 'lantern_hat') === 1 && count(g2, 'event_token') === tok0 - 10), `exchanged 10 tokens for a Lantern Hat (hat ${count(g2, 'lantern_hat')}, tokens ${count(g2, 'event_token')})`);
   g2.send({ t: 'equip', i: slot(g2, 'lantern_hat') });
   check(await wait(() => meOf(g2).cs === 'lantern_hat'), 'cosmetic hat is worn and visible');
 
@@ -756,6 +804,144 @@ try {
   check(sm2.eqp.weapon === 10 && sm2.eq.weapon === 'iron_sword', '+10 kept after re-login');
   check(meOf(sm2).lk && meOf(sm2).lk[0] === 2, 'look kept after re-login');
   sm2.ws.close();
+
+  section('open beta: bag tools, gear sets');
+  const bt = await bot('Betty', 'swordsman');
+  await gm(bt, '/gold 60000'); await gm(bt, '/level 12');
+  await gm(bt, '/give wood_sword 3'); await gm(bt, '/give iron_bow 1'); await gm(bt, '/give iron_sword 1'); await gm(bt, '/give leather_vest 1'); await gm(bt, '/give tusk_amulet 1');
+  bt.send({ t: 'sellJunk', dry: true });
+  check(await wait(() => bt.last.junk && bt.last.junk.n === 4), `spare gear found: ${bt.last.junk && bt.last.junk.names.join(', ')}`);
+  check(count(bt, 'wood_sword') === 3, 'a dry run sells nothing');
+  { const gold = bt.snap.me.gold, expect = bt.last.junk.gold; bt.send({ t: 'sellJunk' });
+    check(await wait(() => count(bt, 'wood_sword') === 0 && count(bt, 'iron_bow') === 0) && bt.snap.me.gold === gold + expect && count(bt, 'iron_sword') === 1, 'sold spare gear, kept the better sword'); }
+  check(bt.invMsg.cap === 40, 'bag starts with 40 slots');
+  bt.send({ t: 'bagup' });
+  check(await wait(() => bt.invMsg.cap === 50 && bt.invMsg.bagX === 1), 'bag expanded to 50 slots');
+  const sAtk0 = bt.snap.me.atk;
+  for (const id of ['iron_sword', 'leather_vest']) { bt.send({ t: 'equip', i: slot(bt, id) }); await sleep(300); }
+  check(await wait(() => bt.invMsg.set && bt.invMsg.set.n === 2 && bt.invMsg.set.hp === 1.08), 'two set pieces give the 2-piece bonus');
+  const sAtk2 = bt.snap.me.atk;
+  bt.send({ t: 'equip', i: slot(bt, 'tusk_amulet') });
+  check(await wait(() => bt.invMsg.set && bt.invMsg.set.n === 3 && bt.invMsg.set.atk === 1.1), 'three set pieces give the full bonus');
+  await sleep(300);
+  check(bt.snap.me.atk >= Math.floor((sAtk2 + 4) * 1.1) - 1 && sAtk2 > sAtk0, `set bonus raises ATK (${sAtk0} → ${sAtk2} → ${bt.snap.me.atk})`);
+
+  section('open beta: capture, Kin box, Kin Dex, elements');
+  await gm(bt, '/level 40'); // strong enough that meadow monsters cannot kill the tester mid-test
+  check(bt.welcome.mobs.jellopop.el === 'water' && bt.welcome.mobs.jellopop.tame && !bt.welcome.mobs.titan.tame, 'client is told elements and what can be captured');
+  await gm(bt, '/give seal_crystal 20');
+  bt.send({ t: 'use', id: 'seal_crystal' });
+  await sleep(400);
+  check(said(bt, /target a monster first/) && count(bt, 'seal_crystal') === 20, 'a Seal Crystal needs a monster nearby');
+  await gm(bt, '/tp meadow 9.5 20.5');
+  await gm(bt, '/lucky');
+  await gm(bt, '/spawn jellopop 1');
+  { const me = meOf(bt), jl = bt.snap.m.filter((m) => m.k === 'jellopop').sort((x, y) => Math.hypot(x.x - me.x, x.y - me.y) - Math.hypot(y.x - me.x, y.y - me.y))[0];
+    bt.send({ t: 'atk', id: jl.id }); bt.send({ t: 'use', id: 'seal_crystal' });
+    check(await wait(() => bt.snap.me.kin && bt.snap.me.kin.type === 'jellopop'), 'captured a Jellopop as the active Kin');
+    check(!bt.snap.m.some((m) => m.id === jl.id) && count(bt, 'seal_crystal') === 19, 'the captured monster left the field, one crystal used'); }
+  check(await wait(() => bt.last.kins && bt.last.kins.dex.jellopop === 2), 'Kin Dex marks it as caught');
+  check(bt.snap.me.el === 'water' && meOf(bt).k && meOf(bt).k.t === 'jellopop', 'the Kin lends its element and is visible');
+  await gm(bt, '/spawn lantern_wisp 1');
+  { const w = bt.snap.m.find((m) => m.k === 'lantern_wisp'); bt.elFx = []; bt.send({ t: 'atk', id: w.id });
+    check(await wait(() => (bt.elFx || []).some((f) => f.e === 1 && f.id === w.id), 8000), 'water beats fire: advantage hits are flagged'); }
+  await gm(bt, '/spawn capling 1');
+  { const c = bt.snap.m.find((m) => m.k === 'capling'); bt.elFx = []; bt.send({ t: 'atk', id: c.id });
+    check(await wait(() => (bt.elFx || []).some((f) => f.e === -1 && f.id === c.id), 8000), 'water against plant: disadvantage hits are flagged'); }
+  await gm(bt, '/spawn hopkin 1 shiny');
+  { const h = () => bt.snap.m.find((m) => m.k === 'hopkin' && m.sh === 1);
+    check(await wait(() => h()), 'a star-touched monster is flagged');
+    const hm = h(); check(hm.mh === MOBS.hopkin.hp * 2, 'star-touched monsters have double HP');
+    bt.send({ t: 'atk', id: hm.id }); bt.send({ t: 'use', id: 'seal_crystal' });
+    const okBox = await wait(() => bt.last.kins.box.some((x) => x.type === 'hopkin' && x.sh === 1));
+    if (!okBox) console.log('DEBUG', JSON.stringify({ chats: bt.chats.slice(-6).map((c) => c.text), kins: bt.last.kins, me: bt.snap.me.kin, tg: bt.snap.me.tg, hm: hm.id, dead: bt.snap.me.dead, sc: count(bt, 'seal_crystal') }));
+    check(okBox, 'a second capture goes to the Kin box (star-touched kept)'); }
+  bt.send({ t: 'move', x: meOf(bt).x, y: meOf(bt).y });
+  bt.send({ t: 'kin', a: 'swap', i: 0 });
+  check(await wait(() => bt.snap.me.kin.type === 'hopkin' && bt.snap.me.kin.sh === 1 && bt.last.kins.box[0].type === 'jellopop'), 'swapped the active Kin with one from the box');
+  check(await wait(() => bt.snap.me.el === 'light'), 'element follows the active Kin');
+  bt.send({ t: 'kin', a: 'release', i: 0 });
+  check(await wait(() => bt.last.kins.box.length === 0), 'released a Kin from the box');
+  await gm(bt, '/spawn glowmite 1'); // nothing targeted: the crystal flies at the nearest monster
+  bt.send({ t: 'move', x: meOf(bt).x, y: meOf(bt).y }); await sleep(300);
+  bt.send({ t: 'use', id: 'seal_crystal' });
+  check(await wait(() => bt.last.kins.box.length === 1, 5000), `without a target the crystal catches a nearby monster (${bt.last.kins.box.map((x) => x.type)})`);
+  bt.send({ t: 'kin', a: 'release', i: 0 });
+  await wait(() => bt.last.kins.box.length === 0);
+  bt.send({ t: 'dexClaim', g: 'meadow' });
+  await sleep(400);
+  check(said(bt, /Catch every kind/), 'Kin Dex reward needs the whole region');
+  for (const type of ['jellopop', 'capling', 'thornboar']) {
+    await gm(bt, `/spawn ${type} 1`);
+    const n0 = bt.last.kins.box.length;
+    let got = false;
+    for (let tries = 0; tries < 6 && !got; tries++) { // walk up to the nearest one and throw until it sticks
+      const me = meOf(bt), m = bt.snap.m.filter((x) => x.k === type).sort((x, y) => Math.hypot(x.x - me.x, x.y - me.y) - Math.hypot(y.x - me.x, y.y - me.y))[0];
+      if (!m) { await sleep(500); continue; }
+      bt.send({ t: 'atk', id: m.id });
+      await wait(() => { const q = bt.snap.m.find((x) => x.id === m.id), w = meOf(bt); return !q || Math.hypot(q.x - w.x, q.y - w.y) < 5; }, 6000);
+      bt.send({ t: 'use', id: 'seal_crystal' });
+      got = await wait(() => bt.last.kins.dex[type] === 2 && bt.last.kins.box.length === n0 + 1, 2500);
+    }
+    check(got, `captured ${type}`);
+    await sleep(1300);
+  }
+  bt.send({ t: 'move', x: meOf(bt).x, y: meOf(bt).y });
+  { const gold = bt.snap.me.gold; bt.send({ t: 'dexClaim', g: 'meadow' });
+    check(await wait(() => bt.last.kins.dexR.includes('meadow')) && bt.snap.me.gold === gold + DEX_GROUPS.meadow.gold, 'Kin Dex region reward claimed'); }
+  await gm(bt, '/give kin_egg 1');
+  const boxN = bt.last.kins.box.length;
+  bt.send({ t: 'use', id: 'kin_egg' });
+  check(await wait(() => bt.last.kins.box.length === boxN + 1), 'an egg hatches into the box when a Kin is already out');
+
+  section('open beta: daily missions, world boss, new region');
+  { const d = bt.last.quests.daily;
+    check(d && d.list.length === 3 && d.list[0].id === 'hunt' && new Set(d.list.map((e) => e.id)).size === 3, `three daily missions: ${d && d.list.map((e) => e.id).join(', ')}`);
+    await gm(bt, '/spawn jellopop 1');
+    await killNearest(bt, 'jellopop');
+    check(await wait(() => bt.last.quests.daily.list[0].c >= 1), 'hunting counts towards the daily mission');
+    const gold = bt.snap.me.gold; bt.send({ t: 'mclaim', k: 0 }); await sleep(400);
+    check(bt.snap.me.gold <= gold + 50 && !bt.last.quests.daily.list[0].got, 'an unfinished mission cannot be claimed');
+    await gm(bt, '/mission');
+    for (const k of [0, 1, 2]) { bt.send({ t: 'mclaim', k }); await sleep(250); }
+    check(await wait(() => bt.last.quests.daily.list.every((e) => e.got)), 'claimed all three missions');
+    const g1 = bt.snap.me.gold; bt.send({ t: 'mclaim', k: 'bonus' });
+    check(await wait(() => bt.last.quests.daily.bonus === 1) && bt.snap.me.gold >= g1 + 500, 'claimed the bonus for all three');
+    bt.send({ t: 'mclaim', k: 'bonus' }); bt.send({ t: 'mclaim', k: 0 }); await sleep(400);
+    check(bt.snap.me.gold < g1 + 1100, 'rewards cannot be claimed twice'); }
+  check(bt.welcome.wb && bt.welcome.wb.alive === 0 && bt.welcome.wb.at > Date.now(), 'world boss timer is announced');
+  await gm(bt, '/worldboss');
+  check(await wait(() => bt.last.wb && bt.last.wb.alive === 1) && said(bt, /World boss has appeared/), 'world boss spawn is announced to everyone');
+  await gm(bt, '/heal');
+  await gm(bt, '/tp meadow 15.5 9.5');
+  check(await wait(() => bt.snap.m.some((m) => m.k === 'titan')), 'the Moonfall Titan stands in the meadow');
+  { const ti = bt.snap.m.find((m) => m.k === 'titan'); const sc = count(bt, 'seal_crystal');
+    bt.send({ t: 'atk', id: ti.id });
+    await wait(() => bt.snap.m.find((m) => m.k === 'titan')?.hp < ti.mh, 8000);
+    bt.send({ t: 'use', id: 'seal_crystal' }); await sleep(400);
+    check(said(bt, /cannot be captured/) && count(bt, 'seal_crystal') === sc, 'the world boss cannot be captured');
+    await gm(bt, '/slay');
+    check(await wait(() => !bt.snap.m.some((m) => m.k === 'titan'), 15000), 'the Titan fell');
+    check(await wait(() => said(bt, /World boss reward/)) && count(bt, 'seal_crystal') > sc, 'everyone who helped is rewarded');
+    check(await wait(() => bt.last.wb.alive === 0 && bt.last.wb.at > Date.now()), 'the next world boss is scheduled'); }
+  await gm(bt, '/quest c1_6');
+  await gm(bt, '/tp town 12.5 15.5');
+  await talk(bt, 'n1');
+  check(lastDialog(bt).opts.some((o) => o.k === 'qa:d_1'), 'Elder Tomo offers the Glimmer Hollow chain after chapter 1');
+  await opt(bt, 'n1', 'qa:d_1'); await opt(bt, 'n1', 'qy:d_1');
+  await gm(bt, '/tp cave 3.5 4.5');
+  await goMap(bt, 0.5, 4.5, 'depths', 15000);
+  check(bt.map.id === 'depths' && bt.map.name === 'Glimmer Hollow', 'walked through the west tunnel into the Glimmer Hollow');
+  check(await wait(() => quest(bt, 'd_1') && quest(bt, 'd_1').ready), 'visiting the hollow completes the first quest');
+  check(await wait(() => ['glowmite', 'geode_brute', 'matriarch'].every((k) => bt.snap.m.some((m) => m.k === k))), 'the hollow has its three kinds of monsters');
+  await gm(bt, '/tp town 16.5 19.5');
+  bt.ws.close();
+  await sleep(600);
+  const bt2 = await bot('Betty', 'swordsman');
+  check(bt2.invMsg.cap === 50 && bt2.snap.me.kin && bt2.snap.me.kin.type === bt.snap.me.kin.type && bt2.snap.me.kin.sh === 1, 'bag size and star-touched Kin kept on re-login');
+  check(await wait(() => bt2.last.kins && bt2.last.kins.box.length === boxN + 1 && bt2.last.kins.dexR.includes('meadow') && bt2.last.kins.dex.jellopop === 2), 'Kin box and Kin Dex kept on re-login');
+  check(bt2.last.quests.daily.bonus === 1 && bt2.last.quests.daily.list.every((e) => e.got), 'daily missions kept on re-login');
+  bt2.ws.close();
 
   section('ranking, moderation, persistence');
   g2.send({ t: 'rank' });

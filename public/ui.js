@@ -8,6 +8,7 @@ const WEAPON_JOB = { sword: 'Swordsman', bow: 'Archer', staff: 'Mage', mace: 'Cl
 const JOB_WEAPON = { swordsman: 'sword', archer: 'bow', mage: 'staff', cleric: 'mace' };
 const SLOT_NAME = { weapon: 'Weapon', armor: 'Armor', acc: 'Accessory', cos: 'Cosmetic' };
 const INV_SLOTS = 40;
+const EL_TH = { water: 'น้ำ', fire: 'ไฟ', plant: 'พืช', light: 'แสง', dark: 'มืด' };
 
 const S = {
   send: () => {}, hooks: {}, items: {}, kins: {}, skills: [], job: null, jobNames: [], recipes: [], life: {}, kinEvolve: 15,
@@ -52,8 +53,9 @@ function reqText(it) {
   if (it.wtype) out.push(el('span', { class: JOB_WEAPON[S.job] !== it.wtype ? 'bad' : '', textContent: ` · ${WEAPON_JOB[it.wtype]} only` }));
   return out;
 }
+const setNote = (it) => (it.set && S.sets[it.set] ? ` 🧩 ${S.sets[it.set].name}` : '');
 function describe(it, plus = 0) {
-  if (it.type === 'equip') return el('span', {}, `${SLOT_NAME[it.slot]}${statText(it, plus) ? ' · ' + statText(it, plus) : ''} · `, ...reqText(it), it.desc ? ` · ${it.desc}` : '');
+  if (it.type === 'equip') return el('span', {}, `${SLOT_NAME[it.slot]}${statText(it, plus) ? ' · ' + statText(it, plus) : ''} · `, ...reqText(it), setNote(it), it.desc ? ` · ${it.desc}` : '');
   return it.desc || '';
 }
 const tierClass = (it) => (it.tier ? 't' + Math.min(5, it.tier) : '');
@@ -93,6 +95,31 @@ export function bestPotion(kind) {
 
 export function setGameData(w) {
   S.items = w.items; S.kins = w.kins; S.skills = w.skills; S.job = w.job; S.jobNames = w.jobNames; S.recipes = w.recipes; S.life = w.life; S.kinEvolve = w.kinEvolve;
+  S.elements = w.elements || {}; S.sets = w.sets || {}; S.bagCosts = w.bagCosts || []; S.bagStep = w.bagStep || 10; S.dexGroups = w.dexGroups || {};
+  setupSkills();
+}
+// job change or path change: new names and new skills on the hotbar
+export function setJob(m) {
+  S.jobNames = m.names; S.skills = m.skills;
+  setupSkills();
+  if (S.win && S.win.kind === 'char') renderWin();
+}
+export function setKins(m) {
+  S.kinBox = m.box || []; S.dex = m.dex || {}; S.dexR = m.dexR || []; S.kinMax = m.max || 11;
+  if (isOpen('kinPanel')) renderKin(true);
+  if (S.win && S.win.kind === 'dex') renderWin();
+}
+export function onJunk(m) {
+  S.junk = m.sold ? null : m;
+  if (!m.sold && !m.n) { S.junk = null; S.junkNote = 'ไม่มีอุปกรณ์ซ้ำให้ขาย · No spare gear to sell.'; } else S.junkNote = m.sold ? `ขายแล้ว ${m.sold} ชิ้น` : '';
+  if (isOpen('bag')) renderBag();
+}
+export function setWb(m) {
+  if (!m) return;
+  S.wb = m;
+  if (S.win && S.win.kind === 'quests') renderWin();
+}
+function setupSkills() {
   S.skills.forEach((sk, i) => {
     const b = $('btnSkill' + i);
     b.querySelector('.ic').textContent = SKILL_ICON[sk.id] || '⭐';
@@ -124,8 +151,9 @@ export function toggleKin() {
 }
 
 // ------------------------------------------------------------------ data updates
-export function setInv(inv, eq, eqp) {
+export function setInv(inv, eq, eqp, m = {}) {
   S.inv = inv; S.eq = eq; S.eqp = eqp || {};
+  S.cap = m.cap || INV_SLOTS; S.bagX = m.bagX || 0; S.set = m.set || null; S.junk = null;
   if (S.sel !== null && S.sel.i !== undefined && !inv[S.sel.i]) S.sel = null;
   const hp = count('hp_potion') + count('hi_hp_potion'), mp = count('mp_potion') + count('hi_mp_potion');
   $('hpCount').textContent = hp; $('mpCount').textContent = mp;
@@ -251,10 +279,14 @@ function renderBag() {
     slotEl.classList.toggle('sel', !!(S.sel && S.sel.slot === slot));
     slotEl.onclick = () => { S.sel = it ? { slot } : null; S.confirmDiscard = false; renderBag(); };
   }
-  if (me) $('charStats').innerHTML = `<b>${jobTitle()}</b><br>ATK <b>${me.atk}</b> · DEF <b>${me.def}</b><br>HP ${me.mh} · MP ${me.mm}`;
+  if (me) {
+    const st = S.set;
+    const setLine = st ? `<br><span class="setline${st.n >= 2 ? ' on' : ''}">🧩 ${st.name} ${st.n}/3${st.n >= 3 ? ' · HP/DEF +8% ATK +10%' : st.n === 2 ? ' · HP/DEF +8%' : ''}</span>` : '';
+    $('charStats').innerHTML = `<b>${jobTitle()}</b><br>ATK <b>${me.atk}</b> · DEF <b>${me.def}</b><br>HP ${me.mh} · MP ${me.mm}${setLine}`;
+  }
   const grid = $('bagGrid');
   grid.innerHTML = '';
-  for (let i = 0; i < INV_SLOTS; i++) {
+  for (let i = 0; i < (S.cap || INV_SLOTS); i++) {
     const s = S.inv[i], it = s && S.items[s.id];
     const c = el('div', { class: 'cell' + (it ? ' ' + tierClass(it) : '') + (S.sel && S.sel.i === i ? ' sel' : '') });
     if (it) {
@@ -272,7 +304,22 @@ function renderBag() {
 function renderItemInfo() {
   const box = $('itemInfo');
   box.innerHTML = '';
-  if (!S.sel) { box.textContent = `Tap an item to see details. (${S.inv.length}/${INV_SLOTS})`; return; }
+  if (!S.sel) {
+    const cap = S.cap || INV_SLOTS, town = S.map && S.map.safe, cost = S.bagCosts[S.bagX];
+    box.append(el('div', { textContent: `แตะไอเทมเพื่อดูรายละเอียด · Tap an item. (${S.inv.length}/${cap})` }));
+    if (S.junk && S.junk.n) {
+      box.append(el('div', { class: 'junk', textContent: `🧹 ขายอุปกรณ์ซ้ำ ${S.junk.n} ชิ้น ได้ ${S.junk.gold} gold: ${S.junk.names.join(', ')}${S.junk.n > S.junk.names.length ? ' …' : ''}` }),
+        el('div', { class: 'btns' }, btn('✅ ยืนยันขาย', () => { S.send({ t: 'sellJunk' }); S.junk = null; }, 'primary'), btn('ยกเลิก', () => { S.junk = null; renderItemInfo(); })));
+      return;
+    }
+    if (S.junkNote) box.append(el('div', { class: 'muted', textContent: S.junkNote }));
+    const row = el('div', { class: 'btns' });
+    row.append(el('button', { id: 'btnJunk', textContent: '🧹 ขายอุปกรณ์ซ้ำ', disabled: !town, title: 'ขายอาวุธ/เกราะที่ไม่ได้ตีบวก และไม่ดีกว่าของที่ใส่อยู่ (ทำได้ในเมือง)', onclick: () => { S.junkNote = ''; S.send({ t: 'sellJunk', dry: true }); } }));
+    if (cost) row.append(el('button', { id: 'btnBagUp', textContent: `🎒 +${S.bagStep} ช่อง (${cost}g)`, disabled: !town || !S.me || S.me.gold < cost, title: 'ขยายกระเป๋า (ทำได้ในเมือง)', onclick: () => S.send({ t: 'bagup' }) }));
+    box.append(row);
+    if (!town) box.append(el('div', { class: 'muted', style: 'font-size:11px', textContent: 'ขายของและขยายกระเป๋าได้ในเมือง' }));
+    return;
+  }
   if (S.sel.slot) {
     const it = S.items[S.eq[S.sel.slot]], pl = S.eqp[S.sel.slot] || 0;
     if (!it) return;
@@ -374,12 +421,16 @@ function renderKin(force) {
   const k = S.me && S.me.kin;
   if (force) lastKinKey = JSON.stringify(k);
   body.innerHTML = '';
+  const sealBtn = () => { const n = count('seal_crystal'); return n ? btn(`🔷 โยนผลึกใส่ตัวใกล้สุด (${n})`, () => { S.send({ t: 'use', id: 'seal_crystal' }); hide('kinPanel'); }) : ''; };
+  const dexBtn = () => btn(`📘 Kin Dex (${Object.values(S.dex || {}).filter((v) => v === 2).length}/${Object.keys(S.kins).length})`, () => openWin('dex'));
   if (!k) {
-    body.append(el('p', { textContent: 'You do not have a Kin yet.' }),
-      el('p', { textContent: 'Buy a 🥚 Kin Egg from Elder Tomo in Brightwell Village and hatch it from your bag. A Kin follows you, fights, uses its own skill and grows stronger with you.' }));
+    body.append(el('p', { textContent: 'คุณยังไม่มี Kin · You do not have a Kin yet.' }),
+      el('p', { textContent: 'ซื้อ 🥚 ไข่ Kin จาก Elder Tomo แล้วฟักจากกระเป๋า หรือซื้อ 🔷 ผลึกผนึก (Seal Crystal) แล้วจับมอนสเตอร์ในทุ่ง: ตีให้ HP ต่ำ เลือกเป็นเป้าหมาย แล้วกดปุ่ม 🔷 จับ (ถ้าเลเวลสูงกว่ามันมาก ไม่ต้องตีก่อน กดปุ่ม 🔷 ด้านล่างได้เลย)' }),
+      el('div', { class: 'btns' }, dexBtn(), sealBtn()));
     return;
   }
   const def = S.kins[k.type];
+  const elOf = (type) => { const e = S.elements[S.kins[type]?.el]; return e ? `${e.icon} ${EL_TH[S.kins[type].el] || e.name}` : ''; };
   const cv = el('canvas', { width: 90, height: 80 });
   const pct = Math.floor((100 * k.exp) / k.need);
   const ai = k.ai;
@@ -390,8 +441,9 @@ function renderKin(force) {
   };
   body.append(
     el('div', { class: 'kinhead' }, cv, el('div', {},
-      el('b', { textContent: `${k.evo ? 'Grand ' : ''}${def.name}  Lv ${k.lvl}` }),
+      el('b', { textContent: `${k.sh ? '🌟 ' : ''}${k.evo ? 'Grand ' : ''}${def.name}  Lv ${k.lvl}` }),
       el('div', { textContent: def.desc, style: 'font-size:12px;opacity:.85;margin-top:3px' }),
+      el('div', { class: 'kinel', textContent: `ธาตุ ${elOf(k.type)} — ขณะ Kin อยู่ข้างตัว การโจมตีของคุณเป็นธาตุนี้ (ชนะทาง ×1.5 · แพ้ทาง ×0.75)` }),
       el('div', { class: 'bar xp', style: 'margin-top:6px' }, el('i', { style: `width:${pct}%` })),
       el('div', { textContent: `Growth ${pct}% · Skill: ${def.skill.name} · ${k.out ? 'Summoned' : 'Resting'}${k.evo ? ' · 🌟 Evolved' : ` · evolves at Lv ${S.kinEvolve}`}`, style: 'font-size:11px;margin-top:3px;opacity:.8' }))),
     el('h4', { textContent: '🧠 Kin AI', style: 'margin:10px 0 4px;color:#ffe48a' }),
@@ -401,13 +453,27 @@ function renderKin(force) {
       'Heal me below', sel('healAt', ai.healAt, [[30, '30% HP'], [50, '50% HP'], [70, '70% HP'], [90, '90% HP']])),
     el('div', { class: 'btns' },
       btn(k.out ? 'Dismiss' : 'Summon', () => S.send({ t: 'kin', a: 'out' })),
-      count('kin_treat') ? btn(`🍪 Give treat (${count('kin_treat')})`, () => S.send({ t: 'use', id: 'kin_treat' })) : ''));
+      count('kin_treat') ? btn(`🍪 Give treat (${count('kin_treat')})`, () => S.send({ t: 'use', id: 'kin_treat' })) : '',
+      dexBtn(), sealBtn()));
+  // the Kin box: captured and hatched Kin in reserve
+  const box = S.kinBox || [];
+  body.append(el('h4', { textContent: `📦 กล่อง Kin (${box.length}/${S.kinMax || 11})`, style: 'margin:10px 0 4px;color:#ffe48a' }));
+  if (!box.length) body.append(el('p', { class: 'muted', style: 'font-size:12px', textContent: 'ยังว่าง — จับมอนสเตอร์ด้วย 🔷 ผลึกผนึก (ซื้อที่ Elder Tomo 60g) เพื่อสะสมและสลับใช้ตามธาตุ' }));
+  const list = el('div', { class: 'kinbox' });
+  box.forEach((b, i) => {
+    const d2 = S.kins[b.type] || { name: b.type };
+    list.append(el('div', { class: 'kb' },
+      el('span', { textContent: `${b.sh ? '🌟 ' : ''}${b.evo ? 'Grand ' : ''}${d2.name} Lv ${b.lvl} · ${elOf(b.type)}` }),
+      btn('สลับ', () => S.send({ t: 'kin', a: 'swap', i })),
+      el('button', { class: 'danger', textContent: S.relAsk === i ? 'ปล่อยจริง?' : 'ปล่อย', onclick: () => { if (S.relAsk !== i) { S.relAsk = i; renderKin(true); return; } S.relAsk = null; S.send({ t: 'kin', a: 'release', i }); } })));
+  });
+  body.append(list);
   const g = cv.getContext('2d');
   const id = ++kinAnim;
   const loop = (t) => {
     if (id !== kinAnim || !isOpen('kinPanel')) return;
     g.clearRect(0, 0, 90, 80);
-    g.save(); g.translate(45, 66); g.scale(2, 2); drawKin(g, 0, 0, k.type, t / 1000, 1, k.evo); g.restore();
+    g.save(); g.translate(45, 66); g.scale(2, 2); drawKin(g, 0, 0, k.type, t / 1000, 1, k.evo, k.sh); g.restore();
     requestAnimationFrame(loop);
   };
   requestAnimationFrame(loop);
@@ -465,7 +531,8 @@ const GUIDE = [
     'Brightwell Village: เมืองปลอดภัย มีร้านค้าและ NPC ทั้งหมด',
     'Whisperleaf Meadow (Lv 1–8): ออกประตูวาร์ปฝั่งตะวันออกของเมือง มีบอส 👑 King Gelatus (Lv 8) ทางเหนือของทุ่ง',
     'Crystal Cavern (Lv 10–15): ทางเหนือของทุ่ง มีบอส Crystal Warden',
-    'Sunken Ruins (Lv 18+): ดันเจี้ยนในถ้ำ แยกห้องตามปาร์ตี้ · Starfall Highlands (Lv 25+): ประตูเหนือของเมือง',
+    'Glimmer Hollow (Lv 13–19): อุโมงค์ฝั่งตะวันตกของ Crystal Cavern มีบอส Hollow Matriarch',
+    'Sunken Ruins (Lv 18+): ดันเจี้ยนในถ้ำ แยกห้องตามปาร์ตี้ มอนสเตอร์เกิดใหม่ · Starfall Highlands (Lv 25+): ประตูเหนือของเมือง',
   ]],
   ['🎒 ไอเทมและอุปกรณ์', [
     'กด 🎒 แล้วแตะอาวุธ/เกราะเพื่อสวมใส่',
@@ -492,9 +559,19 @@ const GUIDE = [
     'ตีกันด้วยตีธรรมดาและสกิล ใครเหลือ HP 10% ก่อนแพ้ ไม่มีใครตาย ไม่เสีย EXP หรือของ',
     'จบเมื่อหมดเวลา 2 นาที, กดยอมแพ้, เดินห่างกันเกิน 15 ช่อง หรือออกจากเกม',
   ]],
-  ['🐾 คู่หู Kin', [
+  ['🐾 คู่หู Kin และการจับมอนสเตอร์', [
     'ซื้อ 🥚 ไข่ Kin (150 ทอง) จาก Elder Tomo แล้วกดใช้ในกระเป๋าเพื่อฟัก',
     'Kin ช่วยสู้ มีสกิลของตัวเอง ตั้ง AI ได้ในหน้าต่าง 🐾 และวิวัฒนาการที่ Lv 15',
+    '🔷 จับมอนสเตอร์: ซื้อผลึกผนึก (Seal Crystal 60 ทอง) จาก Elder Tomo → ตีมอนสเตอร์ให้ HP ต่ำ → กดปุ่ม "🔷 จับ" ใต้ชื่อเป้าหมาย ยิ่ง HP ต่ำยิ่งติดง่าย บอสจับยากมาก',
+    'มอนสเตอร์ที่จับได้กลายเป็น Kin เก็บได้สูงสุด 12 ตัว สลับตัวที่ใช้ได้ในหน้าต่าง 🐾 · 📘 Kin Dex บันทึกตัวที่เจอและจับแล้ว จับครบแต่ละแผนที่รับรางวัล',
+    'ธาตุ: 💧น้ำ > 🔥ไฟ > 🌿พืช > 💧น้ำ และ ✨แสง ⇄ 🌙มืด · การโจมตีของคุณใช้ธาตุของ Kin ที่อยู่ข้างตัว ชนะทางดาเมจ ×1.5 (ตัวเลขสีฟ้า ▲) แพ้ทาง ×0.75 (▽)',
+    '🌟 มอนสเตอร์ดาวประกาย: โอกาสเจอ 1 ใน 200 เลือดเยอะกว่า ให้ EXP/ทอง 3 เท่า ถ้าจับได้จะเป็น Kin ที่แรงกว่าปกติ 15%',
+  ]],
+  ['📅 ภารกิจรายวัน บอสโลก และชุดเซ็ต', [
+    'เปิด 📜 เควส จะเห็นภารกิจรายวัน 3 อย่าง ทำเสร็จกดรับรางวัล ครบ 3 อย่างรับโบนัสเพิ่ม เปลี่ยนใหม่ทุกวัน',
+    '🌕 บอสโลก Moonfall Titan ปรากฏทางเหนือของ Whisperleaf Meadow ทุก 30 นาที อยู่ 15 นาที ทุกคนที่ช่วยตีได้ทอง หินตีบวก และผลึกผนึก',
+    '🧩 ชุดเซ็ต: ใส่อาวุธ + เกราะ + เครื่องประดับชุดเดียวกัน (Iron, Crystal, Silver, Tidal, Star, Drake) 2 ชิ้น HP/DEF +8% · 3 ชิ้น ATK +10% เพิ่ม',
+    '🎒 กระเป๋า: ปุ่ม "ขายอุปกรณ์ซ้ำ" ขายอาวุธ/เกราะที่ไม่ดีกว่าของที่ใส่อยู่ทีเดียว และขยายกระเป๋าได้ครั้งละ 10 ช่อง (ทำในเมือง)',
   ]],
   ['⛏️ อาชีพสายชีวิต', [
     'แตะสายแร่เพื่อขุด แตะพุ่มสมุนไพรเพื่อเก็บ แตะน้ำในบ่อเพื่อตกปลา',
@@ -509,7 +586,8 @@ const GUIDE = [
     '🏝️ Sky Isle: Captain Bo พาไปเกาะส่วนตัว วางเฟอร์นิเจอร์และปลูกพืช',
     '🎎 Shop Puppet: เปิดแผงขายของในเมือง ขายต่อแม้ออฟไลน์',
     '🪆 Doll: ไอเทมแปลงร่างเป็นมอนสเตอร์ มอนสเตอร์ทั่วไปจะไม่สนใจคุณ',
-    '🎖️ Lv 20 และ 40 ไปหา Master Kael เพื่อเลื่อนขั้นอาชีพและรับสกิลใหม่',
+    '🎖️ Lv 20: บททดสอบ 3 ขั้นของ Master Kael (ล่า Pebblor → Warden Core → สู้ร่างเงาของ Kael ตัวต่อตัว) แล้วเลือกสายอาชีพ 1 ใน 2 สาย สกิลต่างกัน เปลี่ยนสายภายหลังได้ 2,000 ทอง · Lv 40 เลื่อนขั้นสุดท้าย',
+    '🕳️ Glimmer Hollow (Lv 13–19): อุโมงค์ฝั่งตะวันตกของ Crystal Cavern มีเควสต่อเนื่อง 6 เควสจาก Elder Tomo และบอส Hollow Matriarch',
     '🏮 อีเวนต์ตามฤดูกาล และ 🎁 รางวัลล็อกอินทุกวัน',
   ]],
 ];
@@ -649,6 +727,46 @@ const RENDER = {
           onclick: () => { S.send(S.me && S.me.auto === x.id ? { t: 'auto', q: null } : { t: 'auto', q: x.id }); closeWin(); } }))));
     }
     body.append(el('p', { textContent: `Completed quests: ${q.done}`, style: 'opacity:.7;font-size:12px' }));
+    const dl = q.daily;
+    if (dl && dl.list) {
+      const rw = (r) => `+${r.gold}g ${r.items.map(([id, n]) => `${S.items[id]?.icon || ''}×${n}`).join(' ')}`;
+      body.append(el('h4', { textContent: '📅 ภารกิจรายวัน · Daily missions' }));
+      dl.list.forEach((e, i) => {
+        const done = e.c >= e.n;
+        body.append(el('div', { class: 'q daily' + (e.got ? ' got' : '') },
+          el('b', { textContent: `${e.got ? '✅' : done ? '🎁' : '▫️'} ${e.th}` }), el('small', { textContent: ` ${e.en} · ${Math.min(e.c, e.n)}/${e.n} · ${rw(e)}` }),
+          done && !e.got ? el('button', { class: 'auto claim', textContent: 'รับรางวัล', onclick: () => S.send({ t: 'mclaim', k: i }) }) : ''));
+      });
+      const all = dl.list.length && dl.list.every((e) => e.got);
+      body.append(el('div', { class: 'q daily' + (dl.bonus ? ' got' : '') },
+        el('b', { textContent: `${dl.bonus ? '✅' : all ? '🎁' : '🏅'} โบนัสครบ 3 ภารกิจ` }), el('small', { textContent: ` ${rw(dl.bonusReward)}` }),
+        all && !dl.bonus ? el('button', { class: 'auto claim', textContent: 'รับโบนัส', onclick: () => S.send({ t: 'mclaim', k: 'bonus' }) }) : ''));
+    }
+    if (S.wb) {
+      const left = Math.max(0, Math.round((S.wb.at - Date.now()) / 60000));
+      body.append(el('h4', { textContent: '🌕 บอสโลก · World boss' }),
+        el('p', { class: S.wb.alive ? 'ok' : '', textContent: S.wb.alive ? `${S.wb.name} อยู่ทางเหนือของ ${S.wb.map} ตอนนี้! ทุกคนที่ช่วยตีได้รางวัล` : `${S.wb.name} จะปรากฏที่ ${S.wb.map} ในอีกประมาณ ${left} นาที (ทุก 30 นาที)` }));
+    }
+  },
+  dex(body, d, title) {
+    title('📘 Kin Dex');
+    const dex = S.dex || {};
+    body.append(el('p', { class: 'muted', textContent: 'มอนสเตอร์ที่เคยปราบจะถูกบันทึกว่า "เคยเจอ" · จับด้วย 🔷 ผลึกผนึกเพื่อบันทึกว่า "จับแล้ว" · จับครบทั้งแผนที่รับรางวัล' }),
+      el('p', { class: 'muted', textContent: 'ธาตุ: 💧น้ำ ชนะ 🔥ไฟ · 🔥ไฟ ชนะ 🌿พืช · 🌿พืช ชนะ 💧น้ำ · ✨แสง กับ 🌙มืด ชนะทางกันและกัน (ชนะ ×1.5 แพ้ ×0.75)' }));
+    const row = (type) => {
+      const k = S.kins[type], st = dex[type] || 0, e = S.elements[k.el];
+      return el('div', { class: 'dexrow s' + st }, el('span', { textContent: st === 2 ? '🔷' : st === 1 ? '👁️' : '❔' }),
+        el('b', { textContent: st ? k.name : '???' }), el('small', { textContent: st ? `${e ? e.icon : ''} ${S.hooks.mob(type) ? 'Lv ' + S.hooks.mob(type).lvl : 'ฟักจากไข่'}${k.boss ? ' · บอส' : ''}` : '' }));
+    };
+    const grouped = new Set();
+    for (const [gid, g] of Object.entries(S.dexGroups)) {
+      const n = g.types.filter((t) => dex[t] === 2).length, claimed = (S.dexR || []).includes(gid);
+      body.append(el('h4', { textContent: `${g.name} — ${n}/${g.types.length}` }));
+      for (const t of g.types) { grouped.add(t); if (S.kins[t]) body.append(row(t)); }
+      body.append(el('div', { class: 'btns' }, el('button', { textContent: claimed ? '✅ รับรางวัลแล้ว' : `🎁 รางวัล: ${g.gold}g ${g.items.map(([id, c]) => `${S.items[id]?.icon || ''}×${c}`).join(' ')}`, disabled: claimed || n < g.types.length, onclick: () => S.send({ t: 'dexClaim', g: gid }) })));
+    }
+    body.append(el('h4', { textContent: 'อื่น ๆ · ไข่และบอส' }));
+    for (const t of Object.keys(S.kins)) if (!grouped.has(t)) body.append(row(t));
   },
   char(body, d, title) {
     const me = S.me;
@@ -658,7 +776,9 @@ const RENDER = {
       el('div', {}, el('b', { textContent: `${S.myName} · ${jobTitle()}` }), el('br'),
         `Level ${me.lvl} · EXP ${me.exp}/${me.need}`, el('br'), `ATK ${me.atk} · DEF ${me.def} · HP ${me.mh} · MP ${me.mm}`, el('br'),
         `💰 ${me.gold}${me.guild ? ` · 🏰 ${me.guild}` : ''}`, el('br'),
-        el('small', { textContent: `Job path: ${S.jobNames.join(' → ')}`, style: 'opacity:.7' }))));
+        el('small', { textContent: `Job path: ${S.jobNames.join(' → ')}`, style: 'opacity:.7' }), el('br'),
+        el('small', { textContent: me.el && S.elements[me.el] ? `ธาตุโจมตี: ${S.elements[me.el].icon} ${EL_TH[me.el]} (จาก Kin)` : 'ธาตุโจมตี: ไม่มี (เรียก Kin ออกมาเพื่อรับธาตุ)', style: 'opacity:.7' }),
+        S.set && S.set.n >= 2 ? el('div', { class: 'setline on', textContent: `🧩 ${S.set.name} ${S.set.n}/3 — HP/DEF +8%${S.set.n >= 3 ? ' · ATK +10%' : ''}` }) : '')));
     const g = cv.getContext('2d');
     g.save(); g.translate(45, 92); g.scale(1.3, 1.3);
     drawChar(g, 0, 0, { race: S.hooks.myRace(), job: S.job, dir: 1, tier: me.tier, weapon: S.items[S.eq.weapon]?.tier || 0, armor: S.items[S.eq.armor]?.tier || 0, cos: S.eq.cos, look: me.look, ...gearLook() }, 0);
@@ -731,7 +851,7 @@ const RENDER = {
   },
   inspect(body, d, title) {
     title(`👤 ${d.n}`);
-    body.append(el('p', { textContent: `Lv ${d.l} ${JOB_LOOK[d.job]?.label || ''} (tier ${d.tier})${d.guild ? ` · 🏰 ${d.guild}` : ''}` }));
+    body.append(el('p', { textContent: `Lv ${d.l} ${d.jobName || JOB_LOOK[d.job]?.label || ''}${d.guild ? ` · 🏰 ${d.guild}` : ''}` }));
     for (const [slot, id] of Object.entries(d.eq)) if (id && S.items[id]) body.append(el('p', { textContent: `${SLOT_NAME[slot]}: ${S.items[id].icon} ${plusName(S.items[id], d.eqp?.[slot])}` }));
   },
   daily(body, d, title) {

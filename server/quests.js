@@ -27,6 +27,27 @@ export const QUESTS = {
     done: 'The glow has calmed. You have saved Brightwell, hero! Master Kael wishes to see you.',
     reward: { exp: 2000, gold: 600, items: [['kin_treat', 2]] } },
 
+  // ---------------- Chapter 1.5: Echoes Below (Lv 12-19)
+  d_1: { ch: 1, name: 'Echoes Below', giver: 'n1', turnin: 'n1', lvl: 12, prev: 'c1_6', obj: { visit: 'depths' },
+    text: 'With the Warden calmed, miners found a tunnel in the west wall of the Crystal Cavern. Something glimmers down there. Go and take a look at the Glimmer Hollow.',
+    done: 'A whole hollow full of lights? And they are alive? Curious... and worrying.', reward: { exp: 900, gold: 200, items: [['hi_hp_potion', 3]] } },
+  d_2: { ch: 1, name: 'Lights that Bite', giver: 'n1', turnin: 'n1', lvl: 13, prev: 'd_1', obj: { kill: 'glowmite', n: 8 },
+    text: 'Those lights are Glowmites, and they swarm the miners. Drive off eight of them.',
+    done: 'The miners can breathe again. Thank you.', reward: { exp: 1300, gold: 250 } },
+  d_3: { ch: 1, name: 'Dust for the Forge', giver: 'n3', turnin: 'n3', lvl: 14, prev: 'd_2', obj: { collect: 'glow_dust', n: 6 },
+    text: 'Glow Dust! With six pinches of it my forge will burn twice as hot. Glowmites carry it.',
+    done: 'Ha! Feel that heat. Take these stones — come and enhance something.', reward: { exp: 1600, gold: 300, items: [['upgrade_stone', 4]] } },
+  d_4: { ch: 1, name: 'Walking Boulders', giver: 'n1', turnin: 'n1', lvl: 15, prev: 'd_3', obj: { kill: 'geode_brute', n: 8 },
+    text: 'Deeper in the hollow, Geode Brutes smash everything in their way. Stop eight of them before they reach the tunnel.',
+    done: 'Brutes do not gather on their own. Something is calling them.', reward: { exp: 2000, gold: 350 } },
+  d_5: { ch: 1, name: 'Hearts of Stone', giver: 'n4', turnin: 'n4', lvl: 16, prev: 'd_4', obj: { collect: 'geode_heart', n: 4 },
+    text: 'Geode Hearts hum when their queen is near. Bring me four and I can tell where she hides.',
+    done: 'They all point north... to a nest. The Hollow Matriarch!', reward: { exp: 2400, gold: 400, items: [['seal_crystal', 3]] } },
+  d_6: { ch: 1, name: 'The Hollow Matriarch', giver: 'n1', turnin: 'n1', lvl: 18, prev: 'd_5', obj: { kill: 'matriarch', n: 1 },
+    text: 'The Hollow Matriarch rules the Glimmer Hollow from her nest in the north. Bring friends, and end her swarm.',
+    done: 'Brightwell owes you twice now. Master Kael has been asking about you — you may be ready for his trial.',
+    reward: { exp: 4500, gold: 900, items: [['upgrade_stone', 5]] } },
+
   // ---------------- side quests
   s_craft: { side: true, name: 'First Craft', giver: 'n4', turnin: 'n4', lvl: 2, obj: { collect: 'copper_ore', n: 3 },
     text: 'Copper Veins sparkle in the meadow. Tap one to mine it, then bring me three Copper Ore and I will show you how crafting works.',
@@ -39,9 +60,16 @@ export const QUESTS = {
     done: 'Beautiful, isn\'t it? Here, a chair to get you started.', reward: { exp: 100, items: [['wood_chair', 1], ['sky_seed', 3]] } },
 
   // ---------------- job advancement
-  adv2: { job: true, name: 'Path of Mastery', giver: 'n6', turnin: 'n6', lvl: 20, obj: { collect: 'warden_core', n: 1 }, tier: 2,
-    text: 'Bring me the core of a Crystal Warden as proof of your strength, and I will open your second path.',
-    done: 'Well done. From today you walk an advanced path!', reward: { exp: 3000 } },
+  // the first job change is a three-step trial; `below` hides the steps from characters who already advanced
+  adv2_1: { job: true, name: 'Trial of Might', giver: 'n6', turnin: 'n6', lvl: 20, below: 2, obj: { kill: 'pebblor', n: 10 },
+    text: 'So you wish to walk an advanced path? First show me your strength: defeat ten Pebblors in the Crystal Cavern.',
+    done: 'Strong arms. But strength alone is not enough.', reward: { exp: 1500, gold: 300 } },
+  adv2_2: { job: true, name: 'Trial of Courage', giver: 'n6', turnin: 'n6', lvl: 20, below: 2, prev: 'adv2_1', obj: { collect: 'warden_core', n: 1 },
+    text: 'Now your courage. Bring me the core of the Crystal Warden — or of anything as fearsome.',
+    done: 'A Warden Core! Then only one trial remains: me.', reward: { exp: 2000, gold: 400 } },
+  adv2: { job: true, name: 'Trial of the Master', giver: 'n6', turnin: 'n6', lvl: 20, prev: 'adv2_2', obj: { kill: 'kael_phantom', n: 1 }, tier: 2, choose: true,
+    text: 'The last trial: face my Phantom, one on one. Talk to me when you are ready and I will call it. Win, and you may choose your path.',
+    done: 'Well done. From today you walk an advanced path! Wear this garb with pride.', reward: { exp: 3000, items: [['adept_garb', 1]] } },
   adv3: { job: true, name: 'Path of Legends', giver: 'n6', turnin: 'n6', lvl: 40, prev: 'adv2', obj: { collect: 'tide_pearl', n: 1 }, tier: 3,
     text: 'Only legends reach the third path. Defeat the Tidecaller in the Sunken Ruins and bring me its Tide Pearl.',
     done: 'You are a master now. The world will remember your name.', reward: { exp: 20000, items: [['hi_hp_potion', 10]] } },
@@ -68,10 +96,11 @@ export function questState(p, id) {
   const q = QUESTS[id];
   if (!q) return 'none';
   if (p.qdone.includes(id)) return 'done';
-  if (p.quests[id]) return questReady(p, id) ? 'ready' : 'active';
-  if (q.prev && !p.qdone.includes(q.prev)) return 'locked';
-  if (p.lvl < q.lvl) return 'locked';
   if (q.tier && (p.tier || 1) >= q.tier) return 'done';
+  if (q.below && (p.tier || 1) >= q.below) return 'done';
+  if (p.quests[id]) return questReady(p, id) ? 'ready' : 'active';
+  if (q.prev && questState(p, q.prev) !== 'done') return 'locked';
+  if (p.lvl < q.lvl) return 'locked';
   return 'available';
 }
 

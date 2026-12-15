@@ -1,0 +1,155 @@
+<!doctype html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Lumina Tales Online — MMORPG เล่นฟรีบนเว็บและมือถือ</title>
+<meta name="description" content="Lumina Tales Online เกม MMORPG แนวอบอุ่น เล่นฟรีบนเบราว์เซอร์ทั้งคอมและมือถือ ไม่ต้องติดตั้ง จับมอนสเตอร์เป็นคู่หู เปลี่ยนอาชีพ ล่าบอสโลก และดวลกับเพื่อน">
+<meta property="og:title" content="Lumina Tales Online — Open Beta">
+<meta property="og:description" content="MMORPG เล่นฟรีบนเว็บและมือถือ ไม่ต้องติดตั้ง">
+<meta property="og:image" content="/shot-hero.jpg">
+<meta name="theme-color" content="#2b2140">
+<link rel="icon" href="icon.svg">
+<link rel="manifest" href="manifest.webmanifest">
+<style>
+  :root { --bg: #1c1628; --panel: #2b2140; --line: #4a3b6b; --ink: #f3ecff; --dim: #b9a9d9; --gold: #ffd36b; --pink: #ff8fb8; }
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  body { margin: 0; background: var(--bg); color: var(--ink); font: 16px/1.65 system-ui, -apple-system, "Segoe UI", "Noto Sans Thai", "Leelawadee UI", Tahoma, sans-serif; }
+  a { color: var(--gold); }
+  .wrap { max-width: 1040px; margin: 0 auto; padding: 0 20px; }
+  header { position: sticky; top: 0; z-index: 5; background: rgba(28, 22, 40, .92); backdrop-filter: blur(6px); border-bottom: 1px solid var(--line); }
+  header .wrap { display: flex; align-items: center; gap: 14px; height: 58px; }
+  .logo { display: flex; align-items: center; gap: 10px; font-weight: 700; color: var(--ink); text-decoration: none; white-space: nowrap; }
+  .logo img { width: 30px; height: 30px; }
+  nav { margin-left: auto; display: flex; gap: 18px; align-items: center; }
+  nav a { color: var(--dim); text-decoration: none; font-size: 15px; }
+  nav a:hover { color: var(--ink); }
+  .btn { display: inline-block; background: linear-gradient(180deg, #ffe08a, #ffb84d); color: #3a2400; font-weight: 800; text-decoration: none; border-radius: 12px; padding: 14px 30px; font-size: 19px; box-shadow: 0 4px 0 #a86a12, 0 10px 24px rgba(255, 184, 77, .25); }
+  .btn:active { transform: translateY(2px); box-shadow: 0 2px 0 #a86a12; }
+  .btn.small { padding: 8px 16px; font-size: 15px; border-radius: 10px; box-shadow: 0 3px 0 #a86a12; color: #3a2400; }
+  .hero { background: radial-gradient(1200px 500px at 50% -10%, #4b3a7a 0%, transparent 70%); padding: 56px 0 40px; text-align: center; }
+  .tag { display: inline-block; border: 1px solid var(--pink); color: var(--pink); border-radius: 999px; padding: 3px 14px; font-size: 14px; font-weight: 700; letter-spacing: .04em; }
+  h1 { font-size: clamp(34px, 7vw, 60px); line-height: 1.12; margin: 16px 0 10px; }
+  h1 span { color: var(--gold); }
+  .lead { color: var(--dim); font-size: clamp(16px, 2.6vw, 20px); max-width: 640px; margin: 0 auto 26px; }
+  .sub { color: var(--dim); font-size: 14px; margin-top: 14px; }
+  .online { display: inline-flex; align-items: center; gap: 8px; }
+  .dot { width: 9px; height: 9px; border-radius: 50%; background: #6be38a; box-shadow: 0 0 8px #6be38a; }
+  .shot { margin: 34px auto 0; max-width: 900px; border: 1px solid var(--line); border-radius: 16px; overflow: hidden; box-shadow: 0 20px 60px rgba(0, 0, 0, .5); }
+  .shot img { display: block; width: 100%; height: auto; }
+  section { padding: 54px 0; border-top: 1px solid #2b2140; }
+  h2 { font-size: clamp(24px, 4vw, 32px); margin: 0 0 6px; text-align: center; }
+  .h2sub { text-align: center; color: var(--dim); margin: 0 0 30px; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 16px; }
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 20px; }
+  .card .ic { font-size: 30px; line-height: 1; }
+  .card h3 { margin: 10px 0 4px; font-size: 18px; }
+  .card p { margin: 0; color: var(--dim); font-size: 15px; }
+  .jobs .card h3 small { color: var(--dim); font-weight: 400; font-size: 13px; display: block; }
+  .gallery { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 14px; }
+  .gallery figure { margin: 0; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }
+  .gallery img { display: block; width: 100%; height: auto; }
+  .gallery figcaption { padding: 8px 12px; color: var(--dim); font-size: 14px; }
+  ol.steps { max-width: 620px; margin: 0 auto; padding: 0; list-style: none; counter-reset: s; }
+  ol.steps li { counter-increment: s; position: relative; padding: 0 0 18px 54px; }
+  ol.steps li::before { content: counter(s); position: absolute; left: 0; top: 0; width: 38px; height: 38px; border-radius: 50%; background: var(--panel); border: 1px solid var(--gold); color: var(--gold); font-weight: 800; display: grid; place-items: center; }
+  ol.steps b { display: block; }
+  ol.steps span { color: var(--dim); font-size: 15px; }
+  .cta { text-align: center; }
+  footer { border-top: 1px solid var(--line); color: var(--dim); font-size: 14px; padding: 24px 0 40px; text-align: center; }
+  @media (max-width: 620px) { nav a.hide { display: none; } .hero { padding-top: 36px; } section { padding: 40px 0; } }
+</style>
+</head>
+<body>
+<header>
+  <div class="wrap">
+    <a class="logo" href="/"><img src="icon.svg" alt=""> Lumina Tales Online</a>
+    <nav>
+      <a class="hide" href="#features">ระบบเกม</a>
+      <a class="hide" href="#jobs">อาชีพ</a>
+      <a class="hide" href="#start">วิธีเริ่มเล่น</a>
+      <a class="btn small" href="/play">เล่นเลย</a>
+    </nav>
+  </div>
+</header>
+
+<div class="hero">
+  <div class="wrap">
+    <span class="tag">OPEN BETA</span>
+    <h1>Lumina Tales <span>Online</span></h1>
+    <p class="lead">MMORPG แนวอบอุ่น เล่นฟรีบนเบราว์เซอร์ทั้งคอมและมือถือ ไม่ต้องติดตั้ง ออกผจญภัย จับมอนสเตอร์เป็นคู่หู แล้วชวนเพื่อนมาล่าบอสด้วยกัน</p>
+    <a class="btn" href="/play">▶ เล่นเลย ฟรี</a>
+    <div class="sub"><span class="online" id="online" hidden><i class="dot"></i><span id="onlineN"></span></span></div>
+    <div class="shot"><img src="shot-hero.jpg" alt="ภาพในเกม Lumina Tales Online" width="1280" height="720"></div>
+  </div>
+</div>
+
+<section id="features">
+  <div class="wrap">
+    <h2>ระบบเกม</h2>
+    <p class="h2sub">ทุกอย่างเล่นได้ในเบราว์เซอร์เดียว ทั้งจอคอมและจอมือถือ</p>
+    <div class="grid">
+      <div class="card"><div class="ic">🐾</div><h3>จับมอนสเตอร์เป็น Kin</h3><p>ตีมอนสเตอร์ให้ HP เหลือน้อย แล้วโยนผลึกผนึกเพื่อจับมาเป็นคู่หู สะสมให้ครบใน Kin Dex และตามหาตัวหายากประกายดาว</p></div>
+      <div class="card"><div class="ic">💧</div><h3>ธาตุแพ้ทาง</h3><p>น้ำชนะไฟ ไฟชนะพืช พืชชนะน้ำ แสงกับมืดแพ้กันเอง เลือก Kin ให้ถูกธาตุแล้วตีแรงขึ้น 1.5 เท่า</p></div>
+      <div class="card"><div class="ic">⚔️</div><h3>4 อาชีพ 8 สายเปลี่ยนอาชีพ</h3><p>ผ่านบททดสอบที่เลเวล 20 แล้วเลือกสายอาชีพได้ 2 ทาง แต่ละสายมีสกิลของตัวเอง</p></div>
+      <div class="card"><div class="ic">👑</div><h3>บอสโลก</h3><p>Moonfall Titan ปรากฏตัวทุก 30 นาที ประกาศทั้งเซิร์ฟเวอร์ ทุกคนที่ช่วยตีได้รางวัล</p></div>
+      <div class="card"><div class="ic">🔨</div><h3>ตีบวกและชุดเซ็ต</h3><p>อัปเกรดอาวุธและเกราะได้ถึง +10 ของไม่แตก ใส่ครบเซ็ตได้โบนัสพลังเพิ่ม</p></div>
+      <div class="card"><div class="ic">🤝</div><h3>เล่นกับเพื่อน</h3><p>ปาร์ตี้ กิลด์ เทรด แชต ดันเจี้ยน และท้าดวลตัวต่อตัว</p></div>
+      <div class="card"><div class="ic">🧭</div><h3>ออโต้เควสและออโต้ล่า</h3><p>กดปุ่มเดียวให้ตัวละครเดินทำเควสเอง หรือเลือกมอนสเตอร์ที่จะล่า เหมาะกับการเล่นบนมือถือ</p></div>
+      <div class="card"><div class="ic">🏝️</div><h3>เกาะลอยฟ้าของคุณ</h3><p>แต่งบ้านบน Sky Isle ปลูกพืช เปิดร้านขายของที่ขายต่อแม้คุณออฟไลน์</p></div>
+    </div>
+  </div>
+</section>
+
+<section id="jobs">
+  <div class="wrap">
+    <h2>อาชีพ</h2>
+    <p class="h2sub">เลือกอาชีพตอนสร้างตัวละคร แล้วเลือกสายที่เลเวล 20</p>
+    <div class="grid jobs">
+      <div class="card"><div class="ic">🗡️</div><h3>Swordsman <small>Knight · Berserker</small></h3><p>แนวหน้าสายประชิด เลือกเป็นสายถึกหรือสายดาเมจ</p></div>
+      <div class="card"><div class="ic">🏹</div><h3>Archer <small>Ranger · Stalker</small></h3><p>ยิงไกล คริติคอลแรง เคลื่อนที่ไว</p></div>
+      <div class="card"><div class="ic">🔮</div><h3>Mage <small>Sorcerer · Frostweaver</small></h3><p>เวทโจมตีวงกว้าง เลือกสายไฟหรือสายน้ำแข็ง</p></div>
+      <div class="card"><div class="ic">✨</div><h3>Cleric <small>Priest · Inquisitor</small></h3><p>ฮีลและบัฟให้ทีม หรือเปลี่ยนเป็นสายลงทัณฑ์</p></div>
+    </div>
+  </div>
+</section>
+
+<section id="shots">
+  <div class="wrap">
+    <h2>ภาพในเกม</h2>
+    <p class="h2sub">ภาพจากตัวเกมจริง</p>
+    <div class="gallery">
+      <figure><img src="shot-1.jpg" alt="" loading="lazy" width="640" height="360"><figcaption>หมู่บ้าน Brightwell</figcaption></figure>
+      <figure><img src="shot-2.jpg" alt="" loading="lazy" width="640" height="360"><figcaption>จับมอนสเตอร์เป็น Kin</figcaption></figure>
+      <figure><img src="shot-3.jpg" alt="" loading="lazy" width="640" height="360"><figcaption>บอส Hollow Matriarch ใน Glimmer Hollow</figcaption></figure>
+    </div>
+  </div>
+</section>
+
+<section id="start">
+  <div class="wrap">
+    <h2>วิธีเริ่มเล่น</h2>
+    <p class="h2sub">ใช้เวลาไม่ถึง 1 นาที</p>
+    <ol class="steps">
+      <li><b>กด "เล่นเลย"</b><span>เปิดได้ทั้ง Chrome, Safari และ Edge ไม่ต้องดาวน์โหลด</span></li>
+      <li><b>ตั้งชื่อและรหัสผ่าน</b><span>ชื่อใหม่จะถูกสมัครให้อัตโนมัติ ครั้งต่อไปใช้ชื่อและรหัสเดิม</span></li>
+      <li><b>เลือกเผ่าและอาชีพ แล้วกด Enter World</b><span>การ์ดแนะนำในเกมจะพาเล่นทีละขั้น</span></li>
+      <li><b>บนมือถือ: เพิ่มลงหน้าจอโฮม</b><span>เปิดเต็มจอได้เหมือนแอป</span></li>
+    </ol>
+    <p class="cta" style="margin-top:26px"><a class="btn" href="/play">▶ เล่นเลย ฟรี</a></p>
+  </div>
+</section>
+
+<footer>
+  <div class="wrap">Lumina Tales Online · Open Beta · ช่วงทดสอบอาจมีการปรับสมดุลและรีสตาร์ทเซิร์ฟเวอร์เป็นระยะ</div>
+</footer>
+<script>
+  fetch('/status').then((r) => r.json()).then((d) => {
+    if (typeof d.online !== 'number') return;
+    document.getElementById('onlineN').textContent = 'ออนไลน์ตอนนี้ ' + d.online + ' คน';
+    document.getElementById('online').hidden = false;
+  }).catch(() => {});
+</script>
+</body>
+</html>
