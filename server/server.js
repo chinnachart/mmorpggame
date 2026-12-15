@@ -388,6 +388,8 @@ function gainExp(p, amount) {
     broadcast({ t: 'chat', sys: true, text: `✨ ${p.name} reached level ${p.lvl}!` });
     sysMsg(p, `💪 You have ${statFree(p)} status points to spend — open 🧝 Character.`);
     for (const sk of JOBS[p.job].skills) if (sk.lvl === p.lvl && skillUnlocked(p, sk)) sysMsg(p, `New skill unlocked: ${sk.name}!`);
+    const nextTier = (p.tier || 1) + 1;
+    if (nextTier <= 3 && p.lvl >= (nextTier === 2 ? 20 : 40)) sysMsg(p, `🎓 เปลี่ยนอาชีพได้แล้ว! ไปหา Master Kael ที่ Brightwell Village เพื่อเป็น ${jobName(p.job, nextTier)} · You can advance to ${jobName(p.job, nextTier)} — visit Master Kael.`);
     for (const [id, q] of Object.entries(QUESTS)) if (q.lvl === p.lvl && questState(p, id) === 'available') sysMsg(p, `New quest available: ${q.name}`);
     p.qDirty = true;
     markSave(p);
@@ -774,7 +776,8 @@ function enhance(p, msg) {
 }
 
 function sell(p, i, n) {
-  if (!shopNpc(p)) return;
+  // any shopkeeper nearby, or anywhere inside a town (the bag has a Sell button there)
+  if (!shopNpc(p) && !maps[p.map].safe) return sysMsg(p, 'ขายของได้เฉพาะในเมืองหรือที่ร้านค้า · You can only sell in town or at a shop.');
   const slot = p.inv[i];
   if (!slot) return;
   const it = ITEMS[slot.id];

@@ -45,6 +45,7 @@ resize();
 const BUILD = document.querySelector('meta[name="build"]')?.content || '';
 // Safari can restore a page from memory after a deploy: load it fresh instead.
 window.addEventListener('pageshow', (e) => { if (e.persisted) location.reload(); });
+let myJobNames = null;
 let race = localStorage.getItem('lt.race') || 'human';
 let job = localStorage.getItem('lt.job') || 'swordsman';
 $('name').value = localStorage.getItem('lt.name') || '';
@@ -139,6 +140,7 @@ function onMsg(m) {
       if (m.reload && !sessionStorage.getItem('lt.reloaded')) { sessionStorage.setItem('lt.reloaded', '1'); location.reload(); }
       break;
     case 'welcome':
+      myJobNames = m.jobNames;
       sessionStorage.removeItem('lt.reloaded');
       myId = m.id; mobInfo = m.mobs; items = m.items; events = m.events; myRace = race;
       $('login').classList.add('hidden'); $('hud').classList.remove('hidden');
@@ -437,7 +439,7 @@ function updateHud() {
   if (!me) return;
   const p = players.get(myId);
   $('sName').textContent = p ? p.n : '';
-  $('sLvl').textContent = `Lv ${me.lvl} ${p && p.tr > 1 ? ['', '', 'Adv.', 'Master'][p.tr] : ''} ${p ? JOB_LOOK[p.j].label : ''}`;
+  $('sLvl').textContent = `Lv ${me.lvl} ${(myJobNames && myJobNames[(me.tier || 1) - 1]) || (p ? JOB_LOOK[p.j].label : '')}`;
   $('bHp').style.width = (100 * me.hp / me.mh) + '%'; $('tHp').textContent = `HP ${me.hp}/${me.mh}`;
   $('bMp').style.width = (100 * me.mp / me.mm) + '%'; $('tMp').textContent = `MP ${me.mp}/${me.mm}`;
   $('bXp').style.width = (100 * me.exp / me.need) + '%';

@@ -287,7 +287,7 @@ function renderItemInfo() {
   if (it.type === 'equip') btns.append(btn('Equip', () => { S.send({ t: 'equip', i }); S.sel = null; }));
   if (it.type === 'use') btns.append(btn(it.use.kin ? 'Hatch' : it.use.vendor ? 'Set up stall' : 'Use', () => S.send({ t: 'use', i })));
   if ((it.type === 'furn' || it.type === 'seed') && onMyIsle) btns.append(btn(it.type === 'seed' ? 'Plant' : 'Place', () => { hide('bag'); S.hooks.startPlace(i, it); }));
-  if (S.shop && it.sell) btns.append(btn(`Sell (${it.sell * s.n}g)`, () => S.send({ t: 'sell', i, n: s.n })));
+  if ((S.shop || (S.map && S.map.safe)) && it.sell) btns.append(btn(`Sell (${it.sell * s.n}g)`, () => S.send({ t: 'sell', i, n: s.n })));
   btns.append(el('button', {
     class: 'danger', textContent: S.confirmDiscard ? 'Really discard?' : 'Discard',
     onclick: () => {
