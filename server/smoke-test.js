@@ -12,6 +12,8 @@ import { QUESTS } from './quests.js';
 
 const PORT = 3900 + Math.floor(Math.random() * 90);
 const DATA_DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'lto-'));
+const PUB = path.join(path.dirname(new URL(import.meta.url).pathname), '..', 'public');
+const BUILD = (() => { const h = crypto.createHash('sha1'); for (const f of fs.readdirSync(PUB).sort()) h.update(f).update(fs.readFileSync(path.join(PUB, f))); return h.digest('hex').slice(0, 12); })();
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let failed = false, passed = 0;
 const check = (cond, label) => { console.log(`${cond ? 'PASS' : 'FAIL'}  ${label}`); if (!cond) failed = true; else passed++; };
@@ -89,7 +91,7 @@ function bot(name, job, pass = 'secret1', race = 'sylvan') {
   return new Promise((resolve, reject) => {
     const ws = new WebSocket(`ws://localhost:${PORT}/ws`);
     const b = { ws, name, snap: null, map: null, chats: [], dialogs: [], shop: null, inv: null, eq: null, id: null, last: {}, send: (m) => ws.send(JSON.stringify(m)) };
-    ws.on('open', () => b.send({ t: 'login', name, pass, race, job }));
+    ws.on('open', () => b.send({ t: 'login', name, pass, race, job, v: BUILD }));
     ws.on('message', (raw) => {
       const m = JSON.parse(raw);
       if (m.t === 'welcome') { b.id = m.id; b.welcome = m; }
@@ -142,6 +144,16 @@ try {
   check(html.includes('Lumina Tales'), 'serves index.html');
   for (const f of ['game.js', 'art.js', 'ui.js', 'style.css', 'manifest.webmanifest']) check((await fetch(`http://localhost:${PORT}/${f}`)).status === 200, `serves ${f}`);
   check((await fetch(`http://localhost:${PORT}/../server/server.js`)).status !== 200, 'blocks path traversal');
+  check(html.includes(`content="${BUILD}"`) && (await (await fetch(`http://localhost:${PORT}/version`)).text()) === BUILD, 'page carries the current build id');
+  check((await fetch(`http://localhost:${PORT}/game.js`)).headers.get('cache-control') === 'no-store', 'game files are never cached');
+  {
+    const r = await new Promise((res) => {
+      const ws = new WebSocket(`ws://localhost:${PORT}/ws`);
+      ws.on('open', () => ws.send(JSON.stringify({ t: 'login', name: 'oldpage', pass: 'secret1', race: 'human', job: 'swordsman' })));
+      ws.on('message', (d) => { res(JSON.parse(d)); ws.close(); });
+    });
+    check(r.t === 'loginFail' && r.reload, 'a page from an older version is told to reload');
+  }
 
   section('save migration');
   const old = await bot('Oldie', 'mage', 'oldpass');

@@ -1949,7 +1949,9 @@ function login(conn, msg) {
   if (!db) { dbReady.then(() => login(conn, msg)); return; }
   const name = String(msg.name || '').trim();
   const pass = String(msg.pass || '');
-  const fail = (err) => conn.ws.send(JSON.stringify({ t: 'loginFail', err }));
+  const fail = (err, extra) => conn.ws.send(JSON.stringify({ t: 'loginFail', err, ...extra }));
+  // A page left open from an older version would break on new data: make it reload.
+  if (msg.v !== BUILD) return fail('เกมมีอัปเดตใหม่ — กรุณารีโหลดหน้าเว็บ (ปิดแท็บแล้วเปิดใหม่) · Game updated, please reload the page.', { reload: true });
   if (!NAME_RE.test(name)) return fail('Name must be 3-14 letters/numbers.');
   if (pass.length < 4 || pass.length > 64) return fail('Password must be 4-64 characters.');
   const key = name.toLowerCase();
@@ -2351,16 +2353,26 @@ setInterval(tick, TICK_MS);
 
 // ---------------------------------------------------------------- http + ws
 const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.png': 'image/png', '.svg': 'image/svg+xml', '.json': 'application/json', '.webmanifest': 'application/manifest+json' };
+// Build id = hash of the client files, so a page from an older deploy can tell it is stale.
+const BUILD = (() => {
+  const h = crypto.createHash('sha1');
+  for (const f of fs.readdirSync(PUBLIC).sort()) h.update(f).update(fs.readFileSync(path.join(PUBLIC, f)));
+  return h.digest('hex').slice(0, 12);
+})();
 const server = http.createServer((req, res) => {
   let url;
   try { url = decodeURIComponent((req.url || '/').split('?')[0]); } catch { res.writeHead(400); return res.end(); }
   if (url === '/') url = '/index.html';
   if (url === '/health') { res.writeHead(200); return res.end('ok'); }
+  if (url === '/version') { res.writeHead(200, { 'Content-Type': 'text/plain', 'Cache-Control': 'no-store' }); return res.end(BUILD); }
   const file = path.join(PUBLIC, path.normalize(url));
   if (!file.startsWith(PUBLIC + path.sep)) { res.writeHead(403); return res.end(); }
   fs.readFile(file, (err, data) => {
     if (err) { res.writeHead(404); return res.end('Not found'); }
-    res.writeHead(200, { 'Content-Type': MIME[path.extname(file)] || 'application/octet-stream', 'Cache-Control': 'no-cache' });
+    const ext = path.extname(file);
+    if (ext === '.html') data = Buffer.from(data.toString('utf8').replaceAll('__BUILD__', BUILD));
+    // no-store: phones must never run an old copy of the game against a newer server
+    res.writeHead(200, { 'Content-Type': MIME[ext] || 'application/octet-stream', 'Cache-Control': ['.html', '.js', '.css'].includes(ext) ? 'no-store' : 'no-cache' });
     res.end(data);
   });
 });

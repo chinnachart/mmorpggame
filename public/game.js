@@ -42,6 +42,9 @@ window.addEventListener('resize', resize);
 resize();
 
 // ------------------------------------------------------------------ login UI
+const BUILD = document.querySelector('meta[name="build"]')?.content || '';
+// Safari can restore a page from memory after a deploy: load it fresh instead.
+window.addEventListener('pageshow', (e) => { if (e.persisted) location.reload(); });
 let race = localStorage.getItem('lt.race') || 'human';
 let job = localStorage.getItem('lt.job') || 'swordsman';
 $('name').value = localStorage.getItem('lt.name') || '';
@@ -83,7 +86,7 @@ function connect() {
   $('play').disabled = true;
   if (ws) ws.close();
   ws = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws`);
-  ws.onopen = () => ws.send(JSON.stringify({ t: 'login', name, pass, race, job }));
+  ws.onopen = () => ws.send(JSON.stringify({ t: 'login', name, pass, race, job, v: BUILD }));
   ws.onmessage = (e) => onMsg(JSON.parse(e.data));
   ws.onclose = () => {
     $('play').disabled = false;
@@ -117,8 +120,12 @@ function buildStatics() {
 // ------------------------------------------------------------------ network
 function onMsg(m) {
   switch (m.t) {
-    case 'loginFail': $('loginErr').textContent = m.err; $('play').disabled = false; ws.close(); break;
+    case 'loginFail':
+      $('loginErr').textContent = m.err; $('play').disabled = false; ws.close();
+      if (m.reload && !sessionStorage.getItem('lt.reloaded')) { sessionStorage.setItem('lt.reloaded', '1'); location.reload(); }
+      break;
     case 'welcome':
+      sessionStorage.removeItem('lt.reloaded');
       myId = m.id; mobInfo = m.mobs; items = m.items; events = m.events; myRace = race;
       $('login').classList.add('hidden'); $('hud').classList.remove('hidden');
       setGameData(m);
