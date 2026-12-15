@@ -447,7 +447,7 @@ try {
   g.send({ t: 'place', i: slot(g, 'wood_chair'), x: 10, y: 6 });
   check(await wait(() => g.map.obj[6][10] === 20), 'placed a chair');
   g.send({ t: 'place', i: slot(g, 'sky_seed'), x: 10, y: 8 });
-  await sleep(300);
+  await wait(() => said(g, /garden soil/), 3000); // a fixed pause was too short when the machine is busy
   check(said(g, /garden soil/) && count(g, 'sky_seed') === 2, 'seeds only go in the garden soil');
   g.send({ t: 'place', i: slot(g, 'sky_seed'), x: 5, y: 12 });
   check(await wait(() => g.map.obj[12][5] === O.SPROUT), 'planted a Sky Seed');
@@ -1254,6 +1254,24 @@ try {
       for (let i = 0; i < 6 && !core.crits.length; i++) { const f = await fight(); if (f) { core.non.push(...f.non); core.crits.push(...f.crits); } }
       const cm = core.crits.length ? Math.max(...core.crits) / mean(core.non) : 0;
       check(cm > 1.75, `Star Core critical hits land at about x2.0 instead of x1.6 (x${cm.toFixed(2)})`);
+      // auto-sell for gear: King Gelatus drops wood and iron swords for a swordsman
+      const swords = () => count(r, 'wood_sword') + count(r, 'iron_sword');
+      r.send({ t: 'autoSell', gear: true, mats: false });
+      await wait(() => r.invMsg.as && r.invMsg.as.gear, 3000);
+      const w0 = count(r, 'wood_sword'), i0 = count(r, 'iron_sword'); // she wears the starter wood sword
+      for (let i = 0; i < 6 && count(r, 'iron_sword') === i0; i++) await fight();
+      check(r.eq.weapon === 'wood_sword' && count(r, 'iron_sword') > i0 && count(r, 'wood_sword') === w0, 'auto-sell keeps a dropped sword that beats the worn one and sells one that does not');
+      await gm(r, '/give crystal_sword 1');
+      r.send({ t: 'equip', i: slot(r, 'crystal_sword') });
+      await wait(() => r.eq.weapon === 'crystal_sword', 3000);
+      const kept = swords(), nc2 = r.chats.length;
+      const soldMsg = () => r.chats.slice(nc2).some((c) => /ขายอัตโนมัติ \d+ ชิ้น \+\d+ gold/.test(c.text));
+      for (let i = 0; i < 5 && !soldMsg(); i++) await fight();
+      check(soldMsg() && swords() === kept, 'with a better weapon worn, dropped swords are sold on the spot');
+      r.send({ t: 'autoSell', gear: false, mats: false });
+      await wait(() => r.invMsg.as && !r.invMsg.as.gear, 3000);
+      for (let i = 0; i < 5 && swords() === kept; i++) await fight();
+      check(swords() > kept, 'with the switch off, dropped swords go to the bag again');
       r.ws.close();
     }
     section('after rebirth: soul perks, EXP catch-up, rising level requirement');
