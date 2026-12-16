@@ -55,13 +55,15 @@ function makeTown() {
     ],
     npcs: [
       // three villagers do everything: each has several roles and the talk menu lists them
-      { id: 'n1', name: 'Elder Tomo', kind: 'shop', roles: ['shop', 'healer', 'isle', 'event', 'travel'], shop: 'general', shop2: 'furniture', fest: 'lantern', x: 12.5, y: 13.5,
+      { id: 'n1', name: 'Elder Tomo', kind: 'shop', roles: ['shop', 'healer', 'event', 'travel'], shop: 'general', fest: 'lantern', x: 12.5, y: 13.5,
         look: { job: 'mage', hair: '#d8d8d8', body: '#6b4fa0' },
-        text: 'ยินดีต้อนรับ นักเดินทาง! ข้ารักษาผู้เหนื่อยล้า ขายยาและไข่ Kin และเรือเหาะของข้าบินไปเกาะลอยฟ้าของเจ้าได้' },
+        text: 'ยินดีต้อนรับ นักเดินทาง! ข้ารักษาผู้เหนื่อยล้า และขายยากับไข่ Kin' },
       { id: 'n3', name: 'Smith Garo', kind: 'shop', roles: ['shop', 'craft', 'rune'], shop: 'smith', x: 12.5, y: 19.5, look: { job: 'swordsman', hair: '#c2602a', body: '#5a4a3a' },
         text: 'ฮ่า! อาวุธ ชุดเกราะ คราฟต์ ตีบวก และรูน — อะไรที่ทำจากโลหะหรือหินต้องผ่านมือข้า ข้ารับซื้อของดรอปด้วย' },
       { id: 'n8', name: 'Keeper Nori', kind: 'bank', roles: ['bank'], x: 12.5, y: 16.5, look: { job: 'cleric', hair: '#3a5a8a', body: '#2f6f6a' },
         text: 'ฝากของไว้กับฉันได้ คลังของคุณปลอดภัยเสมอ · I keep your things safe in storage.' },
+      { id: 'n10', name: 'Huntmaster Rook', kind: 'bounty', roles: ['bounty'], x: 19.5, y: 16.5, look: { job: 'archer', hair: '#6a4a2a', body: '#3f5a2a' },
+        text: 'อยากได้ทองกับเพชรใช่ไหม? รับงานล่ามอนสเตอร์จากข้าไป ล้มให้ครบ 50 ตัวแล้วกลับมาส่ง วันละ 10 งาน' },
       { id: 'n9', name: 'Notice Board', kind: 'sign', roles: ['guide'], x: 19.5, y: 19.5,
         text: '📋 ป้ายบทเรียนนักผจญภัย · Adventurer Notice Board — ทำบทเรียนทีละข้อเพื่อรู้จักระบบหลักของเกม พร้อมรับของรางวัล' },
       { id: 'n6', name: 'Master Kael', kind: 'job', roles: ['job'], x: 16.5, y: 11.5, look: { job: 'swordsman', hair: '#f0f0f0', body: '#7a2a3a' },
@@ -234,7 +236,7 @@ function makeHighlands() {
   rect(ground, 21, 30, 2, 14, G.DIRT);
   rect(ground, 17, 32, 10, 6, G.STONE); // camp
   rect(ground, 21, 12, 2, 18, G.DIRT);
-  rect(ground, 23, 20, 21, 2, G.DIRT); // road east to the Emberwaste
+  rect(ground, 23, 20, 21, 2, G.DIRT); // road east to Cloudrift Pass (and on to the Emberwaste)
   border(obj, w, h, [[21, 43], [22, 43], [43, 20], [43, 21]], O.ROCK);
   for (let j = 1; j < h - 1; j++) for (let i = 1; i < w - 1; i++) {
     if (ground[j][i] !== G.GRASS && ground[j][i] !== G.SNOW && ground[j][i] !== G.FLOWER) continue;
@@ -249,7 +251,7 @@ function makeHighlands() {
   return {
     id: 'highlands', name: 'Starfall Highlands', w, h, ground, obj, safe: false, minLvl: 25,
     spawn: { x: 21.5, y: 41.5 },
-    portals: [...portal2(21, 43, 1, 0, 'town', 15.5, 1.5, 1, 0), ...portal2(43, 20, 0, 1, ZONES[0].id, 23.5, 45.5, 1, 0, { minLvl: ZONES[0].minLvl })],
+    portals: [...portal2(21, 43, 1, 0, 'town', 15.5, 1.5, 1, 0), ...portal2(43, 20, 0, 1, 'cloudpass', 1.5, 19.5, 0, 1, { minLvl: CLOUD_MIN })],
     npcs: [
       { id: 'h1', name: 'Skykeeper Ren', kind: 'shop', shop: 'sky', x: 19.5, y: 34.5, look: { job: 'archer', hair: '#e8f0ff', body: '#4a5ab0' },
         text: 'มีไม่กี่คนที่ปีนมาถึงที่นี่ ดาวตกลงมาทุกคืน — และมีบางอย่างกินมันอยู่' },
@@ -259,6 +261,58 @@ function makeHighlands() {
       { type: 'cliff_golem', count: 6, area: [26, 14, 14, 12] },
       { type: 'sky_wyvern', count: 6, area: [4, 4, 14, 12] },
       { type: 'starfall_drake', count: 1, area: [21, 6, 2, 2] },
+    ],
+  };
+}
+
+// Cloudrift Pass (Lv 37–44): a 40×40 field between the Highlands (west gate) and the Emberwaste (east gate).
+export const CLOUD_MIN = 35;
+function makeCloudpass() {
+  const w = 40, h = 40, r = rng(3707);
+  const ground = grid(w, h, G.GRASS), obj = grid(w, h, O.NONE);
+  const road = (j) => j >= 18 && j <= 21;
+  for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) {
+    const v = r();
+    // snow lies in soft drifts (not single tiles), flowers in the grass
+    const drift = Math.sin(i * 0.45 + 1.3) + Math.sin(j * 0.38 + 0.4) + Math.sin((i + j) * 0.21);
+    if (drift > 1.35 || (drift > 1.05 && v < 0.5)) ground[j][i] = G.SNOW;
+    else if (v < 0.05) ground[j][i] = G.FLOWER;
+    if (road(j)) continue;
+    // cloud gaps you cannot walk over
+    for (const [cx, cy, rx, ry] of [[9, 8, 4, 2.5], [30, 9, 3.5, 3], [12, 31, 3, 2.5], [31, 31, 4.5, 2.5]]) {
+      const a = (i - cx) / rx, b = (j - cy) / ry; if (a * a + b * b < 1) ground[j][i] = G.VOID;
+    }
+  }
+  rect(ground, 0, 19, w, 2, G.DIRT); // the road east
+  rect(ground, 17, 16, 6, 8, G.STONE); // a rest stop halfway
+  border(obj, w, h, [[0, 19], [0, 20], [w - 1, 19], [w - 1, 20]], O.ROCK);
+  for (let j = 1; j < h - 1; j++) for (let i = 1; i < w - 1; i++) {
+    const g = ground[j][i];
+    if (g === G.VOID || g === G.DIRT || g === G.STONE || road(j) || (i < 4 && j > 15 && j < 24) || (i > 35 && j > 15 && j < 24)) continue;
+    const v = r();
+    if (v < 0.035) obj[j][i] = O.TREE;
+    else if (v < 0.06) obj[j][i] = O.ROCK;
+  }
+  for (const [x, y] of [[6, 14], [33, 15], [20, 6], [8, 26], [27, 26]]) { ground[y][x] = G.STONE; obj[y][x] = O.STARSTONE; }
+  for (const [x, y] of [[15, 12], [25, 28]]) { ground[y][x] = G.FLOWER; obj[y][x] = O.HERB; }
+  return {
+    id: 'cloudpass', name: 'Cloudrift Pass', w, h, ground, obj, safe: false, minLvl: CLOUD_MIN,
+    spawn: { x: 1.5, y: 19.5 },
+    portals: [
+      ...portal2(0, 19, 0, 1, 'highlands', 41.5, 20.5, 0, 1),
+      ...portal2(w - 1, 19, 0, 1, ZONES[0].id, 23.5, 45.5, 1, 0, { minLvl: ZONES[0].minLvl }),
+    ],
+    npcs: [
+      { id: 'cp1', name: 'Windrider Tavi', kind: 'shop', roles: ['shop', 'travel'], shop: 'camp', x: 19.5, y: 17.5,
+        look: { job: 'archer', hair: '#f0e8c8', body: '#5a8ac0' },
+        text: 'Cloudrift Pass: มอนสเตอร์ที่นี่ Lv 37–44 · Cloudrift Roc บินวนอยู่แถวกลางทาง ระวังด้วย' },
+    ],
+    spawns: [
+      { type: 'cloud_puff', count: 8, area: [3, 3, 15, 13] },
+      { type: 'gale_hopper', count: 7, area: [22, 3, 15, 13] },
+      { type: 'crag_sentinel', count: 7, area: [3, 24, 15, 13] },
+      { type: 'thunder_wing', count: 7, area: [22, 24, 15, 13] },
+      { type: 'cloudrift_roc', count: 1, area: [26, 15, 8, 10] },
     ],
   };
 }
@@ -292,13 +346,13 @@ function makeZone(z, idx) {
   if (wing) { // a cleared road east to the wing fields (drawn after the scenery so the rest of the map stays as it was)
     for (let i = 25; i < w - 1; i++) for (const j of [23, 24]) { ground[j][i] = G.DIRT; obj[j][i] = O.NONE; }
   }
-  const prev = idx ? ZONES[idx - 1].id : 'highlands';
+  const prev = idx ? ZONES[idx - 1].id : 'cloudpass';
   const [m1, m2, m3, m4, m5, m6] = z.mobs.map((m) => m[0]);
   return {
     id: z.id, name: z.name, w, h, ground, obj, safe: false, minLvl: z.minLvl, dark: z.dark, zone: idx + 1,
     spawn: { x: 23.5, y: 45.5 },
     portals: [
-      ...(idx ? portal2(23, h - 1, 1, 0, prev, 23.5, 1.5, 1, 0) : portal2(23, h - 1, 1, 0, prev, 41.5, 20.5, 0, 1)),
+      ...(idx ? portal2(23, h - 1, 1, 0, prev, 23.5, 1.5, 1, 0) : portal2(23, h - 1, 1, 0, prev, 38.5, 19.5, 0, 1)),
       ...(next ? portal2(23, 0, 1, 0, next.id, 23.5, 45.5, 1, 0, { minLvl: next.minLvl }) : []),
       ...(wing ? portal2(w - 1, 23, 0, 1, wing.id, 1.5, 19.5, 0, 1, { minLvl: wing.minLvl }) : []),
     ],
@@ -410,7 +464,7 @@ export function addBlocked(m) {
 }
 
 export function buildMaps() {
-  const maps = { town: makeTown(), meadow: makeMeadow(), cave: makeCave(), depths: makeDepths(), highlands: makeHighlands() };
+  const maps = { town: makeTown(), meadow: makeMeadow(), cave: makeCave(), depths: makeDepths(), highlands: makeHighlands(), cloudpass: makeCloudpass() };
   ZONES.forEach((z, i) => { maps[z.id] = makeZone(z, i); });
   for (const wg of WINGS) maps[wg.id] = makeWing(wg);
   for (const m of Object.values(maps)) addBlocked(m);

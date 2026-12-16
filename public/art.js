@@ -726,19 +726,24 @@ export function drawShiny(ctx, x, y, t, r = 16) {
   }
   ctx.restore();
 }
+const hsl2rgb = (h) => { // hue (0–360) at full saturation, as 'r,g,b'
+  const f = (n) => { const k = (n + h / 30) % 12; return Math.round(255 * (0.6 - 0.4 * Math.max(-1, Math.min(k - 3, 9 - k, 1)))); };
+  return `${f(0)},${f(8)},${f(4)}`;
+};
 // Astral Kin (from the diamond gacha): an older creature in new colours, standing in a ring of light of its grade
 const ASTRAL = {};
-const GRADE_RGB = { R: '120,200,255', SR: '205,150,255', SSR: '255,214,110' };
+const GRADE_RGB = { R: '120,200,255', SR: '205,150,255', SSR: '255,214,110', UR: '255,255,255' };
 export function setRareKins(kins) {
   for (const [id, k] of Object.entries(kins || {})) if (k.rare && k.look) ASTRAL[id] = { base: k.look.base, g: k.rare, v: variant(k.look.hue || 0, k.look.sat ?? 1, k.look.light ?? 1, k.look.wash) };
 }
 function drawAstralRing(ctx, x, y, t, g) {
-  const c = GRADE_RGB[g], pulse = 0.5 + Math.sin(t * 3) * 0.2;
+  // UR: the ring cycles through the rainbow
+  const c = g === 'UR' ? hsl2rgb((t * 90) % 360) : GRADE_RGB[g], pulse = 0.5 + Math.sin(t * 3) * 0.2;
   ctx.save();
-  ctx.strokeStyle = `rgba(${c},${0.55 + pulse * 0.3})`; ctx.lineWidth = g === 'SSR' ? 2 : 1.4;
+  ctx.strokeStyle = `rgba(${c},${0.55 + pulse * 0.3})`; ctx.lineWidth = g === 'UR' ? 2.6 : g === 'SSR' ? 2 : 1.4;
   ctx.beginPath(); ctx.ellipse(x, y, 13, 5.5, 0, 0, Math.PI * 2); ctx.stroke();
   ellipse(ctx, x, y, 12, 5, `rgba(${c},${0.12 + pulse * 0.1})`);
-  const n = g === 'SSR' ? 5 : g === 'SR' ? 3 : 0;
+  const n = g === 'UR' ? 9 : g === 'SSR' ? 5 : g === 'SR' ? 3 : 0;
   for (let i = 0; i < n; i++) {
     const a = (t * 0.7 + i / n) % 1, ang = i * 2.4 + t * 0.6;
     ellipse(ctx, x + Math.cos(ang) * 11, y - a * 30, 1.4, 1.4, `rgba(${c},${1 - a})`);
@@ -749,6 +754,11 @@ export function drawKin(ctx, x, y, type, t, dir = 1, evo = false, shiny = false)
   const as = ASTRAL[type];
   if (as) {
     drawAstralRing(ctx, x, y, t, as.g);
+    if (as.g === 'UR') { // the rarest: drawn larger, floating, with sparkles
+      drawMob(tintCtx(ctx, as.v), x, y - 3 - Math.sin(t * 2) * 2, as.base, t, dir, 0, 0.92);
+      drawShiny(ctx, x, y - 6, t, 18);
+      return;
+    }
     return drawKin(tintCtx(ctx, as.v), x, y, as.base, t, dir, evo, shiny);
   }
   if (!STARTER_KIN.has(type)) { // a captured monster: the same creature, smaller

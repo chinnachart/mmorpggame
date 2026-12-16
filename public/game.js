@@ -6,12 +6,12 @@ import {
 } from './art.js';
 import {
   initUI, setGameData, setInv, setMe, setMap, openShop, closeWindows, anyWindowOpen, toggleBag, toggleKin, openWin, closeWin, winKind,
-  setQuests, questMarks, setSceneList, onTrade, onWin, openPlayerMenu, showInvite, setBanner, bestPotion, el, onEnhanced, setJob, setKins, setGacha, onJunk, setWb, initAdvice,
+  setQuests, questMarks, setSceneList, onTrade, onWin, openPlayerMenu, showInvite, setBanner, bestPotion, el, onEnhanced, setJob, setKins, setGacha, onJunk, setWb, initAdvice, placeBanner,
 } from './ui.js';
 import { initTips, updateTips, restartTips } from './guide.js';
 import { actionOf } from './keys.js';
 import { SKILL_FX } from './skillfx.js';
-import { unlock, sfx, setMusicMood } from './sound.js';
+import { unlock, sfx, setMusicMood, setBossMusic, musicNow } from './sound.js';
 import { playScene } from './story.js';
 // audio may only start after the player interacts with the page
 for (const ev of ['pointerdown', 'keydown']) window.addEventListener(ev, unlock, { passive: true });
@@ -384,7 +384,7 @@ function onMsg(m) {
       closeDialog(); closeWindows();
       setMap(map, $('name').value.trim());
       addChat(null, `เข้าสู่ ${map.name}`, true);
-      sfx('portal'); setMusicMood(map.id, { isle: map.isle });
+      sfx('portal'); setMusicMood(map.id);
       break;
     case 's': onSnap(m); break;
     case 'chat':
@@ -404,7 +404,7 @@ function onMsg(m) {
     case 'shop': closeDialog(); openShop(m); break;
     case 'inv': invCache = m.inv; setInv(m.inv, m.eq, m.eqp, m); break;
     case 'kins': setKins(m); break;
-    case 'gacha': setGacha(m); sfx(m.res.some((r) => r.g === 'SSR') ? 'lvl' : 'hatch'); break;
+    case 'gacha': setGacha(m); sfx(m.res.some((r) => r.g === 'SSR' || r.g === 'UR') ? 'lvl' : 'hatch'); if (m.res.some((r) => r.g === 'UR')) sfx('boss'); break;
     case 'junk': onJunk(m); break;
     case 'wb': setWb(m); break;
     case 'enhanced': sfx(m.ok ? 'quest' : 'fail'); onEnhanced(m); break;
@@ -537,7 +537,7 @@ function onSnap(s) {
   const est = nowL - ts;
   clockOff = clockOff === null || est < clockOff ? est : clockOff + Math.min(2, (est - clockOff) * 0.02);
   syncEnt(players, s.p, ['x', 'y', 'd', 'hp', 'mh', 'mv', 'dead', 'l', 'n', 'r', 'j', 'w', 'a', 'b', 'bf', 'tr', 'g', 'cs', 'dl', 'ln', 'pt', 'ga', 'wl', 'wp', 'al', 'lk', 'du', 'rb'], ts);
-  syncEnt(mobs, s.m, ['x', 'y', 'd', 'hp', 'mh', 'k', 'sl', 'sh', 'ow', 'l'], ts);
+  syncEnt(mobs, s.m, ['x', 'y', 'd', 'hp', 'mh', 'k', 'sl', 'fz', 'sh', 'ow', 'l'], ts);
   for (const f of s.fx) onFx(f);
   me = s.me;
   updateHud();
@@ -1225,6 +1225,11 @@ function render(dt, t, now) {
       const hop = mi.flying ? 0 : Math.abs(Math.sin(m.walkPh || 0)) * 3.2 * (m.walkAmt || 0) * sc;
       if (hop) { ctx.save(); ctx.translate(s.x, s.y - hop); ctx.rotate(Math.sin(m.walkPh) * 0.07 * md); ctx.translate(-s.x, -s.y); }
       drawMob(ctx, s.x, s.y, m.k, t + m.seed, md, m.hitT, sc, m.sl);
+      if (m.fz) { // frozen in time (UR Chrono Wyrm): a block of pale ice around the monster
+        ctx.save(); ctx.globalAlpha = 0.45 + Math.sin(t * 6) * 0.08; ctx.fillStyle = '#bff4ff'; ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 1.2;
+        const w = 15 * sc, hh = 26 * sc; ctx.beginPath(); ctx.moveTo(s.x - w, s.y); ctx.lineTo(s.x - w * 0.8, s.y - hh); ctx.lineTo(s.x + w * 0.8, s.y - hh); ctx.lineTo(s.x + w, s.y); ctx.closePath(); ctx.fill(); ctx.stroke();
+        ctx.globalAlpha = 1; ctx.font = `${Math.round(11 * Math.max(1, sc * 0.8))}px sans-serif`; ctx.textAlign = 'center'; ctx.fillText('⏳', s.x, s.y - hh - 2); ctx.restore();
+      }
       if (hop) ctx.restore();
       if (m.sh) drawShiny(ctx, s.x, s.y - top * 0.3, t + m.seed, 18 * sc);
       if (m.hp < m.mh || (me && me.tg === m.id) || mi.boss) hpBar(ctx, s.x, s.y - top, m.hp / m.mh, '#ff6a6a', mi.boss ? 2 : 1);
@@ -1481,7 +1486,7 @@ function drawEffects(now) {
   }
 }
 
-const NPC_ICON = { sign: '📋', healer: '💗', shop: '💰', craft: '🔨', isle: '⛵', job: '🎖️', event: '🏮' };
+const NPC_ICON = { sign: '📋', healer: '💗', shop: '💰', craft: '🔨', isle: '⛵', job: '🎖️', event: '🏮', bounty: '🎯' };
 const mm = $('minimap'), mmx = mm.getContext('2d');
 function drawMinimap() {
   if (!mini) return;
@@ -1511,6 +1516,8 @@ if (location.search.includes('debug')) {
     walkTo,
     toScreen(x, y) { const s = iso(x, y); return { x: (s.x - camera.x) * zoom + W / 2, y: (s.y - camera.y) * zoom + H / 2 }; },
     loot: () => effects.filter((f) => f.k === 'lootdrop').length,
+    music: () => musicNow(),
+    openWin: (w) => openWin(w),
     mobs: () => [...mobs.values()].map((m) => ({ id: m.id, k: m.k, x: m.x, y: m.y })),
     players: () => [...players.values()].map((p) => ({ id: p.id, bf: p.bf, n: p.n, x: p.x, y: p.y, wl: p.wl, wp: p.wp, al: p.al, lk: p.lk, du: p.du })),
     state: () => ({ map: map && map.id, isle: map && map.isle, me, pos: players.get(myId) && { x: players.get(myId).x, y: players.get(myId).y }, npcs: map && map.npcs, mobs: [...mobs.values()].map((m) => ({ id: m.id, k: m.k, x: m.x, y: m.y })), vendors, inv: invCache }),
@@ -1537,7 +1544,7 @@ function fitSideBtns() {
   // a grid that fills columns top to bottom, the first column on the right (next to the screen edge)
   Object.assign(sb.style, { display: 'grid', gridAutoFlow: 'column', gridTemplateRows: `repeat(${rows}, auto)`, direction: 'rtl', gap: '8px' });
 }
-window.addEventListener('resize', fitSideBtns);
+window.addEventListener('resize', () => { fitSideBtns(); placeBanner(); });
 setInterval(fitSideBtns, 1500);
 
 // ---- painted HUD helpers: the status plate keeps its round ring, the minimap gets its frame, the plate shows our face
@@ -1619,10 +1626,20 @@ function keepNotesClear() {
     if (!n) continue;
     for (const k of ['left', 'top', 'transform', 'width']) n.style[k] = '';
     if (!shown(n)) continue;
-    if (!blockers.some((b) => hits(n.getBoundingClientRect(), b))) continue;
-    const st = { bottom: Math.max($('status').getBoundingClientRect().bottom, $('sLine').getBoundingClientRect().bottom) };
-    const right = Math.min(...blockers.filter((b) => b.top < innerHeight * 0.6).map((b) => b.left), innerWidth) - 10;
-    Object.assign(n.style, { left: '8px', transform: 'none', top: (st.bottom + 8 + (id === 'advice' && shown($('tip')) ? $('tip').getBoundingClientRect().height + 8 : 0)) + 'px', width: Math.max(180, Math.min(440, right - 8)) + 'px' });
+    if (blockers.some((b) => hits(n.getBoundingClientRect(), b))) {
+        const st = { bottom: Math.max($('status').getBoundingClientRect().bottom, $('sLine').getBoundingClientRect().bottom) };
+      const right = Math.min(...blockers.filter((b) => b.top < innerHeight * 0.6).map((b) => b.left), innerWidth) - 10;
+      Object.assign(n.style, { left: '8px', transform: 'none', top: (st.bottom + 8 + (id === 'advice' && shown($('tip')) ? $('tip').getBoundingClientRect().height + 8 : 0)) + 'px', width: Math.max(180, Math.min(440, right - 8)) + 'px' });
+    }
+    // and never on the quest banner: go below it (the advice also below the tip)
+    const bn = $('banner');
+    if (shown(bn)) {
+      const br = bn.getBoundingClientRect();
+      if (hits(n.getBoundingClientRect(), br)) {
+        const under = id === 'advice' && shown($('tip')) ? Math.max(br.bottom, $('tip').getBoundingClientRect().bottom) : br.bottom;
+        n.style.top = Math.round(under + 8) + 'px';
+      }
+    }
   }
 }
 setInterval(keepNotesClear, 700);
@@ -1638,3 +1655,15 @@ $('btnHud').onclick = (e) => { e.stopPropagation(); setHudMin(!document.body.cla
 try { if (localStorage.getItem('lt.hudMin') === '1') setHudMin(true); } catch {}
 window.addEventListener('resize', layoutHud);
 setInterval(() => { layoutHud(); drawFace(); }, 500);
+// boss music while I target a boss, stand right by one, or a hurt (fighting) boss is close
+setInterval(() => {
+  const p = players.get(myId);
+  if (!p || !map) return setBossMusic(false);
+  let near = false;
+  for (const m of mobs.values()) {
+    if (!(mobInfo[m.k] || {}).boss || m.hp <= 0) continue;
+    const d = Math.hypot(m.x - p.x, m.y - p.y);
+    if ((me && me.tg === m.id) || d < 6 || (m.hp < m.mh && d < 14)) { near = true; break; }
+  }
+  setBossMusic(near);
+}, 1000);

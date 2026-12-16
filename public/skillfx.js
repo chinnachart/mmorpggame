@@ -337,7 +337,7 @@ export const SKILL_FX = {
     const x0 = P.x, y0 = P.y - 32, x1 = x0 + (T.x - x0) * p, y1 = y0 + (T.y - 26 - y0) * p;
     c.strokeStyle = rgba('255,245,190', al * 0.5); c.lineWidth = 12; c.beginPath(); c.moveTo(x0, y0); c.lineTo(x1, y1); c.stroke();
     c.strokeStyle = rgba('255,255,255', al); c.lineWidth = 4; c.beginPath(); c.moveTo(x0, y0); c.lineTo(x1, y1); c.stroke();
-    if (a > 0.25) pillar(c, T.x, T.y, 22, 90, '255,240,170', al);
+    if (a > 0.25) { pillar(c, T.x, T.y, 22, 90, '255,240,170', al); ring(c, T.x, T.y, 18 + eOut(seg(a, 0.25, 0.8)) * 46, '255,240,170', al, 3); } // it now hits a small area
   } },
   bless: { life: 1100, self: 1, draw(c, a, P, T, s) { // Blessing: golden wings open behind the caster, feathers fall
     const open = eOut(seg(a, 0, 0.4)), al = 1 - seg(a, 0.6, 1);

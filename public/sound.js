@@ -16,7 +16,8 @@ export function unlock() {
   ac = new AC();
   master = ac.createGain(); master.connect(ac.destination);
   sfxBus = ac.createGain(); sfxBus.connect(master);
-  musicBus = ac.createGain(); musicBus.connect(master);
+  musicBus = ac.createGain();
+  const soft = ac.createBiquadFilter(); soft.type = 'lowpass'; soft.frequency.value = 3200; musicBus.connect(soft); soft.connect(master);
   noiseBuf = ac.createBuffer(1, ac.sampleRate * 0.5, ac.sampleRate);
   const d = noiseBuf.getChannelData(0);
   for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
@@ -45,13 +46,13 @@ function tone(freq, dur, { type = 'sine', vol = 0.3, at = 0, slide = 0, bus = sf
   o.connect(g); g.connect(bus);
   o.start(t); o.stop(t + dur + 0.02);
 }
-function noise(dur, { vol = 0.2, at = 0, freq = 1800, q = 1, type = 'bandpass' } = {}) {
+function noise(dur, { vol = 0.2, at = 0, freq = 1800, q = 1, type = 'bandpass', bus = sfxBus } = {}) {
   if (!ac) return;
   const t = ac.currentTime + at;
   const src = ac.createBufferSource(), f = ac.createBiquadFilter(), g = ac.createGain();
   src.buffer = noiseBuf; f.type = type; f.frequency.value = freq; f.Q.value = q;
   g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
-  src.connect(f); f.connect(g); g.connect(sfxBus);
+  src.connect(f); f.connect(g); g.connect(bus);
   src.start(t); src.stop(t + dur + 0.02);
 }
 
@@ -89,38 +90,109 @@ const SFX = {
 };
 export function sfx(name, arg) { if (ac && cfg.sfx) SFX[name]?.(arg); }
 
-// ---- background music: a small generative tune whose mood follows the map
-const MOODS = {
-  town:   { root: 60, scale: [0, 2, 4, 7, 9], bpm: 84, wave: 'triangle', pad: [0, 4, 7] },
-  field:  { root: 62, scale: [0, 2, 4, 7, 9], bpm: 100, wave: 'triangle', pad: [0, 7, 12] },
-  cave:   { root: 57, scale: [0, 3, 5, 7, 10], bpm: 70, wave: 'sine', pad: [0, 3, 7] },
-  ruins:  { root: 55, scale: [0, 2, 3, 7, 8], bpm: 72, wave: 'sine', pad: [0, 3, 7] },
-  high:   { root: 64, scale: [0, 2, 4, 7, 11], bpm: 92, wave: 'triangle', pad: [0, 4, 11] },
-  isle:   { root: 65, scale: [0, 2, 4, 7, 9], bpm: 76, wave: 'sine', pad: [0, 4, 9] },
+// ---- background music: short composed songs (made in code, no sound files).
+// Each song is 8 bars of eighth notes. Melody tokens are scale degrees: "5" = 5th note,
+// "1'" = an octave up, "7," = an octave down, "_" holds the note, "-" is a rest.
+const SCALES = { maj: [0, 2, 4, 5, 7, 9, 11], min: [0, 2, 3, 5, 7, 8, 10], hmin: [0, 2, 3, 5, 7, 8, 11], lyd: [0, 2, 4, 6, 7, 9, 11] };
+const SONGS = {
+  // Brightwell Village: warm and calm
+  town: { scale: 'maj', bpm: 88, lead: 'triangle', bass: 'half', drums: 0, arp: true, prog: [1, 6, 4, 5, 1, 4, 5, 1], mel: [
+    "3 _ 5 _ 6 5 3 _", "1 _ 2 3 2 _ - -", "4 _ 6 _ 1' 6 4 _", "5 _ 4 3 2 _ - -",
+    "3 _ 5 _ 6 5 3 _", "4 _ 6 5 4 3 2 1", "2 _ 4 _ 5 _ 7, _", "1 _ _ _ - - - -"] },
+  // fields: bouncy, adventurous
+  field: { scale: 'maj', bpm: 104, lead: 'square', bass: 'walk', drums: 1, arp: false, prog: [1, 5, 6, 4, 1, 5, 4, 5], mel: [
+    "1 3 5 _ 5 6 5 3", "2 _ 7, 2 5 _ - -", "6, 1 3 _ 3 2 1 _", "4 _ 3 _ 2 _ - -",
+    "1 3 5 _ 1' _ 7 6", "5 _ 4 3 2 _ 3 4", "4 _ 6 _ 5 4 3 2", "2 _ _ 3 5 _ - -"] },
+  // caves: slow and echoing
+  cave: { scale: 'min', bpm: 72, lead: 'sine', bass: 'whole', drums: 0, arp: true, prog: [1, 1, 6, 7, 1, 4, 6, 5], mel: [
+    "5 _ _ _ - - 3 _", "1 _ 2 3 2 _ _ _", "- - 3 _ 6, _ 1 _", "7, _ _ _ 2 _ _ _",
+    "5 _ 6 5 3 _ _ _", "4 _ _ 3 1 _ _ _", "3 _ 1 _ 6, _ _ _", "7, _ 2 _ 5, _ _ _"] },
+  // ruins and dungeons: mysterious
+  ruins: { scale: 'hmin', bpm: 76, lead: 'triangle', bass: 'half', drums: 1, arp: false, prog: [1, 6, 4, 5, 1, 6, 4, 5], mel: [
+    "1 _ 2 3 _ _ 2 1", "7, _ _ _ 5, _ _ _", "6, _ 1 3 _ 2 1 _", "2 _ _ _ - - - -",
+    "5 _ 6 5 _ 3 4 _", "3 _ 2 _ 1 _ _ _", "4 _ 3 _ 2 _ 1 _", "7, _ _ _ - - - -"] },
+  // high places: airy and wide
+  high: { scale: 'lyd', bpm: 94, lead: 'triangle', bass: 'half', drums: 1, arp: true, prog: [1, 2, 1, 2, 6, 4, 5, 5], mel: [
+    "5 _ 1' _ 7 5 3 _", "2 _ 3 4 3 _ - -", "5 _ 1' _ 2' 1' 7 _", "6 _ _ _ - - - -",
+    "3 _ 4 5 6 _ 5 3", "4 _ 3 2 1 _ - -", "2 _ 3 _ 5 _ 7 _", "6 _ 5 _ _ _ - -"] },
+  // hard lands far out: tense
+  dark: { scale: 'min', bpm: 84, lead: 'sawtooth', bass: 'pulse', drums: 1, arp: false, prog: [1, 7, 6, 7, 1, 7, 6, 5], mel: [
+    "1 _ - 1 3 _ 2 1", "7, _ _ _ 5, _ - -", "6, _ 1 _ 3 _ 4 3", "2 _ _ _ - - - -",
+    "5 _ 4 _ 3 _ 1 _", "2 _ 3 _ 2 _ 7, _", "1 _ 3 _ 6 _ 5 4", "5 _ _ _ 7, _ - -"] },
+  // boss fights: fast and driving
+  boss: { scale: 'hmin', bpm: 138, lead: 'sawtooth', bass: 'pulse', drums: 2, arp: false, prog: [1, 1, 6, 7, 1, 1, 4, 5], mel: [
+    "1 _ 1 3 5 _ 3 1", "1 _ 1 3 6 _ 5 3", "6, _ 6, 1 3 _ 1 6,", "7, _ 7, 2 4 _ 2 7,",
+    "1' _ 7 _ 5 _ 3 _", "1' _ 7 _ 6 _ 5 _", "4 _ 6 _ 1' _ 6 4", "5 _ 7 _ 2' _ 7 _"] },
 };
-let mood = MOODS.town, step = 0, nextT = 0, musicTimer = null;
+// each map picks a song and a key (MIDI note of the key's root)
+const ZONE = {
+  town: ['town', 60], meadow: ['field', 62], cave: ['cave', 57], depths: ['cave', 55], ruins: ['ruins', 55],
+  highlands: ['high', 64], cloudpass: ['high', 67], ember: ['dark', 57], frost: ['high', 62], gloom: ['dark', 55], storm: ['dark', 59],
+  abyss: ['ruins', 53], astral: ['high', 65], void: ['dark', 53], inferno: ['boss', 52], glacier: ['high', 60],
+  elder: ['field', 60], eternity: ['ruins', 58],
+};
+let song = SONGS.town, key = 60, zoneSong = ['town', 60], bossOn = false, step = 0, nextT = 0, musicTimer = null;
 const hz = (n) => 440 * Math.pow(2, (n - 69) / 12);
-export function setMusicMood(mapId, opts = {}) {
-  const k = opts.isle ? 'isle' : mapId === 'town' ? 'town' : mapId === 'meadow' ? 'field' : mapId === 'cave' ? 'cave'
-    : mapId.startsWith('ruins') || mapId.startsWith('dg:') ? 'ruins' : mapId === 'highlands' ? 'high' : 'field';
-  mood = MOODS[k];
+function pickSong() {
+  const [name, k] = bossOn ? ['boss', zoneSong[1] - 2] : zoneSong;
+  if (SONGS[name] !== song || k !== key) { song = SONGS[name]; key = k; step = 0; if (ac) nextT = ac.currentTime + 0.25; }
+}
+export function setMusicMood(mapId) {
+  zoneSong = ZONE[mapId] || (mapId.startsWith('dg:') || mapId.startsWith('ruins') ? ['ruins', 55] : ['field', 62]);
+  pickSong();
+}
+// boss music while a boss is close by
+export function setBossMusic(on) { if (bossOn !== !!on) { bossOn = !!on; pickSong(); } }
+export const musicNow = () => ({ song: Object.keys(SONGS).find((k) => SONGS[k] === song), key, boss: bossOn });
+
+const parsed = new Map();
+function bars(sg) { // tokens -> [{n (semitones above key) | null, len}] per bar, cached
+  if (parsed.has(sg)) return parsed.get(sg);
+  const sc = SCALES[sg.scale];
+  const out = sg.mel.map((line) => {
+    const tk = line.trim().split(/\s+/), notes = [];
+    tk.forEach((t, i) => {
+      const m = /^(\d)('*)(,*)$/.exec(t);
+      if (!m) return;
+      let len = 1; while (tk[i + len] === '_') len++;
+      notes[i] = { n: sc[(+m[1] - 1) % 7] + 12 * (m[2].length - m[3].length), len };
+    });
+    return notes;
+  });
+  parsed.set(sg, out); return out;
+}
+function chordOf(sg, deg) { // triad on a scale degree, as semitones above the key
+  const sc = SCALES[sg.scale], d = deg - 1;
+  return [0, 2, 4].map((k) => sc[(d + k) % 7] + 12 * Math.floor((d + k) / 7));
+}
+function hit(kind, at) { // soft drums on the music bus
+  if (kind === 'kick') tone(110, 0.18, { type: 'sine', vol: 0.16, at, slide: 0.35, bus: musicBus });
+  else if (kind === 'snare') noise(0.12, { vol: 0.09, at, freq: 1800, q: 0.7, bus: musicBus });
+  else noise(0.04, { vol: 0.035, at, freq: 7000, q: 1.2, type: 'highpass', bus: musicBus });
 }
 function startMusic() {
   nextT = ac.currentTime + 0.2;
   musicTimer = setInterval(() => {
     if (!cfg.music) { nextT = ac.currentTime + 0.2; return; }
-    const beat = 60 / mood.bpm / 2; // eighth notes
+    const beat = 60 / song.bpm / 2; // one eighth note
+    if (nextT < ac.currentTime - 1) nextT = ac.currentTime + 0.05; // the tab was asleep
     while (nextT < ac.currentTime + 0.4) {
-      const at = nextT - ac.currentTime;
-      if (step % 16 === 0) { // pad chord every bar, changing root every 2 bars
-        const shift = [0, 5, 7, 3][(step / 16) % 4] || 0;
-        for (const iv of mood.pad) tone(hz(mood.root - 12 + shift + iv), beat * 16, { type: 'sine', vol: 0.05, at, bus: musicBus, attack: 0.4 });
+      const at = Math.max(0, nextT - ac.currentTime), bar = Math.floor(step / 8) % 8, pos = step % 8;
+      const ch = chordOf(song, song.prog[bar]), root = key + ch[0];
+      if (pos === 0) for (const iv of ch) tone(hz(key - 12 + iv), beat * 8, { type: 'sine', vol: 0.032, at, bus: musicBus, attack: 0.35 });
+      const nt = bars(song)[bar][pos];
+      if (nt) {
+        tone(hz(key + nt.n), beat * nt.len * 0.92, { type: song.lead, vol: song.lead === 'sine' || song.lead === 'triangle' ? 0.075 : 0.032, at, bus: musicBus, attack: 0.015 });
+        if (song.lead === 'sine') tone(hz(key + nt.n), beat * nt.len, { type: 'sine', vol: 0.02, at: at + beat * 1.5, bus: musicBus, attack: 0.02 }); // echo
       }
-      if (Math.random() < 0.62) { // melody
-        const deg = mood.scale[Math.floor(Math.random() * mood.scale.length)] + (Math.random() < 0.3 ? 12 : 0);
-        tone(hz(mood.root + deg), beat * 1.8, { type: mood.wave, vol: 0.07, at, bus: musicBus, attack: 0.02 });
+      const b = song.bass;
+      if ((b === 'whole' && pos === 0) || (b === 'half' && pos % 4 === 0) || (b === 'walk' && pos % 2 === 0) || b === 'pulse') {
+        const n = b === 'walk' && pos === 4 ? root - 24 + 7 : root - 24;
+        tone(hz(n), beat * (b === 'whole' ? 7.5 : b === 'half' ? 3.6 : b === 'walk' ? 1.8 : 0.8), { type: b === 'pulse' ? 'triangle' : 'sine', vol: 0.07, at, bus: musicBus, attack: 0.01 });
       }
-      if (step % 4 === 0) tone(hz(mood.root - 24), beat * 3, { type: 'sine', vol: 0.06, at, bus: musicBus, attack: 0.02 }); // soft bass
+      if (song.arp && pos % 2 === 1) tone(hz(key + ch[(pos >> 1) % 3] + 12), beat * 1.6, { type: 'sine', vol: 0.022, at, bus: musicBus, attack: 0.01 });
+      if (song.drums === 1 && pos % 2 === 0) hit(pos === 4 ? 'snare' : 'hat', at);
+      if (song.drums === 2) { if (pos % 4 === 0) hit('kick', at); if (pos % 4 === 2) hit('snare', at); hit('hat', at); }
       nextT += beat; step++;
     }
   }, 120);

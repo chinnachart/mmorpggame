@@ -77,9 +77,6 @@ export const QUESTS = {
   s_fish: { side: true, name: 'Pond Supper', giver: 'n3', turnin: 'n3', lvl: 2, obj: { collect: 'minnow', n: 3 },
     text: 'ไปยืนริมบ่อในทุ่งหญ้าแล้วแตะที่น้ำเพื่อตกปลา ขอ Minnow 3 ตัวนะ — Kin ของฉันหิวแล้ว!',
     done: 'เหะๆ ขอบคุณนะ!', reward: { exp: 80, gold: 30, items: [['kin_treat', 1]] } },
-  s_isle: { side: true, name: 'Island in the Sky', giver: 'n1', turnin: 'n1', lvl: 5, obj: { visit: 'isle' },
-    text: 'นักผจญภัยทุกคนมีเกาะลอยฟ้า (Sky Isle) เป็นของตัวเองได้ บินไปกับข้าสักครั้ง แล้วกลับมาเล่าให้ฟังว่าเป็นยังไง',
-    done: 'Beautiful, isn\'t it? Here, a chair to get you started.', reward: { exp: 100, items: [['wood_chair', 1], ['sky_seed', 3]] } },
 
   // ---------------- job advancement
   // the first job change is a three-step trial; `below` hides the steps from characters who already advanced

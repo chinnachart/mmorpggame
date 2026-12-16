@@ -7,7 +7,7 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import { WebSocket } from 'ws';
 import { buildMaps, buildRuins, makeIsle, addBlocked, O } from './maps.js';
-import { NODES, ITEMS, RECIPES, MOBS, SHOPS, DAILY, KINS, JOBS, SETS, DEX_GROUPS, MISSIONS, ELEMENTS, elMult, jobName, skillsOf } from './data.js';
+import { NODES, ITEMS, RECIPES, MOBS, SHOPS, DAILY, KINS, JOBS, SETS, DEX_GROUPS, MISSIONS, ELEMENTS, GACHA, elMult, jobName, skillsOf } from './data.js';
 import { QUESTS, questState } from './quests.js';
 import { SCENES, sceneFor, sceneAssets } from './story.js';
 import { ZONES, WINGS } from './endgame.js';
@@ -97,7 +97,7 @@ fs.writeFileSync(path.join(DATA_DIR, 'players.json'), JSON.stringify({
   raw.close();
 }
 const srv = spawn(process.execPath, ['--disable-warning=ExperimentalWarning', 'server/server.js'], {
-  env: { ...process.env, PORT, DATA_DIR, GM_NAMES: 'storya,wingo,tutor,gmo,smithy,duela,kira,betty,relica,gemma,autor,wanda,skilla,refa,refb,magi,fighta', MOD_NAMES: 'modsy', GOOGLE_CLIENT_ID: '123-test.apps.googleusercontent.com', GOOGLE_TEST_TOKENS: '1', RELIC_RATE: '1000', EXP_RATE: '1' }, stdio: ['ignore', 'pipe', 'inherit'],
+  env: { ...process.env, PORT, DATA_DIR, GM_NAMES: 'storya,wingo,clouder,urie,tutor,gmo,smithy,duela,kira,betty,relica,gemma,autor,wanda,skilla,refa,refb,magi,fighta', MOD_NAMES: 'modsy', GOOGLE_CLIENT_ID: '123-test.apps.googleusercontent.com', GOOGLE_TEST_TOKENS: '1', RELIC_RATE: '1000', EXP_RATE: '1' }, stdio: ['ignore', 'pipe', 'inherit'],
 });
 
 // ------------------------------------------------------------------ bot helpers
@@ -441,46 +441,17 @@ try {
   g.send({ t: 'undoll' });
   check(await wait(() => !meOf(g).dl), 'Doll Form can be ended');
 
-  section('Sky Isle housing');
+  section('Sky Isle is gone: furniture turns into gold');
   await gm(g, '/level 5');
   await goMap(g, 0.5, 19.5, 'town');
   await talk(g, 'n5');
-  check(['isle', 'shop', 'shop2'].every((k) => lastDialog(g).opts.some((o) => o.k === k)), 'Elder Tomo also offers the Sky Isle and the furniture shop');
-  g.send({ t: 'opt', npc: 'n1', k: 'shop2' });
-  check(await wait(() => g.shop && g.shop.items.includes('wood_chair') && !g.shop.items.includes('hp_potion')), 'second shop of the same villager lists furniture, not potions');
-  await opt(g, 'n5', 'qa:s_isle'); await opt(g, 'n5', 'qy:s_isle');
-  g.send({ t: 'opt', npc: 'n5', k: 'isle' });
-  check(await wait(() => g.map.id === 'isle:gmo'), 'flew to own Sky Isle');
-  check(await wait(() => quest(g, 's_isle') && quest(g, 's_isle').ready), 'visiting the isle completes the quest objective');
+  check(lastDialog(g).opts.some((o) => o.k === 'shop') && !lastDialog(g).opts.some((o) => o.k === 'isle' || o.k === 'shop2'), 'Elder Tomo sells potions and eggs only (no Sky Isle, no furniture shop)');
+  g.send({ t: 'chat', text: '/isle' });
+  await sleep(300);
+  check(!String(g.map.id).startsWith('isle'), 'the /isle command no longer flies anywhere');
   await gm(g, '/give wood_chair 1');
   await gm(g, '/give sky_seed 2');
-  g.send({ t: 'place', i: slot(g, 'wood_chair'), x: 10, y: 6 });
-  check(await wait(() => g.map.obj[6][10] === 20), 'placed a chair');
-  g.send({ t: 'place', i: slot(g, 'sky_seed'), x: 10, y: 8 });
-  await wait(() => said(g, /แปลงดิน/), 3000); // a fixed pause was too short when the machine is busy
-  check(said(g, /แปลงดิน/) && count(g, 'sky_seed') === 2, 'seeds only go in the garden soil');
-  g.send({ t: 'place', i: slot(g, 'sky_seed'), x: 5, y: 12 });
-  check(await wait(() => g.map.obj[12][5] === O.SPROUT), 'planted a Sky Seed');
-  check(await wait(() => count(g, 'sky_seed') === 1), 'seed used');
-  g.send({ t: 'place', i: slot(g, 'wood_chair'), x: 10, y: 6 });
-  await sleep(300);
-  check(said(g, /วางตรงนั้นไม่ได้/) || count(g, 'wood_chair') === 0, 'cannot place on an occupied tile');
-  await walk(a, 22.5, 15.5).catch(() => {});
-  a.send({ t: 'chat', text: '/isle gmo' });
-  check(await wait(() => a.map.id === 'isle:gmo' || said(a, /เรือเหาะ/)), 'visitors can fly to another player\'s isle');
-  if (a.map.id === 'isle:gmo') {
-    check(a.map.obj[6][10] === 20, 'visitor sees the furniture');
-    a.send({ t: 'pickup', x: 10, y: 6 });
-    await sleep(300);
-    check(g.map.obj[6][10] === 20, 'visitors cannot pick up furniture');
-    await goMap(a, 8.5, 16.5, 'town');
-  }
-  g.send({ t: 'pickup', x: 10, y: 6 });
-  check(await wait(() => count(g, 'wood_chair') === 1 && g.map.obj[6][10] === 0), 'owner picks furniture back up');
-  g.send({ t: 'place', i: slot(g, 'wood_chair'), x: 11, y: 6 });
-  await wait(() => g.map.obj[6][11] === 20);
-  await goMap(g, 8.5, 16.5, 'town');
-  check(g.map.id === 'town', 'dock portal returns to town');
+  await wait(() => count(g, 'wood_chair') === 1 && count(g, 'sky_seed') === 2);
 
   section('Shop Puppet vendor');
   await gm(g, '/give shop_puppet 1');
@@ -515,7 +486,7 @@ try {
   await wait(() => count(g2, 'shop_puppet') === 1);
   await sleep(200);
   check(g2.snap.me.gold === gg + 50 && count(g2, 'boar_tusk') === 3, 'closing the stall returns gold, unsold goods and the puppet');
-  check(count(g2, 'wood_chair') === 0, 'isle furniture persisted (chair is still placed)');
+  check(await wait(() => said(g2, /ปิดระบบ Sky Isle.*120 gold/), 6000) && count(g2, 'wood_chair') === 0 && count(g2, 'sky_seed') === 0, 'old furniture and seeds come back as the gold they cost (80 + 2 x 20)');
 
   section('job advancement: three trials and two paths');
   await gm(g2, '/level 40');
@@ -581,6 +552,7 @@ try {
   if (!said(k2, /Lv 16/)) console.log('debug lock', k2.map.id, JSON.stringify(meOf(k2)), k2.chats.slice(-5).map((c) => c.text));
   check(k2.map.id === 'cave' && said(k2, /Lv 16/), 'level lock keeps low levels out of the dungeon');
   await goMap(g2, 35.5, 16.5, 'ruins#');
+  if (!g2.map.id.startsWith('ruins#')) console.log('debug dungeon', g2.map.id, JSON.stringify(meOf(g2)), JSON.stringify({ dead: g2.snap.me.dead, hp: g2.snap.me.hp, lvl: g2.snap.me.lvl }), g2.chats.slice(-6).map((c) => c.text));
   check(g2.map.id.startsWith('ruins#') && g2.map.instance, `entered instance ${g2.map.id}`);
   await sleep(300);
   check(g2.snap.m.some((m) => m.k === 'tidecaller') && g2.snap.m.some((m) => m.k === 'drowned_knight'), 'dungeon monsters and Tidecaller boss present');
@@ -937,23 +909,64 @@ try {
 
   section('open beta: daily missions, world boss, new region');
   { const d = bt.last.quests.daily;
-    check(d && d.list.length === 3 && d.list[0].id === 'hunt' && new Set(d.list.map((e) => e.id)).size === 3, `three daily missions: ${d && d.list.map((e) => e.id).join(', ')}`);
+    check(d && d.list.map((e) => e.id).join() === 'hunt,quest,boss' && d.list[0].n === 300 && d.list[1].n === 5 && d.list[2].n === 10, `the three daily missions: 300 monsters, 5 quests, 10 bosses (${d && d.list.map((e) => e.id + ' ' + e.n).join(', ')})`);
     await gm(bt, '/spawn jellopop 1');
     await killNearest(bt, 'jellopop');
     check(await wait(() => bt.last.quests.daily.list[0].c >= 1), 'hunting counts towards the daily mission');
     const gold = bt.snap.me.gold; bt.send({ t: 'mclaim', k: 0 }); await sleep(400);
     check(bt.snap.me.gold <= gold + 50 && !bt.last.quests.daily.list[0].got, 'an unfinished mission cannot be claimed');
     await gm(bt, '/mission');
-    check(bt.last.quests.daily.list.every((e) => e.dia === 5) && bt.last.quests.daily.bonusReward.dia === 15, 'the quest window shows the diamond rewards');
+    check(bt.last.quests.daily.list.map((e) => e.dia).join() === '30,20,20' && bt.last.quests.daily.bonusReward.dia === 30, 'the quest window shows the diamond rewards (30, 20, 20, all three 30)');
     const dia0 = bt.snap.me.dia;
     for (const k of [0, 1, 2]) { bt.send({ t: 'mclaim', k }); await sleep(250); }
     check(await wait(() => bt.last.quests.daily.list.every((e) => e.got)), 'claimed all three missions');
-    check(await wait(() => bt.snap.me.dia >= dia0 + 15), `each daily mission gives 5 diamonds (${dia0} → ${bt.snap.me.dia})`);
+    check(await wait(() => bt.snap.me.dia >= dia0 + 70), `the three missions give 70 diamonds (${dia0} → ${bt.snap.me.dia})`);
     const g1 = bt.snap.me.gold, dia1 = bt.snap.me.dia; bt.send({ t: 'mclaim', k: 'bonus' });
-    check(await wait(() => bt.last.quests.daily.bonus === 1) && bt.snap.me.gold >= g1 + 500, 'claimed the bonus for all three');
-    check(await wait(() => bt.snap.me.dia >= dia1 + 15), 'the bonus gives 15 diamonds');
+    check(await wait(() => bt.last.quests.daily.bonus === 1) && bt.snap.me.gold >= g1 + 1000, 'claimed the bonus for all three');
+    check(await wait(() => bt.snap.me.dia >= dia1 + 30), 'the bonus gives 30 diamonds');
     bt.send({ t: 'mclaim', k: 'bonus' }); bt.send({ t: 'mclaim', k: 0 }); await sleep(400);
-    check(bt.snap.me.gold < g1 + 1100, 'rewards cannot be claimed twice'); }
+    check(bt.snap.me.gold < g1 + 1600, 'rewards cannot be claimed twice'); }
+  section('Huntmaster Rook: daily hunting jobs');
+  {
+    await gm(bt, '/god'); // the job can name a strong monster (Betty is Lv 40 here); she must not die while testing it
+    await gm(bt, '/tp town 18.5 16.5');
+    const lv0 = bt.snap.me.lvl;
+    await gm(bt, '/level 9');
+    await talk(bt, 'n10');
+    check(!lastDialog(bt).opts.some((o) => o.k === 'bty:take') && lastDialog(bt).opts.some((o) => o.k === 'bty:none'), 'hunting jobs open at level 10');
+    await gm(bt, `/level ${Math.max(12, lv0)}`);
+    await talk(bt, 'n10');
+    check(lastDialog(bt).opts.some((o) => o.k === 'bty:take'), 'Huntmaster Rook offers a hunting job');
+    await opt(bt, 'n10', 'bty:take');
+    const job = () => bt.last.quests.daily.bounty;
+    check(await wait(() => job().type && job().n === 50 && job().c === 0 && job().map), `the job names a monster near your level and where it lives (${job().name} Lv ${job().lvl} at ${job().mapName}, you are Lv ${bt.snap.me.lvl})`);
+    check(job().lvl <= bt.snap.me.lvl + 2, 'the monster is not above your level');
+    const ty = job().type;
+    await gm(bt, '/tp meadow 15.5 9.5'); await gm(bt, '/heal');
+    await gm(bt, `/spawn ${ty} 1`);
+    { const sp = bt.snap.m.filter((m) => m.k === ty).sort((a, b) => Math.hypot(a.x - 15.5, a.y - 9.5) - Math.hypot(b.x - 15.5, b.y - 9.5))[0];
+      if (sp) { bt.send({ t: 'atk', id: sp.id }); await wait(() => bt.snap.me.tg === sp.id, 3000); await gm(bt, '/slay'); } }
+    await killNearest(bt, ty);
+    check(await wait(() => job().c >= 1, 8000), 'killing that monster counts for the job');
+    await gm(bt, '/bounty');
+    check(await wait(() => job().ready), 'the job is ready after 50');
+    await gm(bt, '/tp town 18.5 16.5');
+    const g0 = bt.snap.me.gold, d0 = bt.snap.me.dia, q0 = bt.last.quests.daily.list[1].c;
+    await talk(bt, 'n10');
+    check(lastDialog(bt).opts.some((o) => o.k === 'bty:turn'), 'Rook takes the finished job back');
+    await opt(bt, 'n10', 'bty:turn');
+    check(await wait(() => job().done === 1 && !job().type) && bt.snap.me.dia === d0 + 2 && bt.snap.me.gold > g0, `turning in gives gold and 2 diamonds (💎 ${d0} → ${bt.snap.me.dia})`);
+    check(bt.last.quests.daily.list[1].c === Math.min(5, q0 + 1), 'a hunting job counts as a finished quest for the daily mission');
+    await opt(bt, 'n10', 'bty:take');
+    await wait(() => job().type);
+    await opt(bt, 'n10', 'bty:drop');
+    check(await wait(() => !job().type) && job().done === 1, 'a job can be dropped without counting');
+    await gm(bt, '/bounty 10');
+    await talk(bt, 'n10');
+    check(!lastDialog(bt).opts.some((o) => o.k === 'bty:take') && lastDialog(bt).opts.some((o) => o.k === 'bty:none'), 'no more than ten jobs a day');
+    await gm(bt, '/bounty 0');
+    await gm(bt, '/god');
+  }
   check(bt.welcome.wb && bt.welcome.wb.alive === 0 && bt.welcome.wb.at > Date.now(), 'world boss timer is announced');
   await gm(bt, '/worldboss');
   check(await wait(() => bt.last.wb && bt.last.wb.alive === 1) && said(bt, /World boss has appeared/), 'world boss spawn is announced to everyone');
@@ -1018,7 +1031,7 @@ try {
     section('runes, auto-sell, merged villagers');
     const R = g4.welcome.runes;
     check(R && R.slots.length === 3 && R.fuse === 3 && g4.welcome.items.rune_atk_1.rune.k === 'atk' && g4.welcome.items.rune_exp_5, 'rune data is sent to the client');
-    check(g4.map.npcs.filter((n) => n.kind !== 'sign').length === 4 && ['n1', 'n3', 'n6', 'n8'].every((id) => g4.map.npcs.some((n) => n.id === id)) && g4.map.npcs.some((n) => n.id === 'n9' && n.kind === 'sign'), 'the village has four villagers and the Notice Board');
+    check(g4.map.npcs.filter((n) => n.kind !== 'sign').length === 5 && ['n1', 'n3', 'n6', 'n8', 'n10'].every((id) => g4.map.npcs.some((n) => n.id === id)) && g4.map.npcs.some((n) => n.id === 'n9' && n.kind === 'sign'), 'the village has five villagers (Huntmaster Rook included) and the Notice Board');
     await gm(g4, '/level 30');
     await gm(g4, '/give rune_atk_1 7'); await gm(g4, '/give rune_hp_1 1'); await gm(g4, '/give rune_atk_2 1');
     const slotOf = (b, id) => b.inv.findIndex((x) => x.id === id);
@@ -1039,7 +1052,8 @@ try {
     check(count(g4, 'rune_atk_1') === 7, 'a slot that does not exist is refused');
     const gold0 = g4.snap.me.gold;
     g4.send({ t: 'rune', a: 'fuse', id: 'rune_atk_1' });
-    await wait(() => count(g4, 'rune_atk_2') === 1);
+    // the bag and the gold arrive in different messages: wait for both
+    await wait(() => count(g4, 'rune_atk_2') === 1 && g4.snap.me.gold === gold0 - R.costs[1]);
     check(count(g4, 'rune_atk_1') === 4 && count(g4, 'rune_atk_2') === 1 && g4.snap.me.gold === gold0 - R.costs[1], 'three runes and gold fuse into the next level');
     g4.send({ t: 'rune', a: 'fuse', id: 'rune_hp_1' }); await sleep(300);
     check(count(g4, 'rune_hp_2') === 0, 'fusing needs three of the same rune');
@@ -1051,7 +1065,7 @@ try {
     // villagers
     await gm(g4, '/tp town');
     await talk(g4, 'n1');
-    check(['shop', 'isle', 'shop2'].every((k) => lastDialog(g4).opts.some((o) => o.k === k)) && g4.snap.me.hp === g4.snap.me.mh, 'Elder Tomo heals and offers the shop, the Sky Isle and furniture');
+    check(lastDialog(g4).opts.some((o) => o.k === 'shop') && g4.snap.me.hp === g4.snap.me.mh, 'Elder Tomo heals and offers the shop');
     await talk(g4, 'n3');
     g4.send({ t: 'opt', npc: 'n3', k: 'rune' });
     check(await wait(() => g4.last.runes), 'Smith Garo opens the rune window');
@@ -1134,7 +1148,7 @@ try {
     const openKael = async (k) => { const n = g4.dialogs.length; g4.send({ t: 'opt', npc: 'n6', k }); await wait(() => g4.dialogs.length > n, 3000); return g4.dialogs[g4.dialogs.length - 1]; };
     await gm(g4, '/tp town 16.5 12.5');
     g4.send({ t: 'npc', id: 'n6' });
-    check(await wait(() => g4.dialogs.some((d) => d.nid === 'n6' && d.opts.some((o) => o.k === 'rb')), 4000), 'Master Kael offers rebirth');
+    check(await wait(() => g4.dialogs.some((d) => d.nid === 'n6'), 4000) && !g4.dialogs.filter((d) => d.nid === 'n6').pop().opts.some((o) => o.k === 'rb'), 'Master Kael hides rebirth below its level');
     g4.send({ t: 'opt', npc: 'n6', k: 'rb!' });
     await sleep(600);
     check(g4.snap.me.lvl === 30 && !g4.snap.me.rb, 'no rebirth below level 60');
@@ -1142,6 +1156,8 @@ try {
     await gm(g4, '/level 1'); await sleep(300);
     const base1 = { atk: g4.snap.me.atk, mh: g4.snap.me.mh }; // level 1, no status points spent is what rebirth gives back
     await gm(g4, '/level 60');
+    g4.send({ t: 'npc', id: 'n6' });
+    check(await wait(() => g4.dialogs.filter((d) => d.nid === 'n6').pop().opts.some((o) => o.k === 'rb'), 4000), 'Master Kael offers rebirth at its level');
     check((await openKael('rb')).opts.some((o) => o.k === 'rb!'), 'rebirth asks to confirm first');
     g4.send({ t: 'opt', npc: 'n6', k: 'rb!' });
     check(await wait(() => g4.snap.me.rb === 1 && g4.snap.me.lvl === 1 && g4.snap.me.elv === 60, 4000), 'rebirth returns to level 1 and remembers the best level');
@@ -1328,11 +1344,13 @@ try {
         r.send({ t: 'rune', a: 'set', slot: 0, i: slot(r, 'rune_hp_5') });
         await wait(() => r.snap.me.mh - r.snap.me.hp > 60, 3000);
         const n0 = r.hits.length;
+        await gm(r, '/god'); // the boss's blows vary more than the heal: measure the heal alone
         r.send({ t: 'atk', id: g.id });
         await wait(() => r.hits.length > n0, 10000);
         const h0 = r.snap.me.hp, k0 = r.hits.length;
         await sleep(4000);
         const res = { gain: r.snap.me.hp - h0, hits: r.hits.length - k0, room: r.snap.me.mh - h0 };
+        await gm(r, '/god');
         await wait(() => !r.snap.m.some((m) => m.id === g.id), 90000);
         return res;
       };
@@ -1429,7 +1447,7 @@ try {
     for (let i = 0; i < 20; i++) { g.last.gacha = null; g.send({ t: 'gacha', n: 10 }); await wait(() => g.last.gacha, 3000); }
     await wait(() => g.last.kins && g.last.kins.box.some((k) => (k.st || 1) >= 2), 3000);
     const all = [g.snap.me.kin, ...g.last.kins.box].filter((k) => KINS[k.type].rare);
-    check(all.length <= 20 && new Set(all.map((k) => k.type)).size === all.length, `duplicates never make a second copy (${all.length} kinds owned)`);
+    check(all.length <= Object.values(KINS).filter((k) => k.rare).length && new Set(all.map((k) => k.type)).size === all.length, `duplicates never make a second copy (${all.length} kinds owned)`);
     check(all.some((k) => (k.st || 1) >= 2) && all.every((k) => (k.st || 1) <= 5), `duplicates add stars, five at most (${all.map((k) => k.st || 1).join('')})`);
     // a plain Kin still fits: Astral Kin take no room in the box
     await gm(g, '/give kin_egg 1'); g.send({ t: 'use', id: 'kin_egg' });
@@ -1480,6 +1498,58 @@ try {
     await wait(() => g2.last.kins, 3000);
     check(g2.snap.me.dia === keep.dia && g2.snap.me.kin.type === keep.kin && g2.snap.me.kin.st === keep.st && g2.last.kins.box.length === keep.n, `diamonds, stars and all ${keep.n + 1} Kin are kept across a login`);
     g2.ws.close();
+  }
+
+  section('UR Kin: three at 0.07% each, each with a power of its own');
+  {
+    const urs = Object.entries(KINS).filter(([, k]) => k.rare === 'UR');
+    const sum = Object.values(GACHA.rates).reduce((a, v) => a + v, 0);
+    check(urs.length === 3 && Math.abs(GACHA.rates.UR / urs.length - 0.0007) < 1e-9 && Math.abs(sum - 1) < 1e-9, `three UR Kin at 0.07% each, rates add up to 100% (${urs.map(([id]) => id).join(', ')})`);
+    check(urs.every(([, k]) => k.atk > Math.max(...Object.values(KINS).filter((x) => x.rare === 'SSR').map((x) => x.atk)) && k.ur), 'UR Kin hit harder than any SSR and each has a special power');
+    const u = await bot('Urie', 'swordsman', 'uriepass');
+    await gm(u, '/level 40'); await gm(u, '/god');
+    // Chrono Wyrm: Time Stop freezes the monsters around and resets skill cooldowns
+    await gm(u, '/astral chrono_wyrm 1'); await wait(() => u.snap.me.kin?.type === 'chrono_wyrm', 3000);
+    check(u.snap.me.kin?.st === 1, 'the GM command calls a UR Kin to your side');
+    await gm(u, '/tp meadow 31.5 15.5'); await wait(() => u.map.id === 'meadow');
+    await gm(u, '/spawn thornboar 3'); await wait(() => u.snap.m.filter((x) => x.k === 'thornboar').length >= 3, 5000);
+    const near = () => u.snap.m.filter((x) => Math.hypot(x.x - 31.5, x.y - 15.5) < 5);
+    const tb = near().find((x) => x.k === 'thornboar');
+    if (tb) u.send({ t: 'atk', id: tb.id });
+    u.send({ t: 'skill', i: 0 });
+    check(await wait(() => u.snap.m.some((x) => x.fz), 10000), 'Time Stop freezes the monsters around');
+    { const me0 = meOf(u); u.send({ t: 'move', x: me0.x, y: me0.y }); } // stop fighting so nothing knocks them about
+    const at = new Map(u.snap.m.filter((x) => x.fz).map((x) => [x.id, { x: x.x, y: x.y }]));
+    await sleep(1000);
+    const after = u.snap.m.filter((x) => at.has(x.id));
+    check(after.length > 0 && after.every((x) => Math.hypot(x.x - at.get(x.id).x, x.y - at.get(x.id).y) < 0.05), `frozen monsters do not move (${after.length} watched)`);
+    { // the Wyrm's aura cuts skill cooldowns by 12%: Whirlwind (5 s) waits 4.4 s
+      await wait(() => !u.snap.me.cds[1], 8000);
+      u.send({ t: 'skill', i: 1 });
+      await wait(() => u.snap.me.cds[1] > 0, 3000);
+      const c1 = u.snap.me.cds[1];
+      check(c1 > 3.9 && c1 <= 4.41, `the Chrono Wyrm's aura shortens skill cooldowns (Whirlwind ${c1} s instead of 5)`); }
+    // Abyss Leviathan: Abyssal Maw hits everything around and swallows the weak
+    await gm(u, '/astral abyss_leviathan 1'); await wait(() => u.snap.me.kin?.type === 'abyss_leviathan', 3000);
+    const old = new Set(u.snap.m.filter((x) => x.k === 'jellopop').map((x) => x.id));
+    await gm(u, '/spawn jellopop 4');
+    await wait(() => u.snap.m.filter((x) => x.k === 'jellopop' && !old.has(x.id)).length >= 4, 5000);
+    const called = u.snap.m.filter((x) => x.k === 'jellopop' && !old.has(x.id)).map((x) => x.id);
+    u.send({ t: 'atk', id: called[0] });
+    const left = () => called.filter((id) => u.snap.m.some((x) => x.id === id)).length;
+    check(called.length >= 4 && await wait(() => left() <= called.length - 3, 15000), `Abyssal Maw wipes out the monsters around (${called.length} → ${left()})`);
+    // Seraph Lumina: brings its owner back at full HP
+    await gm(u, '/astral seraph_lumina 1'); await wait(() => u.snap.me.kin?.type === 'seraph_lumina', 3000);
+    await gm(u, '/god'); await gm(u, '/level 3'); await gm(u, '/heal');
+    await gm(u, '/spawn gelatus 2'); await sleep(300);
+    const gl = u.snap.m.filter((x) => x.k === 'gelatus').sort((a, b) => Math.hypot(a.x - 31.5, a.y - 15.5) - Math.hypot(b.x - 31.5, b.y - 15.5))[0];
+    if (gl) u.send({ t: 'atk', id: gl.id });
+    check(await wait(() => said(u, /Seraph revived you/), 40000), 'Seraph Lumina brings you back to life');
+    check(!u.snap.me.dead, 'and you are still standing');
+    await gm(u, '/god'); await gm(u, '/clear');
+    check(await wait(() => u.snap.m.filter((x) => x.k === 'gelatus').length <= 1), 'GM /clear removes the monsters GMs called up');
+    await gm(u, '/tp town 12.5 15.5');
+    u.ws.close();
   }
 
   section('tap to walk: obstacles and straight paths');
@@ -1777,6 +1847,35 @@ try {
     const sk2 = await bot('Skilla', 'swordsman', 'skillapass');
     check(await wait(() => sk2.snap && sk2.snap.me.kin && sk2.snap.me.kin.sup === 1 && sk2.snap.me.sart === 'guardian'), 'Super Kin and its art are kept after logging in again');
     sk2.ws.close();
+  }
+
+  section('Cloudrift Pass: the Lv 37–44 field between the Highlands and the Emberwaste');
+  {
+    const cp = allMaps.cloudpass, hl = allMaps.highlands, em = allMaps.ember;
+    const kinds = ['cloud_puff', 'gale_hopper', 'crag_sentinel', 'thunder_wing'];
+    check(cp && cp.minLvl === 35, 'Cloudrift Pass exists and opens at Lv 35');
+    check(kinds.every((k) => MOBS[k] && MOBS[k].lvl >= 37 && MOBS[k].lvl <= 44 && !MOBS[k].boss) && MOBS.cloudrift_roc.chief && !MOBS.cloudrift_roc.boss,
+      'four Lv 37–44 kinds and a Chief (not a boss)');
+    check(kinds.every((k, i) => !i || MOBS[k].lvl > MOBS[kinds[i - 1]].lvl) && MOBS.sky_wyvern.lvl < MOBS.cloud_puff.lvl && MOBS.thunder_wing.lvl < MOBS[ZONES[0].mobs[0][0]].lvl,
+      'its monsters sit between the Highlands and the Emberwaste');
+    check(hl.portals.some((p) => p.to === 'cloudpass') && !hl.portals.some((p) => p.to === 'ember'), 'the Highlands east gate now leads to Cloudrift Pass');
+    check(em.portals.some((p) => p.to === 'cloudpass') && !em.portals.some((p) => p.to === 'highlands'), 'the Emberwaste south gate leads back to Cloudrift Pass');
+    check(cp.portals.some((p) => p.to === 'highlands') && cp.portals.some((p) => p.to === 'ember' && p.minLvl === ZONES[0].minLvl), 'Cloudrift Pass links west to the Highlands and east to the Emberwaste (locked until Lv 40)');
+    check(DEX_GROUPS.cloudpass && DEX_GROUPS.cloudpass.types.every((t) => KINS[t]), 'it has its own Kin Dex page');
+    const c = await bot('Clouder', 'archer', 'clouderpass');
+    await gm(c, '/level 38'); await gm(c, '/god');
+    await gm(c, '/tp highlands 41.5 20.5'); await wait(() => c.map.id === 'highlands');
+    check(await goMap(c, 43, 20, 'cloudpass'), 'walking through the Highlands east gate enters Cloudrift Pass');
+    c.send({ t: 'move', x: 19.5, y: 19.5 });
+    check(await wait(() => c.snap && kinds.every((k) => c.snap.m.some((m) => m.k === k)), 20000), 'all four kinds roam the pass');
+    c.send({ t: 'move', x: 39, y: 19 }); await sleep(9000);
+    check(c.map.id === 'cloudpass', 'the Emberwaste gate stays shut below Lv 40');
+    await gm(c, '/level 40');
+    check(await goMap(c, 39, 19, 'ember'), 'at Lv 40 the east gate opens to the Emberwaste');
+    check(await goMap(c, 23, 47, 'cloudpass'), 'and the Emberwaste south gate leads back to the pass');
+    c.send({ t: 'world' });
+    check(await wait(() => c.last.world && c.last.world.list.some((m) => m.id === 'cloudpass')), 'the world map lists Cloudrift Pass');
+    c.ws.close();
   }
 
   section('30 wing fields east of the zones');

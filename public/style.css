@@ -213,7 +213,9 @@ input { width: 100%; padding: 10px 12px; border-radius: 10px; border: 1px solid 
 .kslot.wait { border-color: #ffd36b; background: rgba(255,211,107,.25); animation: autoPulse 1s infinite; }
 .muted { opacity: .75; font-size: 12px; }
 /* status points */
-.pts { border: 1px solid #ffd36b; background: rgba(255,211,107,.25); color: #fff; border-radius: 8px; padding: 0 6px; font-size: 11px; animation: autoPulse 1.4s infinite; }
+.pts { border: 1px solid #ffd36b; background: rgba(255,211,107,.25); color: #fff; border-radius: 8px; padding: 0 6px; font-size: 11px; animation: ptsGlow 3.2s ease-in-out infinite; }
+/* unspent points: a slow soft glow, not a blink */
+@keyframes ptsGlow { 0%, 100% { box-shadow: 0 0 0 0 rgba(255,211,107,0); } 50% { box-shadow: 0 0 0 2px rgba(255,211,107,.55), 0 0 6px rgba(255,211,107,.45); } }
 .stats { display: grid; gap: 4px; margin: 6px 0; }
 .srow { display: grid; grid-template-columns: 34px 54px 1fr 34px 40px 40px; gap: 5px; align-items: center; font-size: 13px; }
 .srow .spend { color: #8dffa8; font-style: normal; }
@@ -322,11 +324,14 @@ body.duel-on #tip { display: none; }
 .gcard canvas { width: 52px; height: 48px; display: block; margin: 0 auto; }
 .gcard.SR { background: rgba(205,150,255,.14); border-color: rgba(205,150,255,.7); }
 .gcard.SSR { background: rgba(255,214,110,.18); border-color: #ffd66e; box-shadow: 0 0 10px rgba(255,214,110,.6); }
+.gcard.UR { background: linear-gradient(135deg, rgba(255,120,160,.25), rgba(255,230,120,.25), rgba(120,240,200,.25), rgba(140,160,255,.3)); border-color: #fff; box-shadow: 0 0 14px rgba(255,255,255,.8), 0 0 4px #ff9be0; animation: urGlow 2.4s linear infinite; }
+@keyframes urGlow { 0% { filter: hue-rotate(0deg); } 100% { filter: hue-rotate(360deg); } }
 .gcard b { display: block; }
 .grow { display: flex; gap: 8px; align-items: flex-start; font-size: 12px; padding: 5px 0; border-bottom: 1px solid rgba(255,255,255,.08); }
 .grow.no { opacity: .55; }
 .grow .gg { flex: none; width: 34px; text-align: center; font-weight: 700; border-radius: 6px; padding: 1px 0; background: rgba(120,200,255,.25); }
 .grow .gg.SR { background: rgba(205,150,255,.35); } .grow .gg.SSR { background: rgba(255,214,110,.4); color: #fff3c0; }
+.grow .gg.UR { background: linear-gradient(90deg, #ff7aa8, #ffd36b, #6ef0c0, #8aa0ff); color: #2a1a3a; }
 .grow small { display: block; opacity: .85; }
 @media (max-width: 700px), (max-height: 500px) { #btnRotate { top: calc(68px + env(safe-area-inset-top)); right: calc(68px + env(safe-area-inset-right)); width: 28px; height: 28px; } }
 
@@ -635,3 +640,19 @@ body.is-dead #tip, body.is-dead #advice { display: none; }
 .srec { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin: 4px 0 8px; padding: 6px 10px; border-radius: 10px; background: rgba(255, 214, 120, .1); border: 1px solid rgba(255, 214, 120, .3); font-size: 13px; }
 .srec span { flex: 1 1 180px; min-width: 0; overflow-wrap: anywhere; }
 .srec button { flex: none; white-space: nowrap; }
+/* crafting rows: on narrow phones the buttons drop under the recipe so its name and materials keep the full width */
+.crow { display: flex; gap: 8px; align-items: center; padding: 6px; border-radius: 9px; background: rgba(255,255,255,.06); margin-bottom: 5px; }
+.crow .cnm { flex: 1 1 0; min-width: 0; font-size: 12px; overflow-wrap: anywhere; }
+.crow button { flex: none; white-space: nowrap; }
+@media (max-width: 420px) {
+  .crow { flex-wrap: wrap; }
+  .crow .cnm { flex: 1 1 calc(100% - 44px); }
+  .crow .cbtn { margin-left: auto; }
+}
+
+/* Lv 1–9: the side buttons only hold what the story quests need */
+body.newbie #btnKin, body.newbie #btnHunt { display: none; }
+.newbie-note { margin: 0 0 8px; }
+.qintro ol { margin: 6px 0 8px 18px; padding: 0; line-height: 1.6; }
+.qintro p { margin: 4px 0; }
+ul.unlock { margin: 4px 0 8px 18px; padding: 0; line-height: 1.7; }

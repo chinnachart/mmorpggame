@@ -35,17 +35,17 @@ export const JOBS = {
     grow: { hp: 14, mp: 3, atk: 2.6, def: 1.6 },
     skills: [
       { id: 'slash', name: 'Power Slash', lvl: 1, mp: 8, cd: 3, kind: 'hit', mult: 2.5, hits: 1 },
-      { id: 'whirl', name: 'Whirlwind', lvl: 4, mp: 14, cd: 6, kind: 'aoeSelf', mult: 1.7, radius: 2.3 },
+      { id: 'whirl', name: 'Whirlwind', lvl: 4, mp: 14, cd: 5, kind: 'aoeSelf', mult: 2.3, radius: 2.6 },
       { id: 'guard', name: 'Iron Guard', lvl: 8, mp: 12, cd: 20, kind: 'buff', buff: { def: 1.7 }, dur: 10 },
       { id: 'bash', name: 'Shield Bash', lvl: 20, tier: 2, mp: 20, cd: 6, kind: 'hit', mult: 3.4, hits: 1, slow: 0.1, slowDur: 2 },
       { id: 'warcry', name: 'War Cry', lvl: 25, tier: 2, mp: 30, cd: 30, kind: 'pbuff', buff: { atk: 1.3 }, dur: 20, radius: 5 },
-      { id: 'judgement', name: 'Judgement', lvl: 40, tier: 3, mp: 50, cd: 14, kind: 'aoeSelf', mult: 4.5, radius: 3, healSelf: 0.2 },
+      { id: 'judgement', name: 'Judgement', lvl: 40, tier: 3, mp: 50, cd: 12, kind: 'aoeSelf', mult: 6, radius: 3.3, healSelf: 0.2 },
     ],
     pathA: 'สายป้องกัน: ถึก ทำให้ศัตรูช้า บัฟเพื่อน · Guardian: sturdy, slows foes, buffs allies',
     alt: { names: ['Berserker', 'Warlord'], path: 'สายโจมตี: ฟันรัว ดาเมจสูง แต่เกราะบาง · Attacker: fast heavy hits, thinner armor', skills: [
       { id: 'cleave', name: 'Rending Cleave', lvl: 20, tier: 2, mp: 18, cd: 5, kind: 'hit', mult: 2.3, hits: 2 },
       { id: 'frenzy', name: 'Blood Frenzy', lvl: 25, tier: 2, mp: 28, cd: 30, kind: 'buff', buff: { atk: 1.35, aspd: 0.75, def: 0.85 }, dur: 15 },
-      { id: 'quake', name: 'Earthsplitter', lvl: 40, tier: 3, mp: 55, cd: 14, kind: 'aoeSelf', mult: 5.6, radius: 3.2 },
+      { id: 'quake', name: 'Earthsplitter', lvl: 40, tier: 3, mp: 55, cd: 12, kind: 'aoeSelf', mult: 7.2, radius: 3.4 },
     ] },
   },
   archer: {
@@ -53,11 +53,11 @@ export const JOBS = {
     grow: { hp: 10, mp: 4, atk: 2.6, def: 1.1 },
     skills: [
       { id: 'double', name: 'Double Shot', lvl: 1, mp: 8, cd: 3, kind: 'hit', mult: 1.4, hits: 2 },
-      { id: 'rain', name: 'Arrow Rain', lvl: 4, mp: 16, cd: 7, kind: 'aoe', mult: 1.6, radius: 2.3 },
+      { id: 'rain', name: 'Arrow Rain', lvl: 4, mp: 16, cd: 6, kind: 'aoe', mult: 2.2, radius: 2.6 },
       { id: 'swift', name: 'Swift Wind', lvl: 8, mp: 14, cd: 20, kind: 'buff', buff: { aspd: 0.6, speed: 1.3 }, dur: 10 },
       { id: 'pierce', name: 'Piercing Arrow', lvl: 20, tier: 2, mp: 22, cd: 5, kind: 'hit', mult: 4.2, hits: 1 },
-      { id: 'snare', name: 'Snare Trap', lvl: 25, tier: 2, mp: 26, cd: 10, kind: 'aoe', mult: 2.2, radius: 2.5, slow: 0.3, slowDur: 5 },
-      { id: 'starfall', name: 'Starfall Volley', lvl: 40, tier: 3, mp: 55, cd: 14, kind: 'aoe', mult: 5.2, radius: 3 },
+      { id: 'snare', name: 'Snare Trap', lvl: 25, tier: 2, mp: 26, cd: 9, kind: 'aoe', mult: 3, radius: 2.8, slow: 0.3, slowDur: 5 },
+      { id: 'starfall', name: 'Starfall Volley', lvl: 40, tier: 3, mp: 55, cd: 12, kind: 'aoe', mult: 6.8, radius: 3.3 },
     ],
     pathA: 'สายควบคุม: ยิงทะลุ วางกับดัก โจมตีวงกว้าง · Control: piercing shots, traps, area damage',
     alt: { names: ['Stalker', 'Nightshade'], path: 'สายสังหาร: ยิงรัวเป้าเดียว ดาเมจสูงมาก · Assassin: rapid single-target damage', skills: [
@@ -89,7 +89,7 @@ export const JOBS = {
     grow: { hp: 11, mp: 6, atk: 2.1, def: 1.3 },
     skills: [
       { id: 'heal', name: 'Bless Heal', lvl: 1, mp: 12, cd: 6, kind: 'heal', pct: 0.4, radius: 4 },
-      { id: 'holy', name: 'Holy Light', lvl: 4, mp: 9, cd: 3, kind: 'hit', mult: 2.4, hits: 1, slow: 0.7, slowDur: 2 },
+      { id: 'holy', name: 'Holy Light', lvl: 4, mp: 10, cd: 3, kind: 'aoe', mult: 2.4, radius: 1.8, slow: 0.7, slowDur: 2 },
       { id: 'bless', name: 'Blessing', lvl: 8, mp: 20, cd: 25, kind: 'pbuff', buff: { atk: 1.25, def: 1.25 }, dur: 20, radius: 5 },
       { id: 'sanctuary', name: 'Sanctuary', lvl: 20, tier: 2, mp: 35, cd: 12, kind: 'heal', pct: 0.6, radius: 6 },
       { id: 'smite', name: 'Smite', lvl: 25, tier: 2, mp: 20, cd: 4, kind: 'hit', mult: 3.6, hits: 1 },
@@ -99,7 +99,7 @@ export const JOBS = {
     alt: { names: ['Inquisitor', 'Templar'], path: 'สายต่อสู้: โจมตีด้วยแสง ฮีลตัวเอง · Battle: holy damage, self-heal', skills: [
       { id: 'verdict', name: 'Verdict', lvl: 20, tier: 2, mp: 20, cd: 4, kind: 'hit', mult: 3.9, hits: 1 },
       { id: 'zeal', name: 'Zeal', lvl: 25, tier: 2, mp: 28, cd: 30, kind: 'buff', buff: { atk: 1.4, aspd: 0.8 }, dur: 15 },
-      { id: 'wrath', name: 'Divine Wrath', lvl: 40, tier: 3, mp: 60, cd: 14, kind: 'aoeSelf', mult: 5, radius: 3.2, healSelf: 0.25 },
+      { id: 'wrath', name: 'Divine Wrath', lvl: 40, tier: 3, mp: 60, cd: 12, kind: 'aoeSelf', mult: 6.5, radius: 3.4, healSelf: 0.25 },
     ] },
   },
 };
@@ -253,7 +253,6 @@ export const SHOPS = {
   smith: [...wl('wood'), ...wl('iron'), ...wl('crystal'), ...wl('silver'), ...wl('tidal'), ...wl('star'),
     'cloth_tunic', 'leather_vest', 'guardian_coat', 'silver_mail', 'tidal_mail',
     'lucky_charm', 'tusk_amulet', 'copper_ring', 'silver_charm', 'pearl_pendant'],
-  furniture: ['sky_seed', 'wood_chair', 'round_table', 'flower_pot', 'garden_lantern', 'cozy_bed', 'bookshelf', 'soft_rug'],
   sky: ['hi_hp_potion', 'hi_mp_potion', 'return_scroll', 'starweave', 'star_brooch'],
   camp: ['hi_hp_potion', 'hi_mp_potion', 'return_scroll', 'seal_crystal', 'kin_treat'],
 };
@@ -371,7 +370,6 @@ export const RECIPES = [
   R('flower_crown', 1, 5, { sunpetal: 10, mooncap_herb: 5 }),
   R('hi_mp_potion', 2, 6, { mp_potion: 2, mooncap_herb: 2, bat_wing: 1 }),
   R('jelly_doll', 1, 6, { jelly_gel: 20, hop_fluff: 5 }),
-  R('crystal_lamp', 1, 7, { crystal_shard: 4, copper_ore: 4 }),
   R('shop_puppet', 1, 8, { copper_ore: 10, crystal_shard: 5, hop_fluff: 5 }),
   R('boar_doll', 1, 9, { boar_tusk: 12, hop_fluff: 4 }),
   ...wl('silver').map((id) => R(id, 1, 10, { silver_ore: 8, crystal_shard: 3 })),
@@ -424,7 +422,7 @@ export const MOBS = {
     drops: [['warden_core', 1], ['warden_ring', 0.35], ['crystal_doll', 0.05], ...wl('crystal').map((id) => [id, 0.15])] },
   glowmite:  { name: 'Glowmite', el: 'fire', lvl: 14, hp: 360, atk: 40, def: 12, exp: 115, gold: [22, 38], speed: 1.9, aggro: false, aspd: 1.3, range: 1.3, flying: true,
     drops: [['glow_dust', 0.5], ['mp_potion', 0.12], ['silver_ore', 0.12], ['@w:crystal', 0.02]] },
-  geode_brute: { name: 'Geode Brute', el: 'dark', lvl: 16, hp: 470, atk: 54, def: 20, exp: 140, gold: [24, 42], speed: 1.3, aggro: true, aspd: 1.7, range: 1.4,
+  geode_brute: { name: 'Geode Brute', el: 'dark', lvl: 16, hp: 470, atk: 48, def: 20, exp: 140, gold: [24, 42], speed: 1.3, aggro: true, aspd: 1.7, range: 1.4,
     drops: [['geode_heart', 0.35], ['crystal_shard', 0.3], ['hi_hp_potion', 0.08], ['@w:silver', 0.012], ['silver_mail', 0.008]] },
   matriarch: { name: 'Hollow Matriarch', el: 'fire', boss: true, lvl: 19, hp: 4200, atk: 78, def: 22, exp: 1800, gold: [450, 700], speed: 1.5, aggro: true, aspd: 1.6, range: 2,
     respawn: 240, scale: 2.1, flying: true,
@@ -452,8 +450,31 @@ export const MOBS = {
     drops: [['drake_scale', 1], ['drake_armor', 0.3], ['drake_eye', 0.3], ['star_crown', 0.1], ...wl('drake').map((id) => [id, 0.12])] },
 };
 
-// High-level zones: stats come from one growth formula (endgame.js), drops from the zone's gear
 export const MOB_VARIANTS = {}; // id -> { base, hue, sat, light }: drawn as a recoloured relative of an older monster
+// Cloudrift Pass (Lv 37–44): the field between the Highlands and the Emberwaste, so levels 37–44 have their own hunting ground.
+// Hand-set stats sit between the Sky Wyvern (Lv 36) and the first Emberwaste monsters (Lv 45). Drawn as recoloured older monsters.
+const CLOUD = [
+  ['cloud_puff', 'Cloud Puff', 'jellopop', 190, 37, 'water', { sat: 0.45, light: 1.35, hp: 1900, atk: 145, def: 36, exp: 600, gold: [62, 105], aggro: false, speed: 1.8 }],
+  ['gale_hopper', 'Gale Hopper', 'hopkin', 95, 39, 'plant', { wash: 120, hp: 2200, atk: 152, def: 38, exp: 650, gold: [66, 112], speed: 2.6 }],
+  ['crag_sentinel', 'Crag Sentinel', 'pebblor', 210, 41, 'dark', { hp: 3100, atk: 156, def: 46, exp: 730, gold: [70, 120], speed: 1.1, aspd: 1.9, aggro: false }],
+  ['thunder_wing', 'Thunder Wing', 'duskwing', 135, 43, 'light', { hp: 2700, atk: 165, def: 42, exp: 800, gold: [74, 128], speed: 2.8, flying: true }],
+];
+const CLOUD_CHIEF = ['cloudrift_roc', 'Cloudrift Roc', 'sky_wyvern', 300, 44, 'light', { hp: 15000, atk: 205, def: 50, exp: 4200, gold: [600, 900], speed: 1.6, aspd: 1.6, flying: true, scale: 1.7, range: 1.8 }];
+export const CLOUD_MOBS = CLOUD.map((m) => m[0]);
+for (const [id, name, base, hue, lvl, el, x] of [...CLOUD, CLOUD_CHIEF]) {
+  const chief = id === CLOUD_CHIEF[0];
+  MOB_VARIANTS[id] = { base, hue, sat: x.sat ?? 1, light: x.light ?? 1.05, ...(x.wash !== undefined ? { wash: x.wash } : {}) };
+  MOBS[id] = {
+    name, el, lvl, hp: x.hp, atk: x.atk, def: x.def, exp: x.exp, gold: x.gold, zone: 'cloudpass', speed: x.speed ?? 1.9, aggro: x.aggro ?? true,
+    aspd: x.aspd ?? 1.4, range: x.range ?? 1.4, ...(x.flying ? { flying: true } : {}), ...(x.scale ? { scale: x.scale } : {}),
+    ...(chief ? { chief: true, respawn: 90 } : {}),
+    drops: chief
+      ? [['star_fragment', 1], ['star_fragment', 0.6], ['upgrade_stone', 0.6], ['hi_hp_potion', 0.5], ['@w:star', 0.04], ['drake_armor', 0.01]]
+      : [['star_fragment', 0.4], ['silver_ore', 0.2], ['hi_hp_potion', 0.08], ['hi_mp_potion', 0.06], ['@w:star', 0.008], ['upgrade_stone', 0.01]],
+  };
+}
+
+// High-level zones: stats come from one growth formula (endgame.js), drops from the zone's gear
 ZONES.forEach((z) => {
   const g = z.gear;
   const add = ([id, name, base, hue, lvl, el, x = {}], boss) => {
@@ -651,8 +672,19 @@ export const RARE_KINS = {
     aura: { atk: 0.08, hp: 0.08 }, spell: { name: 'Eclipse', th: 'สุริยคราส', mod: { aspd: 0.82, atk: 1.12 }, dur: 14, cd: 32 } },
   worldseed:    { rare: 'SSR', name: 'Worldseed Sprite', th: 'ภูตเมล็ดพันธุ์โลก', el: 'plant', look: { base: 'sproutling', hue: 0, sat: 1.2, light: 1.1, wash: 150 }, range: 3, heal: 0.12, skill: { name: 'Great Bloom', kind: 'heal', pct: 0.25, cd: 12 },
     aura: { hp: 0.12, def: 0.1, exp: 0.08 }, spell: { name: 'World Canopy', th: 'ร่มเงาพฤกษาโลก', mod: { def: 1.3 }, heal: 0.2, dur: 14, cd: 30 } },
+  // ---- UR: 0.07% each. Every one has a power no other Kin has (ur): see kinSpell / hurtPlayer in server.js
+  chrono_wyrm:  { rare: 'UR', name: 'Chrono Wyrm', th: 'มังกรกาลเวลา', el: 'light', look: { base: 'starfall_drake', hue: 280, sat: 1.3, light: 1.25 }, range: 3, skill: aoeSk('Time Rend'),
+    aura: { atk: 0.15, crit: 0.06, cdr: 0.12 }, ur: 'time',
+    spell: { name: 'Time Stop', th: 'หยุดเวลา', stop: { radius: 6, dur: 4 }, reset: true, cd: 40 } },
+  seraph_lumina: { rare: 'UR', name: 'Seraph Lumina', th: 'เซราฟลูมินา', el: 'light', look: { base: 'kael_phantom', hue: 60, sat: 1, light: 1.3 }, range: 3, heal: 0.15,
+    skill: { name: 'Halo', kind: 'heal', pct: 0.3, cd: 10 },
+    aura: { hp: 0.2, def: 0.15 }, ur: 'angel', guard: 120, // brings its owner back to life (full HP) once every 2 minutes
+    spell: { name: 'Holy Requiem', th: 'บทสวดศักดิ์สิทธิ์', heal: 0.45, party: 6, cd: 28 } },
+  abyss_leviathan: { rare: 'UR', name: 'Abyss Leviathan', th: 'เลวีอาธานห้วงลึก', el: 'dark', look: { base: 'tidecaller', hue: 60, sat: 1.3, light: 0.9 }, range: 3.5, skill: aoeSk('Undertow'),
+    aura: { atk: 0.2, gold: 0.15, exp: 0.1 }, ur: 'devour',
+    spell: { name: 'Abyssal Maw', th: 'ปากเหวกลืนกิน', nuke: { mult: 9, radius: 5, exec: 0.25 }, cd: 25 } },
 };
-const RARE_BASE = { R: [14, 2.2], SR: [20, 2.8], SSR: [28, 3.5] }; // attack at Lv 1 and growth a level
+const RARE_BASE = { R: [14, 2.2], SR: [20, 2.8], SSR: [28, 3.5], UR: [40, 4.6] }; // attack at Lv 1 and growth a level
 for (const [id, k] of Object.entries(RARE_KINS)) {
   const [atk, grow] = RARE_BASE[k.rare];
   KINS[id] = { atk, grow, range: 1.6, aspd: 1.3, desc: `${k.rare} · Astral Kin`, ...k };
@@ -681,8 +713,8 @@ export const REFERRAL = {
   ],
 };
 export const GACHA = {
-  cost: 100, cost10: 900, rates: { SSR: 0.03, SR: 0.17, R: 0.8 }, pity: 60, // the 60th call without an SSR is always an SSR
-  refund: { R: 20, SR: 60, SSR: 200 }, // a duplicate of a 5-star Kin turns back into diamonds
+  cost: 100, cost10: 900, rates: { UR: 0.0021, SSR: 0.03, SR: 0.17, R: 0.7979 }, pity: 60, // UR: 0.07% for each of the three; the 60th call without an SSR is always an SSR
+  refund: { R: 20, SR: 60, SSR: 200, UR: 600 }, // a duplicate of a 5-star Kin turns back into diamonds
 };
 export const DIAMONDS = {
   start: 100, daily: 5, perTen: 20, rebirth: 100, mission: 5, missionBonus: 15, worldBoss: 15, dex: 15,
@@ -696,6 +728,7 @@ export const DEX_GROUPS = {
   depths:    { name: 'Glimmer Hollow', types: ['glowmite', 'geode_brute'], gold: 1600, items: [['upgrade_stone', 6], ['kin_treat', 3]] },
   ruins:     { name: 'Sunken Ruins', types: ['ruin_crab', 'drowned_knight'], gold: 2600, items: [['upgrade_stone', 8], ['kin_treat', 4]] },
   highlands: { name: 'Starfall Highlands', types: ['star_sprite', 'cliff_golem', 'sky_wyvern'], gold: 5000, items: [['upgrade_stone', 12], ['kin_treat', 6]] },
+  cloudpass: { name: 'Cloudrift Pass', types: ['cloud_puff', 'gale_hopper', 'crag_sentinel', 'thunder_wing', 'cloudrift_roc'], gold: 6500, items: [['upgrade_stone', 12], ['kin_treat', 6]] },
 };
 WINGS.forEach((w, i) => {
   DEX_GROUPS[w.id] = { name: w.name, types: [...w.mobs.map((m) => m[0]), w.chief[0]], gold: 8000 + 3000 * i, items: [['upgrade_stone', 10 + Math.floor(i / 2)], ['kin_treat', 5]] };
@@ -706,17 +739,16 @@ ZONES.forEach((z, i) => {
 export const SHINY_RATE = 1 / 200; // rare star-touched monsters
 
 // ---------------------------------------------------------------- daily missions
-// three are picked for each player every day; finishing all three gives a bonus
+// the same three every day (owner's list); finishing all three gives a bonus. dia = diamonds for each
 export const MISSIONS = {
-  hunt:    { th: 'ล่ามอนสเตอร์ 30 ตัว', en: 'Defeat 30 monsters', n: 30, gold: 250, items: [['upgrade_stone', 2]] },
-  boss:    { th: 'ปราบบอส 1 ตัว', en: 'Defeat a boss', n: 1, gold: 400, items: [['upgrade_stone', 3]] },
-  enhance: { th: 'ตีบวกอุปกรณ์ 1 ครั้ง', en: 'Enhance gear once', n: 1, gold: 200, items: [['upgrade_stone', 1]] },
-  capture: { th: 'จับมอนสเตอร์ 1 ตัว', en: 'Capture a monster', n: 1, gold: 200, items: [['seal_crystal', 2]] },
-  gather:  { th: 'เก็บวัตถุดิบ 5 ครั้ง', en: 'Gather 5 times', n: 5, gold: 200, items: [['hp_potion', 5]] },
-  duel:    { th: 'ดวลกับผู้เล่น 1 ครั้ง', en: 'Finish a duel', n: 1, gold: 200, items: [['hi_hp_potion', 2]] },
-  quest:   { th: 'ทำเควสสำเร็จ 1 เควส', en: 'Complete a quest', n: 1, gold: 250, items: [['mp_potion', 5]] },
+  hunt:  { th: 'ล่ามอนสเตอร์ 300 ตัว', en: 'Defeat 300 monsters', n: 300, gold: 600, dia: 30, items: [['upgrade_stone', 3]] },
+  quest: { th: 'ทำเควสสำเร็จ 5 ครั้ง', en: 'Complete 5 quests', n: 5, gold: 400, dia: 20, items: [['mp_potion', 5]] },
+  boss:  { th: 'ล่าบอส 10 ตัว', en: 'Defeat 10 bosses', n: 10, gold: 800, dia: 20, items: [['upgrade_stone', 3]] },
 };
-export const MISSION_BONUS = { gold: 500, items: [['seal_crystal', 2], ['upgrade_stone', 2]] };
+export const MISSION_IDS = ['hunt', 'quest', 'boss'];
+export const MISSION_BONUS = { gold: 1000, dia: 30, items: [['seal_crystal', 2], ['upgrade_stone', 2]] };
+// Huntmaster Rook's daily hunting jobs: defeat 50 of one monster near your level, ten jobs a day (new day at midnight, Thai time)
+export const BOUNTY = { n: 50, perDay: 10, dia: 2, exp: 0.12, minLvl: 10 };
 export const WORLD_BOSS = { type: 'titan', map: 'meadow', x: 15.5, y: 6.5, every: 1800, stay: 900 };
 
 export const KIN_EVOLVE = 15;

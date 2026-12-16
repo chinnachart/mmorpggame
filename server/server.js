@@ -9,12 +9,12 @@ import { monitorEventLoopDelay } from 'node:perf_hooks';
 import { WebSocketServer } from 'ws';
 import {
   TICK_MS, INV_SLOTS, STACK_MAX, PARTY_MAX, GUILD_COST, RACES, JOBS, jobName, jobNames, skillsOf, TIER_MULT, ITEMS, SHOPS, STARTER_WEAPON, RUNE_KINDS, RUNE_MAX, RUNE_FUSE, RUNE_SLOT_LVL, runeFuseCost, runeBonus, relicFx, BANK_SLOTS, REBIRTH, rebirthLvl, SOUL_PERKS, SOUL_RESET_COST, CATCHUP, SEAL_SHOP,
-  ELEMENTS, elMult, SETS, setBonus, GRADES, GRADE_INFO, BAG_STEP, BAG_COSTS, KIN_BOX, DEX_GROUPS, RARE_KINS, starMult, STAR_MAX, GACHA, DIAMONDS, SHINY_RATE, MISSIONS, MISSION_BONUS, WORLD_BOSS,
+  ELEMENTS, elMult, SETS, setBonus, GRADES, GRADE_INFO, BAG_STEP, BAG_COSTS, KIN_BOX, DEX_GROUPS, RARE_KINS, starMult, STAR_MAX, GACHA, DIAMONDS, SHINY_RATE, MISSIONS, MISSION_BONUS, MISSION_IDS, BOUNTY, WORLD_BOSS,
   RECIPES, LIFE, lifeExpToNext, NODES, FISHING, MOBS, DOLLS, DOLL_TIME, KINS, KIN_EVOLVE, KIN_AI_DEFAULT,
   expToNext, kinExpToNext, MOB_VARIANTS, dungeonStats, EVENTS, DAILY, ITEM_ALIASES, WEAPON_IDS, WEAPON_LOOK, ARMOR_LOOK,
   SKILL_MAX, SKILL_RESET_COST, PASSIVES, PASSIVE_MAX, skillAt, skillPoints, passivesOf, SUPER_KIN, REFERRAL,
 } from './data.js';
-import { G, O, buildMaps, buildRuins, buildArena, makeIsle, addBlocked } from './maps.js';
+import { G, O, buildMaps, buildRuins, buildArena, addBlocked } from './maps.js';
 import { ZONES, WINGS, DUNGEONS, DG_FLOOR_MULT, DG_RANKS } from './endgame.js';
 import { QUESTS, questState, questReady, questProgress, countItem } from './quests.js';
 import { SCENE_ON, SCENES, sceneFor } from './story.js';
@@ -29,6 +29,8 @@ const PORT = Number(process.env.PORT) || 3000;
 const GM_NAMES = new Set(String(process.env.GM_NAMES || '').split(',').map((s) => s.trim().toLowerCase()).filter(Boolean));
 const POTION_CD = 1.5;
 const NPC_RANGE = 3.5;
+// owner's call: monsters give a third of their listed EXP so quests become the main way to level (quest EXP is unchanged)
+const MOB_EXP = Number(process.env.MOB_EXP) > 0 ? Number(process.env.MOB_EXP) : 1 / 3;
 const INSTANCE_TTL = 60; // seconds an empty instance / isle is kept
 
 // The old Oregon service only sends visitors to the Singapore server. It must never open the
@@ -389,7 +391,7 @@ function charRecord(p) {
     extra: {
       dia: p.dia || 0, diaLv: p.diaLv, pity: p.pity || 0, cp: p.cp || 0,
       branch: p.branch, bagX: p.bagX, kins: p.kins, dex: p.dex, dexR: p.dexR, dm: p.dm,
-      tier: p.tier, life: p.life, quests: p.quests, qdone: p.qdone, guild: p.guild, isle: p.isle,
+      tier: p.tier, life: p.life, quests: p.quests, qdone: p.qdone, guild: p.guild, isle: p.isle, bty: p.bty,
       daily: p.daily, muteUntil: p.muteUntil, stp: p.stp, eqp: p.eqp, look: p.look, runes: p.runes, as: p.as, rb: p.rb, peak: p.peak, bank: p.bank, dg: p.dg, soul: p.soul, autoCfg: p.autoCfg, sart: p.sart, refM: p.refM, ref20: p.ref20, sk: p.sk, seen: p.seen,
     },
   };
@@ -543,21 +545,6 @@ function mapPayload(map) {
 }
 
 // ---------------------------------------------------------------- maps, instances and isles
-function getIsle(ownerKey) {
-  const id = 'isle:' + ownerKey;
-  if (maps[id]) return maps[id];
-  const owner = [...players.values()].find((o) => o.key === ownerKey);
-  let isle, name;
-  if (owner) { isle = owner.isle; name = owner.name; } else {
-    const c = db.getCharacter(ownerKey), acc = db.getAccount(ownerKey);
-    if (!c || !acc) return null;
-    isle = c.extra.isle || { furn: [], plots: [] }; name = acc.name;
-  }
-  const m = addBlocked(makeIsle(ownerKey, name, isle));
-  m.isleData = isle;
-  maps[id] = m;
-  return m;
-}
 function getRuins(p) {
   const party = p.party && parties.get(p.party);
   const id = 'ruins#' + (party ? 'p' + party.id : p.id);
@@ -900,7 +887,7 @@ function killMob(p, m) {
   if (soldN) { addGold(p, soldGold, 'autosell', '', { n: soldN }); loot.push(`🧹 ขายอัตโนมัติ ${soldN} ชิ้น +${soldGold} gold`); }
   // EXP is shared by party members nearby (+10% per extra member)
   const near = partyMembers(p).filter((o) => o.map === m.map && !o.dead && (o === p || dist(o, m) < 15));
-  const share = Math.ceil((def.exp * rich * rate('exp') * (1 + 0.1 * (near.length - 1))) / near.length);
+  const share = Math.ceil((def.exp * MOB_EXP * rich * rate('exp') * (1 + 0.1 * (near.length - 1))) / near.length);
   sysMsg(p, `ล้ม ${m.sh ? '🌟 Star-touched ' : ''}${def.name}: +${share} EXP, ${loot.join(', ')}`);
   if (def.boss) broadcast({ t: 'chat', sys: true, text: `🏆 ${p.name} ล้มบอส ${def.name} ได้แล้ว!` });
   if (def.boss) fx(m.map, { k: 'cheer', x: Math.round(m.x * 10) / 10, y: Math.round(m.y * 10) / 10, id: p.id }); // everyone on the map jumps for joy
@@ -917,6 +904,7 @@ function killMob(p, m) {
     dexMark(o, m.type, 1);
     mission(o, 'hunt');
     if (def.boss) mission(o, 'boss');
+    bountyKill(o, m.type);
     if (o !== p) sysMsg(o, `ปาร์ตี้: +${share} EXP`);
     const l = o.linkedBy && players.get(o.linkedBy);
     if (l) gainExp(l, Math.ceil(share * 0.5));
@@ -930,7 +918,7 @@ function killMob(p, m) {
   }
   // other players nearby still get a small bonus for helping
   for (const o of players.values()) {
-    if (!near.includes(o) && o.map === m.map && !o.dead && !o.link && dist(o, m) < 8) gainExp(o, Math.ceil(def.exp * 0.3));
+    if (!near.includes(o) && o.map === m.map && !o.dead && !o.link && dist(o, m) < 8) gainExp(o, Math.ceil(def.exp * MOB_EXP * 0.3));
   }
   if (p.kin && p.kin.out && dist(p.kin, m) < 10) gainKinExp(p, Math.ceil(def.exp * 0.6));
   markSave(p);
@@ -1012,7 +1000,6 @@ function capture(p, i) {
   const first = (p.dex[m.type] || 0) < 2;
   giveKin(p, kin);
   audit.add('capture', p.key, { item: m.type, amount: 1, data: m.sh ? { star: 1 } : {} });
-  mission(p, 'capture');
   gainExp(p, Math.ceil(def.exp * 0.5));
   sysMsg(p, `🔷✨ จับ ${m.sh ? '🌟 ' : ''}${def.name} สำเร็จ! ${first ? 'บันทึกลง Kin Dex แล้ว · ' : ''}${p.kin === kin ? 'มันกลายเป็น Kin ของคุณ' : 'เก็บเข้ากล่อง Kin แล้ว (เปิด 🐾 เพื่อสลับตัว)'} · Captured!`);
   if (def.boss || m.sh) broadcast({ t: 'chat', sys: true, text: `🔷 ${p.name} จับ ${m.sh ? '🌟 Star-touched ' : ''}${def.name} ได้แล้ว!` });
@@ -1035,20 +1022,109 @@ function dexClaim(p, g) {
 function missionsFor(p) {
   const today = dayStr(new Date());
   if (!p.dm || p.dm.day !== today || !Array.isArray(p.dm.list)) {
-    const pool = Object.keys(MISSIONS).filter((id) => id !== 'hunt' && (id !== 'duel' || players.size >= 2));
-    for (let i = pool.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [pool[i], pool[j]] = [pool[j], pool[i]]; }
-    p.dm = { day: today, list: ['hunt', pool[0], pool[1]].map((id) => ({ id, c: 0, got: 0 })), bonus: 0 };
+    p.dm = { day: today, list: MISSION_IDS.map((id) => ({ id, c: 0, got: 0 })), bonus: 0 };
     p.qDirty = true; markSave(p);
+  } else if (p.dm.list.map((e) => e.id).join() !== MISSION_IDS.join()) {
+    // today's list from before the missions changed: keep what was already counted for the same mission
+    const old = Object.fromEntries(p.dm.list.map((e) => [e.id, e]));
+    p.dm.list = MISSION_IDS.map((id) => ({ id, c: Math.min(MISSIONS[id].n, old[id]?.c || 0), got: old[id]?.got && (old[id].c || 0) >= MISSIONS[id].n ? 1 : 0 }));
+    p.dm.bonus = 0;
   }
-  p.dm.list = p.dm.list.filter((e) => MISSIONS[e.id]);
   return p.dm;
 }
 function mission(p, id, n = 1) {
   const e = missionsFor(p).list.find((x) => x.id === id), def = MISSIONS[id];
-  if (!e || e.c >= def.n) return;
+  if (!e || !def || e.c >= def.n) return;
   e.c = Math.min(def.n, e.c + n);
   p.qDirty = true; markSave(p);
   if (e.c >= def.n) sysMsg(p, `📅 ภารกิจรายวันสำเร็จ: ${def.th} — รับรางวัลที่หน้าต่าง 📜 เควส · Daily mission done: ${def.en}`);
+}
+// ---------------------------------------------------------------- Huntmaster Rook's hunting jobs
+function bountyState(p) {
+  const today = dayStr(new Date());
+  if (!p.bty || typeof p.bty !== 'object' || p.bty.day !== today) p.bty = { day: today, done: 0, cur: p.bty?.cur && MOBS[p.bty.cur.type] ? p.bty.cur : null };
+  return p.bty;
+}
+// where a monster lives (a map the player can walk to)
+function bountyMapOf(type) { return WORLD_ORDER.find((id) => id !== 'town' && spawnsOf(id).some((sp) => sp.type === type && !sp.event)); }
+function bountyPick(p) {
+  const seen = new Set(), all = [];
+  for (const id of WORLD_ORDER) {
+    if (id === 'town') continue;
+    const r = routeTo(p, id);
+    if (!r || r.blocked) continue;
+    for (const sp of spawnsOf(id)) {
+      const d = MOBS[sp.type];
+      if (!d || d.boss || sp.event || seen.has(sp.type)) continue;
+      seen.add(sp.type); all.push({ type: sp.type, lvl: d.lvl });
+    }
+  }
+  // monsters from a few levels below you up to two above; if there are none, the strongest ones you can reach
+  let pool = all.filter((m) => m.lvl <= p.lvl + 2 && m.lvl >= p.lvl - 8);
+  if (!pool.length) pool = all.filter((m) => m.lvl <= p.lvl + 2).sort((a, b) => b.lvl - a.lvl).slice(0, 3);
+  if (!pool.length) pool = all.sort((a, b) => a.lvl - b.lvl).slice(0, 1);
+  return pool.length ? pool[Math.floor(Math.random() * pool.length)].type : null;
+}
+function bountyReward(p, type) {
+  const d = MOBS[type];
+  return { exp: Math.ceil(expToNext(p.lvl) * BOUNTY.exp), gold: Math.round(((d.gold[0] + d.gold[1]) / 2) * BOUNTY.n * 0.6), dia: BOUNTY.dia };
+}
+function bountyInfo(p) {
+  const b = bountyState(p), c = b.cur;
+  const out = { done: b.done, per: BOUNTY.perDay, n: BOUNTY.n };
+  if (c) {
+    const map = bountyMapOf(c.type);
+    Object.assign(out, { type: c.type, name: MOBS[c.type].name, lvl: MOBS[c.type].lvl, c: c.c, ready: c.c >= BOUNTY.n, map: map || null,
+      mapName: map ? (map === 'ruins' ? 'Sunken Ruins' : maps[map].name) : '', reward: bountyReward(p, c.type) });
+  }
+  return out;
+}
+function bountyKill(p, type) {
+  const c = p.bty?.cur;
+  if (!c || c.type !== type || c.c >= BOUNTY.n) return;
+  c.c++;
+  p.qDirty = true; markSave(p);
+  if (c.c === BOUNTY.n) sysMsg(p, `📋 งานล่าครบแล้ว: ${MOBS[type].name} ${BOUNTY.n}/${BOUNTY.n} — กลับไปส่งงานที่ Huntmaster Rook ใน Brightwell`);
+  else if (c.c % 10 === 0) sysMsg(p, `📋 งานล่า ${MOBS[type].name}: ${c.c}/${BOUNTY.n}`);
+}
+function bountyOpt(p, npc, k) {
+  const b = bountyState(p);
+  if (k === 'take') {
+    if (b.cur) return sysMsg(p, 'คุณมีงานล่าค้างอยู่แล้ว');
+    if (p.lvl < BOUNTY.minLvl && !p.rb) return sysMsg(p, `📋 งานล่าเปิดให้ที่ Lv ${BOUNTY.minLvl} — ตอนนี้ทำเควสเนื้อเรื่องก่อนนะ`);
+    if (b.done >= BOUNTY.perDay) return sysMsg(p, `📋 วันนี้รับงานครบ ${BOUNTY.perDay} งานแล้ว พรุ่งนี้มาใหม่นะ (เริ่มใหม่ตอนเที่ยงคืน)`);
+    const type = bountyPick(p);
+    if (!type) return sysMsg(p, 'ตอนนี้ยังไม่มีงานที่เหมาะกับคุณ');
+    b.cur = { type, c: 0 };
+    p.qDirty = true; markSave(p);
+    const i = bountyInfo(p);
+    sysMsg(p, `📋 รับงานล่า: ล้ม ${i.name} (Lv ${i.lvl}) ${BOUNTY.n} ตัว ที่ ${i.mapName} · รางวัล +${i.reward.exp} EXP, +${i.reward.gold} gold, 💎${i.reward.dia}`);
+    return talkNpc(p, npc);
+  }
+  if (k === 'go') {
+    const c = b.cur, map = c && bountyMapOf(c.type);
+    if (!map) return;
+    return startGo(p, map, c.type);
+  }
+  if (k === 'drop') {
+    if (!b.cur) return;
+    b.cur = null; p.qDirty = true; markSave(p);
+    sysMsg(p, '📋 ยกเลิกงานล่าแล้ว (ไม่นับเป็นงานที่ทำวันนี้)');
+    return talkNpc(p, npc);
+  }
+  if (k === 'turn') {
+    const c = b.cur;
+    if (!c || c.c < BOUNTY.n) return;
+    const r = bountyReward(p, c.type);
+    b.cur = null; b.done++;
+    addGold(p, r.gold, 'bounty');
+    addDia(p, r.dia, 'งานล่าของ Huntmaster Rook');
+    mission(p, 'quest');
+    gainExp(p, r.exp);
+    sysMsg(p, `🎉 ส่งงานล่าสำเร็จ (${b.done}/${BOUNTY.perDay} วันนี้): +${r.exp} EXP, +${r.gold} gold, 💎${r.dia}`);
+    p.qDirty = true; markSave(p);
+    return talkNpc(p, npc);
+  }
 }
 function missionClaim(p, k) {
   const dm = missionsFor(p);
@@ -1067,7 +1143,7 @@ function missionClaim(p, k) {
   addGold(p, r.gold, 'mission');
   for (const [id, n] of r.items) addItem(p, id, n, 0, 'mission');
   gainExp(p, Math.ceil(expToNext(p.lvl) * (k === 'bonus' ? 0.25 : 0.08)));
-  addDia(p, k === 'bonus' ? DIAMONDS.missionBonus : DIAMONDS.mission, 'ภารกิจรายวัน');
+  addDia(p, r.dia || 0, 'ภารกิจรายวัน');
   sysMsg(p, `📅 รับรางวัลแล้ว: +${r.gold} gold, ${r.items.map(([id, n]) => `${ITEMS[id].icon} ${ITEMS[id].name} ×${n}`).join(', ')}`);
   p.qDirty = true; markSave(p);
 }
@@ -1347,6 +1423,14 @@ function hurtPlayer(p, dmg, srcName) {
     fx(p.map, { k: 'word', x: r1(p.x), y: r1(p.y), text: '🔥 ฟีนิกซ์ชุบชีวิต!', col: '#ffb45a' });
     sysMsg(p, `🔥 Super Kin ฟีนิกซ์ชุบชีวิตคุณ! ใช้ได้อีกครั้งใน ${Math.round(art.every / 60)} นาที · Phoenix revived you.`);
   }
+  const kd = p.hp <= 0 && !p.duel && p.kin?.out && !p.link ? RARE_KINS[p.kin.type] : null;
+  if (kd?.guard && clock() >= (p.angelT || 0)) { // UR Seraph Lumina: comes back at full HP (sooner with more stars)
+    p.angelT = clock() + Math.round(kd.guard / starMult(p.kin.st));
+    p.hp = stats(p).maxHp;
+    fx(p.map, { k: 'heal', x: r1(p.x), y: r1(p.y), v: p.hp });
+    fx(p.map, { k: 'word', x: r1(p.x), y: r1(p.y), text: '👼 เซราฟชุบชีวิต!', col: '#fff6c0' });
+    sysMsg(p, `👼 ${kd.th} ชุบชีวิตคุณด้วย HP เต็ม! ใช้ได้อีกครั้งใน ${Math.round((p.angelT - clock()) / 60 * 10) / 10} นาที · Seraph revived you`);
+  }
   const guard = relicFx(p.eq).guard;
   if (p.hp <= 0 && guard && clock() >= (p.guardT || 0)) {
     p.guardT = clock() + guard;
@@ -1374,7 +1458,7 @@ function useSkill(p, i) {
   const pay = () => {
     const echo = passiveFx(p).echo || 0;
     if (echo && Math.random() < echo) fx(p.map, { k: 'word', x: r1(p.x), y: r1(p.y), text: '🔁 Echo', col: '#9fe0ff' }); else p.mp -= sk.mp;
-    p.skillCds[i] = sk.cd * (1 - (superArt(p)?.cdr || 0)); p.combatT = 4; stopGather(p);
+    p.skillCds[i] = sk.cd * (1 - Math.min(0.5, (superArt(p)?.cdr || 0) + (kinAura(p).cdr || 0))); p.combatT = 4; stopGather(p);
   };
   const near = (r) => [...players.values()].filter((o) => o.map === p.map && !o.link && dist(o, p) <= r);
   if (sk.kind === 'heal') {
@@ -1488,7 +1572,6 @@ function useItem(p, i) {
   if (!slot || p.dead || p.link) return;
   const it = ITEMS[slot.id];
   if (it.type === 'equip') return equip(p, i);
-  if (it.type === 'furn' || it.type === 'seed') return sysMsg(p, 'ของชิ้นนี้ใช้วางบน Sky Isle (คุยกับ Elder Tomo ใน Brightwell)');
   if (it.type !== 'use') return;
   const s = stats(p);
   const u = it.use;
@@ -1565,8 +1648,9 @@ const cleanStar = (v) => Math.max(1, Math.min(STAR_MAX, Math.floor(Number(v)) ||
 function gachaRoll(p, atLeastSR) {
   p.pity = (p.pity || 0) + 1;
   const r = Math.random();
-  let grade = p.pity >= GACHA.pity || r < GACHA.rates.SSR ? 'SSR' : r < GACHA.rates.SSR + GACHA.rates.SR || atLeastSR ? 'SR' : 'R';
-  if (grade === 'SSR') p.pity = 0;
+  const { UR, SSR, SR } = GACHA.rates;
+  let grade = r < UR ? 'UR' : p.pity >= GACHA.pity || r < UR + SSR ? 'SSR' : r < UR + SSR + SR || atLeastSR ? 'SR' : 'R';
+  if (grade === 'SSR' || grade === 'UR') p.pity = 0;
   const pool = Object.keys(RARE_KINS).filter((id) => RARE_KINS[id].rare === grade);
   return pool[randi(0, pool.length - 1)];
 }
@@ -1588,6 +1672,7 @@ function gacha(p, n) {
     res.push(r);
     audit.add('gacha', p.key, { item: type, amount: r.st, data: { g: def.rare, ...(r.back ? { back: r.back } : {}) } });
     if (def.rare === 'SSR') broadcast({ t: 'chat', sys: true, text: `🌠 ${p.name} อัญเชิญ Astral Kin ระดับ SSR: ${def.th} (${def.name})! · called an SSR Astral Kin!` });
+    if (def.rare === 'UR') broadcast({ t: 'chat', sys: true, text: `🌈✨ ${p.name} อัญเชิญ Kin ระดับ UR: ${def.th} (${def.name})! โอกาส 0.07%! · called a UR Kin!` });
   }
   p.kDirty = true; p.cpT = undefined; markSave(p);
   questEvent(p, 'gacha');
@@ -1611,6 +1696,35 @@ function kinSpell(p, k, def, s) {
     const amt = Math.round(s.maxMp * sp.mp * m);
     p.mp = Math.min(s.maxMp, p.mp + amt);
     fx(p.map, { k: 'mana', x: r1(p.x), y: r1(p.y), v: amt });
+  }
+  if (sp.party && !p.duel) { // UR Seraph: heals every party member close by too
+    for (const o of partyMembers(p)) {
+      if (o === p || o.dead || o.map !== p.map || dist(o, p) > sp.party) continue;
+      const os = stats(o), amt = Math.round(os.maxHp * sp.heal * m);
+      o.hp = Math.min(os.maxHp, o.hp + amt);
+      fx(o.map, { k: 'heal', x: r1(o.x), y: r1(o.y), v: amt });
+    }
+  }
+  if (sp.stop) { // UR Chrono Wyrm: monsters around stand still (bosses for half as long)
+    const t = clock();
+    for (const mo of mobs.values()) {
+      if (mo.map !== p.map || mo.hp <= 0 || dist(mo, p) > sp.stop.radius) continue;
+      const md = mo.def || MOBS[mo.type];
+      mo.frozenUntil = t + sp.stop.dur * (md.boss || md.world ? 0.5 : 1);
+    }
+    fx(p.map, { k: 'word', x: r1(p.x), y: r1(p.y), text: '⏳ หยุดเวลา!', col: '#9ff3ff' });
+  }
+  if (sp.reset) p.skillCds = p.skillCds.map(() => 0);
+  if (sp.nuke) { // UR Abyss Leviathan: hits every monster around, swallows the weak ones whole (not bosses)
+    for (const mo of [...mobs.values()]) {
+      if (mo.map !== p.map || mo.hp <= 0 || dist(mo, p) > sp.nuke.radius || (mo.owner && mo.owner !== p.id)) continue;
+      const md = mo.def || MOBS[mo.type];
+      damageMob(p, mo, sp.nuke.mult * m, { kin: true });
+      if (mo.hp > 0 && !md.boss && !md.world && mo.hp < mo.maxHp * sp.nuke.exec) {
+        fx(mo.map, { k: 'word', x: r1(mo.x), y: r1(mo.y), text: '🌊 กลืนกิน!', col: '#b49aff' });
+        mo.hp = 0; killMob(p, mo);
+      }
+    }
   }
   fx(p.map, { k: 'kspell', id: p.id });
 }
@@ -1698,7 +1812,6 @@ function enhance(p, msg) {
   else res = plus;
   clampVitals(p); markInv(p); markSave(p);
   audit.add('enhance', p.key, { item: it.name, amount: res, data: { from: plus, to: res, ok, stones, gold } });
-  mission(p, 'enhance');
   questEvent(p, 'enhance');
   send(p, { t: 'enhanced', ok, name: it.name, from: plus, to: res });
   sysMsg(p, ok ? `🔨✨ สำเร็จ! ${it.name} เป็น +${res} แล้ว` : saved ? `🔨🪬 พลาด… แต่ Blessed Stone แตกแทน ${it.name} ยังเป็น +${res} · Failed, but the Blessed Stone took the blow.` : plus >= ENH_SAFE ? `🔨💥 ล้มเหลว… ${it.name} ลดลงเหลือ +${res}` : `🔨💨 ล้มเหลว… ${it.name} ยังคงเป็น +${res}`);
@@ -1737,7 +1850,8 @@ function sendQuests(p) {
   });
   const dm = missionsFor(p);
   const daily = {
-    list: dm.list.map((e) => ({ ...MISSIONS[e.id], dia: DIAMONDS.mission, id: e.id, c: e.c, got: e.got })), bonus: dm.bonus, bonusReward: { ...MISSION_BONUS, dia: DIAMONDS.missionBonus },
+    list: dm.list.map((e) => ({ ...MISSIONS[e.id], id: e.id, c: e.c, got: e.got })), bonus: dm.bonus, bonusReward: { ...MISSION_BONUS },
+    bounty: bountyInfo(p),
   };
   send(p, { t: 'quests', list, done: p.qdone.length, marks: questMarks(p), daily });
 }
@@ -1765,8 +1879,16 @@ function talkNpc(p, npc, quiet = false) {
   if (npc.shop) opts.push({ k: 'shop', label: npc.shop === 'smith' ? '🛒 ร้านอาวุธ/เกราะ + 🔨 ตีบวก · Gear shop & enhance' : npc.shop === 'general' ? '🛒 ร้านยาและไข่ Kin · Potion shop' : '🛒 Shop' });
   if (does(npc, 'craft')) opts.push({ k: 'craft', label: '⚒️ คราฟต์ · Craft' });
   if (does(npc, 'rune')) opts.push({ k: 'rune', label: '🔮 รูน · Runes' });
-  if (does(npc, 'isle')) opts.push({ k: 'isle', label: '🏝️ ไป Sky Isle ของฉัน · Fly to my Sky Isle' });
-  if (npc.shop2) opts.push({ k: 'shop2', label: '🪑 ร้านเฟอร์นิเจอร์ · Furniture shop' });
+  if (does(npc, 'bounty')) {
+    const bi = bountyInfo(p);
+    if (bi.type && bi.ready) opts.push({ k: 'bty:turn', label: `✅ ส่งงานล่า: ${bi.name} ${bi.c}/${bi.n} · Turn in` });
+    else if (bi.type) {
+      opts.push({ k: 'bty:go', label: `🧭 พาไปล่า ${bi.name} ที่ ${bi.mapName} (${bi.c}/${bi.n})` });
+      opts.push({ k: 'bty:drop', label: '✖ ยกเลิกงานนี้ · Drop the job' });
+    } else if (p.lvl < BOUNTY.minLvl && !p.rb) opts.push({ k: 'bty:none', label: `🔒 งานล่าเปิดที่ Lv ${BOUNTY.minLvl} · Opens at level ${BOUNTY.minLvl}` });
+    else if (bi.done < bi.per) opts.push({ k: 'bty:take', label: `📋 รับงานล่ามอนสเตอร์ (วันนี้ทำไป ${bi.done}/${bi.per}) · Take a hunting job` });
+    else opts.push({ k: 'bty:none', label: `📋 วันนี้ทำครบ ${bi.per} งานแล้ว · Come back tomorrow` });
+  }
   if (does(npc, 'event')) opts.push({ k: 'event', label: '🏮 แลก Lantern Token · Exchange tokens' });
   if (does(npc, 'guide')) opts.push({ k: 'guide', label: '📖 คู่มือเกมฉบับเต็ม · Game guide' });
   if (does(npc, 'bank')) opts.push({ k: 'bank', label: '📦 เปิดคลังเก็บของ · Open storage' });
@@ -1780,7 +1902,7 @@ function talkNpc(p, npc, quiet = false) {
     else text = `เจ้าเดินมาครบทุกเส้นทางแล้ว ${pJob(p, 3)} ข้าไม่มีอะไรจะสอนเจ้าอีกแล้ว`;
     if (questState(p, 'adv2') === 'ready') text = 'You have beaten my Phantom. Now choose the path you will walk — เลือกสายอาชีพของคุณ:';
     else if (p.quests.adv2) opts.push({ k: 'trial', label: '⚔️ เริ่มการทดสอบ: สู้กับร่างเงาของ Kael · Begin the duel' });
-    if ((p.rb || 0) < REBIRTH.max) opts.push({ k: 'rb', label: `🌟 จุติ (ครั้งที่ ${(p.rb || 0) + 1}/${REBIRTH.max}) — ต้อง Lv ${rebirthLvl(p.rb)} · Rebirth` });
+    if ((p.rb || 0) < REBIRTH.max && p.lvl >= rebirthLvl(p.rb)) opts.push({ k: 'rb', label: `🌟 จุติ (ครั้งที่ ${(p.rb || 0) + 1}/${REBIRTH.max}) — ต้อง Lv ${rebirthLvl(p.rb)} · Rebirth` });
     if ((p.tier || 1) >= 2) opts.push({ k: 'sw', label: `🔁 เปลี่ยนสายเป็น ${jobName(p.job, p.tier, p.branch === 'b' ? 'a' : 'b')} (${BRANCH_COST} gold)` });
   }
   // with only a shop and nothing else to say, open the shop right away
@@ -1806,7 +1928,7 @@ function npcOption(p, nid, k) {
   if (!npc || typeof k !== 'string') return;
   if (k === 'shop' && npc.shop) return openShop(p, npc);
   if (k === 'guide' && does(npc, 'guide')) return send(p, { t: 'openGuide' });
-  if (k === 'shop2' && npc.shop2) return openShop(p, npc, true);
+  if (k.startsWith('bty:') && does(npc, 'bounty')) return bountyOpt(p, npc, k.slice(4));
   if (k === 'seal' && does(npc, 'travel')) {
     const opts = SEAL_SHOP.map(([id, n]) => ({ k: 'seal:' + id, label: `${ITEMS[id].icon} ${ITEMS[id].name} — 🔱 ×${n}` }));
     return send(p, { t: 'dialog', npc: npc.name, nid: npc.id, text: `คุณมี 🔱 Tyrant Seal ${countItem(p, 'tyrant_seal')} อัน (ได้จากการเคลียร์โถงทรราช)\n` + SEAL_SHOP.map(([id]) => `${ITEMS[id].icon} ${ITEMS[id].name}: ${ITEMS[id].desc}`).join('\n'), opts });
@@ -1855,7 +1977,6 @@ function npcOption(p, nid, k) {
   if (k === 'rb!' && does(npc, 'job')) return rebirth(p, npc);
   if (k === 'craft' && does(npc, 'craft')) { p.craftAt = npc.id; return send(p, { t: 'craft' }); }
   if (k === 'rune' && does(npc, 'rune')) return send(p, { t: 'runes' });
-  if (k === 'isle' && does(npc, 'isle')) { const m = getIsle(p.key); if (m) enterMap(p, m.id); return; }
   if (k === 'event' && does(npc, 'event')) {
     return send(p, { t: 'dialog', npc: npc.name, nid: npc.id, text: `คุณมี 🏮 Lantern Token ${countItem(p, 'event_token')} อัน`,
       opts: EVENTS[npc.fest || npc.event].exchange.map((e, i) => ({ k: 'ex:' + i, label: `${ITEMS[e.id].icon} ${ITEMS[e.id].name} ×${e.n} — ${e.cost} 🏮` })) });
@@ -2010,7 +2131,7 @@ function itemSource(p, item) {
   return mob ? { kill: mob[0] } : null;
 }
 function mapWith(test) {
-  const order = ['meadow', 'cave', 'depths', 'ruins', 'highlands', 'town'];
+  const order = ['meadow', 'cave', 'depths', 'ruins', 'highlands', 'cloudpass', 'town'];
   return order.find(test) || null;
 }
 // walk somewhere on another map, or return false when already there
@@ -2055,7 +2176,7 @@ function sendOnline(p) {
   })).sort((a, b) => b.me - a.me || b.rb - a.rb || b.l - a.l).slice(0, 200);
   send(p, { t: 'online', list, n: players.size });
 }
-const WORLD_ORDER = ['town', 'meadow', 'cave', 'depths', 'ruins', 'highlands', ...ZONES.flatMap((z) => [z.id, ...WINGS.filter((w) => w.parent === z.id).map((w) => w.id)])];
+const WORLD_ORDER = ['town', 'meadow', 'cave', 'depths', 'ruins', 'highlands', 'cloudpass', ...ZONES.flatMap((z) => [z.id, ...WINGS.filter((w) => w.parent === z.id).map((w) => w.id)])];
 function sendWorld(p) {
   const here = baseMap(p.map);
   const list = WORLD_ORDER.filter((id) => maps[id] || id === 'ruins').map((id) => {
@@ -2074,11 +2195,11 @@ function sendWorld(p) {
 }
 function startGo(p, dest, hunt) {
   if (p.dead || p.link || !WORLD_ORDER.includes(dest)) return;
-  if (baseMap(p.map) === dest) { if (hunt && !maps[p.map].safe) startHunt(p, '*'); else sysMsg(p, '🗺️ คุณอยู่ที่นี่แล้ว · You are already here.'); return; }
+  if (baseMap(p.map) === dest) { if (hunt && !maps[p.map].safe) startHunt(p, typeof hunt === 'string' ? hunt : '*'); else sysMsg(p, '🗺️ คุณอยู่ที่นี่แล้ว · You are already here.'); return; }
   const r = routeTo(p, dest);
   if (!r) return sysMsg(p, '🗺️ หาทางไปไม่เจอ · No way there.');
   if (r.blocked) return sysMsg(p, `🔒 ทางไปต้อง Lv ${r.blocked} · The way needs level ${r.blocked}.`);
-  p.auto = { q: null, go: dest, then: hunt ? 'hunt' : null, t: 0, wait: 0 };
+  p.auto = { q: null, go: dest, then: hunt ? (typeof hunt === 'string' ? 'hunt:' + hunt : 'hunt') : null, t: 0, wait: 0 };
   p.path = [];
   sysMsg(p, `🗺️ กำลังเดินไป ${dest === 'ruins' ? 'Sunken Ruins' : maps[dest].name}${hunt ? ' แล้วออโต้ล่ามอนต่อ' : ''} · แตะพื้นเพื่อหยุด`);
 }
@@ -2175,12 +2296,13 @@ function tickAuto(p, dt) {
     if (m && m.map === p.map) { autoSkill(p, m, s); return; }
   }
   if (a.hunt) return autoHuntHere(p, a);
+  if (a.npc) return autoNpc(p, a.npc, (npc) => { p.auto = null; talkNpc(p, npc); });
   if (a.go) {
     if (autoTravel(p, a.go)) return;
     const then = a.then;
     p.auto = null;
     sysMsg(p, `🗺️ ถึง ${maps[p.map].name} แล้ว · Arrived.`);
-    if (then === 'hunt' && !maps[p.map].safe) startHunt(p, '*');
+    if (then && then.startsWith('hunt') && !maps[p.map].safe) startHunt(p, then.slice(5) || '*');
     return;
   }
   if (!a.q) {
@@ -2212,7 +2334,6 @@ function tickAuto(p, dt) {
   }
   if (o.talk) return autoNpc(p, o.talk, (npc) => talkNpc(p, npc, true));
   if (o.kill) return autoHunt(p, o.kill);
-  if (o.visit === 'isle') return autoNpc(p, 'n1', (npc) => npcOption(p, npc.id, 'isle'));
   if (o.visit) { if (!autoTravel(p, o.visit)) { /* arriving completes it */ } return; }
   if (o.collect) {
     const src = itemSource(p, o.collect);
@@ -2306,7 +2427,6 @@ function finishGather(p) {
     const node = NODES[map.obj[g.y][g.x]];
     got = rollDrops(p, node.drops);
     gainLife(p, node.skill, node.exp);
-    mission(p, 'gather');
     (map.dep ||= new Map()).set(key, clock() + node.respawn);
     toMap(p.map, { t: 'dep', list: [...map.dep.keys()] });
   } else if (g.kind === 'fish') {
@@ -2341,46 +2461,6 @@ setInterval(() => {
     }
   }
 }, 1000);
-
-// ---------------------------------------------------------------- Sky Isle housing
-function placeOnIsle(p, i, x, y) {
-  const map = maps[p.map];
-  const slot = p.inv[i], it = slot && ITEMS[slot.id];
-  if (!map?.isle || map.owner !== p.key || !it) return;
-  x = Math.floor(Number(x)); y = Math.floor(Number(y));
-  if (!(y >= 0 && y < map.h && x >= 0 && x < map.w)) return;
-  const g = map.ground[y][x];
-  if (map.obj[y][x] !== O.NONE || g === G.VOID || g === G.WATER) return sysMsg(p, 'วางตรงนั้นไม่ได้');
-  if (map.portals.some((o) => o.x === x && o.y === y)) return sysMsg(p, 'อย่าวางขวางท่าเรือ');
-  if (it.type === 'seed') {
-    if (g !== G.SOIL) return sysMsg(p, 'เมล็ดพันธุ์ต้องปลูกในแปลงดิน');
-    takeFromSlot(p, i);
-    map.obj[y][x] = O.SPROUT;
-    map.isleData.plots.push({ x, y, until: Date.now() + 5 * 60 * 1000 });
-  } else if (it.type === 'furn') {
-    if (g === G.SOIL) return sysMsg(p, 'แปลงดินเอาไว้ปลูกเมล็ดพันธุ์');
-    if (map.isleData.furn.length >= 40) return sysMsg(p, 'เกาะของคุณมีเฟอร์นิเจอร์เต็มแล้ว');
-    if (it.obj !== O.RUG && [...players.values()].some((o) => o.map === map.id && Math.floor(o.x) === x && Math.floor(o.y) === y)) return sysMsg(p, 'มีคนยืนอยู่ตรงนั้น');
-    takeFromSlot(p, i);
-    map.obj[y][x] = it.obj;
-    map.isleData.furn.push({ o: it.obj, x, y });
-  } else return;
-  toMap(map.id, { t: 'tile', x, y, o: map.obj[y][x] });
-  markSave(p);
-}
-function pickupOnIsle(p, x, y) {
-  const map = maps[p.map];
-  if (!map?.isle || map.owner !== p.key) return;
-  x = Math.floor(Number(x)); y = Math.floor(Number(y));
-  const o = map.obj[y]?.[x];
-  const id = Object.keys(ITEMS).find((k) => ITEMS[k].type === 'furn' && ITEMS[k].obj === o);
-  if (!id) return;
-  if (!addItem(p, id, 1, 0, null)) return sysMsg(p, 'กระเป๋าเต็ม');
-  map.obj[y][x] = O.NONE;
-  map.isleData.furn = map.isleData.furn.filter((f) => !(f.x === x && f.y === y));
-  toMap(map.id, { t: 'tile', x, y, o: 0 });
-  markSave(p);
-}
 
 // ---------------------------------------------------------------- Shop Puppet vendors
 function vendorSpotError(p) {
@@ -2564,7 +2644,6 @@ function endDuel(p, winner, why) {
   const o = p.duel && players.get(p.duel.with);
   for (const x of [p, o]) {
     if (!x || !x.duel) continue;
-    if (winner) mission(x, 'duel');
     x.duel = null;
     if (x.target && x.target[0] === 'p') x.target = null;
     send(x, { t: 'duel', end: true, win: winner ? winner.name : null, why });
@@ -2758,18 +2837,10 @@ function command(p, text) {
     }
     case 'guild': return guildCommand(p, args);
     case 'leave': return leaveParty(p);
-    case 'isle': {
-      const name = args[0] ? String(args[0]).toLowerCase() : p.key;
-      if (maps[p.map].instance || p.dead || p.link) return sysMsg(p, 'บินจากตรงนี้ไม่ได้');
-      if (p.map !== 'town' && !maps[p.map].isle) return sysMsg(p, 'เรือเหาะออกจาก Brightwell Village');
-      const m = getIsle(name);
-      if (!m) return sysMsg(p, 'ไม่มี Sky Isle นี้');
-      return enterMap(p, m.id);
-    }
     case 'undoll': if (p.doll) { p.doll = null; clampVitals(p); sysMsg(p, 'คืนร่างเดิมแล้ว'); } return;
     case 'unlink': if (p.link) breakLink(p, 'คุณยกเลิก Soul Link แล้ว'); else if (p.linkedBy) breakLink(players.get(p.linkedBy), 'ร่างที่คุณสิงยกเลิก Soul Link แล้ว'); return;
     case 'help':
-      return sysMsg(p, 'คำสั่ง: /p แชทปาร์ตี้ · /g แชทกิลด์ · /w ชื่อ ข้อความ (กระซิบ) · /guild create|leave|info · /leave ออกปาร์ตี้ · /isle [ชื่อ] · /undoll คืนร่าง · /unlink เลิก Soul Link');
+      return sysMsg(p, 'คำสั่ง: /p แชทปาร์ตี้ · /g แชทกิลด์ · /w ชื่อ ข้อความ (กระซิบ) · /guild create|leave|info · /leave ออกปาร์ตี้ · /undoll คืนร่าง · /unlink เลิก Soul Link');
   }
   if (!isGm(p)) return sysMsg(p, 'ไม่รู้จักคำสั่งนี้ ลองพิมพ์ /help');
   return gmCommand(p, cmd.toLowerCase(), args, rest);
@@ -2955,6 +3026,15 @@ function gmCommand(p, cmd, args, rest) {
     case 'gold': addGold(p, Math.round(Number(args[0]) || 0), 'gm'); markSave(p); return;
     case 'dia': addDia(p, Math.round(Number(args[0]) || 0), 'gm'); return;
     case 'pity': p.pity = Math.max(0, Math.round(Number(args[0]) || 0)); return;
+    case 'astral': { // /astral id [stars] : call one Astral Kin to your side (testing)
+      const id = args[0], def = RARE_KINS[id];
+      if (!def) return sysMsg(p, 'ไม่มี Astral Kin นี้');
+      const st = cleanStar(args[1]);
+      if (p.kin) p.kins.push(boxed(p.kin));
+      const bi = p.kins.findIndex((k) => k.type === id); if (bi >= 0) p.kins.splice(bi, 1);
+      p.kin = { ...newKin(id, p), st, map: p.map }; delete p.buffs.kin;
+      p.kDirty = true; p.cpT = undefined; markSave(p); return;
+    }
     case 'level': {
       const l = Math.max(1, Math.min(200, Number(args[0]) || 1));
       p.lvl = l; p.exp = 0; const s = stats(p); p.hp = s.maxHp; p.mp = s.maxMp; p.qDirty = true; markSave(p); diaMilestones(p);
@@ -2965,6 +3045,11 @@ function gmCommand(p, cmd, args, rest) {
     case 'worldboss': if (!wb.mob) spawnWorldBoss(); return;
     case 'lucky': p.lucky = !p.lucky; return sysMsg(p, `จับ Kin ติดแน่นอน: ${p.lucky ? 'เปิด' : 'ปิด'}`); // every Seal Crystal succeeds
     case 'mission': for (const e of missionsFor(p).list) e.c = MISSIONS[e.id].n; p.qDirty = true; return;
+    case 'bounty': { // GM test: finish the current hunting job, or /bounty N sets how many were done today
+      const b = bountyState(p);
+      if (args[0] !== undefined) b.done = Math.max(0, Math.min(BOUNTY.perDay, Math.floor(Number(args[0])) || 0)); else if (b.cur) b.cur.c = BOUNTY.n;
+      p.qDirty = true; return;
+    }
     case 'wave': { if (maps[p.map]?.dg) for (const m of [...mobs.values()]) if (m.map === p.map) killMob(p, m); return; } // clear the current dungeon wave
     case 'slay': { const m = mobs.get(p.target); if (m) m.hp = 1; return; } // leave the target at 1 HP
     case 'quest': { // /quest id : mark a quest (and what leads to it) as done
@@ -3003,11 +3088,16 @@ function gmCommand(p, cmd, args, rest) {
       sysMsg(o, 'คุณถูก GM ปิดแชท'); return sysMsg(p, `ปิดแชท ${o.name} แล้ว`);
     }
     case 'unmute': { const o = target(); if (o) { o.muteUntil = 0; markSave(o); } return; }
+    case 'clear': { // remove the monsters GMs spawned on this map
+      let n = 0;
+      for (const m of [...mobs.values()]) if (m.map === p.map && m.sp.gm) { mobs.delete(m.id); fx(m.map, { k: 'die', id: m.id }); n++; }
+      return sysMsg(p, `ลบมอนสเตอร์ที่เรียกมา ${n} ตัว`);
+    }
     case 'spawn': {
       const type = args[0];
       if (!MOBS[type]) return sysMsg(p, 'ไม่รู้จักมอนสเตอร์นี้');
       const n = Math.max(1, Math.min(10, Number(args[1]) || 1));
-      for (let i = 0; i < n; i++) spawnMob(maps[p.map], { type, count: 1, area: [p.x - 2, p.y - 2, 4, 4], noRespawn: true, shiny: args[2] === 'shiny' });
+      for (let i = 0; i < n; i++) spawnMob(maps[p.map], { type, count: 1, area: [p.x - 2, p.y - 2, 4, 4], noRespawn: true, gm: true, shiny: args[2] === 'shiny' });
       return;
     }
     case 'event': {
@@ -3017,7 +3107,7 @@ function gmCommand(p, cmd, args, rest) {
     case 'logs': return send(p, { t: 'chat', sys: true, text: JSON.stringify(audit.query({ kind: args[0] || 'trade', limit: 5 }).map((r) => ({ kind: r.kind, actor: r.actor, data: r.data }))) });
     case 'who': return sysMsg(p, [...players.values()].map((o) => `${o.name}(${o.map})`).join(', '));
   }
-  sysMsg(p, 'GM: /show · /hide (ผู้เล่นมองเห็น/ไม่เห็นคุณ) · /give id n · /gold n · /level n · /tier n · /heal · /god · /tp map [x y] · /summon name · /announce text · /kick name · /ban name hours · /unban name · /mute name min · /unmute name · /spawn mob n · /event name on|off|auto · /logs kind · /who');
+  sysMsg(p, 'GM: /show · /hide (ผู้เล่นมองเห็น/ไม่เห็นคุณ) · /give id n · /gold n · /level n · /tier n · /heal · /god · /tp map [x y] · /summon name · /announce text · /kick name · /ban name hours · /unban name · /mute name min · /unmute name · /spawn mob n · /clear (ลบมอนที่เรียกมา) · /astral kin [ดาว] · /event name on|off|auto · /logs kind · /who');
 }
 
 // ---------------------------------------------------------------- message handling
@@ -3125,14 +3215,17 @@ function handle(conn, msg) {
       else if (msg.q === null || msg.q === false) autoStop(p, p.auto?.hunt ? '🎯 ปิดล่าอัตโนมัติ' : '🧭 ปิดทำเควสอัตโนมัติ');
       else startAuto(p, typeof msg.q === 'string' ? msg.q : null);
       break;
+    case 'bounty': // from the quest window: walk to Huntmaster Rook, or to where the job's monster lives
+      if (p.dead || p.link) break;
+      if (msg.a === 'go') bountyOpt(p, null, 'go');
+      else if (msg.a === 'npc') { p.auto = { q: null, npc: 'n10', t: 0, wait: 0 }; p.path = []; }
+      break;
     case 'enhance': enhance(p, msg); break;
     case 'look': {
       const lk = cleanLook(msg.look);
       if (lk) { p.look = lk; markSave(p); sysMsg(p, '👗 บันทึกลุคใหม่แล้ว!'); }
       break;
     }
-    case 'place': if (!p.trade) placeOnIsle(p, idx(msg.i), msg.x, msg.y); break;
-    case 'pickup': pickupOnIsle(p, msg.x, msg.y); break;
     case 'bagup': bagUp(p); break;
     case 'sellJunk': if (!p.trade) sellJunk(p, !!msg.dry); break;
     case 'autoSell': setAutoSell(p, msg); break;
@@ -3249,15 +3342,10 @@ function handle(conn, msg) {
     case 'inspect': {
       const o = players.get(msg.id);
       if (!o || o.map !== p.map) return;
-      send(p, { t: 'inspect', id: o.id, n: o.name, l: o.lvl, race: o.race, job: o.job, tier: o.tier, jobName: pJob(o), guild: o.guild, eq: o.eq, eqp: o.eqp, cp: cpOf(o), isle: !maps[o.map].instance });
+      send(p, { t: 'inspect', id: o.id, n: o.name, l: o.lvl, race: o.race, job: o.job, tier: o.tier, jobName: pJob(o), guild: o.guild, eq: o.eq, eqp: o.eqp, cp: cpOf(o) });
       break;
     }
     case 'guild': guildCommand(p, [msg.a]); break;
-    case 'visit': { // visit another player's Sky Isle
-      const o = players.get(msg.id);
-      if (o) command(p, '/isle ' + o.key);
-      break;
-    }
     // vendors
     case 'vcreate': createVendor(p, msg); break;
     case 'vopen': if (typeof msg.owner === 'string') vendorView(p, msg.owner); break;
@@ -3280,7 +3368,8 @@ const LOGIN_FAILS_DEVICE = 30, LOGIN_FAILS_ACCOUNT = 50;
 // behind Render / Cloudflare the socket address is the proxy: take the address the proxy reports
 const clientIp = (req) => String(req.headers['cf-connecting-ip'] || String(req.headers['x-forwarded-for'] || '').split(',')[0] || req.socket.remoteAddress || '').trim();
 const NAME_RE = /^[\p{L}\p{M}\p{N}_]{3,14}$/u;
-const dayStr = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+// the game's day is Thai time (UTC+7): daily rewards, missions and hunting jobs start over at midnight in Thailand
+const dayStr = (d) => { const t = new Date(d.getTime() + 7 * 3600 * 1000); return `${t.getUTCFullYear()}-${String(t.getUTCMonth() + 1).padStart(2, '0')}-${String(t.getUTCDate()).padStart(2, '0')}`; };
 const fixId = (id) => (id && ITEM_ALIASES[id]) || id;
 
 // ---- Sign in with Google: the page gets an ID token from Google; we ask Google whether it is real,
@@ -3410,6 +3499,7 @@ function login(conn, msg, gsub = null) {
   };
   for (const id of Object.keys(p.quests)) if (!QUESTS[id]) delete p.quests[id];
   p.inv.cap = bagCap(p);
+  p.bty = x.bty && typeof x.bty === 'object' ? { day: String(x.bty.day || ''), done: Math.max(0, Math.floor(x.bty.done) || 0), cur: x.bty.cur && MOBS[x.bty.cur.type] ? { type: x.bty.cur.type, c: Math.max(0, Math.min(BOUNTY.n, Math.floor(x.bty.cur.c) || 0)) } : null } : null;
   if (BASE_EXP !== 1) setTimeout(() => { if (players.has(p.id)) sysMsg(p, `🎉 Open Beta: EXP ×${BASE_EXP} ตลอดช่วงเบต้า!`); }, 2500);
   p.rb = Math.max(0, Math.min(REBIRTH.max, Math.floor(x.rb) || 0)); p.peak = Math.max(0, Math.floor(x.peak) || 0);
   p.autoCfg = autoCfgOf(x.autoCfg);
@@ -3428,7 +3518,18 @@ function login(conn, msg, gsub = null) {
     if (p.tier < 2) { if (!p.qdone.includes('adv2_1')) p.qdone.push('adv2_1'); p.quests.adv2_2 = { c: 0 }; }
   }
   if (p.guild && !db.getGuild(p.guild)) p.guild = null;
-  if (maps['isle:' + key]) p.isle = maps['isle:' + key].isleData; // someone is visiting the isle right now
+  // Sky Isle was taken out of the game: furniture and seeds (bag, storage, placed on the isle) turn into the gold they cost
+  {
+    const worth = (id) => { const it = ITEMS[id]; return it && (it.type === 'furn' || it.type === 'seed') ? (it.price || it.sell || 0) : -1; };
+    let refund = 0, n = 0;
+    for (const list of [p.inv, p.bank]) for (let i = list.length - 1; i >= 0; i--) { const v = worth(list[i].id); if (v >= 0) { refund += v * list[i].n; n += list[i].n; list.splice(i, 1); } }
+    for (const f of Array.isArray(x.isle?.furn) ? x.isle.furn : []) { const id = Object.keys(ITEMS).find((k) => ITEMS[k].type === 'furn' && ITEMS[k].obj === f.o); if (id) { refund += worth(id); n++; } }
+    p.isle = { furn: [], plots: [] };
+    if (n) {
+      addGold(p, refund, 'isle_refund');
+      setTimeout(() => { if (players.has(p.id)) sysMsg(p, `🏝️ ปิดระบบ Sky Isle แล้ว: เฟอร์นิเจอร์และเมล็ดพันธุ์ ${n} ชิ้นแลกคืนเป็น 💰 ${refund} gold`); }, 3000);
+    }
+  }
   const s = stats(p);
   p.hp = c.hp > 0 ? Math.min(s.maxHp, c.hp) : s.maxHp;
   p.mp = Math.min(s.maxMp, c.mp ?? s.maxMp);
@@ -3649,7 +3750,8 @@ function tickKin(p, dt) {
   if (def.spell) {
     k.spCd = Math.max(0, (k.spCd ?? 3) - dt);
     const sp = def.spell, fighting = p.target || p.combatT > 0;
-    const want = sp.mod ? fighting : sp.heal ? p.hp < s.maxHp * 0.7 : p.mp < s.maxMp * 0.6;
+    const near = (r) => [...mobs.values()].some((mo) => mo.map === p.map && mo.hp > 0 && dist(mo, p) <= r);
+    const want = sp.stop || sp.nuke ? fighting && near((sp.stop || sp.nuke).radius) : sp.mod ? fighting : sp.heal ? p.hp < s.maxHp * 0.7 : p.mp < s.maxMp * 0.6;
     if (k.spCd <= 0 && want) kinSpell(p, k, def, s);
   }
   // healer Kin: passive heal and Bloom skill when the owner drops below the AI threshold
@@ -3840,6 +3942,7 @@ function tickMob(m, dt) {
     }
     m.target = o.id; m.hx = m.x; m.hy = m.y;
   }
+  if (m.frozenUntil > t) return; // UR Chrono Wyrm's Time Stop
   const speedMul = m.slowUntil > t ? m.slow : 1;
   m.cd = Math.max(0, m.cd - dt);
   let p = m.target ? players.get(m.target) : null;
@@ -3947,7 +4050,7 @@ function tickInner() {
       cp: cpOf(p),
     }))).filter(Boolean);
     const snapM = (mobsByMap[mapId] || []).map((m) => ({
-      id: m.id, k: m.type, ...(m.def ? { l: m.def.lvl } : {}), x: r1(m.x), y: r1(m.y), d: m.dir || 1, hp: m.hp, mh: m.maxHp, sl: m.slowUntil > t ? 1 : 0,
+      id: m.id, k: m.type, ...(m.def ? { l: m.def.lvl } : {}), x: r1(m.x), y: r1(m.y), d: m.dir || 1, hp: m.hp, mh: m.maxHp, sl: m.slowUntil > t || m.frozenUntil > t ? 1 : 0, ...(m.frozenUntil > t ? { fz: 1 } : {}),
       ...(m.sh ? { sh: 1 } : {}), ...(m.owner ? { ow: m.owner } : {}),
     }));
     const base = { t: 's', ts: now, p: snapP, m: snapM, fx: fxByMap[mapId] || [] };
@@ -3966,7 +4069,7 @@ function tickInner() {
         ...(seesAll(p) ? base : basePub),
         me: {
           hp: p.hp, mh: s.maxHp, mp: p.mp, mm: s.maxMp, lvl: p.lvl, exp: p.exp, need: expToNext(p.lvl), gold: p.gold, tier: p.tier,
-          rb: p.rb || 0, ac: p.autoCfg, elv: effLvl(p), soul: p.soul || {}, sof: soulFree(p), rbn: rebirthLvl(p.rb), cu: catchUp(p), stp: p.stp, sfree: statFree(p), sk: p.sk, spf: spFree(p), spu: spSpent(p), spt: spTotal(p), crit: Math.round(s.crit * 100), aspd: r1(s.aspd * BASIC_SPEED), tg: p.target, auto: p.auto ? (p.auto.hunt ? 'hunt:' + p.auto.hunt : p.auto.go ? 'go:' + p.auto.go : p.auto.q || 'train') : null, look: p.look, cds: p.skillCds.map(r1), pcd: r1(p.potCd), dead: p.dead ? 1 : 0, atk: s.atk, def: s.def, buffs,
+          rb: p.rb || 0, ac: p.autoCfg, elv: effLvl(p), soul: p.soul || {}, sof: soulFree(p), rbn: rebirthLvl(p.rb), cu: catchUp(p), stp: p.stp, sfree: statFree(p), sk: p.sk, spf: spFree(p), spu: spSpent(p), spt: spTotal(p), crit: Math.round(s.crit * 100), aspd: r1(s.aspd * BASIC_SPEED), tg: p.target, auto: p.auto ? (p.auto.hunt ? 'hunt:' + p.auto.hunt : p.auto.go ? 'go:' + p.auto.go : p.auto.npc ? 'npc:' + p.auto.npc : p.auto.q || 'train') : null, look: p.look, cds: p.skillCds.map(r1), pcd: r1(p.potCd), dead: p.dead ? 1 : 0, atk: s.atk, def: s.def, buffs,
           kin: p.kin ? { type: p.kin.type, lvl: p.kin.lvl, exp: p.kin.exp, need: kinExpToNext(p.kin.lvl), out: p.kin.out, evo: p.kin.evo, ai: p.kin.ai, sh: p.kin.sh ? 1 : 0, ...(p.kin.st ? { st: p.kin.st } : {}), ...(p.kin.sup ? { sup: 1 } : {}) } : null, sart: p.sart || null,
           el: playerEl(p), dia: p.dia || 0, cp: cpOf(p), cpl: liveCp(p),
           life: p.life, guild: p.guild, link: p.link ? players.get(p.link)?.name : null, linked: p.linkedBy ? players.get(p.linkedBy)?.name : null,

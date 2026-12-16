@@ -24,7 +24,7 @@ const MAPS = buildMaps();
 
 // [map, player level]; a map listed twice runs in separate rounds so bots never share it
 export const CASES = [
-  ['meadow', 3], ['meadow', 7], ['cave', 11], ['depths', 15], ['highlands', 30], ['highlands', 36], ['highlands', 40],
+  ['meadow', 3], ['meadow', 7], ['cave', 11], ['depths', 15], ['highlands', 30], ['highlands', 36], ['cloudpass', 40], ['cloudpass', 44],
   ['ember', 45], ['ember', 50], ['frost', 60], ['gloom', 70], ['storm', 80], ['abyss', 90], ['astral', 100],
   ['void', 115], ['inferno', 135], ['glacier', 155], ['elder', 175], ['eternity', 192],
 ];

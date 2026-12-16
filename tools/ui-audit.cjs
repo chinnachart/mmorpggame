@@ -138,6 +138,19 @@ function audit(scope) {
     await rec('shop-buy');
     for (const t of ['tabSell', 'tabEnh']) { if (await p.isVisible('#' + t)) { await click('#' + t); await rec('shop-' + t); } }
     await p.keyboard.press('Escape'); await p.evaluate(() => window.__dbg?.closeAll?.());
+    // crafting (Smith Garo), storage (Keeper Nori), a dungeon: the list, the rank choice and the inside
+    const npcOpt = async (npc, k, label, ms = 700) => { await p.evaluate(([npc, k]) => window.__dbg.send({ t: 'opt', npc, k }), [npc, k]); await p.waitForTimeout(ms); if (label) await rec(label); };
+    const talkTo = async (npc) => { await p.evaluate((npc) => window.__dbg.send({ t: 'npc', id: npc }), npc); await p.waitForTimeout(600); };
+    await talkTo('n3'); await npcOpt('n3', 'craft', 'craft');
+    await p.keyboard.press('Escape'); await p.evaluate(() => window.__dbg?.closeAll?.());
+    await gm('/tp town 12.5 17.5'); await p.waitForTimeout(400);
+    await talkTo('n8'); await npcOpt('n8', 'bank', 'storage');
+    await p.keyboard.press('Escape'); await p.evaluate(() => window.__dbg?.closeAll?.());
+    await gm('/tp town 12.5 14.5'); await p.waitForTimeout(400);
+    await talkTo('n1'); await npcOpt('n1', 'dg', 'dungeon-list'); await npcOpt('n1', 'dg:rune', 'dungeon-rank');
+    await npcOpt('n1', 'dg:rune:0', null, 3000); await rec('dungeon-inside');
+    await gm('/tp town 12.5 14.5'); await p.waitForTimeout(800);
+    await p.keyboard.press('Escape'); await p.evaluate(() => window.__dbg?.closeAll?.());
     // a story scene, the death box
     await gm('/scene prologue'); await p.waitForTimeout(900); await rec('scene');
     await p.keyboard.press('Escape'); await p.waitForTimeout(400);

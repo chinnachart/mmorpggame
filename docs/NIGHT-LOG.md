@@ -110,3 +110,13 @@ Added (usability, from last round's bot finding that a DEX Archer hits very weak
 - Fighters (Swordsman, Archer) whose DEX is above STR (10+ points) see a warning: STR is what makes them hit harder; DEX only adds crit.
 - Checked on iPhone SE and Galaxy S9+ against a local server: Archer 67 points → STR 31, AGI 20, VIT 10, DEX 6; Mage 87 points → INT 53, DEX 17, VIT 17. The server got exactly those numbers. Screens: docs/screens/ui-stat-suggest.jpg.
 Tests: smoke 986/986, story 230/230, phone UI audit 0 problems on 5 devices (only the 2 known sticky "ปิด" cases; the character window with the new box was checked on all 5).
+
+## 04:20 round — crafting on narrow phones, Glimmer Hollow, more audit screens
+
+Live site: build f215dd695439, no errors, CPU 2%. `test` logs in on iPhone portrait, landscape and desktop with no page errors.
+
+UI audit now also opens: Smith Garo's crafting window, Keeper Nori's storage, the dungeon list, the dungeon rank choice, and the inside of a Rune Sanctum.
+
+Fixed:
+- **Crafting window on 320 px phones:** the "คราฟต์" and "×5" buttons took half the row, so recipe names broke mid-word ("ต้องการครา / ฟต์"). On narrow phones the buttons now drop under the recipe, and the name and materials keep the full width.
+- **Glimmer Hollow (Lv 14–16) was the next-hardest zone:** even in the Lv 10 crystal gear from the shop, a Lv 15 player died 0–4 times in 90 s and drank 15–21 potions a minute (Starfall Highlands: no deaths). Small step: Geode Brute base ATK 54 → 48 (−11%). Re-measured: deaths 1/2/1/0 (Swordsman/Archer/Mage/Cleric) instead of 2/4/1/0. Potion use is still high; worth watching. `docs/monsters.xlsx` regenerated.
