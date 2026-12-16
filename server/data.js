@@ -415,7 +415,7 @@ export const MOBS = {
     drops: [['jelly_gel', 1], ['@w:iron', 0.6], ['@w:wood', 0.5], ['lucky_charm', 0.3], ['jelly_doll', 0.15], ['hp_potion', 1]] },
   lantern_wisp: { name: 'Lantern Wisp', el: 'fire', lvl: 5, hp: 60, atk: 8, def: 1, exp: 15, gold: [2, 6], speed: 1.6, aggro: false, aspd: 1.6, range: 1.2,
     drops: [['event_token', 1]] },
-  duskwing:  { name: 'Duskwing', el: 'dark',  lvl: 10, hp: 170, atk: 26, def: 6,  exp: 60,  gold: [14, 26], speed: 2.6, aggro: true,  aspd: 1.1, range: 1.3, flying: true,
+  duskwing:  { name: 'Duskwing', el: 'dark',  lvl: 10, hp: 170, atk: 23, def: 6,  exp: 60,  gold: [14, 26], speed: 2.6, aggro: true,  aspd: 1.3, range: 1.3, flying: true,
     drops: [['bat_wing', 0.45], ['mp_potion', 0.12], ['bat_doll', 0.003], ['@w:iron', 0.02]] },
   pebblor:   { name: 'Pebblor', el: 'light',   lvl: 12, hp: 320, atk: 32, def: 14, exp: 95,  gold: [20, 35], speed: 1.1, aggro: false, aspd: 1.8, range: 1.4,
     drops: [['crystal_shard', 0.5], ['silver_ore', 0.15], ['@w:crystal', 0.03]] },

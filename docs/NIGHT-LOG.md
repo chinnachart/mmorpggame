@@ -56,3 +56,46 @@ Fixed:
 Audit result: 5 devices (iPhone SE, iPhone 13, Galaxy S9+, two landscape sizes) — 0 problems, except the two known cases where the dialog's fixed "ปิด" button sits over scrolled content.
 Story run: 230/230 passed. Full smoke: 986/986 passed.
 Screens: docs/screens/ui-phone-0120.jpg (320 px phone: gacha ×10, duel, party, trade, Kin panel, character select).
+
+## 02:20 round (started 03:03) — balance check with bots
+
+Live site: build 194e4cdb9646, no errors, CPU 2%, ping 56 ms. Logged in as `test` on iPhone portrait, iPhone landscape and desktop: no page errors.
+
+New tool: `tools/balance-run.mjs` (`node tools/balance-run.mjs <seconds> <gearLag>`). Each job gets its own test server. Bots use the game's own auto-hunt (skills and potions) in 19 field zones from Lv 3 to Lv 192, with stat points spent along the job's main stats. It reports kills per minute, deaths and potions per minute.
+
+Results, 60 s per zone, gear matching the player's level (k = kills/min, d = deaths, p = potions/min):
+
+```
+zone        Lv   swordsman           archer              mage                cleric              
+meadow      3    17k 1d 7p           24k 0d 5p           22k 0d 0p           12k 0d 0p           
+meadow      7    30k 0d 6p           35k 0d 2p           30k 0d 1p           23k 0d -2p          
+cave        11   18k 0d 12p          23k 0d 14p          24k 0d 8p           15k 1d 6p           
+depths      15   13k 0d 12p          16k 0d 14p          18k 0d 9p           10k 0d -2p          
+highlands   30   15k 0d 10p          18k 0d 9p           26k 0d 1p           17k 0d 0p           
+highlands   36   19k 0d 1p           22k 0d 3p           31k 0d 1p           19k 0d 0p           
+highlands   40   24k 0d 0p           28k 0d 2p           23k 1d 3p           26k 0d -3p          
+ember       45   10k 0d 5p           8k 0d 9p            20k 0d 2p           8k 0d 1p            
+ember       50   12k 0d 2p           11k 0d 4p           21k 0d -2p          10k 0d -1p          
+frost       60   11k 0d -1p          13k 0d 4p           21k 0d -1p          10k 0d -4p          
+gloom       70   8k 0d 1p            9k 0d 7p            20k 0d -1p          9k 0d -1p           
+storm       80   10k 0d 6p           10k 0d 13p          22k 0d 4p           10k 0d 1p           
+abyss       90   7k 0d 6p            7k 0d 16p           20k 0d 3p           8k 0d -1p           
+astral      100  8k 0d 5p            9k 0d 12p           20k 0d -1p          9k 0d 0p            
+void        115  4k 0d 2p            4k 0d 5p            16k 0d 6p           6k 0d 0p            
+inferno     135  5k 0d 2p            5k 0d 5p            22k 0d 3p           8k 0d 0p            
+glacier     155  4k 0d 4p            4k 0d 12p           18k 0d 3p           7k 0d 0p            
+elder       175  4k 0d 6p            5k 0d 12p           20k 1d -1p          7k 0d 0p            
+eternity    192  6k 0d 9p            6k 0d 14p           22k 0d 1p           10k 0d -1p          
+(k = kills per minute, d = deaths in the run, p = potions per minute)
+```
+
+What it showed:
+- **Crystal Cavern (Lv 10–12) was the one zone that was far too hard.** A Lv 11 player in Lv 5 shop gear died 3–8 times a minute (12–14 times in starter gear), while every other zone had almost no deaths. The cause was the Duskwing: 11 flying monsters that attack on sight and hit almost twice as hard as anything in the meadow. **Fix:** Duskwing base ATK 26 → 23, attack every 1.1 s → 1.3 s (about 25% less damage per second). Re-measured over 90 s: Swordsman and Cleric 0 deaths, Archer 4, Mage 2 (before: 3/8/3/6 in 60 s).
+- No other zone stands out as too hard or too easy with level-matched gear.
+- **Mage kills 2–4× faster than the other jobs from Lv 45 up** (about 20/min, against 4–13/min), because its area spells hit whole packs. I did not change this: it is a job balance change, so it is the owner's call.
+- Archers must put points in STR (like every fighter); DEX only adds crit. The stat panel already says so. A bot with a DEX archer build killed only 1–2/min at Lv 155+.
+- Glimmer Hollow (Lv 14–16) is hard in Lv 5 gear (Mage 7 deaths in 90 s), but fine in the Lv 10 crystal gear the shop sells. Left as is; worth another look.
+
+Tests: smoke 986/986, story 230/230, phone UI audit 0 problems on 5 devices (only the 2 known sticky "ปิด" cases).
+
+Also fixed: `tools/dump-monsters.mjs` wrote monster HP and ATK already doubled by the ×2 monster power into `docs/monsters.xlsx`. Editing that sheet and importing it would have made monsters 4× as strong. The sheet now holds base values again (regenerated).
