@@ -899,16 +899,28 @@ const RENDER = {
       ['str', 'STR', 'พลังโจมตี +1%'], ['agi', 'AGI', 'ตีเร็วขึ้น +1.5% · เดินเร็วขึ้นเล็กน้อย'], ['vit', 'VIT', 'HP +1.5% · DEF +0.5%'],
       ['int', 'INT', 'MP +2% · สกิล/ฮีลแรงขึ้น +1%'], ['dex', 'DEX', 'โอกาสคริติคอล +0.4%'],
     ];
-    body.append(el('h4', { textContent: `💪 Status — เหลือ ${me.sfree} แต้ม (ได้ 3 แต้มต่อเลเวล)` }));
+    // points are placed here first and only spent when the player confirms: nothing is sent (or waited for) per tap
+    const pend = (S.statPend ||= {});
+    const pendN = Object.values(pend).reduce((x, y) => x + y, 0), left = Math.max(0, me.sfree - pendN);
+    body.append(el('h4', { textContent: `💪 Status — เหลือ ${left} แต้ม${pendN ? ` (เลือกไว้ ${pendN} รอยืนยัน)` : ''} · ได้ 3 แต้มต่อเลเวล` }));
     const box = el('div', { class: 'stats' });
     for (const [k, label, desc] of STATS) {
-      const plus = (n) => el('button', { class: 'plus', textContent: n === 1 ? '+1' : '+5', disabled: me.sfree < 1,
-        onclick: () => { S.send({ t: 'stat', k, n }); setTimeout(() => openWin('char'), 250); } });
-      box.append(el('div', { class: 'srow' }, el('b', { textContent: label }), el('span', { class: 'sval', textContent: me.stp[k] }),
-        el('small', { textContent: desc }), plus(1), plus(5)));
+      const step = (n, text, cls) => el('button', { class: cls, textContent: text, disabled: n > 0 ? left < 1 : !pend[k],
+        onclick: () => { pend[k] = Math.max(0, (pend[k] || 0) + (n > 0 ? Math.min(n, left) : n)); if (!pend[k]) delete pend[k]; renderWin(); } });
+      box.append(el('div', { class: 'srow' }, el('b', { textContent: label }),
+        el('span', { class: 'sval' }, String(me.stp[k]), pend[k] ? el('i', { class: 'spend', textContent: ` +${pend[k]}` }) : ''),
+        el('small', { textContent: desc }), step(-1, '−', 'plus minus'), step(1, '+1', 'plus'), step(5, '+5', 'plus')));
     }
-    body.append(box, el('p', { class: 'muted', textContent: `คริติคอล ${me.crit}% · ตีธรรมดาทุก ${me.aspd} วินาที` }),
-      btn(me.lvl >= 10 ? '↺ รีเซ็ตแต้ม (200 ทอง)' : '↺ รีเซ็ตแต้ม (ฟรีจนถึง Lv 10)', () => { S.send({ t: 'stat', reset: true }); setTimeout(() => openWin('char'), 250); }));
+    body.append(box);
+    if (pendN) body.append(el('div', { class: 'btns sconfirm' },
+      el('button', { class: 'ok', textContent: `✅ ยืนยันอัป ${pendN} แต้ม`, onclick: () => {
+        const cur = S.me; // the newest state: updates keep arriving while the window is open
+        for (const [k, n] of Object.entries(pend)) { S.send({ t: 'stat', k, n }); cur.stp[k] = (cur.stp[k] || 0) + n; } // shown at once; the server's next update confirms it
+        cur.sfree = Math.max(0, cur.sfree - pendN); S.statPend = {}; renderWin();
+      } }),
+      btn('ยกเลิก', () => { S.statPend = {}; renderWin(); })));
+    body.append(el('p', { class: 'muted', textContent: `คริติคอล ${me.crit}% · ตีธรรมดาทุก ${me.aspd} วินาที` }),
+      btn(me.lvl >= 10 ? '↺ รีเซ็ตแต้ม (200 ทอง)' : '↺ รีเซ็ตแต้ม (ฟรีจนถึง Lv 10)', () => { S.statPend = {}; S.send({ t: 'stat', reset: true }); setTimeout(() => openWin('char'), 250); }));
     body.append(el('h4', { textContent: '🔮 รูน' }), el('p', { class: 'muted', textContent: runeSummary() || 'ยังไม่ได้ใส่รูน' }), btn('🔮 เปิดหน้ารูน', () => openWin('runes')));
     // rebirth: next requirement, catch-up bonus and soul perks
     body.append(el('h4', { textContent: `🌟 จุติ ${me.rb || 0}/${S.rebirth.max}${me.rb ? ` — แต้มวิญญาณเหลือ ${me.sof}` : ''}` }));
