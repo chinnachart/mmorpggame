@@ -183,7 +183,6 @@ input { width: 100%; padding: 10px 12px; border-radius: 10px; border: 1px solid 
   #buffs { top: auto; bottom: calc(110px + env(safe-area-inset-bottom)); left: calc(8px + env(safe-area-inset-left)); }
 }
 @media (max-height: 500px) {
-  #sideBtns { flex-direction: row; top: auto; right: auto; left: 50%; transform: translateX(-50%); bottom: calc(8px + env(safe-area-inset-bottom)); }
   #party { display: none; }
 }
 @media (max-width: 700px) and (min-height: 501px) {
@@ -329,7 +328,7 @@ body.duel-on #tip { display: none; }
 .grow .gg { flex: none; width: 34px; text-align: center; font-weight: 700; border-radius: 6px; padding: 1px 0; background: rgba(120,200,255,.25); }
 .grow .gg.SR { background: rgba(205,150,255,.35); } .grow .gg.SSR { background: rgba(255,214,110,.4); color: #fff3c0; }
 .grow small { display: block; opacity: .85; }
-@media (max-width: 700px) { #btnRotate { top: calc(68px + env(safe-area-inset-top)); right: calc(68px + env(safe-area-inset-right)); width: 28px; height: 28px; } }
+@media (max-width: 700px), (max-height: 500px) { #btnRotate { top: calc(68px + env(safe-area-inset-top)); right: calc(68px + env(safe-area-inset-right)); width: 28px; height: 28px; } }
 
 /* app icon on the login card */
 #login .appicon { display: block; width: 72px; height: 72px; margin: 0 auto 8px; border-radius: 18px; box-shadow: 0 0 0 2px rgba(255,255,255,.14), 0 6px 16px rgba(0,0,0,.45); }
@@ -441,3 +440,37 @@ canvas.panning { cursor: grabbing; }
 #gNote { text-align: center; font-size: 12px; margin: 4px 0; color: #2d6a1e; min-height: 0; }
 .orline { display: flex; align-items: center; gap: 8px; font-size: 11px; color: #7a5a3a; margin: 6px 0 2px; }
 .orline::before, .orline::after { content: ''; flex: 1; height: 1px; background: rgba(138,90,43,.4); }
+
+/* ---------- painted HUD skin (art/hud) ---------- */
+/* status: a wooden plate with a round portrait frame; its border widths follow the panel height (--ph, set in game.js) so the ring stays round */
+#status { --ph: 112px; width: 300px; height: var(--ph); box-sizing: border-box; background: none; border-style: solid; border-color: transparent; border-radius: 0;
+  border-width: calc(var(--ph) * .14) calc(var(--ph) * .14) calc(var(--ph) * .14) calc(var(--ph) * .97);
+  border-image: url(art/hud/plate.png) 27 27 27 187 fill / calc(var(--ph) * .14) calc(var(--ph) * .14) calc(var(--ph) * .14) calc(var(--ph) * .97);
+  padding: 0 2px 0 4px; filter: drop-shadow(0 3px 6px rgba(0,0,0,.45)); }
+#status #sName { color: #ffe9a8; text-shadow: 0 1px 2px #000; } #status .row, #status #sLvl { text-shadow: 0 1px 2px #000; }
+#sFace { position: absolute; left: calc(var(--ph) * -.85); top: 50%; width: calc(var(--ph) * .62); height: calc(var(--ph) * .62); transform: translateY(-50%); border-radius: 50%; background: radial-gradient(#fff6dc, #c9a26a); z-index: -1; }
+#status .bar { background: rgba(20,10,5,.6); box-shadow: inset 0 0 0 1px rgba(255,220,150,.35); }
+#status .row { overflow: hidden; } #status .row.small { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#status .row:first-child { display: flex; justify-content: space-between; gap: 6px; } #status #sName { overflow: hidden; text-overflow: ellipsis; }
+@media (max-width: 700px), (max-height: 500px) {
+  #status { width: 250px; --ph: 100px; padding: 0 2px 0 4px; }
+  #status .bar { height: 12px; margin-top: 3px; } #status .bar span { line-height: 12px; } #status .bar.xp { height: 6px; }
+  #sPing { display: none; }
+}
+/* skill and potion buttons: gold ring, indigo glass; the main attack: gold ring with a crystal, crimson glass */
+.act { border: 0 !important; background: url(art/hud/btn.png) center / 100% 100% no-repeat; box-shadow: none; text-shadow: 0 1px 2px #000; }
+.act.big { background: url(art/hud/btn-main.png) center bottom / 100% auto no-repeat; overflow: visible; }
+.act .cd { border-radius: 50%; inset: 9% 9% 9% 9%; top: auto; }
+.act.small { background: url(art/hud/btn-wood.png) center / 100% 100% no-repeat; }
+.act.small.on { box-shadow: 0 0 0 2px #ffd36b, 0 0 14px #ffd36b; border-radius: 50%; }
+/* minimap: an ornate frame laid over it (placed by game.js) */
+#miniFrame { position: fixed; z-index: 3; pointer-events: none; background: url(art/hud/minimap.png) center / 100% 100% no-repeat; display: none; }
+#minimap { border-radius: 0; border: 0; }
+/* windows: indigo velvet with a gold filigree frame */
+.panel.window, #pmenu, #party, #targetFrame, #inviteBox, #deadBox, #duelBar, #castBar { background: none; border-style: solid; border-color: transparent; border-width: 14px; border-image: url(art/hud/panel.png) 36 fill / 14px stretch; border-radius: 0; padding: 4px 6px; }
+#chat::before { content: ''; position: absolute; inset: -8px -6px -6px -8px; border: 12px solid transparent; border-image: url(art/hud/panel.png) 36 fill / 12px stretch; opacity: .72; z-index: -1; pointer-events: none; }
+/* notices: a velvet ribbon with curled ends */
+#banner, #advice { background: url(art/hud/ribbon.png) center / 100% 100% no-repeat; border: 0; border-radius: 0; padding: 10px 12% 12px; min-height: 52px; box-shadow: none; display: flex; align-items: center; justify-content: center; gap: 8px; }
+#advice { width: min(440px, 86vw); }
+#banner button, #advice button { color: #3b2412; background: linear-gradient(#ffe39a, #e9a13a); border: 1px solid #8a5a2b; font-weight: bold; }
+#advice #adviceX { background: rgba(255,255,255,.2); color: #fff; }

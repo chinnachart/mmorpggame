@@ -1407,3 +1407,30 @@ function fitSideBtns() {
 }
 window.addEventListener('resize', fitSideBtns);
 setInterval(fitSideBtns, 1500);
+
+// ---- painted HUD helpers: the status plate keeps its round ring, the minimap gets its frame, the plate shows our face
+function layoutHud() {
+  const mm = $('minimap'), fr = $('miniFrame');
+  if (mm && fr) {
+    const r = mm.getBoundingClientRect();
+    if (!r.width || $('hud').classList.contains('hidden')) fr.style.display = 'none';
+    else { // the frame's opening is 88% wide and 84% high, a little lower than its middle
+      const w = r.width / 0.88, h = r.height / 0.836;
+      Object.assign(fr.style, { display: 'block', width: w + 'px', height: h + 'px', left: (r.left - w * 0.06) + 'px', top: (r.top - h * 0.082) + 'px' });
+    }
+  }
+}
+let faceKey = '';
+function drawFace() {
+  const mine = players.get(myId), cv = $('sFace');
+  if (!mine || !cv) return;
+  const key = [mine.r, mine.j, JSON.stringify(mine.lk || 0), mine.al, mine.cs, mine.a, mine.tr].join('|');
+  if (key === faceKey) return;
+  faceKey = key;
+  const c = cv.getContext('2d'); c.clearRect(0, 0, 96, 96);
+  c.save(); c.translate(48, 128); c.scale(2.3, 2.3);
+  drawChar(c, 0, 0, { race: mine.r, job: mine.j, dir: 1, face: 1, seed: mine.seed, armor: mine.a, tier: mine.tr, cos: mine.cs, al: mine.al, look: mine.lk }, 0);
+  c.restore();
+}
+window.addEventListener('resize', layoutHud);
+setInterval(() => { layoutHud(); drawFace(); }, 500);
