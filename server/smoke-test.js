@@ -1088,7 +1088,12 @@ try {
     await gm(g4, '/level 3');
     const ng = g4.chats.length;
     await gm(g4, '/spawn warden 1');
-    check(await wait(() => g4.chats.slice(ng).some((c) => /ช่วยชีวิตคุณไว้/.test(c.text)), 30000) && !g4.snap.me.dead, "Warden's Heart saves its wearer from a fatal hit");
+    // the save must come before any death; the Warden may land a second blow later, so get away and stand up again after
+    const saveAt = () => g4.chats.slice(ng).findIndex((c) => /ช่วยชีวิตคุณไว้/.test(c.text));
+    const deathAt = () => g4.chats.slice(ng).findIndex((c) => /คุณถูก .* ล้ม/.test(c.text));
+    const savedFirst = await wait(() => saveAt() >= 0, 30000) && (deathAt() < 0 || deathAt() > saveAt());
+    check(savedFirst, "Warden's Heart saves its wearer from a fatal hit");
+    if (g4.snap.me.dead) { g4.send({ t: 'respawn' }); await sleep(800); }
     await gm(g4, '/tp town 14.5 14.5'); await wait(() => g4.map.id === 'town');
     await gm(g4, '/level 30'); await gm(g4, '/heal');
     section('bag sorting, storage, boss drops, rebirth');
@@ -1250,9 +1255,10 @@ try {
     const seals = count(z, 'tyrant_seal');
     z.send({ t: 'opt', npc: 'n1', k: 'seal:rune_cache' });
     check(await wait(() => count(z, 'rune_cache') === 1 && count(z, 'tyrant_seal') === seals - 2, 3000), 'two seals buy a Rune Cache');
+    const prisms = count(z, 'prism_shard'), sealsLeft = count(z, 'tyrant_seal'); // a shard can also drop in the dungeon
     z.send({ t: 'opt', npc: 'n1', k: 'seal:prism_shard' });
     await sleep(400);
-    check(count(z, 'prism_shard') === 0, 'too few seals: nothing is handed over');
+    check(count(z, 'prism_shard') === prisms && count(z, 'tyrant_seal') === sealsLeft, 'too few seals: nothing is handed over');
     const rr = runesOf(z);
     z.send({ t: 'use', id: 'rune_cache' });
     check(await wait(() => runesOf(z) === rr + 1 && count(z, 'rune_cache') === 0 && said(z, /เปิด Rune Cache/), 3000), 'a Rune Cache opens into one rune');
@@ -1779,7 +1785,7 @@ try {
     check(WINGS.every((w) => w.mobs.length === 4 && w.mobs.every((m) => MOBS[m[0]] && MOBS[m[0]].wing === w.id) && MOBS[w.chief[0]].chief && !MOBS[w.chief[0]].boss), 'each wing has 4 new kinds and a Chief (not a boss)');
     check(WINGS.every((w) => DEX_GROUPS[w.id] && DEX_GROUPS[w.id].types.every((t) => KINS[t])), 'each wing has its own Kin Dex page');
     const g = await bot('Wingo', 'swordsman', 'wingopass');
-    await gm(g, '/level 60');
+    await gm(g, '/level 60'); await gm(g, '/god'); // the walk east must not be cut short by a monster
     await gm(g, '/tp ember 44.5 23.5'); await wait(() => g.map.id === 'ember');
     check(g.map.portals.some((p) => p.x === 47 && p.y === 23), 'Emberwaste has an east gate to its first wing');
     check(await goMap(g, 47, 23, 'ember_w1'), 'walking through the east gate enters Emberwaste Outskirts');

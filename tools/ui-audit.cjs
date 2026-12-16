@@ -19,15 +19,18 @@ const DEVS = {
 function audit(scope) {
   const probs = [];
   const vw = innerWidth, vh = innerHeight;
+  document.documentElement.style.scrollBehavior = 'auto'; // smooth scrolling would measure mid-move
   const vis = (e) => { if (!e.isConnected) return false; const cs = getComputedStyle(e); if (cs.display === 'none' || cs.visibility === 'hidden' || +cs.opacity === 0) return false; const r = e.getBoundingClientRect(); return r.width > 2 && r.height > 2 && !e.closest('.hidden'); };
   const name = (e) => { const t = (e.innerText || e.value || e.title || e.getAttribute('aria-label') || '').trim().replace(/\s+/g, ' ').slice(0, 28); return `${e.tagName.toLowerCase()}${e.id ? '#' + e.id : ''}${t ? ' "' + t + '"' : ''}`; };
   const scroller = (e) => { for (let a = e.parentElement; a; a = a.parentElement) { const cs = getComputedStyle(a); if (/(auto|scroll)/.test(cs.overflowY + cs.overflowX) && (a.scrollHeight > a.clientHeight + 1 || a.scrollWidth > a.clientWidth + 1)) return a; } return null; };
   const els = [...document.querySelectorAll('button, a[href], input:not([type=hidden]), select, textarea, [onclick], .slot, .clickable')].filter(vis);
   for (const e of els) {
     if (e.closest('#chatLog')) continue;
+    if (e.closest('#mbar') && !e.closest('#mbar').matches('.on, .show')) continue; // home page play bar slides in only after scrolling
     let r = e.getBoundingClientRect();
     const sc = scroller(e);
     if (sc) { const sr = sc.getBoundingClientRect(); if (r.top < sr.top || r.bottom > sr.bottom || r.left < sr.left || r.right > sr.right) { e.scrollIntoView({ block: 'nearest', inline: 'nearest' }); r = e.getBoundingClientRect(); } }
+    if (!sc && r.top > vh - 1 && document.scrollingElement.scrollHeight > vh + 4) { scrollTo(0, scrollY + r.top - vh / 2); r = e.getBoundingClientRect(); } // a long page scrolls
     if (r.right < 1 || r.bottom < 1 || r.left > vw - 1 || r.top > vh - 1) { probs.push(`OFFSCREEN ${name(e)} at ${Math.round(r.left)},${Math.round(r.top)}`); continue; }
     if (r.left < -2 || r.top < -2 || r.right > vw + 2 || r.bottom > vh + 2) probs.push(`CUT OFF ${name(e)} [${Math.round(r.left)},${Math.round(r.top)} ${Math.round(r.width)}x${Math.round(r.height)}]`);
     // hit test at the centre and near both ends (inside the visible part)
@@ -80,10 +83,17 @@ function audit(scope) {
       shots.push(f); report[`${dk} ${label}`] = probs;
     };
     const click = async (sel) => { try { await p.click(sel, { timeout: 2500 }); } catch (e) { (report[`${dk} BLOCKED TAPS`] ||= []).push(`BLOCKED tap on ${sel}: ${(e.message.match(/<[^>]+> intercepts pointer events/) || ['not clickable'])[0]}`); await p.evaluate((x) => document.querySelector(x)?.click(), sel); } };
+    await p.goto(`http://localhost:${port}/`); await p.waitForTimeout(900);
+    await p.addStyleTag({ content: 'html { scroll-behavior: auto !important; } .rv { opacity: 1 !important; transform: none !important; }' });
+    { const probs = await p.evaluate(audit); report[`${dk} home page`] = probs; await p.screenshot({ path: `${outDir}/${dk}-home.png`, fullPage: true }); }
     await p.goto(`http://localhost:${port}/play?debug&nointro`); await p.waitForTimeout(800);
     await p.evaluate(() => { try { localStorage.setItem('lt.introSeen', '1'); } catch {} });
     if (await p.isVisible('#introSkip')) await p.click('#introSkip');
     await rec('login');
+    for (const sel of ['#jobs > *:nth-child(2)', '#jobs > *:nth-child(3)', '#jobs > *:nth-child(4)', '#races > *:nth-child(2)', '#races > *:last-child']) {
+      if (await p.$(sel)) { await click(sel); await rec('select ' + sel.replace(/[^a-z0-9]+/gi, '_')); }
+    }
+    await p.evaluate(() => scrollTo(0, 0));
     const nm = 'Ua' + dk;
     await p.fill('#name', nm); await p.fill('#pass', 'uiaudit1'); await p.click('#play');
     await p.waitForSelector('#login.hidden', { state: 'attached', timeout: 15000 }); await p.waitForTimeout(1500);
@@ -133,6 +143,39 @@ function audit(scope) {
     await p.keyboard.press('Escape'); await p.waitForTimeout(400);
     await gm('/god'); await gm('/tp abyss'); await gm('/spawn null_wisp 3'); await p.waitForTimeout(5000);
     if (await p.isVisible('#deadBox')) await rec('dead');
+    // ---- second player: invites, trade, duel, party (what the other player sees)
+    if (await p.isVisible('#btnRespawn')) { await p.click('#btnRespawn'); await p.waitForTimeout(1200); }
+    await gm('/god'); await gm('/tp town 16.5 16.5'); await p.waitForTimeout(600);
+    const c2 = await b.newContext({ ...dev }); const q = await c2.newPage(); q.setDefaultTimeout(8000);
+    q.on('pageerror', (e) => errs.push('partner: ' + e.message));
+    await q.goto(`http://localhost:${port}/play?debug&nointro`); await q.waitForTimeout(800);
+    await q.fill('#name', 'Ub' + dk); await q.fill('#pass', 'uiaudit1'); await q.click('#play');
+    await q.waitForSelector('#login.hidden', { state: 'attached', timeout: 15000 }); await q.waitForTimeout(1200);
+    for (let i = 0; i < 4; i++) { if (await q.isVisible('#scene')) await q.keyboard.press('Escape'); if (await q.isVisible('#gwClose')) await q.click('#gwClose'); await q.waitForTimeout(200); }
+    await gm('/summon ub' + dk); await p.waitForTimeout(1200);
+    const pid = await p.evaluate((n) => window.__dbg.players().find((x) => x.n === n)?.id, 'Ub' + dk);
+    const recQ = async (label) => { await q.waitForTimeout(500); const probs = await q.evaluate(audit); const f = `${dk}-${String(shots.length).padStart(2, '0')}-partner_${label}.png`; await q.screenshot({ path: `${outDir}/${f}` }); shots.push(f); report[`${dk} partner ${label}`] = probs; };
+    if (pid) {
+      for (const [t, label] of [['pinvite', 'party'], ['tinvite', 'trade'], ['dinvite', 'duel']]) {
+        await p.evaluate(([t, id]) => window.__dbg.send({ t, id }), [t, pid]); await q.waitForTimeout(800);
+        await recQ(label + '_invite');
+        if (await q.isVisible('#inviteYes')) await q.click('#inviteYes');
+        await q.waitForTimeout(1200);
+        await recQ(label + '_open'); await rec(label + '_open');
+        if (t === 'tinvite') { await q.evaluate(() => window.__dbg.send({ t: 'tcancel' })); }
+        if (t === 'dinvite') { await q.waitForTimeout(3500); await rec('duel_running'); await q.evaluate(() => window.__dbg.send({ t: 'forfeit' })); }
+        await q.waitForTimeout(800); await q.keyboard.press('Escape'); await p.keyboard.press('Escape');
+      }
+    } else (report[`${dk} BLOCKED TAPS`] ||= []).push('could not find the second player for invite checks');
+    await c2.close();
+    // ---- gacha result and the Kin panel with a Kin
+    await p.evaluate(() => window.__dbg.send({ t: 'gacha', n: 10 })); await p.waitForTimeout(1500);
+    await rec('gacha_x10');
+    await p.keyboard.press('Escape'); await p.evaluate(() => window.__dbg?.closeAll?.());
+    await gm('/give kin_egg 1'); await p.evaluate(() => window.__dbg.send({ t: 'use', id: 'kin_egg' })); await p.waitForTimeout(900);
+    await p.keyboard.press('Escape');
+    await click('#btnKin'); await rec('kin_panel');
+    await p.keyboard.press('Escape');
     report[`${dk} page errors`] = errs;
     await c.close();
   }
