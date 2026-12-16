@@ -6,12 +6,13 @@ import {
 } from './art.js';
 import {
   initUI, setGameData, setInv, setMe, setMap, openShop, closeWindows, anyWindowOpen, toggleBag, toggleKin, openWin, closeWin, winKind,
-  setQuests, questMarks, onTrade, onWin, openPlayerMenu, showInvite, setBanner, bestPotion, el, onEnhanced, setJob, setKins, setGacha, onJunk, setWb, initAdvice,
+  setQuests, questMarks, setSceneList, onTrade, onWin, openPlayerMenu, showInvite, setBanner, bestPotion, el, onEnhanced, setJob, setKins, setGacha, onJunk, setWb, initAdvice,
 } from './ui.js';
 import { initTips, updateTips, restartTips } from './guide.js';
 import { actionOf } from './keys.js';
 import { SKILL_FX } from './skillfx.js';
 import { unlock, sfx, setMusicMood } from './sound.js';
+import { playScene } from './story.js';
 // audio may only start after the player interacts with the page
 for (const ev of ['pointerdown', 'keydown']) window.addEventListener(ev, unlock, { passive: true });
 document.addEventListener('click', (e) => { if (e.target.closest('button')) sfx('click'); });
@@ -397,6 +398,8 @@ function onMsg(m) {
       if (m.id && map && m.map === map.id && !m.ch) bubbles.set(m.id, { text: m.text, until: performance.now() + 5000 });
       break;
     case 'dialog': openDialog(m); break;
+    case 'scene': playScene(m.scene); setSceneList(null); break;
+    case 'scenes': setSceneList(m.list); break;
     case 'openGuide': closeDialog(); openWin('guide'); break;
     case 'shop': closeDialog(); openShop(m); break;
     case 'inv': invCache = m.inv; setInv(m.inv, m.eq, m.eqp, m); break;
@@ -690,6 +693,12 @@ function onFx(f) {
     effects.push({ k: 'confetti', x: f.x, y: f.y, t0: now, life: 2600, seed: Math.random() * 1000 });
     for (const p of players.values()) if (!p.dead) effects.push({ k: 'text', x: p.dx, y: p.dy, text: ['🎉', '🥳', '✨', '🙌'][Math.abs(p.seed | 0) % 4], color: '#fff', t0: now + 150, life: 1600 });
     effects.push({ k: 'text', x: f.x, y: f.y, text: '🏆 ล้มบอสแล้ว!', color: '#ffe066', big: 1, t0: now, life: 2400 });
+  } else if (f.k === 'loot') { // loot pops out of the monster, lies on the ground for 2 s, then flies to whoever won it
+    const n = (f.ic || []).length;
+    (f.ic || []).forEach((ic, i) => {
+      const ang = (i / Math.max(1, n)) * Math.PI * 2 + Math.random() * 0.6, r = 0.45 + Math.random() * 0.35;
+      effects.push({ k: 'lootdrop', x: f.x, y: f.y, ox: Math.cos(ang) * r, oy: Math.sin(ang) * r, ic: Array.isArray(ic) ? ic[0] : ic, gr: Array.isArray(ic) ? ic[1] : null, id: f.id, t0: now + i * 60, life: 2700 });
+    });
   } else if (f.k === 'die') {
     const m = mobs.get(f.id);
     if (me && me.tg === f.id) { sfx('die'); sfx('coin'); }
@@ -705,8 +714,16 @@ function updateHud() {
   if (!me) return;
   const p = players.get(myId);
   $('sName').textContent = p ? p.n : '';
-  $('sLvl').textContent = `${me.rb ? '🌟' + me.rb + ' ' : ''}Lv ${me.lvl} ${(myJobNames && myJobNames[(me.tier || 1) - 1]) || (p ? JOB_LOOK[p.j].label : '')}`;
-  $('sLvl').title = $('sLvl').textContent;
+  { // the level number never shrinks; only the job name gets "…" on a narrow phone
+    const lv = `${me.rb ? '🌟' + me.rb + ' ' : ''}Lv ${me.lvl}`, jb = (myJobNames && myJobNames[(me.tier || 1) - 1]) || (p ? JOB_LOOK[p.j].label : '');
+    const box = $('sLvl');
+    if (box.dataset.v !== lv + '|' + jb) {
+      box.dataset.v = lv + '|' + jb;
+      const a = document.createElement('span'), b = document.createElement('span');
+      a.className = 'lvn'; a.textContent = lv; b.className = 'lvj'; b.textContent = jb;
+      box.replaceChildren(a, b); box.title = `${lv} ${jb}`;
+    }
+  }
   $('bHp').style.width = (100 * me.hp / me.mh) + '%'; $('tHp').textContent = `HP ${me.hp}/${me.mh}`;
   $('bMp').style.width = (100 * me.mp / me.mm) + '%'; $('tMp').textContent = `MP ${me.mp}/${me.mm}`;
   $('bXp').style.width = (100 * me.exp / me.need) + '%';
@@ -720,6 +737,7 @@ function updateHud() {
   if (me.spf) $("sSp").textContent = `📘${me.spf}`;
   $('bXp').parentElement.title = `EXP ${me.exp}/${me.need}`;
   $('deadBox').classList.toggle('hidden', !me.dead);
+  document.body.classList.toggle('is-dead', !!me.dead); // tips and advice step aside so the death box can be read
   const tg = me.tg && (mobs.get(me.tg) || (!duel && players.get(me.tg))); // the duel bar shows the opponent
   $('targetFrame').classList.toggle('hidden', !tg);
   let seal = false;
@@ -1405,6 +1423,32 @@ function drawEffects(now) {
       const d = SKILL_FX[f.s], pl = d && d.self ? players.get(f.id) : null;
       const P = iso(pl ? pl.dx : f.px, pl ? pl.dy : f.py), T = iso(f.tx, f.ty);
       if (d) { ctx.save(); d.draw(ctx, a, P, T, f.seed); ctx.restore(); }
+    } else if (f.k === 'lootdrop') {
+      if (now < f.t0) continue;
+      const t = now - f.t0, gx = f.x + f.ox, gy = f.y + f.oy;
+      ctx.globalAlpha = 1; // an earlier effect may have left the canvas faded
+      let s = iso(gx, gy), lift = 0, sc = 1;
+      if (t < 380) { // pop out in a little arc
+        const k = t / 380; const s0 = iso(f.x, f.y);
+        s = { x: s0.x + (s.x - s0.x) * k, y: s0.y + (s.y - s0.y) * k }; lift = Math.sin(k * Math.PI) * 26;
+      } else if (t < 2200) lift = Math.max(0, Math.sin((t - 380) / 1820 * Math.PI * 3) * 3 * (1 - (t - 380) / 1820)); // settle with a small bounce
+      else { // fly to the owner
+        const o = players.get(f.id), k = Math.min(1, (t - 2200) / 500);
+        if (o) { const so = iso(o.dx, o.dy); s = { x: s.x + (so.x - s.x) * k * k, y: s.y + (so.y - 30 - s.y) * k * k }; }
+        sc = 1 - k * 0.6; ctx.globalAlpha = 1 - k * 0.5;
+      }
+      if (t < 2200) { ctx.fillStyle = 'rgba(0,0,0,.28)'; ctx.beginPath(); ctx.ellipse(s.x, s.y + 2, 9, 4, 0, 0, Math.PI * 2); ctx.fill(); }
+      const GC = { S: '#ffd84a', SSS: '#ff7ad9', UR: '#7af0ff', A: '#9be27a', B: '#8ab8ff' };
+      if (f.gr && GC[f.gr] && t < 2200) { // graded loot glows on the ground
+        ctx.globalAlpha = 0.35 + 0.25 * Math.sin(t / 150); ctx.fillStyle = GC[f.gr];
+        ctx.beginPath(); ctx.arc(s.x, s.y - 10 - lift, 13, 0, Math.PI * 2); ctx.fill(); ctx.globalAlpha = 1;
+      }
+      ctx.font = `${Math.round(22 * sc)}px sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillStyle = '#fff'; // emoji take the fill's alpha: the shadow above left it at .28
+      ctx.shadowColor = 'rgba(255,255,255,.9)'; ctx.shadowBlur = 6;
+      ctx.fillText(f.ic, s.x, s.y - 10 - lift); ctx.shadowBlur = 0; ctx.textBaseline = 'alphabetic';
+      ctx.globalAlpha = 1;
+      if (t >= 2200 && t < 2260 && f.id === myId && !f.snd) { f.snd = 1; sfx('coin'); }
     } else if (f.k === 'confetti') { // boss down: a burst of paper confetti and stars over the field
       const s = iso(f.x, f.y), cols = ['#ff5d8f', '#ffd166', '#6ee7b7', '#7cc7ff', '#c49bff', '#ffffff'];
       for (let i = 0; i < 70; i++) {
@@ -1466,6 +1510,8 @@ if (location.search.includes('debug')) {
     sit: () => { const p = players.get(myId); return p ? +(p.sitA || 0).toFixed(2) : null; },
     walkTo,
     toScreen(x, y) { const s = iso(x, y); return { x: (s.x - camera.x) * zoom + W / 2, y: (s.y - camera.y) * zoom + H / 2 }; },
+    loot: () => effects.filter((f) => f.k === 'lootdrop').length,
+    mobs: () => [...mobs.values()].map((m) => ({ id: m.id, k: m.k, x: m.x, y: m.y })),
     players: () => [...players.values()].map((p) => ({ id: p.id, bf: p.bf, n: p.n, x: p.x, y: p.y, wl: p.wl, wp: p.wp, al: p.al, lk: p.lk, du: p.du })),
     state: () => ({ map: map && map.id, isle: map && map.isle, me, pos: players.get(myId) && { x: players.get(myId).x, y: players.get(myId).y }, npcs: map && map.npcs, mobs: [...mobs.values()].map((m) => ({ id: m.id, k: m.k, x: m.x, y: m.y })), vendors, inv: invCache }),
   };
@@ -1475,8 +1521,15 @@ if (location.search.includes('debug')) {
 function fitSideBtns() {
   const sb = $('sideBtns'), ac = $('actions');
   if (!sb || !ac || $('hud').classList.contains('hidden')) return;
-  for (const k of ['display', 'gridAutoFlow', 'gridTemplateRows', 'direction', 'gap']) sb.style[k] = '';
+  for (const k of ['display', 'gridAutoFlow', 'gridTemplateRows', 'direction', 'gap', 'right']) sb.style[k] = '';
   if (getComputedStyle(sb).flexDirection !== 'column') return;
+  if (innerWidth > innerHeight && innerHeight <= 500) { // landscape phone: a grid to the left of the skill buttons, never on them
+    const a = ac.getBoundingClientRect(), top = sb.getBoundingClientRect().top;
+    const kids = [...sb.children].filter((c) => c.offsetParent), h = kids[0] ? kids[0].getBoundingClientRect().height : 40, gap = 6;
+    const rows = Math.max(1, Math.floor((a.bottom - top + gap) / (h + gap)));
+    Object.assign(sb.style, { display: 'grid', gridAutoFlow: 'column', gridTemplateRows: `repeat(${rows}, auto)`, direction: 'rtl', gap: gap + 'px', right: (innerWidth - a.left + 8) + 'px' });
+    return;
+  }
   const r = sb.getBoundingClientRect(), lim = ac.getBoundingClientRect().top - 8;
   if (r.bottom <= lim) return;
   const kids = [...sb.children].filter((c) => c.offsetParent), h = kids[0] ? kids[0].getBoundingClientRect().height : 44;

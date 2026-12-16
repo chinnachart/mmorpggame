@@ -17,6 +17,7 @@ import {
 import { G, O, buildMaps, buildRuins, buildArena, makeIsle, addBlocked } from './maps.js';
 import { ZONES, WINGS, DUNGEONS, DG_FLOOR_MULT, DG_RANKS } from './endgame.js';
 import { QUESTS, questState, questReady, questProgress, countItem } from './quests.js';
+import { SCENE_ON, SCENES, sceneFor } from './story.js';
 import { openDb } from './db.js';
 import { createCloud } from './cloud.js';
 import { createAudit, createWatch, createAdmin } from './admin.js';
@@ -389,7 +390,7 @@ function charRecord(p) {
       dia: p.dia || 0, diaLv: p.diaLv, pity: p.pity || 0, cp: p.cp || 0,
       branch: p.branch, bagX: p.bagX, kins: p.kins, dex: p.dex, dexR: p.dexR, dm: p.dm,
       tier: p.tier, life: p.life, quests: p.quests, qdone: p.qdone, guild: p.guild, isle: p.isle,
-      daily: p.daily, muteUntil: p.muteUntil, stp: p.stp, eqp: p.eqp, look: p.look, runes: p.runes, as: p.as, rb: p.rb, peak: p.peak, bank: p.bank, dg: p.dg, soul: p.soul, autoCfg: p.autoCfg, sart: p.sart, refM: p.refM, ref20: p.ref20, sk: p.sk,
+      daily: p.daily, muteUntil: p.muteUntil, stp: p.stp, eqp: p.eqp, look: p.look, runes: p.runes, as: p.as, rb: p.rb, peak: p.peak, bank: p.bank, dg: p.dg, soul: p.soul, autoCfg: p.autoCfg, sart: p.sart, refM: p.refM, ref20: p.ref20, sk: p.sk, seen: p.seen,
     },
   };
 }
@@ -708,6 +709,24 @@ setInterval(() => {
   }
 }, 10000);
 
+// ---------------------------------------------------------------- story scenes (server/story.js), each shown once
+function storyAt(p, key) {
+  for (const id of SCENE_ON[key] || []) {
+    if (p.seen.includes(id)) continue;
+    p.seen.push(id); markSave(p);
+    const sc = SCENES[id];
+    for (const [iid, n] of sc.give || []) if (!countItem(p, iid) && !Object.values(p.eq).includes(iid)) addItem(p, iid, n, 0, 'story');
+    if (sc.announce === 'finale') {
+      const first = !db.getLogs('story_finale', 1).length;
+      db.log('story_finale', p.key, { name: p.name });
+      broadcast({ t: 'chat', sys: true, text: first
+        ? `⚠️ ${p.name} ปราบ Aeon Drake เป็นคนแรก! ฟ้าทางตะวันออกฉีกขาด... Voidscar Expanse ปรากฏขึ้น ราชาองค์สุดท้ายตื่นแล้ว`
+        : `📖 ${p.name} จบเนื้อเรื่องภาคแรกแล้ว!` });
+    }
+    send(p, { t: 'scene', scene: sceneFor(id, p.race) });
+  }
+}
+
 function enterMap(p, mapId, x, y) {
   const map = maps[mapId];
   if (!map) return;
@@ -731,7 +750,7 @@ function enterMap(p, mapId, x, y) {
     const v = QUESTS[id]?.obj.visit;
     if (v && !st.c && (v === mapId || (v === 'isle' && map.isle))) { st.c = 1; p.qDirty = true; sysMsg(p, `อัปเดตเควส: ${QUESTS[id].name}`); }
   }
-  if (prev !== mapId) markSave(p);
+  if (prev !== mapId) { markSave(p); storyAt(p, 'enter:' + mapId.split('#')[0]); }
 }
 
 // ---------------------------------------------------------------- progression
@@ -746,9 +765,7 @@ function gainExp(p, amount) {
     diaMilestones(p);
     if (p.refBy && p.lvl >= 20 && !p.ref20 && !p.rb) { p.ref20 = 1; addDia(p, REFERRAL.newbie20.dia, 'เพื่อนชวนมา: ถึง Lv 20'); }
     if (RUNE_SLOT_LVL.includes(p.lvl)) sysMsg(p, `🔮 ช่องรูนช่องที่ ${RUNE_SLOT_LVL.indexOf(p.lvl) + 1} เปิดแล้ว! เปิด ☰ → 🔮 รูน · A rune slot opened.`);
-    fx(p.map, { k: 'lvl', id: p.id });
-    broadcast({ t: 'chat', sys: true, text: `✨ ${p.name} เลเวลอัปเป็น Lv ${p.lvl}!` });
-    sysMsg(p, `💪 มีแต้มสเตตัส ${statFree(p)} แต้ม — เปิด 🧝 ตัวละคร เพื่ออัป`);
+    fx(p.map, { k: 'lvl', id: p.id }); // owner's call: no chat line for a level up; the glow and the HUD badges say it
     for (const sk of pSkills(p)) if (sk.lvl === p.lvl && skillUnlocked(p, sk)) sysMsg(p, `ปลดล็อกสกิลใหม่: ${sk.name}!`);
     const nextTier = (p.tier || 1) + 1;
     const nextName = nextTier === 2 ? `${jobName(p.job, 2, 'a')} / ${jobName(p.job, 2, 'b')}` : pJob(p, nextTier);
@@ -850,7 +867,7 @@ function killMob(p, m) {
   const pvk = passiveFx(p), sa = superArt(p) || {}, sfx = setBonus(p.eq)?.fx || {};
   const gold = Math.round(randi(...def.gold) * rich * rate('gold') * (1 + rb.gold + (pvk.gold || 0) + (sa.gold || 0) + (sfx.gold || 0) + (relicFx(p.eq).gold || 0) + (kinAura(p).gold || 0) + SOUL_PERKS.gold.per * (p.soul?.gold || 0)));
   addGold(p, gold, 'mob');
-  const loot = [`+${gold} gold`];
+  const loot = [`+${gold} gold`], drops = []; // drops: icons that fall on the ground for a moment before flying into the bag
   let soldN = 0, soldGold = 0;
   for (let [id, chance] of def.drops) {
     if (id.startsWith('@w:')) id = WEAPON_IDS[JOBS[p.job].weapon]?.[id.slice(3)]; // weapon for the killer's job
@@ -859,7 +876,7 @@ function killMob(p, m) {
     if (Math.random() >= chance * (gr ? GRADE_INFO[gr].drop : 1) * rate('drop') * (1 + (pvk.drop || 0) + (sa.drop || 0) + (sfx.drop || 0))) continue;
     if (autoSellable(p, id)) { soldN++; soldGold += ITEMS[id].sell; continue; }
     if (addItem(p, id, 1, 0, 'mob')) {
-      loot.push(`${ITEMS[id].icon} ${gr ? `[${gr}] ` : ''}${ITEMS[id].name}`);
+      loot.push(`${ITEMS[id].icon} ${gr ? `[${gr}] ` : ''}${ITEMS[id].name}`); drops.push(gr ? [ITEMS[id].icon, gr] : ITEMS[id].icon);
       if (gr && GRADES.indexOf(gr) >= GRADES.indexOf('S')) broadcast({ t: 'chat', sys: true, text: `🌈 ${p.name} ได้ของระดับ [${gr}] ${ITEMS[id].icon} ${ITEMS[id].name} จาก ${def.name}!` });
     }
     else sysMsg(p, `กระเป๋าเต็ม! ${ITEMS[id].name} หล่นหายไป`);
@@ -867,15 +884,17 @@ function killMob(p, m) {
   // upgrade stones: ~6% from normal monsters (more from stronger ones), 2–4 guaranteed from bosses
   const stones = def.boss ? randi(2, 4) : Math.random() < Math.min(0.14, 0.05 + def.lvl * 0.003) ? 1 : 0;
   if (stones) {
-    if (addItem(p, 'upgrade_stone', stones, 0, 'mob')) loot.push(`💠 Upgrade Stone ×${stones}`);
+    if (addItem(p, 'upgrade_stone', stones, 0, 'mob')) { loot.push(`💠 Upgrade Stone ×${stones}`); drops.push('💠'); }
     else sysMsg(p, 'กระเป๋าเต็ม! Upgrade Stone หล่นหายไป');
   }
   // runes: a small chance from any monster, always from bosses; stronger monsters can drop level II
   if (!def.trial && (def.boss || Math.random() < Math.min(0.05, 0.015 + def.lvl * 0.001) * rate('drop'))) {
     const kinds = Object.keys(RUNE_KINDS), id = `rune_${kinds[randi(0, kinds.length - 1)]}_${runeLvlFor(def)}`;
-    if (addItem(p, id, 1, 0, 'mob')) loot.push(`${ITEMS[id].icon} ${ITEMS[id].name}`);
+    if (addItem(p, id, 1, 0, 'mob')) { loot.push(`${ITEMS[id].icon} ${ITEMS[id].name}`); drops.push(ITEMS[id].icon); }
     else sysMsg(p, `กระเป๋าเต็ม! ${ITEMS[id].name} หล่นหายไป`);
   }
+  if (gold > 0) drops.unshift('💰');
+  fx(m.map, { k: 'loot', x: Math.round(m.x * 10) / 10, y: Math.round(m.y * 10) / 10, id: p.id, ic: drops.slice(0, 8) });
   if (pvk.kHeal && !p.dead) { const ks = stats(p); p.hp = Math.min(ks.maxHp, p.hp + Math.round(ks.maxHp * pvk.kHeal)); p.mp = Math.min(ks.maxMp, p.mp + Math.round(ks.maxMp * pvk.kHeal)); }
   if (pvk.combo) { const t = clock(); p.spree = p.spree && t - p.spree.t <= 5 ? { n: Math.min(5, p.spree.n + 1), t } : { n: 1, t }; }
   if (soldN) { addGold(p, soldGold, 'autosell', '', { n: soldN }); loot.push(`🧹 ขายอัตโนมัติ ${soldN} ชิ้น +${soldGold} gold`); }
@@ -1309,6 +1328,7 @@ function sellJunk(p, dry) {
 
 function hurtPlayer(p, dmg, srcName) {
   if (p.dead) return;
+  if (p.god && isGm(p)) return; // GM test mode: takes no damage
   // a Soul Linked partner absorbs part of the damage
   const l = p.linkedBy && players.get(p.linkedBy);
   if (l) {
@@ -1871,6 +1891,7 @@ function npcOption(p, nid, k) {
     if (q.obj.visit && (q.obj.visit === p.map || (q.obj.visit === 'isle' && maps[p.map].isle))) p.quests[id].c = 1;
     p.qDirty = true; markSave(p);
     sysMsg(p, `📜 รับเควส: ${q.name}`);
+    storyAt(p, 'accept:' + id);
     return talkNpc(p, npc, !!p.auto);
   }
   if (kind === 'qt' && q.turnin === npc.id && questState(p, id) === 'ready') {
@@ -1895,10 +1916,10 @@ function npcOption(p, nid, k) {
     mission(p, 'quest');
     if (r.exp) gainExp(p, r.exp);
     sysMsg(p, `🎉 ทำเควสสำเร็จ: ${q.name}${r.exp ? ` (+${r.exp} EXP)` : ''}${r.gold ? ` (+${r.gold} gold)` : ''}`);
-    if (q.ch === 1 && id === 'c1_6') broadcast({ t: 'chat', sys: true, text: `📖 ${p.name} จบบทที่ 1: The Glowing Cavern!` });
-    if (q.ch === 2 && id === 'c2_5') broadcast({ t: 'chat', sys: true, text: `📖 ${p.name} จบบทที่ 2: Stars over the Highlands!` });
+    if (q.chEnd) broadcast({ t: 'chat', sys: true, text: `📖 ${p.name} จบ${q.chEnd}!${r.dia ? ` (+💎${r.dia})` : ''}` });
     p.qDirty = true; markSave(p);
-    return send(p, { t: 'dialog', npc: npc.name, nid: npc.id, text: q.done, opts: [] });
+    send(p, { t: 'dialog', npc: npc.name, nid: npc.id, text: q.done, opts: [] });
+    return storyAt(p, 'done:' + id);
   }
 }
 
@@ -2921,6 +2942,10 @@ function gmCommand(p, cmd, args, rest) {
   const target = () => findPlayer(args[0]);
   switch (cmd) {
     case 'show': p.gmShow = true; return sysMsg(p, '👁️ ผู้เล่นมองเห็นคุณแล้ว (/hide เพื่อซ่อน)');
+    case 'scene': { // /scene id: preview a story scene (not marked seen); /scene alone lists them
+      if (!SCENES[args[0]]) return sysMsg(p, 'ฉาก: ' + Object.keys(SCENES).join(' '));
+      return send(p, { t: 'scene', scene: sceneFor(args[0], args[1] || p.race) });
+    }
     case 'hide': p.gmShow = false; return sysMsg(p, '🫥 ซ่อนตัวแล้ว ผู้เล่นมองไม่เห็นคุณ (/show เพื่อปรากฏตัว)');
     case 'give': {
       const id = args[0], n = Math.max(1, Math.min(999, Number(args[1]) || 1));
@@ -2946,6 +2971,7 @@ function gmCommand(p, cmd, args, rest) {
       for (let id = args[0]; QUESTS[id] && !p.qdone.includes(id); id = QUESTS[id].prev) { p.qdone.push(id); delete p.quests[id]; }
       p.qDirty = true; markSave(p); return;
     }
+    case 'god': p.god = !p.god; return sysMsg(p, `🛡️ โหมดอมตะ (ทดสอบ): ${p.god ? 'เปิด' : 'ปิด'}`);
     case 'heal': { const s = stats(p); p.hp = s.maxHp; p.mp = s.maxMp; return; }
     case 'plus': { // set the equipped weapon's enhancement level (testing)
       if (!p.eq.weapon) return;
@@ -2991,7 +3017,7 @@ function gmCommand(p, cmd, args, rest) {
     case 'logs': return send(p, { t: 'chat', sys: true, text: JSON.stringify(audit.query({ kind: args[0] || 'trade', limit: 5 }).map((r) => ({ kind: r.kind, actor: r.actor, data: r.data }))) });
     case 'who': return sysMsg(p, [...players.values()].map((o) => `${o.name}(${o.map})`).join(', '));
   }
-  sysMsg(p, 'GM: /show · /hide (ผู้เล่นมองเห็น/ไม่เห็นคุณ) · /give id n · /gold n · /level n · /tier n · /heal · /tp map [x y] · /summon name · /announce text · /kick name · /ban name hours · /unban name · /mute name min · /unmute name · /spawn mob n · /event name on|off|auto · /logs kind · /who');
+  sysMsg(p, 'GM: /show · /hide (ผู้เล่นมองเห็น/ไม่เห็นคุณ) · /give id n · /gold n · /level n · /tier n · /heal · /god · /tp map [x y] · /summon name · /announce text · /kick name · /ban name hours · /unban name · /mute name min · /unmute name · /spawn mob n · /event name on|off|auto · /logs kind · /who');
 }
 
 // ---------------------------------------------------------------- message handling
@@ -3120,6 +3146,11 @@ function handle(conn, msg) {
     case 'ref': if (msg.a === 'enter') refEnter(p, msg.code); else if (msg.a === 'claim') refClaim(p); else sendRef(p); break;
     case 'world': sendWorld(p); break;
     case 'rename': guestRename(p, msg); break;
+    case 'scene': { // replay a scene already seen, or list them
+      if (typeof msg.id === 'string' && p.seen.includes(msg.id)) send(p, { t: 'scene', scene: sceneFor(msg.id, p.race) });
+      else send(p, { t: 'scenes', list: p.seen.map((id) => ({ id, title: SCENES[id].title })) });
+      break;
+    }
     case 'feedback': if (msg.a === 'list') send(p, { t: 'feedback', mine: audit.fbMine(p.key) }); else feedback(p, msg); break;
     case 'goto': if (typeof msg.map === 'string') startGo(p, msg.map, !!msg.hunt); break;
     case 'gacha': gacha(p, msg.n === 10 ? 10 : 1); break;
@@ -3369,7 +3400,7 @@ function login(conn, msg, gsub = null) {
     dm: x.dm && typeof x.dm === 'object' ? x.dm : null, kDirty: true, dia: Math.max(0, Math.floor(x.dia) || 0), diaLv: Number.isInteger(x.diaLv) ? x.diaLv : undefined, pity: Math.max(0, Math.floor(x.pity) || 0), cp: x.cp || 0, sealCd: 0, trialMob: null, exp: c.exp, gold: c.gold,
     inv: (c.inv || []).map((s) => cleanSlot(fixId(s.id), s.n, s.p)).filter((s) => ITEMS[s.id] && s.n > 0), eq, kin,
     eqp: Object.fromEntries(['weapon', 'armor', 'acc', 'cos', 'relic'].map((k) => [k, eq[k] ? clampPlus(x.eqp?.[k]) : 0])), look: cleanLook(x.look),
-    life, quests: x.quests || {}, qdone: x.qdone || [], guild: x.guild || null, isle: x.isle || { furn: [], plots: [] },
+    life, quests: x.quests || {}, qdone: x.qdone || [], seen: (Array.isArray(x.seen) ? x.seen : []).filter((id) => SCENES[id]), guild: x.guild || null, isle: x.isle || { furn: [], plots: [] },
     daily: x.daily || { last: '', streak: 0 }, muteUntil: x.muteUntil || 0,
     runes: RUNE_SLOT_LVL.map((_, i) => { const id = x.runes?.[i]; return id && ITEMS[id]?.rune ? id : null; }), as: { gear: !!x.as?.gear, mats: !!x.as?.mats },
     stp: Object.fromEntries(STAT_KEYS.map((k) => [k, Math.max(0, Math.floor(x.stp?.[k] || 0))])),

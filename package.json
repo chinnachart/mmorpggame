@@ -5,7 +5,8 @@
   "main": "server/server.js",
   "scripts": {
     "start": "node --disable-warning=ExperimentalWarning server/server.js",
-    "smoke": "node --disable-warning=ExperimentalWarning server/smoke-test.js"
+    "smoke": "node --disable-warning=ExperimentalWarning server/smoke-test.js",
+    "story": "node --disable-warning=ExperimentalWarning server/story-run.js"
   },
   "license": "MIT",
   "dependencies": {

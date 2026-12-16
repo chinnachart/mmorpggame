@@ -188,6 +188,9 @@ export const ITEMS = {
 
   cat_ears:      { name: 'Cat Ears',      type: 'equip', slot: 'cos', lvl: 1, price: 300, icon: '🐱', desc: 'ชุดแฟชั่น · เมี๊ยว' },
   flower_crown:  { name: 'Flower Crown',  type: 'equip', slot: 'cos', lvl: 1, sell: 40, icon: '💐', desc: 'ชุดแฟชั่น · ถักจากกลีบ Sunpetal' },
+  vesper_mask:   { name: 'Silver Mask',   type: 'equip', slot: 'cos', lvl: 1, sell: 0, icon: '🎭', desc: 'ชุดแฟชั่น · หน้ากากเงินของ Vesper ได้จากการจบเนื้อเรื่องภาคแรก' },
+  star_compass:  { name: 'Star Compass',  type: 'story', sell: 0, icon: '🧭', desc: 'ของสะสมเนื้อเรื่อง · ของขวัญจาก Skykeeper Ren ชี้ไปยังผนึกธาตุ' },
+  lina_ribbon:   { name: "Lina's Ribbon", type: 'story', sell: 0, icon: '🎀', desc: 'ของสะสมเนื้อเรื่อง · ริบบิ้นเด็กที่ผูกอยู่บนแท่นหินยอดเขาสวรรค์' },
   lantern_hat:   { name: 'Lantern Hat',   type: 'equip', slot: 'cos', lvl: 1, sell: 0, icon: '🏮', desc: 'ชุดแฟชั่น · รางวัลเทศกาลโคมไฟ' },
   star_crown:    { name: 'Star Crown',    type: 'equip', slot: 'cos', lvl: 1, sell: 2000, icon: '👑', desc: 'ชุดแฟชั่น · หลักฐานว่าปราบ Starfall Drake ได้' },
 

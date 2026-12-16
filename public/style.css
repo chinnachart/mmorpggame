@@ -551,3 +551,68 @@ body.hudMin #btnHud { animation: autoPulse 1.6s infinite; }
 .cell.grS { box-shadow: inset 0 0 0 2px rgba(197,139,255,.7); }
 .cell.grSSS { box-shadow: inset 0 0 0 2px rgba(255,176,64,.85), 0 0 8px rgba(255,176,64,.5); }
 .cell.grUR { box-shadow: inset 0 0 0 2px rgba(255,93,143,.9), 0 0 10px rgba(255,93,143,.6); }
+
+/* ---------------------------------------------------------------- story cutscenes */
+#scene { position: fixed; inset: 0; z-index: 900; background: #08060c; color: #f4ead8; cursor: pointer; user-select: none; overflow: hidden; }
+#scene.hidden { display: none; }
+#scene .sc-bg { position: absolute; inset: 0; background: #1a1424 center / cover no-repeat; animation: scZoom 18s ease-out both; }
+#scene .sc-next { opacity: 0; transition: opacity .55s ease; }
+#scene .sc-next.on { opacity: 1; }
+@keyframes scZoom { from { transform: scale(1.06); } to { transform: scale(1); } }
+#scene .sc-shade { position: absolute; inset: 0; background: linear-gradient(to bottom, rgba(0,0,0,.45), rgba(0,0,0,0) 22%, rgba(0,0,0,0) 50%, rgba(0,0,0,.82)); }
+#scene .sc-title { position: absolute; top: max(14px, env(safe-area-inset-top)); left: 18px; right: 110px; font: 700 18px/1.3 inherit; letter-spacing: .04em; color: #ffe3a0; text-shadow: 0 2px 6px #000; }
+#scene .sc-skip { position: absolute; top: max(10px, env(safe-area-inset-top)); right: 12px; padding: 6px 14px; border-radius: 16px; border: 1px solid rgba(255,227,160,.6); background: rgba(20,14,30,.6); color: #ffe3a0; font: 600 14px inherit; cursor: pointer; }
+#scene .sc-box { position: absolute; left: 50%; bottom: max(18px, env(safe-area-inset-bottom)); transform: translateX(-50%); width: min(880px, calc(100% - 24px)); min-height: 108px;
+  padding: 16px 20px 26px 132px; border-radius: 14px; background: rgba(18,12,28,.84); border: 1px solid rgba(255,214,140,.55); box-shadow: 0 8px 30px rgba(0,0,0,.6); box-sizing: border-box; }
+#scene .sc-box.narr { padding-left: 20px; text-align: center; font-style: italic; }
+#scene .sc-face { position: absolute; left: 14px; bottom: 14px; width: 104px; height: 104px; border-radius: 12px; object-fit: cover; border: 2px solid #e8c070; background: #2a2038; }
+#scene .sc-face.hidden, #scene .sc-more.hidden { display: none; }
+#scene .sc-box.narr .sc-face { display: none; }
+#scene .sc-who { font-weight: 700; color: #ffd27a; margin-bottom: 4px; font-size: 16px; }
+#scene .sc-text { font-size: 17px; line-height: 1.6; white-space: pre-wrap; overflow-wrap: anywhere; }
+#scene .sc-more { position: absolute; right: 16px; bottom: 6px; font-size: 12px; color: #ffe3a0; opacity: .8; animation: scBlink 1.2s infinite; }
+@keyframes scBlink { 50% { opacity: .25; } }
+@media (max-width: 600px) {
+  #scene .sc-box { padding: 12px 14px 24px 94px; min-height: 92px; }
+  #scene .sc-face { width: 70px; height: 70px; left: 12px; bottom: 16px; }
+  #scene .sc-text { font-size: 15px; }
+  #scene .sc-title { font-size: 15px; }
+}
+@media (orientation: landscape) and (max-height: 500px) { #scene .sc-box { min-height: 80px; } #scene .sc-text { font-size: 14px; line-height: 1.45; } }
+
+/* level label: the number stays whole, the job name gives way */
+#status #sLvl { display: flex; justify-content: flex-end; gap: .35em; }
+#status #sLvl .lvn { flex: none; }
+#status #sLvl .lvj { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* while dead, tips and advice do not cover the respawn box */
+body.is-dead #tip, body.is-dead #advice { display: none; }
+#deadBox { z-index: 30; }
+/* ---- landscape phones: nothing may sit on another button ----
+   side buttons become a small grid left of the skill cluster (game.js fitSideBtns),
+   the target frame goes top-middle, tips sit under the status plate, the NPC dialog fits the height */
+@media (orientation: landscape) and (max-height: 500px) {
+  #sideBtns { top: calc(116px + env(safe-area-inset-top)); }
+  #sideBtns .act.small { width: 40px; height: 40px; font-size: 16px; }
+  #targetFrame { top: calc(8px + env(safe-area-inset-top)); bottom: auto; left: calc(266px + env(safe-area-inset-left)); right: auto; width: 150px; transform: none; }
+  body.banner-on #targetFrame { top: calc(8px + env(safe-area-inset-top)); }
+  #tip, #advice { left: calc(8px + env(safe-area-inset-left)); top: calc(130px + env(safe-area-inset-top)); transform: none; width: min(340px, calc(100vw - 360px)); min-width: 200px; }
+  #chat { width: min(300px, 40vw); }
+  #chatLog { max-height: 64px; }
+  #dialog { top: auto; bottom: calc(6px + env(safe-area-inset-bottom)); max-height: calc(100vh - 12px); max-height: calc(100dvh - 12px); scroll-padding-bottom: 64px; }
+}
+/* ---- narrow phones (found by the 320px audit) ---- */
+/* shop/sell rows: the name keeps a readable width; the price buttons drop to their own line when there is no room */
+.list .item { flex-wrap: wrap; }
+.list .item .nm { flex: 1 1 150px; min-width: 0; }
+.list .item .nm + button { margin-left: auto; }
+@media (max-width: 420px) {
+  /* status points: label, value and buttons on one line, the explanation underneath across the whole row */
+  .srow { grid-template-columns: 34px 1fr 34px 40px 40px; row-gap: 2px; }
+  .srow small { grid-column: 1 / -1; grid-row: 2; padding-left: 2px; }
+  .srow { padding-bottom: 4px; border-bottom: 1px solid rgba(255,255,255,.07); }
+}
+@media (max-width: 700px) and (min-height: 501px) {
+  /* the chat log never runs under the skill buttons */
+  #chat:not(.open) { width: min(300px, 46vw, calc(100vw - 200px)); }
+}
+@media (max-width: 360px) { #status #sLvl .lvj { display: none; } }

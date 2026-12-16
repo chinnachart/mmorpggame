@@ -125,3 +125,6 @@ function startMusic() {
     }
   }, 120);
 }
+
+// story voice lines follow the effects switch and the master volume
+export function voiceOn() { return { on: cfg.sfx, vol: cfg.vol }; }

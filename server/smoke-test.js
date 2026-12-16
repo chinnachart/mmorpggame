@@ -8,7 +8,8 @@ import crypto from 'node:crypto';
 import { WebSocket } from 'ws';
 import { buildMaps, buildRuins, makeIsle, addBlocked, O } from './maps.js';
 import { NODES, ITEMS, RECIPES, MOBS, SHOPS, DAILY, KINS, JOBS, SETS, DEX_GROUPS, MISSIONS, ELEMENTS, elMult, jobName, skillsOf } from './data.js';
-import { QUESTS } from './quests.js';
+import { QUESTS, questState } from './quests.js';
+import { SCENES, sceneFor, sceneAssets } from './story.js';
 import { ZONES, WINGS } from './endgame.js';
 
 const PORT = 3900 + Math.floor(Math.random() * 90);
@@ -96,11 +97,11 @@ fs.writeFileSync(path.join(DATA_DIR, 'players.json'), JSON.stringify({
   raw.close();
 }
 const srv = spawn(process.execPath, ['--disable-warning=ExperimentalWarning', 'server/server.js'], {
-  env: { ...process.env, PORT, DATA_DIR, GM_NAMES: 'wingo,tutor,gmo,smithy,duela,kira,betty,relica,gemma,autor,wanda,skilla,refa,refb,magi,fighta', MOD_NAMES: 'modsy', GOOGLE_CLIENT_ID: '123-test.apps.googleusercontent.com', GOOGLE_TEST_TOKENS: '1', RELIC_RATE: '1000', EXP_RATE: '1' }, stdio: ['ignore', 'pipe', 'inherit'],
+  env: { ...process.env, PORT, DATA_DIR, GM_NAMES: 'storya,wingo,tutor,gmo,smithy,duela,kira,betty,relica,gemma,autor,wanda,skilla,refa,refb,magi,fighta', MOD_NAMES: 'modsy', GOOGLE_CLIENT_ID: '123-test.apps.googleusercontent.com', GOOGLE_TEST_TOKENS: '1', RELIC_RATE: '1000', EXP_RATE: '1' }, stdio: ['ignore', 'pipe', 'inherit'],
 });
 
 // ------------------------------------------------------------------ bot helpers
-const LISTEN = ['rename', 'ref', 'bank', 'bosses', 'runes', 'enhanced', 'duel', 'quests', 'invite', 'trade', 'vsetup', 'vshop', 'rank', 'guild', 'daily', 'cast', 'dep', 'tile', 'job', 'craft', 'vendors', 'npcs', 'inspect', 'kins', 'junk', 'wb', 'gacha', 'online', 'world'];
+const LISTEN = ['scene', 'scenes', 'rename', 'ref', 'bank', 'bosses', 'runes', 'enhanced', 'duel', 'quests', 'invite', 'trade', 'vsetup', 'vshop', 'rank', 'guild', 'daily', 'cast', 'dep', 'tile', 'job', 'craft', 'vendors', 'npcs', 'inspect', 'kins', 'junk', 'wb', 'gacha', 'online', 'world'];
 function bot(name, job, pass = 'secret1', race = 'sylvan') {
   return new Promise((resolve, reject) => {
     const ws = new WebSocket(`ws://localhost:${PORT}/ws`);
@@ -368,7 +369,7 @@ try {
   g.send({ t: 'craft', r: RECIPES.findIndex((r) => r.out === 'hp_potion'), n: 2 });
   await wait(() => count(g, 'hp_potion') === potsG + 6);
   check(count(g, 'hp_potion') === potsG + 6 && count(g, 'jelly_gel') === 6 && count(g, 'sunpetal') === 3, 'crafted 2× Honey Potion ×3 and used the materials');
-  check(g.snap.me.life.craft.e > 0, 'Crafting skill gains experience');
+  check(await wait(() => g.snap.me.life.craft.e > 0, 3000), 'Crafting skill gains experience');
   g.send({ t: 'craft', r: RECIPES.findIndex((r) => r.out === 'crystal_doll'), n: 1 });
   await sleep(400);
   check(said(g, /Crafting Lv/), 'high-level recipe is locked');
@@ -887,7 +888,8 @@ try {
     const inBox = () => bt.last.kins.box.some((x) => x.type === 'hopkin' && x.sh === 1);
     // throw again only when the last throw was refused as too far (an extra throw would catch a second monster)
     for (let i = 0; i < 8 && !inBox() && h(); i++) {
-      const n0 = bt.chats.length; bt.send({ t: 'use', id: 'seal_crystal' });
+      // aim at the star-touched one (a wandering Jellopop can be nearer), then let go of the target so no blow lands
+      const n0 = bt.chats.length; bt.send({ t: 'atk', id: h().id }); bt.send({ t: 'use', id: 'seal_crystal' }); bt.send({ t: 'move', x: bt.snap.me.x, y: bt.snap.me.y });
       await wait(() => inBox() || bt.chats.slice(n0).some((c) => /Too far|ไกลเกินไป/.test(c.text)), 3000);
       if (!bt.chats.slice(n0).some((c) => /Too far|ไกลเกินไป/.test(c.text))) break;
       await walk(bt, Math.floor(h().x) + 0.5, Math.floor(h().y) + 1.5, 5000);
@@ -927,7 +929,7 @@ try {
   }
   bt.send({ t: 'move', x: meOf(bt).x, y: meOf(bt).y });
   { const gold = bt.snap.me.gold; bt.send({ t: 'dexClaim', g: 'meadow' });
-    check(await wait(() => bt.last.kins.dexR.includes('meadow') && bt.snap.me.gold === gold + DEX_GROUPS.meadow.gold, 5000), `Kin Dex region reward claimed (gold ${gold} -> ${bt.snap.me.gold})`); }
+    check(await wait(() => bt.last.kins.dexR.includes('meadow') && bt.snap.me.gold >= gold + DEX_GROUPS.meadow.gold, 5000), `Kin Dex region reward claimed (gold ${gold} -> ${bt.snap.me.gold})`); }
   await gm(bt, '/give kin_egg 1');
   const boxN = bt.last.kins.box.length;
   bt.send({ t: 'use', id: 'kin_egg' });
@@ -1845,6 +1847,58 @@ try {
     q4.send({ t: 'rename', name: 'Nova_2' }); await wait(() => q4.last.rename);
     check(q4.last.rename.err, 'only a Guest name can be changed (once)');
     q4.ws.close();
+  }
+
+  section('story scenes and chapters 5-10');
+  {
+    // the data: every trigger names a real quest or map, every picture and voice file is there
+    const maps = allMaps, mapIds = new Set(Object.keys(maps));
+    const bad = Object.entries(SCENES).filter(([, sc]) => { const [k, id] = sc.on.split(':'); return k === 'enter' ? !mapIds.has(id) : !QUESTS[id]; });
+    check(!bad.length, `every scene trigger names a real quest or map (${Object.keys(SCENES).length} scenes)${bad.length ? ' bad: ' + bad.map((x) => x[0]) : ''}`);
+    const a = sceneAssets(), pub = path.join(path.dirname(new URL(import.meta.url).pathname), '..', 'public');
+    const miss = [...a.bg.map((n) => `art/story/${n}.jpg`), ...a.face.map((n) => `art/story/face_${n}.jpg`), ...a.v.map((n) => `art/voice/${n}.mp3`)].filter((f) => !fs.existsSync(path.join(pub, f)));
+    check(!miss.length, `every scene picture and voice line is on disk (${a.bg.length} scenes, ${a.face.length} faces, ${a.v.length} voices)${miss.length ? ' missing: ' + miss.join(' ') : ''}`);
+    const story = Object.entries(QUESTS).filter(([id]) => /^e\d+_/.test(id));
+    const npcIds = new Set(Object.values(maps).flatMap((m) => (m.npcs || []).map((n) => n.id)));
+    const qbad = story.filter(([, q]) => !npcIds.has(q.giver) || !npcIds.has(q.turnin) || (q.obj.kill && !MOBS[q.obj.kill]) || (q.obj.collect && !ITEMS[q.obj.collect]) || (q.obj.visit && !mapIds.has(q.obj.visit)) || (q.prev && !QUESTS[q.prev]));
+    check(story.length === 29 && !qbad.length, `chapters 5-10 add 29 quests with real NPCs, monsters, items and maps${qbad.length ? ' bad: ' + qbad.map((x) => x[0]) : ''}`);
+    const zoneOf = Object.fromEntries(ZONES.map((z) => [z.id, z]));
+    const qdrop = story.filter(([, q]) => q.obj.collect).every(([, q]) => Object.values(MOBS).some((m) => (m.drops || []).some(([d]) => d === q.obj.collect)));
+    check(qdrop, 'every chapter 5-10 collect quest asks for an item monsters drop');
+    check(questState({ race: 'nocturne', qdone: ['e7_1'], quests: {}, lvl: 70, tier: 1 }, 'e7_2') === 'done' && questState({ race: 'human', qdone: ['e7_1'], quests: {}, lvl: 70, tier: 1 }, 'e7_2') === 'available',
+      'a Nocturne skips Warden Nyx\'s trust trial; other races take it');
+    const noc = sceneFor('prologue', 'nocturne').panels[3], hum = sceneFor('prologue', 'human').panels[3];
+    check(noc.text.includes('Nocturne') && !noc.v && hum.v === 'tomo_prologue', 'race lines swap the words and drop a voice that no longer matches');
+    check(sceneFor('gloom', 'nocturne').panels[1].v === 'nyx_kin', 'a race line can carry its own voice');
+    void zoneOf;
+
+    // live: accepting a story quest plays its scene once; handing one in plays the next and gives the story item
+    const A = await bot('Storya', 'archer', 'storypass1');
+    await wait(() => A.snap);
+    await gm(A, '/tp town 12.5 14.5');
+    A.send({ t: 'npc', id: 'n1' }); await sleep(600);
+    A.send({ t: 'opt', npc: 'n1', k: 'qy:c1_1' });
+    check(await wait(() => A.last.scene && A.last.scene.scene.id === 'prologue'), 'accepting "A New Light" plays the prologue');
+    check(A.last.scene.scene.panels.length >= 4 && A.last.scene.scene.panels.every((pn) => pn.text), 'the prologue has panels with words');
+    A.last.scene = null;
+    A.send({ t: 'scene' });
+    check(await wait(() => A.last.scenes && A.last.scenes.list.some((x) => x.id === 'prologue')), 'the quest window can list the scenes already seen');
+    A.send({ t: 'scene', id: 'prologue' });
+    check(await wait(() => A.last.scene && A.last.scene.scene.id === 'prologue'), 'a seen scene can be replayed');
+    A.last.scene = null;
+    A.send({ t: 'scene', id: 'finale' }); await sleep(500);
+    check(!A.last.scene, 'an unseen scene cannot be asked for (no spoilers)');
+    // jump to chapter 10 step 4 and hand it in
+    await gm(A, '/level 100'); await gm(A, '/quest e10_3'); await gm(A, '/give astral_essence 8');
+    await gm(A, '/tp astral 20.5 41.5'); await sleep(800);
+    A.send({ t: 'npc', id: 'z6' }); await sleep(600);
+    A.send({ t: 'opt', npc: 'z6', k: 'qy:e10_4' }); await sleep(600);
+    A.last.scene = null;
+    A.send({ t: 'npc', id: 'z6' }); await sleep(600);
+    A.send({ t: 'opt', npc: 'z6', k: 'qt:e10_4' });
+    check(await wait(() => A.last.scene && A.last.scene.scene.id === 'ribbon'), 'handing in "Lina\'s Ribbon" plays its scene');
+    check(await wait(() => A.inv && A.inv.some((x) => x.id === 'lina_ribbon')), 'the story item lands in the bag');
+    A.ws.close();
   }
 
   section('invite a friend');

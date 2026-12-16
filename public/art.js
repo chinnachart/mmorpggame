@@ -1018,6 +1018,12 @@ function drawHat(ctx, id, t) {
     ctx.fillStyle = '#f0c040'; ctx.fillRect(-6, -63, 12, 3); ctx.fillRect(-6, -47, 12, 3);
     ctx.fillStyle = `rgba(255,220,120,${0.5 + Math.sin(t * 4) * 0.3})`; ellipse(ctx, 0, -54, 4, 5, ctx.fillStyle);
     ctx.strokeStyle = '#f0c040'; ctx.beginPath(); ctx.moveTo(0, -63); ctx.lineTo(0, -68); ctx.stroke();
+  } else if (id === 'vesper_mask') {
+    // Vesper's silver half mask over the eyes, with a violet glint
+    ctx.fillStyle = '#d8dde8'; ctx.strokeStyle = '#7a8090'; ctx.lineWidth = 0.8;
+    ctx.beginPath(); ctx.moveTo(-9, -40); ctx.quadraticCurveTo(0, -44, 9, -40); ctx.lineTo(8, -34); ctx.quadraticCurveTo(4, -32, 0, -35); ctx.quadraticCurveTo(-4, -32, -8, -34); ctx.closePath(); ctx.fill(); ctx.stroke();
+    ellipse(ctx, -4, -37.5, 1.8, 1.2, '#2a1a3a'); ellipse(ctx, 4, -37.5, 1.8, 1.2, '#2a1a3a');
+    ctx.fillStyle = `rgba(190,120,255,${0.5 + Math.sin(t * 3) * 0.4})`; ctx.fillRect(6, -40, 1.2, 1.2);
   } else if (id === 'star_crown') {
     ctx.fillStyle = '#ffd84a';
     ctx.beginPath(); ctx.moveTo(-11, -44); ctx.lineTo(-11, -54); ctx.lineTo(-5, -49); ctx.lineTo(0, -58); ctx.lineTo(5, -49); ctx.lineTo(11, -54); ctx.lineTo(11, -44); ctx.closePath(); ctx.fill();

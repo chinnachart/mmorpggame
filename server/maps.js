@@ -303,8 +303,8 @@ function makeZone(z, idx) {
       ...(wing ? portal2(w - 1, 23, 0, 1, wing.id, 1.5, 19.5, 0, 1, { minLvl: wing.minLvl }) : []),
     ],
     npcs: [
-      { id: 'z' + (idx + 1), name: ['Scout Ifa', 'Trapper Halle', 'Warden Moss', 'Rider Quill', 'Seeker Vane', 'Oracle Sena'][idx], kind: 'shop', roles: ['shop', 'travel'], shop: 'camp', x: 20.5, y: 42.5,
-        look: { job: ['archer', 'archer', 'swordsman', 'archer', 'mage', 'cleric'][idx], hair: '#e8e0d0', body: ['#b0522a', '#4a8ab0', '#3a5a3a', '#b09a2a', '#4a3a70', '#c8b070'][idx] },
+      { id: 'z' + (idx + 1), name: ['Ashwalker Dara', 'Hermit Solveig', 'Warden Nyx', 'Rider Quill', 'Core-Unit 07', 'Oracle Sena'][idx], kind: 'shop', roles: ['shop', 'travel'], shop: 'camp', x: 20.5, y: 42.5,
+        look: { job: ['archer', 'mage', 'archer', 'archer', 'swordsman', 'cleric'][idx], hair: ['#d8703a', '#f0f0f0', '#2a2a40', '#e8e0d0', '#8a9aa8', '#e8e0d0'][idx], body: ['#b0522a', '#4a8ab0', '#3a3a5a', '#b09a2a', '#6a7a88', '#c8b070'][idx] },
         text: `${z.name}: มอนสเตอร์ที่นี่ Lv ${z.lvl[0]}–${z.lvl[1]} · ${z.boss[1]} รออยู่ทางตะวันออกเฉียงเหนือ` },
     ],
     spawns: [

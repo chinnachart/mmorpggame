@@ -1,0 +1,143 @@
+// usage: start a server with GM_NAMES=uase,uai13,uaand,ualand,uasel then
+//   node tools/ui-audit.cjs <outDir> <port> [se,i13,and,land,sel]
+// Mobile UI audit: on several phone sizes, open every window and check that
+// every visible button can be tapped (nothing on top of its centre), sits on
+// screen, and that no label spills out of its box. Screenshots each step.
+const { chromium, devices } = require('playwright');
+const [,, outDir, port, onlyDev] = process.argv;
+const fs = require('fs'); fs.mkdirSync(outDir, { recursive: true });
+
+const DEVS = {
+  'se': devices['iPhone SE'],                 // 375x667 small phone
+  'i13': devices['iPhone 13'],                // 390x844
+  'and': { ...devices['Galaxy S9+'] },        // 320x658 narrow Android
+  'land': devices['iPhone 13 landscape'],     // 844x390
+  'sel': devices['iPhone SE landscape'],      // 667x375 small landscape
+};
+
+// runs in the page: returns a list of problems for what is visible now
+function audit(scope) {
+  const probs = [];
+  const vw = innerWidth, vh = innerHeight;
+  const vis = (e) => { if (!e.isConnected) return false; const cs = getComputedStyle(e); if (cs.display === 'none' || cs.visibility === 'hidden' || +cs.opacity === 0) return false; const r = e.getBoundingClientRect(); return r.width > 2 && r.height > 2 && !e.closest('.hidden'); };
+  const name = (e) => { const t = (e.innerText || e.value || e.title || e.getAttribute('aria-label') || '').trim().replace(/\s+/g, ' ').slice(0, 28); return `${e.tagName.toLowerCase()}${e.id ? '#' + e.id : ''}${t ? ' "' + t + '"' : ''}`; };
+  const scroller = (e) => { for (let a = e.parentElement; a; a = a.parentElement) { const cs = getComputedStyle(a); if (/(auto|scroll)/.test(cs.overflowY + cs.overflowX) && (a.scrollHeight > a.clientHeight + 1 || a.scrollWidth > a.clientWidth + 1)) return a; } return null; };
+  const els = [...document.querySelectorAll('button, a[href], input:not([type=hidden]), select, textarea, [onclick], .slot, .clickable')].filter(vis);
+  for (const e of els) {
+    if (e.closest('#chatLog')) continue;
+    let r = e.getBoundingClientRect();
+    const sc = scroller(e);
+    if (sc) { const sr = sc.getBoundingClientRect(); if (r.top < sr.top || r.bottom > sr.bottom || r.left < sr.left || r.right > sr.right) { e.scrollIntoView({ block: 'nearest', inline: 'nearest' }); r = e.getBoundingClientRect(); } }
+    if (r.right < 1 || r.bottom < 1 || r.left > vw - 1 || r.top > vh - 1) { probs.push(`OFFSCREEN ${name(e)} at ${Math.round(r.left)},${Math.round(r.top)}`); continue; }
+    if (r.left < -2 || r.top < -2 || r.right > vw + 2 || r.bottom > vh + 2) probs.push(`CUT OFF ${name(e)} [${Math.round(r.left)},${Math.round(r.top)} ${Math.round(r.width)}x${Math.round(r.height)}]`);
+    // hit test at the centre and near both ends (inside the visible part)
+    const cx = Math.min(Math.max(r.left + r.width / 2, 1), vw - 2), cy = Math.min(Math.max(r.top + r.height / 2, 1), vh - 2);
+    const pts = [[cx, cy]];
+    if (r.width > 30) pts.push([Math.max(r.left + 6, 1), cy], [Math.min(r.right - 6, vw - 2), cy]);
+    for (const [x, y] of pts) {
+      const top = document.elementFromPoint(x, y);
+      if (!top || top === e || e.contains(top) || top.contains(e)) continue;
+      // a label wrapping an input, or a bigger clickable parent, is fine
+      if (top.closest('label') && top.closest('label').contains(e)) continue;
+      // an open window on top of the HUD is expected; only report it when the button is inside that window, or the cover is not a window
+      const MODAL = '#shop, #bag, #kinPanel, #gwin, #dialog, #scene, #deadBox, #inviteBox, #pmenu';
+      const mt = top.closest(MODAL), me = e.closest(MODAL);
+      if (mt && mt !== me && (!me || getComputedStyle(mt).zIndex >= getComputedStyle(me).zIndex)) continue;
+      probs.push(`COVERED ${name(e)} by ${name(top)}${top.closest('.panel') && top.closest('.panel').id ? ' (in #' + top.closest('.panel').id + ')' : ''} at ${Math.round(x)},${Math.round(y)}`);
+      break;
+    }
+    if (r.height < 22 && r.width < 22 && e.tagName === 'BUTTON') probs.push(`TINY ${name(e)} ${Math.round(r.width)}x${Math.round(r.height)}`);
+  }
+  // text spilling out of buttons, labels and panels
+  for (const e of document.querySelectorAll(`${scope || 'body'} button, ${scope || 'body'} .panel b, ${scope || 'body'} .panel span, ${scope || 'body'} .panel small, ${scope || 'body'} h3, ${scope || 'body'} .row`)) {
+    if (!vis(e)) continue;
+    const cs = getComputedStyle(e);
+    if (cs.whiteSpace === 'nowrap' && cs.textOverflow === 'ellipsis') continue;
+    if (e.scrollWidth > e.clientWidth + 2 && !/(auto|scroll)/.test(cs.overflowX) && e.clientWidth > 0) probs.push(`TEXT SPILLS ${name(e)} (${e.scrollWidth} > ${e.clientWidth})`);
+  }
+  // windows that do not fit the screen
+  for (const e of document.querySelectorAll('.window, #gwin, #dialog, #deadBox, #inviteBox, #advice, #tip, #scene')) {
+    if (!vis(e)) continue;
+    const r = e.getBoundingClientRect();
+    if (r.left < -2 || r.top < -2 || r.right > vw + 2 || r.bottom > vh + 2) probs.push(`WINDOW OFF SCREEN #${e.id} [${Math.round(r.left)},${Math.round(r.top)} ${Math.round(r.width)}x${Math.round(r.height)}] viewport ${vw}x${vh}`);
+  }
+  return [...new Set(probs)];
+}
+
+(async () => {
+  const b = await chromium.launch();
+  const report = {};
+  for (const [dk, dev] of Object.entries(DEVS)) {
+    if (onlyDev && !onlyDev.split(',').includes(dk)) continue;
+    const c = await b.newContext({ ...dev });
+    const p = await c.newPage(); p.setDefaultTimeout(8000);
+    const errs = []; p.on('pageerror', (e) => errs.push(e.message));
+    const shots = []; const rec = async (label) => {
+      await p.waitForTimeout(450);
+      const probs = await p.evaluate(audit);
+      const f = `${dk}-${String(shots.length).padStart(2, '0')}-${label.replace(/[^a-z0-9]+/gi, '_')}.png`;
+      await p.screenshot({ path: `${outDir}/${f}` });
+      shots.push(f); report[`${dk} ${label}`] = probs;
+    };
+    const click = async (sel) => { try { await p.click(sel, { timeout: 2500 }); } catch (e) { (report[`${dk} BLOCKED TAPS`] ||= []).push(`BLOCKED tap on ${sel}: ${(e.message.match(/<[^>]+> intercepts pointer events/) || ['not clickable'])[0]}`); await p.evaluate((x) => document.querySelector(x)?.click(), sel); } };
+    await p.goto(`http://localhost:${port}/play?debug&nointro`); await p.waitForTimeout(800);
+    await p.evaluate(() => { try { localStorage.setItem('lt.introSeen', '1'); } catch {} });
+    if (await p.isVisible('#introSkip')) await p.click('#introSkip');
+    await rec('login');
+    const nm = 'Ua' + dk;
+    await p.fill('#name', nm); await p.fill('#pass', 'uiaudit1'); await p.click('#play');
+    await p.waitForSelector('#login.hidden', { state: 'attached', timeout: 15000 }); await p.waitForTimeout(1500);
+    for (let i = 0; i < 4; i++) { if (await p.isVisible('#scene')) await p.keyboard.press('Escape'); if (await p.isVisible('#gwClose')) await click('#gwClose'); await p.waitForTimeout(250); }
+    if (await p.isVisible('#btnRespawn')) { await p.click('#btnRespawn'); await p.waitForTimeout(1200); } // left dead by an earlier run
+    await rec('hud-new-player');
+    const gm = async (t) => { await p.evaluate((m) => window.__dbg.send({ t: 'chat', text: m }), t); await p.waitForTimeout(350); };
+    for (const cmd of ['/level 60', '/tier 2 a', '/gold 50000', '/dia 3000', '/give hp_potion 20', '/give upgrade_stone 5', '/give seal_crystal 3', '/god']) await gm(cmd);
+    await p.waitForTimeout(800);
+    for (let i = 0; i < 3; i++) { if (await p.isVisible('#gwClose')) await click('#gwClose'); await p.waitForTimeout(200); }
+    await rec('hud-lv60');
+    // a fight: target frame, cast bar, buffs
+    await gm('/tp meadow 20.5 20.5'); await gm('/spawn jellopop 2');
+    await p.evaluate(() => { const m = window.__dbg.mobs?.()?.[0]; if (m) window.__dbg.send({ t: 'atk', id: m.id }); });
+    await p.waitForTimeout(600);
+    await rec('hud-fight');
+    // every entry of the main menu
+    await click('#btnMenu'); await rec('menu');
+    const labels = await p.$$eval('#gwBody .menu button', (bs) => bs.map((x) => x.textContent.trim()));
+    for (const [i, lb] of labels.entries()) {
+      if (/ออกจากระบบ|เกาะลอยฟ้า|เริ่มคำแนะนำใหม่/.test(lb)) continue;
+      if (!(await p.isVisible('#gwin'))) await click('#btnMenu');
+      await p.evaluate((k) => document.querySelectorAll('#gwBody .menu button')[k].click(), i);
+      await p.waitForTimeout(700);
+      await rec('menu ' + lb.replace(/[^\p{L}\p{N} ]/gu, '').trim().slice(0, 18) + ' ' + i);
+      // a few windows have tabs/sub-buttons worth opening once
+      if (await p.isVisible('#gwClose')) await click('#gwClose');
+      for (const id of ['bag', 'kinPanel']) if (await p.isVisible('#' + id)) await p.evaluate((x) => document.getElementById(x).querySelector('.close, button[data-close], .x')?.click(), id);
+      await p.evaluate(() => window.__dbg?.closeAll?.());
+      await p.keyboard.press('Escape'); await p.waitForTimeout(200);
+    }
+    // bag with an item selected
+    await click('#btnBag'); await p.waitForTimeout(300);
+    await p.evaluate(() => document.querySelector('#bagGrid .slot.full')?.click());
+    await rec('bag-item');
+    await p.keyboard.press('Escape'); await p.evaluate(() => window.__dbg?.closeAll?.());
+    // NPC dialog + shop tabs
+    await gm('/tp town 12.5 20.5'); await p.waitForTimeout(500);
+    await p.evaluate(() => window.__dbg.send({ t: 'npc', id: 'n3' })); await p.waitForTimeout(700);
+    await rec('npc-dialog');
+    await p.evaluate(() => window.__dbg.send({ t: 'opt', npc: 'n3', k: 'shop' })); await p.waitForTimeout(700);
+    await rec('shop-buy');
+    for (const t of ['tabSell', 'tabEnh']) { if (await p.isVisible('#' + t)) { await click('#' + t); await rec('shop-' + t); } }
+    await p.keyboard.press('Escape'); await p.evaluate(() => window.__dbg?.closeAll?.());
+    // a story scene, the death box
+    await gm('/scene prologue'); await p.waitForTimeout(900); await rec('scene');
+    await p.keyboard.press('Escape'); await p.waitForTimeout(400);
+    await gm('/god'); await gm('/tp abyss'); await gm('/spawn null_wisp 3'); await p.waitForTimeout(5000);
+    if (await p.isVisible('#deadBox')) await rec('dead');
+    report[`${dk} page errors`] = errs;
+    await c.close();
+  }
+  fs.writeFileSync(`${outDir}/report.json`, JSON.stringify(report, null, 1));
+  let n = 0; for (const [k, v] of Object.entries(report)) if (v.length) { n += v.length; console.log(`\n## ${k}\n  ` + v.join('\n  ')); }
+  console.log(`\nTOTAL PROBLEMS ${n}`);
+  await b.close();
+})().catch((e) => { console.error('FAILED', e.stack); process.exit(1); });

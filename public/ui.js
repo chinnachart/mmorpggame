@@ -341,6 +341,7 @@ function objText(q) {
   return q.progress;
 }
 export const questMarks = () => S.quests.marks || {};
+export function setSceneList(list) { S.sceneList = list; if (S.win && S.win.kind === 'quests') renderWin(); }
 
 // ------------------------------------------------------------------ bag
 function renderBag() {
@@ -943,6 +944,11 @@ const RENDER = {
           onclick: () => { S.send(S.me && S.me.auto === x.id ? { t: 'auto', q: null } : { t: 'auto', q: x.id }); closeWin(); } }))));
     }
     body.append(el('p', { textContent: `เควสที่ทำสำเร็จ: ${q.done}`, style: 'opacity:.7;font-size:12px' }));
+    // story replay: the scenes this character has seen
+    body.append(el('h4', { textContent: '📖 ดูเนื้อเรื่องย้อนหลัง' }));
+    if (!S.sceneList) { S.sceneList = []; S.send({ t: 'scene' }); }
+    if (!S.sceneList.length) body.append(el('p', { class: 'muted', textContent: 'ฉากเนื้อเรื่องจะปรากฏเมื่อรับหรือส่งเควสหลัก แล้วดูย้อนหลังได้ที่นี่' }));
+    else body.append(el('div', { class: 'scenelist' }, ...S.sceneList.map((x) => btn('▶ ' + x.title, () => { S.send({ t: 'scene', id: x.id }); closeWin(); }))));
     const dl = q.daily;
     if (dl && dl.list) {
       const rw = (r) => `+${r.gold}g${r.dia ? ` 💎${r.dia}` : ''} ${r.items.map(([id, n]) => `${S.items[id]?.icon || ''}×${n}`).join(' ')}`;
