@@ -410,7 +410,9 @@ ZONES.forEach((z) => {
 });
 
 // rare finds in the high zones: boss form dolls, Blessed Stones, Rune Caches, Prism Shards
-export const BOSS_DOLLS = { pyre_tyrant: { atk: 1.3, hp: 1.15 }, frost_monarch: { def: 1.35, hp: 1.3 }, thorn_widow: { atk: 1.2, aspd: 0.8 }, stormlord: { atk: 1.25, speed: 1.25 }, rift_colossus: { atk: 1.25, def: 1.25, hp: 1.25 }, aeon_drake: { atk: 1.4, def: 1.2, hp: 1.2, speed: 1.1 } };
+export const BOSS_DOLLS = { pyre_tyrant: { atk: 1.3, hp: 1.15 }, frost_monarch: { def: 1.35, hp: 1.3 }, thorn_widow: { atk: 1.2, aspd: 0.8 }, stormlord: { atk: 1.25, speed: 1.25 }, rift_colossus: { atk: 1.25, def: 1.25, hp: 1.25 }, aeon_drake: { atk: 1.4, def: 1.2, hp: 1.2, speed: 1.1 },
+  null_sovereign: { atk: 1.35, def: 1.3, hp: 1.3 }, flame_emperor: { atk: 1.5, hp: 1.2 }, winter_wyrm: { def: 1.45, hp: 1.4, atk: 1.15 },
+  world_tree: { hp: 1.6, def: 1.3, atk: 1.2 }, chronos: { atk: 1.5, def: 1.3, hp: 1.3, speed: 1.15, aspd: 0.85 } };
 for (const z of ZONES) {
   const b = z.boss[0], did = b + '_doll';
   ITEMS[did] = { name: `${z.boss[1]} Doll`, type: 'use', icon: '🎎', sell: 5000, use: { doll: b }, desc: `หายาก · แปลงร่างเป็น ${z.boss[1]} 5 นาที พลังเพิ่มขึ้นมาก · Rare. Become the ${z.boss[1]} for 5 minutes.` };
@@ -509,6 +511,18 @@ export const KIN_BOX = 11; // Kin kept in reserve besides the active one
 // spell = magic the Kin casts on its owner again and again: buffs (atk/def/speed multiply, aspd below 1 is faster), heal / mp (fraction of the maximum)
 // Each extra star (a duplicate from the gacha) makes aura and spell 20% stronger, up to 5 stars.
 const hitSk = (name) => ({ name, kind: 'hit', mult: 3, cd: 8 }), aoeSk = (name) => ({ name, kind: 'aoe', mult: 2, radius: 2, cd: 9 });
+// Super Kin (after 10 rebirths): awaken a Kin into its Super form (ATK ×2, golden aura) and choose one Super Art.
+// Arts are strong on purpose, but only one works at a time and only while a Super Kin is out.
+export const SUPER_KIN = {
+  rb: 10, dia: 300, treats: 10, atk: 2, artCost: 50000,
+  arts: {
+    reaper:   { icon: '💀', th: 'เคียวยมทูต', name: 'Reaper', about: 'Kin ตีมอนสเตอร์ธรรมดาที่ HP ต่ำกว่า 20% ตายทันที', execute: 0.2 },
+    guardian: { icon: '🛡️', th: 'ผู้พิทักษ์', name: 'Guardian', about: 'Kin รับดาเมจแทนคุณ 30%', absorb: 0.3 },
+    midas:    { icon: '👑', th: 'มือไมดาส', name: 'Midas', about: 'ทองจากมอนสเตอร์ +50% และโอกาสดรอป +30%', gold: 0.5, drop: 0.3 },
+    chrono:   { icon: '⏳', th: 'หยุดเวลา', name: 'Chrono', about: 'คูลดาวน์สกิลของคุณเร็วขึ้น 30%', cdr: 0.3 },
+    phoenix:  { icon: '🔥', th: 'ฟีนิกซ์', name: 'Phoenix', about: 'ตายแล้วฟื้นทันทีพร้อม HP 60% (ทุก 5 นาที)', revive: 0.6, every: 300 },
+  },
+};
 export const RARE_KINS = {
   // ---- R
   mossling:     { rare: 'R', name: 'Mossling', th: 'มอสลิง', el: 'plant', look: { base: 'capling', hue: 40, sat: 1.2, light: 1.05 }, skill: hitSk('Leaf Slap'),
@@ -562,6 +576,26 @@ for (const [id, k] of Object.entries(RARE_KINS)) {
 export const STAR_MAX = 5, STAR_STEP = 0.2;
 export const starMult = (st) => 1 + STAR_STEP * (Math.max(1, Math.min(STAR_MAX, st || 1)) - 1);
 // Diamonds: earned by playing (bosses, dungeons, daily missions, milestones). They cannot be traded or bought.
+// Invite a friend: the new player enters their friend's code (or opens the friend's link) once, before Lv 30
+export const REFERRAL = {
+  maxLvl: 30, buddyExp: 0.15, // EXP bonus while partied with the friend who invited you (or whom you invited)
+  newbie: { dia: 100, gold: 5000, items: [['kin_treat', 5], ['hp_potion', 20], ['upgrade_stone', 5]] },
+  newbie20: { dia: 100 }, // the new player again at Lv 20
+  // what the inviter gets for each friend: when they join, reach Lv 20, reach Lv 50
+  steps: [
+    { k: 'join', lvl: 0, dia: 20, th: 'เพื่อนเข้าเกม' },
+    { k: 'l20', lvl: 20, dia: 80, th: 'เพื่อนถึง Lv 20' },
+    { k: 'l50', lvl: 50, dia: 150, items: [['upgrade_stone', 10]], th: 'เพื่อนถึง Lv 50' },
+  ],
+  // bonuses by how many invited friends reached Lv 20
+  milestones: [
+    { n: 1, gold: 10000, items: [['kin_treat', 10]] },
+    { n: 3, dia: 300 },
+    { n: 5, dia: 500, items: [['blessed_stone', 2]] },
+    { n: 10, dia: 1000, items: [['blessed_stone', 5]] },
+    { n: 20, dia: 2000, items: [['prism_shard', 3]] },
+  ],
+};
 export const GACHA = {
   cost: 100, cost10: 900, rates: { SSR: 0.03, SR: 0.17, R: 0.8 }, pity: 60, // the 60th call without an SSR is always an SSR
   refund: { R: 20, SR: 60, SSR: 200 }, // a duplicate of a 5-star Kin turns back into diamonds
@@ -604,7 +638,8 @@ export const kinExpToNext = (lvl) => Math.floor(20 * Math.pow(lvl, 1.5));
 
 export function expToNext(lvl) {
   // past level 45 every level costs 7% more than the last: the high zones are a long climb
-  return Math.floor(15 * Math.pow(lvl, 1.7) * Math.pow(1.07, Math.max(0, lvl - 45))) + 10;
+  // past level 100 the step drops to 4%, a little below how fast monster EXP grows, so Lv 100–200 stays a steady climb
+  return Math.floor(15 * Math.pow(lvl, 1.7) * Math.pow(1.07, Math.max(0, Math.min(lvl, 100) - 45)) * Math.pow(1.04, Math.max(0, lvl - 100))) + 10;
 }
 
 // ---------------------------------------------------------------- live events (Phase 4)
@@ -678,6 +713,7 @@ export const RELICS = {
 };
 for (const z of ZONES) {
   const [id, name, icon, fx, desc] = z.relic;
+  if (RELICS[id] || ITEMS[id]) throw new Error(`zone ${z.id}: relic id ${id} is already used`);
   RELICS[id] = { boss: z.boss[0], chance: 0.02, name, icon, lvl: z.lvl[0], fx, desc };
 }
 for (const [id, r] of Object.entries(RELICS)) {
@@ -687,8 +723,10 @@ for (const [id, r] of Object.entries(RELICS)) {
 export const relicFx = (eq) => ITEMS[eq?.relic]?.fx || {};
 
 // ---------------------------------------------------------------- skill tree
-// One skill point per level (and 5 more for every rebirth). A point raises a skill one level
-// (up to SKILL_MAX) or learns a level of a passive. Points come back with a reset.
+// One skill point every two levels (and 2 more for every rebirth). A point raises a skill one level
+// (up to SKILL_MAX) or learns a level of a passive. There are always more levels to buy than points,
+// so every character is a choice. Points come back with a reset.
+export const skillPoints = (lvl, rb) => Math.floor(Math.max(0, lvl) / 2) + 2 * (rb || 0);
 export const SKILL_MAX = 10;
 export const SKILL_UP = { power: 0.07, buff: 0.04, dur: 0.05, mp: 0.03 }; // per level above 1
 export const SKILL_RESET_COST = 500; // gold, from level 10
@@ -716,6 +754,19 @@ export const PASSIVES = {
     { id: 'p_holy', name: 'Holy Armor', th: 'เกราะศักดิ์สิทธิ์', icon: '🛡️', lvl: 30, fx: { def: 0.025, hp: 0.015 }, about: 'DEF +2.5% และ HP +1.5% ต่อเลเวล' },
   ],
 };
+// passives every job can learn: tricks that make levelling and farming faster
+// exp/gold/drop add a share, kHeal heals that share of max HP and MP on each kill, speed walks faster,
+// echo is the chance a skill costs no MP, combo adds ATK per kill in a chain (5 s window, 5 stacks)
+export const COMMON_PASSIVES = [
+  { id: 'p_scholar', name: 'Scholar', th: 'นักปราชญ์', icon: '📖', lvl: 8, fx: { exp: 0.02 }, about: 'EXP จากมอนสเตอร์ +2% ต่อเลเวล' },
+  { id: 'p_fortune', name: 'Fortune Finder', th: 'นักหาทอง', icon: '💰', lvl: 15, fx: { gold: 0.03 }, about: 'ทองจากมอนสเตอร์ +3% ต่อเลเวล' },
+  { id: 'p_second', name: 'Second Wind', th: 'ลมหายใจที่สอง', icon: '🍃', lvl: 20, fx: { kHeal: 0.006 }, about: 'ฆ่ามอนสเตอร์แล้วฟื้น HP/MP 0.6% ต่อเลเวล' },
+  { id: 'p_treasure', name: 'Treasure Sense', th: 'จมูกสมบัติ', icon: '🎁', lvl: 25, fx: { drop: 0.025 }, about: 'โอกาสดรอปของ +2.5% ต่อเลเวล' },
+  { id: 'p_swift', name: 'Swift Step', th: 'ก้าวไว', icon: '👟', lvl: 30, fx: { speed: 0.012 }, about: 'เดินเร็วขึ้น 1.2% ต่อเลเวล' },
+  { id: 'p_echo', name: 'Mana Echo', th: 'เสียงสะท้อนมานา', icon: '🔁', lvl: 40, fx: { echo: 0.015 }, about: 'มีโอกาส 1.5% ต่อเลเวลที่สกิลไม่กิน MP' },
+  { id: 'p_combo', name: 'Hunting Spree', th: 'ล่าต่อเนื่อง', icon: '🔥', lvl: 50, fx: { combo: 0.004 }, about: 'ฆ่าต่อเนื่องภายใน 5 วิ ได้ ATK +0.4% ต่อเลเวลต่อสแตก (สูงสุด 5 สแตก)' },
+];
+export const passivesOf = (job) => [...(PASSIVES[job] || []), ...COMMON_PASSIVES];
 // a skill as it is at `lv` (1 = as learned)
 export function skillAt(sk, lv) {
   const u = Math.max(0, Math.min(SKILL_MAX, lv) - 1);

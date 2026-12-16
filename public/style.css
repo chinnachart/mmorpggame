@@ -474,3 +474,30 @@ canvas.panning { cursor: grabbing; }
 #advice { width: min(440px, 86vw); }
 #banner button, #advice button { color: #3b2412; background: linear-gradient(#ffe39a, #e9a13a); border: 1px solid #8a5a2b; font-weight: bold; }
 #advice #adviceX { background: rgba(255,255,255,.2); color: #fff; }
+/* Super Kin arts */
+.sarts { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 6px; }
+.sart { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; text-align: left; padding: 6px 8px; min-width: 0; }
+.sart small { font-size: 11px; opacity: .85; white-space: normal; overflow-wrap: anywhere; }
+.sart.on { box-shadow: 0 0 0 2px #ffd36b, 0 0 10px rgba(255,211,107,.6); }
+/* invite friends */
+.refcode { text-align: center; padding: 10px; margin: 4px 0 8px; border: 2px dashed #ffd36b; border-radius: 10px; background: rgba(255,211,107,.08); }
+.refcode small { display: block; opacity: .8; }
+.refcode b { font-size: 28px; letter-spacing: 3px; color: #ffe08a; }
+.refsteps { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 6px; }
+.refsteps > div, .refmile { background: rgba(255,255,255,.06); border-radius: 8px; padding: 6px 8px; min-width: 0; }
+.refsteps small, .refmile small { display: block; font-size: 11px; opacity: .85; overflow-wrap: anywhere; }
+.refmile { display: flex; gap: 8px; align-items: center; margin-top: 4px; } .refmile b { flex: none; }
+.refmile.ready { box-shadow: 0 0 0 1px #ffd36b; } .refmile.done { opacity: .55; }
+.refin input { flex: 1; min-width: 0; }
+/* guest play */
+.guest { width: 100%; margin-top: 8px; padding: 10px; border-radius: 12px; border: 2px solid #8a5a2b; background: rgba(255,255,255,.55); color: #4a2a10; font-weight: bold; font-size: 15px; }
+.guest:active { transform: translateY(1px); }
+/* status line: the player's name keeps room; level/class shrinks with … */
+#status .row:first-child { justify-content: flex-start; min-width: 0; }
+#status #sName { flex: 0 1 auto; min-width: 6ch; max-width: 60%; white-space: nowrap; }
+#status #sLvl { flex: 1 1 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: .88em; text-align: right; opacity: .95; }
+/* phones: an open window or NPC talk hides the chat so it never covers buttons */
+@media (max-width: 700px), (max-height: 500px) {
+  body:has(#gwin:not(.hidden)) #chat:not(.open), body:has(#dialog:not(.hidden)) #chat:not(.open) { display: none; }
+  body:has(#gwin:not(.hidden)) #chat.open { z-index: 4; }
+}

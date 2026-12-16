@@ -16,6 +16,9 @@ for (const ev of ['pointerdown', 'keydown']) window.addEventListener(ev, unlock,
 document.addEventListener('click', (e) => { if (e.target.closest('button')) sfx('click'); });
 
 const $ = (id) => document.getElementById(id);
+// an invite link (?ref=CODE on the home page or /play) is remembered until a new character is made
+const refFromLink = () => { try { return localStorage.getItem('lt.ref') || ''; } catch { return ''; } };
+try { const r = new URLSearchParams(location.search).get('ref'); if (r && /^[A-Za-z0-9]{4,12}$/.test(r)) localStorage.setItem('lt.ref', r.toUpperCase()); } catch {}
 // which way something faces on screen (1 right, -1 left). The server sends it for the unturned view;
 // in the two side views it is worked out from the way the thing actually moves.
 function faceOf(e) {
@@ -178,7 +181,23 @@ $('btnStory').onclick = playIntro;
 let introSeen = false; try { introSeen = localStorage.getItem('lt.introSeen') === '1'; } catch {}
 if (!introSeen && !/[?&]nointro\b/.test(location.search)) playIntro();
 
-$('play').onclick = connect;
+$('play').onclick = () => { guestTry = 0; connect(); };
+// Guest play: a name and a long random password made on this device and kept in it.
+// The guest can see both in ☰ → 🔑 to log in elsewhere, or link the name to Gmail later.
+let guestTry = 0, S_guest = null;
+window.__guest = () => S_guest;
+const guestRec = () => { try { return JSON.parse(localStorage.getItem('lt.guest') || 'null'); } catch { return null; } };
+const newGuest = () => {
+  const r = crypto.getRandomValues(new Uint32Array(5));
+  const g = { name: 'Guest' + String(r[0] % 100000).padStart(5, '0'), pass: Array.from(r.slice(1), (n) => n.toString(36)).join('').slice(0, 20), fresh: 1 };
+  localStorage.setItem('lt.guest', JSON.stringify(g)); return g;
+};
+{ const g = guestRec(); if (g && !g.fresh) $('guestBtn').textContent = `⚡ เล่นต่อแบบ Guest (${g.name})`; }
+$('guestBtn').onclick = () => {
+  const g = guestRec() || newGuest();
+  $('name').value = g.name; $('pass').value = g.pass; guestTry = 1;
+  connect();
+};
 $('pass').addEventListener('keydown', (e) => { if (e.key === 'Enter') connect(); });
 
 // ---- Sign in with Google (shown only when the server has a Google Client ID)
@@ -214,7 +233,7 @@ function connect() {
   $('play').disabled = true;
   if (ws) ws.close();
   ws = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws`);
-  ws.onopen = () => ws.send(JSON.stringify({ t: 'login', name, pass, race, job, v: BUILD, ...(gCred ? { g: gCred } : {}) }));
+  ws.onopen = () => ws.send(JSON.stringify({ t: 'login', name, pass, race, job, v: BUILD, ...(gCred ? { g: gCred } : {}), ...(refFromLink() ? { ref: refFromLink() } : {}) }));
   ws.onmessage = (e) => { try { onMsg(JSON.parse(e.data)); } catch (err) { reportErr(err); } };
   ws.onclose = () => {
     $('play').disabled = false;
@@ -293,6 +312,7 @@ function onMsg(m) {
     case 'pong': rtt = Math.round(performance.now() - m.c); showPing(); break;
     case 'loginFail':
       $('loginErr').textContent = m.err; $('play').disabled = false; ws.close();
+      if (guestTry && guestTry < 4 && guestRec()?.fresh && /Wrong password/.test(m.err)) { guestTry++; const g = newGuest(); $('name').value = g.name; $('pass').value = g.pass; $('loginErr').textContent = ''; setTimeout(connect, 200); break; } // the random guest name was taken: pick another
       if (m.gRetry) { gCred = null; $('gNote').textContent = ''; $('play').textContent = 'เข้าสู่โลก · Enter World'; }
       if (m.needName) $('name').focus();
       if (m.reload && !sessionStorage.getItem('lt.reloaded')) { sessionStorage.setItem('lt.reloaded', '1'); location.reload(); }
@@ -304,6 +324,7 @@ function onMsg(m) {
       $('login').classList.add('hidden'); $('hud').classList.remove('hidden');
       setGameData(m); setWb(m.wb);
       initTips($('name').value.trim());
+      { const g = guestRec(); if (guestTry && g && g.name.toLowerCase() === $('name').value.trim().toLowerCase()) { if (g.fresh) { delete g.fresh; localStorage.setItem('lt.guest', JSON.stringify(g)); } S_guest = g; } }
       initAdvice();
       setTimeout(() => $('help').classList.add('hidden'), 12000);
       break;
@@ -348,6 +369,7 @@ function onMsg(m) {
     case 'bank': closeDialog(); openWin('bank', m); break;
     case 'bosses': if (winKind() === 'bosses') openWin('bosses', m); break;
     case 'online': if (winKind() === 'online') openWin('online', m); break;
+    case 'ref': if (!m.quiet || winKind() === 'ref') openWin('ref', m); break;
     case 'world': if (winKind() === 'world') openWin('world', m); break;
     case 'vsetup': closeWindows(); openWin('vsetup'); break;
     case 'vshop': closeDialog(); onWin('vshop', m); break;
@@ -528,6 +550,8 @@ function onFx(f) {
     else effects.push({ k: 'text', x: f.x, y: f.y, ox: (Math.random() - 0.5) * 22, v: f.v, tid: f.id, to: f.to, text: (f.c ? f.v + '!' : String(f.v)) + mark, color: col(f.c), big: f.c, pop: now, t0: now, life: f.c ? 1100 : 900 });
     const tgt = f.to !== 'p' && f.id && mobs.get(f.id);
     if (tgt) { if (f.c) { tgt.hitT = 0.22; tgt.kbT = 0.2; } else if (tgt.hitT <= 0.02) tgt.hitT = 0.12; }
+  } else if (f.k === 'word') {
+    effects.push({ k: 'text', x: f.x, y: f.y - 1, text: f.text, color: f.col || '#ffe08a', t0: now, life: 1100 });
   } else if (f.k === 'mana') {
     effects.push({ k: 'text', x: f.x, y: f.y, text: '+' + f.v, color: '#8ac7ff', t0: now, life: 1000 });
   } else if (f.k === 'katk') {
@@ -665,6 +689,7 @@ function updateHud() {
   const p = players.get(myId);
   $('sName').textContent = p ? p.n : '';
   $('sLvl').textContent = `${me.rb ? '🌟' + me.rb + ' ' : ''}Lv ${me.lvl} ${(myJobNames && myJobNames[(me.tier || 1) - 1]) || (p ? JOB_LOOK[p.j].label : '')}`;
+  $('sLvl').title = $('sLvl').textContent;
   $('bHp').style.width = (100 * me.hp / me.mh) + '%'; $('tHp').textContent = `HP ${me.hp}/${me.mh}`;
   $('bMp').style.width = (100 * me.mp / me.mm) + '%'; $('tMp').textContent = `MP ${me.mp}/${me.mm}`;
   $('bXp').style.width = (100 * me.exp / me.need) + '%';
@@ -1137,8 +1162,14 @@ function render(dt, t, now) {
       label(ctx, s.x, s.y - 54, `🎎 ${d.v.title}`, '#ffd36b');
     } else if (d.kin) {
       const s = iso(d.kin.dx, d.kin.dy);
+      if (d.kin.u) { // Super Kin: a golden halo and rising sparks
+        const tt = t + d.owner.seed, g = ctx.createRadialGradient(s.x, s.y - 10, 2, s.x, s.y - 10, 26);
+        g.addColorStop(0, `rgba(255,220,110,${0.45 + Math.sin(tt * 4) * 0.12})`); g.addColorStop(1, 'rgba(255,200,80,0)');
+        ctx.fillStyle = g; ctx.beginPath(); ctx.arc(s.x, s.y - 10, 26, 0, Math.PI * 2); ctx.fill();
+        for (let i = 0; i < 4; i++) { const a = (tt * 0.8 + i / 4) % 1; ctx.fillStyle = `rgba(255,236,150,${1 - a})`; ctx.beginPath(); ctx.arc(s.x + Math.sin(i * 2.3 + tt * 2) * 12, s.y - 4 - a * 30, 1.6, 0, Math.PI * 2); ctx.fill(); }
+      }
       drawKin(ctx, s.x, s.y, d.kin.t, t + d.owner.seed, faceOf(d.kin), d.kin.e, d.kin.s);
-      if (d.owner.id === myId) label(ctx, s.x, s.y - 30, `Lv${d.kin.l}`, '#ffc8f0');
+      if (d.owner.id === myId) label(ctx, s.x, s.y - 30, `${d.kin.u ? '🌟 ' : ''}Lv${d.kin.l}`, d.kin.u ? '#ffe08a' : '#ffc8f0');
     } else if (d.npc) {
       const n = d.npc, s = iso(n.x, n.y);
       if (n.kind === 'sign') drawSign(ctx, s.x, s.y, t);
@@ -1165,9 +1196,15 @@ function render(dt, t, now) {
       const p = d.pl, s = iso(p.dx, p.dy), pd = faceOf(p);
       if (p.ln) continue; // Soul Linked: travelling inside the host
       const swing = p.swingT > 0 ? Math.sin((p.swingT / 0.3) * Math.PI) * 1.6 : 0;
+      { // standing still for a while: sit down on the ground (stand up at once on any action)
+        const busy = (p.walkAmt || 0) > 0.05 || p.dead || p.ga || p.swingT > 0 || (p.atk && now - p.atk.t0 < p.atk.dur + 1500) || (p.hurtT || 0) > 0;
+        if (busy || p.idle0 == null) p.idle0 = now;
+        const goal = now - p.idle0 > 5000 ? 1 : 0, sdt = Math.min(0.1, (now - (p.sitT || now)) / 1000);
+        p.sitT = now; p.sitA = (p.sitA || 0) + (goal - (p.sitA || 0)) * Math.min(1, sdt * (goal ? 3 : 14));
+      }
       if (p.dl) drawMob(ctx, s.x, s.y, p.dl, t + p.seed, pd, 0, p.dl === 'warden' ? 1.2 : 1);
       else drawChar(ctx, s.x, s.y, { race: p.r, job: p.j, dir: p.atk && now - p.atk.t0 < p.atk.dur ? p.atk.dir : pd, face: p.atk && now - p.atk.t0 < p.atk.dur ? Math.max(-0.5, Math.min(0.5, faceV(p))) : faceV(p), walk: { ph: p.walkPh || 0, amt: p.dead ? 0 : p.walkAmt || 0 }, hurt: (p.hurtT || 0) / 0.25, fall: p.fallT0 ? Math.min(1, (now - p.fallT0) / 420) : 1, dead: p.dead, swing: swing || (p.ga ? Math.sin(t * 10) * 0.8 : 0),
-        atk: p.atk && now - p.atk.t0 < p.atk.dur ? { p: (now - p.atk.t0) / p.atk.dur, c: p.atk.c, n: p.atk.n } : null, seed: p.seed, weapon: p.w, armor: p.a, aura: p.b, tier: p.tr, cos: p.cs, wl: p.wl, wp: p.wp, al: p.al, look: p.lk }, t);
+        atk: p.atk && now - p.atk.t0 < p.atk.dur ? { p: (now - p.atk.t0) / p.atk.dur, c: p.atk.c, n: p.atk.n } : null, seed: p.seed, weapon: p.w, armor: p.a, aura: p.b, tier: p.tr, cos: p.cs, wl: p.wl, wp: p.wp, al: p.al, look: p.lk, sit: p.sitA > 0.02 ? p.sitA : 0 }, t);
       const mineP = players.get(myId);
       const ally = mineP && p.pt && p.pt === mineP.pt && p.id !== myId;
       label(ctx, s.x, s.y - 74, `${p.rb ? '🌟' + p.rb + ' ' : ''}${p.n}  Lv${p.l}`, p.id === myId ? '#9fe0ff' : ally ? '#8aff9a' : '#ffffff');
@@ -1385,6 +1422,7 @@ if (location.search.includes('debug')) {
   window.__dbg = {
     send: sendMsg,
     drawn: () => { const p = players.get(myId); return p && { x: p.dx, y: p.dy, fv: p.fv, vd: p.vd }; },
+    sit: () => { const p = players.get(myId); return p ? +(p.sitA || 0).toFixed(2) : null; },
     walkTo,
     toScreen(x, y) { const s = iso(x, y); return { x: (s.x - camera.x) * zoom + W / 2, y: (s.y - camera.y) * zoom + H / 2 }; },
     players: () => [...players.values()].map((p) => ({ id: p.id, n: p.n, x: p.x, y: p.y, wl: p.wl, wp: p.wp, al: p.al, lk: p.lk, du: p.du })),
@@ -1432,5 +1470,23 @@ function drawFace() {
   drawChar(c, 0, 0, { race: mine.r, job: mine.j, dir: 1, face: 1, seed: mine.seed, armor: mine.a, tier: mine.tr, cos: mine.cs, al: mine.al, look: mine.lk }, 0);
   c.restore();
 }
+// floating notes (#tip, #advice) must never cover a button: when they would, they move under the status panel
+// and narrow to the space left of the side buttons
+function keepNotesClear() {
+  const shown = (e) => e && !e.classList.contains('hidden') && getComputedStyle(e).display !== 'none' && e.getClientRects().length > 0;
+  const hits = (a, b) => a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top;
+  const blockers = [...document.querySelectorAll('#sideBtns > *, #actions > *, #minimap, #miniFrame, #btnRotate')].filter((e) => shown(e) && (e.id !== 'miniFrame' || e.style.display === 'block')).map((e) => e.getBoundingClientRect());
+  for (const id of ['tip', 'advice']) {
+    const n = $(id);
+    if (!n) continue;
+    for (const k of ['left', 'top', 'transform', 'width']) n.style[k] = '';
+    if (!shown(n)) continue;
+    if (!blockers.some((b) => hits(n.getBoundingClientRect(), b))) continue;
+    const st = $('status').getBoundingClientRect();
+    const right = Math.min(...blockers.filter((b) => b.top < innerHeight * 0.6).map((b) => b.left), innerWidth) - 10;
+    Object.assign(n.style, { left: '8px', transform: 'none', top: (st.bottom + 8 + (id === 'advice' && shown($('tip')) ? $('tip').getBoundingClientRect().height + 8 : 0)) + 'px', width: Math.max(180, Math.min(440, right - 8)) + 'px' });
+  }
+}
+setInterval(keepNotesClear, 700);
 window.addEventListener('resize', layoutHud);
 setInterval(() => { layoutHud(); drawFace(); }, 500);

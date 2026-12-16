@@ -144,7 +144,8 @@ export function setMobVariants(info) {
 }
 export const mobBase = (k) => MOB_VARIANT[k]?.base || k;
 // gear looks 8 … 13 (high-level zones) use the drake shapes (look 7) in these colours
-const GEAR_TINT = [variant(15, 1.2, 1.05), variant(185, 1, 1.15), variant(265, 0.9, 0.8), variant(45, 1.2, 1.15), variant(240, 1.1, 0.65), variant(40, 0.7, 1.45)];
+const GEAR_TINT = [variant(15, 1.2, 1.05), variant(185, 1, 1.15), variant(265, 0.9, 0.8), variant(45, 1.2, 1.15), variant(240, 1.1, 0.65), variant(40, 0.7, 1.45),
+  variant(270, 0.8, 0.45), variant(0, 1.4, 0.95), variant(195, 0.6, 1.5), variant(110, 1.1, 0.75), variant(50, 1.5, 1.35)];
 
 export function shade(hex, f) {
   const n = parseInt(hex.slice(1), 16);
@@ -173,7 +174,8 @@ const WLINE = [null,
 ];
 // armor look index → outfit drawing
 export const ARMOR_LOOK_IDS = ['cloth_tunic', 'leather_vest', 'guardian_coat', 'silver_mail', 'tidal_mail', 'starweave', 'drake_armor',
-  'ember_plate', 'frost_plate', 'gloom_plate', 'storm_plate', 'abyss_plate', 'astral_plate'];
+  'ember_plate', 'frost_plate', 'gloom_plate', 'storm_plate', 'abyss_plate', 'astral_plate',
+  'void_plate', 'inferno_plate', 'glacier_plate', 'elder_plate', 'eternity_plate'];
 function plusGlow(ctx, plus, t, x, y, r) { // enhancement aura around a weapon
   if (!plus || plus < 4) return;
   const col = plus >= 10 ? `hsla(${(t * 120) % 360},90%,65%,` : plus >= 7 ? 'rgba(255,210,90,' : 'rgba(110,180,255,';
@@ -372,7 +374,7 @@ export function drawChar(ctx, x, y, o, t) {
   // gear looks: wl = weapon line 1..7 (falls back to the old tier number), al = armour look 1..7
   const wraw = o.wl || [0, 1, 2, 3, 5, 7][o.weapon || 0] || 0, araw = o.al || 0;
   const wline = Math.min(7, wraw), alook = Math.min(7, araw);
-  const wctx = wraw > 7 ? tintCtx(ctx, GEAR_TINT[Math.min(5, wraw - 8)]) : ctx, actx = araw > 7 ? tintCtx(ctx, GEAR_TINT[Math.min(5, araw - 8)]) : ctx;
+  const wctx = wraw > 7 ? tintCtx(ctx, GEAR_TINT[Math.min(GEAR_TINT.length - 1, wraw - 8)]) : ctx, actx = araw > 7 ? tintCtx(ctx, GEAR_TINT[Math.min(GEAR_TINT.length - 1, araw - 8)]) : ctx;
   const dir = o.dir || 1;
   // 8 directions: dir (left/right) together with fv, how much the character faces the camera:
   // 1 front, 0.5 front three-quarter, 0 side, -0.5 back three-quarter, -1 back
@@ -392,8 +394,9 @@ export function drawChar(ctx, x, y, o, t) {
     ctx.save(); ctx.globalAlpha = 1 - 0.5 * e; ctx.translate(x, y - 6); ctx.rotate(Math.PI / 2 * dir * e + Math.sin(f * Math.PI) * -0.25 * dir); ctx.translate(-x, -y + 6 - Math.sin(f * Math.PI) * 5);
   }
   const P = attackPose(o.job, o.atk);
+  const sit = o.sit || 0; // 0 standing … 1 sitting on the ground, legs out in front
   ctx.save();
-  ctx.translate(x - hurt * 2.5 * dir, y - bob - P.lift);
+  ctx.translate(x - hurt * 2.5 * dir, y - bob - P.lift + sit * 6.5);
   ctx.scale(dir, 1);
   ctx.rotate(P.lean + 0.07 * wk - hurt * 0.22);
   if (hurt > 0.5) ctx.filter = 'brightness(1.5) saturate(1.4)';
@@ -427,7 +430,7 @@ export function drawChar(ctx, x, y, o, t) {
   for (const [hipX, sgn] of [[-3.5, -1], [3.5, 1]]) { // far leg first
     // seen from the front or back the legs swing toward the camera: less turn, more lift
     const a = stride * sgn * 0.62 * wk * (1 - Math.abs(fv) * 0.75), lift = Math.max(0, Math.cos(ph) * sgn) * 2.6 * wk * (1 + Math.abs(fv) * 0.6);
-    ctx.save(); ctx.translate(hipX, -8.5); ctx.rotate(-a);
+    ctx.save(); ctx.translate(hipX + sit * sgn * 0.8, -8.5); ctx.rotate(-a - sit * (1.3 + sgn * 0.12)); // sitting: legs swing forward along the ground
     ctx.fillStyle = sgn < 0 ? shade(body, 0.45) : legCol; ctx.fillRect(-2.5, 0, 5, 7.5 - lift);
     ctx.fillStyle = shoe; ctx.beginPath(); ctx.ellipse(0.8, 8 - lift, 3.6, 1.9, 0, 0, Math.PI * 2); ctx.fill();
     ctx.restore();

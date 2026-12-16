@@ -96,11 +96,11 @@ fs.writeFileSync(path.join(DATA_DIR, 'players.json'), JSON.stringify({
   raw.close();
 }
 const srv = spawn(process.execPath, ['--disable-warning=ExperimentalWarning', 'server/server.js'], {
-  env: { ...process.env, PORT, DATA_DIR, GM_NAMES: 'tutor,gmo,smithy,duela,kira,betty,relica,gemma,autor,wanda,skilla', MOD_NAMES: 'modsy', GOOGLE_CLIENT_ID: '123-test.apps.googleusercontent.com', GOOGLE_TEST_TOKENS: '1', RELIC_RATE: '1000', EXP_RATE: '1' }, stdio: ['ignore', 'pipe', 'inherit'],
+  env: { ...process.env, PORT, DATA_DIR, GM_NAMES: 'tutor,gmo,smithy,duela,kira,betty,relica,gemma,autor,wanda,skilla,refa,refb', MOD_NAMES: 'modsy', GOOGLE_CLIENT_ID: '123-test.apps.googleusercontent.com', GOOGLE_TEST_TOKENS: '1', RELIC_RATE: '1000', EXP_RATE: '1' }, stdio: ['ignore', 'pipe', 'inherit'],
 });
 
 // ------------------------------------------------------------------ bot helpers
-const LISTEN = ['bank', 'bosses', 'runes', 'enhanced', 'duel', 'quests', 'invite', 'trade', 'vsetup', 'vshop', 'rank', 'guild', 'daily', 'cast', 'dep', 'tile', 'job', 'craft', 'vendors', 'npcs', 'inspect', 'kins', 'junk', 'wb', 'gacha', 'online', 'world'];
+const LISTEN = ['ref', 'bank', 'bosses', 'runes', 'enhanced', 'duel', 'quests', 'invite', 'trade', 'vsetup', 'vshop', 'rank', 'guild', 'daily', 'cast', 'dep', 'tile', 'job', 'craft', 'vendors', 'npcs', 'inspect', 'kins', 'junk', 'wb', 'gacha', 'online', 'world'];
 function bot(name, job, pass = 'secret1', race = 'sylvan') {
   return new Promise((resolve, reject) => {
     const ws = new WebSocket(`ws://localhost:${PORT}/ws`);
@@ -1074,7 +1074,7 @@ try {
     const types = g4.inv.map((s) => ({ use: 0, equip: 1, rune: 2, mat: 3 })[g4.welcome.items[s.id].type] ?? 4);
     check(g4.inv.length <= before && types.every((t, i) => !i || types[i - 1] <= t) && count(g4, 'jelly_gel') >= 120, 'the bag is sorted by kind and nothing is lost');
     g4.send({ t: 'bossInfo' });
-    check(await wait(() => g4.last.bosses, 3000) && g4.last.bosses.list.length === 12 && g4.last.bosses.list[0].type === 'gelatus' && g4.last.bosses.list[0].relic.id === 'relic_crown'
+    check(await wait(() => g4.last.bosses, 3000) && g4.last.bosses.list.length === Object.values((await import('./data.js')).MOBS).filter((m) => m.boss && !m.dungeon && !m.trial).length && g4.last.bosses.list[0].type === 'gelatus' && g4.last.bosses.list[0].relic.id === 'relic_crown'
       && g4.last.bosses.list[0].relic.c === 1 && g4.last.bosses.list.every((b) => b.map && b.drops.length), 'boss drop list names every boss, its map, drops and relic chance');
     g4.send({ t: 'bank', a: 'in', i: slot(g4, 'jelly_gel'), n: 'all' });
     check(await wait(() => g4.chats.some((c) => /Keeper Nori/.test(c.text)), 3000) && !g4.last.bank, 'storage needs Keeper Nori');
@@ -1530,25 +1530,31 @@ try {
   section('skill tree: skill points, skill levels, passives');
   {
     let k = await bot('Skilla', 'swordsman', 'skillapass');
-    await gm(k, '/level 20');
-    check(await wait(() => k.snap.me.spf === 19), `a level-20 character has 19 skill points (${k.snap.me.spf})`);
-    check(k.welcome.passives.length === 3 && k.welcome.skillMax === 10, 'passives and the skill cap come with the welcome');
+    await gm(k, '/level 30');
+    check(await wait(() => k.snap.me.spf === 15 && k.snap.me.spt === 15), `a level-30 character has 15 skill points, one every two levels (${k.snap.me.spf})`);
+    check(k.welcome.passives.length === 10 && k.welcome.skillMax === 10 && k.welcome.passives.some((x) => x.id === 'p_scholar'), 'job passives and the shared farming passives come with the welcome');
+    { // even at the very top (Lv 200, 10 rebirths) there are more levels to buy than points
+      const all = k.welcome.skills.length * 9 + k.welcome.passives.length * k.welcome.passiveMax;
+      check(Math.floor(200 / 2) + 2 * 10 < all, `points never cover everything (${Math.floor(200 / 2) + 20} points < ${all} levels)`);
+    }
     const base = k.welcome.skills.find((x) => x.id === 'slash');
     k.last.job = null;
     k.send({ t: 'skup', id: 'slash' });
     check(await wait(() => k.last.job && k.last.job.skills.find((x) => x.id === 'slash').lv === 2), 'Power Slash goes to level 2');
     const s2 = k.last.job.skills.find((x) => x.id === 'slash');
     check(s2.mult > base.mult && s2.mp >= base.mp, `a higher level hits harder (×${base.mult} → ×${s2.mult})`);
-    check(await wait(() => k.snap.me.spf === 18 && k.snap.me.sk.slash === 1), 'one point was spent');
+    check(await wait(() => k.snap.me.spf === 14 && k.snap.me.sk.slash === 1 && k.snap.me.spu === 1), 'one point was spent');
     for (let i = 0; i < 10; i++) { k.send({ t: 'skup', id: 'slash' }); await sleep(60); }
-    check(await wait(() => k.snap.me.sk.slash === 9) && k.snap.me.spf === 10, `Power Slash stops at level 10 (${k.snap.me.sk.slash + 1})`);
+    check(await wait(() => k.snap.me.sk.slash === 9) && k.snap.me.spf === 6, `Power Slash stops at level 10 (${k.snap.me.sk.slash + 1})`);
     k.send({ t: 'skup', id: 'bash' }); await sleep(300);
     check(!k.snap.me.sk.bash && said(k, /ยังไม่ปลดล็อก/), 'a skill of the next job cannot be raised yet');
     const hp0 = k.snap.me.mh;
     k.send({ t: 'skup', id: 'p_body' });
     check(await wait(() => k.snap.me.sk.p_body === 1 && k.snap.me.mh > hp0), `the Iron Body passive raises max HP (${hp0} → ${k.snap.me.mh})`);
-    k.send({ t: 'skup', id: 'p_skin' }); await sleep(300);
-    check(!k.snap.me.sk.p_skin, 'a passive above your level stays locked');
+    k.send({ t: 'skup', id: 'p_echo' }); await sleep(300);
+    check(!k.snap.me.sk.p_echo, 'a passive above your level stays locked (Mana Echo opens at 40)');
+    k.send({ t: 'skup', id: 'p_scholar' });
+    check(await wait(() => k.snap.me.sk.p_scholar === 1), 'the shared Scholar passive can be learned');
     k.send({ t: 'skup', id: 'fireball' }); await sleep(300);
     check(!k.snap.me.sk.fireball, "another job's skill is refused");
     k.ws.close(); await sleep(600);
@@ -1560,7 +1566,15 @@ try {
     await gm(k, '/gold 600');
     const g0 = k.snap.me.gold;
     k.send({ t: 'skreset' });
-    check(await wait(() => k.snap.me.spf === 19 && !Object.keys(k.snap.me.sk).length) && k.snap.me.gold === g0 - 500, 'reset gives every point back for 500 gold');
+    check(await wait(() => k.snap.me.spf === 15 && !Object.keys(k.snap.me.sk).length) && k.snap.me.gold === g0 - 500, 'reset gives every point back for 500 gold');
+    // a character with more points spent than they have (old saves) gets them all back on login
+    for (let i = 0; i < 6; i++) { k.send({ t: 'skup', id: 'slash' }); await sleep(60); }
+    await wait(() => k.snap.me.sk.slash === 6);
+    await gm(k, '/level 4');
+    k.ws.close(); await sleep(600);
+    k = await bot('Skilla', 'swordsman', 'skillapass');
+    check(await wait(() => k.snap && !Object.keys(k.snap.me.sk || {}).length && k.snap.me.spf === 2, 4000), 'over-spent skill points are refunded on login');
+    check(await wait(() => said(k, /คืนแต้มสกิล/), 4000), 'the player is told their points came back');
   }
 
   section('painted village ground and tree art is served');
@@ -1670,6 +1684,74 @@ try {
     check(dia0 >= 100 && tu.snap.me.dia === dia1 + 30, 'lesson 4 refunds 30 diamonds');
     check(tu.last.quests.done >= 4 && !quest(tu, 't_4'), 'tutorial chain finished');
     tu.ws.close();
+  }
+
+  section('Lv 100–200 zones and Super Kin');
+  {
+    const sk = await bot('Skilla', 'swordsman', 'skillapass');
+    const W = sk.welcome;
+    check(['hollow_knight', 'flame_emperor', 'winter_wyrm', 'world_tree', 'chronos'].every((id) => W.mobs[id]) && W.mobs.chronos.lvl > 200 && W.mobs.throne_guardian.lvl === 200, 'five new zones reach level 200');
+    const MB = (await import('./data.js')).MOBS, m1 = MB.hollow_knight, m0 = MB.seraph_knight;
+    check(m1.hp > m0.hp * 2 && m1.atk > m0.atk * 2, `far-zone monsters are much tougher and hit harder (HP ${m0.hp}→${m1.hp}, ATK ${m0.atk}→${m1.atk})`);
+    check(W.items.eternity_sword.atk > W.items.astral_sword.atk * 4 && W.items.eternity_plate.lvl === 185, 'each new zone has its own stronger gear');
+    // Super Kin
+    sk.send({ t: 'kin', a: 'awaken' }); await sleep(300);
+    check(said(sk, /จุติครบ 10/), 'Super Kin stays locked before 10 rebirths');
+    await gm(sk, '/rb 10'); await gm(sk, '/give kin_egg 1');
+    sk.send({ t: 'use', id: 'kin_egg' });
+    check(await wait(() => sk.snap.me.kin), 'a Kin hatched');
+    sk.send({ t: 'kin', a: 'awaken' }); await sleep(300);
+    check(!sk.snap.me.kin.sup && said(sk, /ปลุก Super Kin ใช้/), 'awakening needs diamonds and treats');
+    await gm(sk, '/dia 400'); await gm(sk, '/give kin_treat 10');
+    const d0 = sk.snap.me.dia;
+    sk.send({ t: 'kin', a: 'awaken' });
+    check(await wait(() => sk.snap.me.kin.sup === 1 && sk.snap.me.dia === d0 - 300 && count(sk, 'kin_treat') === 0), 'the Kin awakens into a Super Kin for 300 diamonds and 10 treats');
+    check(sk.snap.me.sart === 'reaper' && (await wait(() => meOf(sk).k && meOf(sk).k.u === 1)), 'the first Super Art is Reaper, and others see the Super Kin');
+    const g0 = sk.snap.me.gold;
+    sk.send({ t: 'kin', a: 'art', id: 'midas' }); await sleep(300);
+    check(sk.snap.me.sart === 'reaper', 'changing the Super Art needs gold');
+    await gm(sk, '/gold 60000');
+    sk.send({ t: 'kin', a: 'art', id: 'guardian' });
+    check(await wait(() => sk.snap.me.sart === 'guardian'), 'Super Art changed to Guardian');
+    sk.ws.close(); await sleep(600);
+    const sk2 = await bot('Skilla', 'swordsman', 'skillapass');
+    check(await wait(() => sk2.snap && sk2.snap.me.kin && sk2.snap.me.kin.sup === 1 && sk2.snap.me.sart === 'guardian'), 'Super Kin and its art are kept after logging in again');
+    sk2.ws.close();
+  }
+
+  section('invite a friend');
+  {
+    const A = await bot('Refa', 'archer', 'refapass1');
+    A.send({ t: 'ref' });
+    check(await wait(() => A.last.ref && /^LT[A-Z0-9]{5}$/.test(A.last.ref.code)), `every account gets an invite code (${A.last.ref && A.last.ref.code})`);
+    const code = A.last.ref.code;
+    A.send({ t: 'ref' }); await sleep(300);
+    check(A.last.ref.code === code, 'the code stays the same');
+    A.send({ t: 'ref', a: 'enter', code }); await sleep(300);
+    check(said(A, /โค้ดของตัวเอง/), 'your own code is refused');
+    const B = await bot('Refb', 'mage', 'refbpass1');
+    const d0 = B.snap.me.dia, g0 = B.snap.me.gold;
+    B.send({ t: 'ref', a: 'enter', code: 'LTNOPE9' }); await sleep(300);
+    check(said(B, /ไม่พบโค้ด/), 'an unknown code is refused');
+    B.send({ t: 'ref', a: 'enter', code: code.toLowerCase() });
+    check(await wait(() => B.snap.me.dia === d0 + 100 && B.snap.me.gold === g0 + 5000 && count(B, 'kin_treat') >= 5), 'the new player gets 100 diamonds, 5000 gold and gifts');
+    check(await wait(() => B.last.ref && B.last.ref.by === 'Refa' && !B.last.ref.can), 'the new player sees who invited them');
+    B.send({ t: 'ref', a: 'enter', code }); await sleep(300);
+    check(said(B, /กรอกโค้ดเพื่อนไปแล้ว/) && B.snap.me.dia === d0 + 100, 'a code can only be used once');
+    check(await wait(() => said(A, /เข้าเกมด้วยโค้ดของคุณ/)), 'the inviter is told when a friend joins');
+    const a0 = A.snap.me.dia;
+    A.send({ t: 'ref', a: 'claim' });
+    check(await wait(() => A.snap.me.dia === a0 + 20), 'the inviter claims 20 diamonds for a friend who joined');
+    A.send({ t: 'ref', a: 'claim' }); await sleep(400);
+    check(A.snap.me.dia === a0 + 20 && said(A, /ยังไม่มีรางวัลใหม่/), 'the same reward cannot be claimed twice');
+    await gm(B, '/level 25'); B.ws.close(); await sleep(800);
+    A.send({ t: 'ref', a: 'claim' });
+    check(await wait(() => A.snap.me.dia >= a0 + 20 + 80) && A.snap.me.gold >= 10000, 'a friend past Lv 20 pays 80 diamonds and the first milestone');
+    check(await wait(() => A.last.ref && A.last.ref.active === 1 && A.last.ref.miles[0].done === 1 && A.last.ref.friends[0].steps[1] === 2), 'the window shows the friend and the milestone as claimed');
+    const C = await bot('Refc', 'mage', 'refcpass1');
+    C.send({ t: 'ref', a: 'enter', code }); await sleep(400);
+    check(said(C, /เครือข่ายเดียวกัน/), 'a second friend from the same network as the inviter is refused');
+    C.ws.close(); A.ws.close();
   }
 
   // ------------------------------------------------------------ admin panel, audit log, alerts

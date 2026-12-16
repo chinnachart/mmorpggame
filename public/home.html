@@ -242,5 +242,12 @@
     document.getElementById('online').hidden = false;
   }).catch(() => {});
 </script>
+<script>
+// a friend's invite link (?ref=CODE): remember the code so the game applies it to the new character
+try { const r = new URLSearchParams(location.search).get('ref'); if (r && /^[A-Za-z0-9]{4,12}$/.test(r)) { localStorage.setItem('lt.ref', r.toUpperCase());
+  const n = document.createElement('div'); n.className = 'refnote'; n.textContent = '🤝 เพื่อนชวนคุณมา! สร้างตัวละครใหม่รับ 💎 100 + ทอง 5,000 + ของขวัญอีกเพียบ';
+  n.style.cssText = 'position:fixed;left:50%;top:12px;transform:translateX(-50%);z-index:50;background:#2b1a4a;color:#ffe08a;border:2px solid #ffd36b;border-radius:12px;padding:10px 16px;font-weight:bold;max-width:92vw;text-align:center;box-shadow:0 6px 20px rgba(0,0,0,.4)';
+  document.body.appendChild(n); } } catch {}
+</script>
 </body>
 </html>

@@ -12,7 +12,7 @@ import {
   ELEMENTS, elMult, SETS, setBonus, BAG_STEP, BAG_COSTS, KIN_BOX, DEX_GROUPS, RARE_KINS, starMult, STAR_MAX, GACHA, DIAMONDS, SHINY_RATE, MISSIONS, MISSION_BONUS, WORLD_BOSS,
   RECIPES, LIFE, lifeExpToNext, NODES, FISHING, MOBS, DOLLS, DOLL_TIME, KINS, KIN_EVOLVE, KIN_AI_DEFAULT,
   expToNext, kinExpToNext, MOB_VARIANTS, dungeonStats, EVENTS, DAILY, ITEM_ALIASES, WEAPON_IDS, WEAPON_LOOK, ARMOR_LOOK,
-  SKILL_MAX, SKILL_RESET_COST, PASSIVES, PASSIVE_MAX, skillAt,
+  SKILL_MAX, SKILL_RESET_COST, PASSIVES, PASSIVE_MAX, skillAt, skillPoints, passivesOf, SUPER_KIN, REFERRAL,
 } from './data.js';
 import { G, O, buildMaps, buildRuins, buildArena, makeIsle, addBlocked } from './maps.js';
 import { ZONES, DUNGEONS, DG_FLOOR_MULT, DG_RANKS } from './endgame.js';
@@ -148,11 +148,11 @@ function stats(p, steady = false) { // steady: leave out what comes and goes (bu
   return {
     maxHp: Math.round(((j.hp + j.grow.hp * l) * r.hp * tm + e.hp) * (d.hp || 1) * (1 + 0.015 * vit) * sb.hp * (1 + rb.hp) * (1 + (au.hp || 0)) * (1 + (pv.hp || 0)) * rm),
     maxMp: Math.round(((j.mp + j.grow.mp * l) * r.mp * tm + e.mp) * (1 + 0.02 * int) * (1 + rb.mp) * (1 + (rf.mp || 0)) * (1 + (au.mp || 0)) * (1 + (pv.mp || 0)) * rm),
-    atk: Math.round(((j.atk + j.grow.atk * l) * r.atk * tm + e.atk) * bm('atk') * (d.atk || 1) * link * (1 + 0.01 * str) * sb.atk * (1 + rb.atk) * (1 + (au.atk || 0)) * (1 + (pv.atk || 0)) * rm),
+    atk: Math.round(((j.atk + j.grow.atk * l) * r.atk * tm + e.atk) * bm('atk') * (d.atk || 1) * link * (1 + 0.01 * str) * sb.atk * (1 + rb.atk) * (1 + (au.atk || 0)) * (1 + (pv.atk || 0) + (steady ? 0 : comboAtk(p, pv))) * rm),
     def: Math.round(((j.def + j.grow.def * l) * r.def * tm + e.def) * bm('def') * (d.def || 1) * link * (1 + 0.005 * vit) * sb.def * (1 + rb.def) * (1 + (au.def || 0)) * (1 + (pv.def || 0)) * rm),
     range: j.range,
     aspd: j.aspd * r.aspd * bm('aspd') * (d.aspd || 1) / (1 + 0.015 * agi) / (1 + rb.aspd) / (1 + (pv.aspd || 0)),
-    speed: 3.6 * r.speed * bm('speed') * (d.speed || 1) * Math.min(1.2, 1 + 0.002 * agi),
+    speed: 3.6 * r.speed * bm('speed') * (d.speed || 1) * Math.min(1.2, 1 + 0.002 * agi) * (1 + (pv.speed || 0)),
     crit: Math.min(0.6, 0.08 + 0.004 * dex + rb.crit + (rf.crit || 0) + (au.crit || 0) + (pv.crit || 0)),
     critM: (rf.critM || 1.6) + SOUL_PERKS.crit.per * (p.soul?.crit || 0),
     power: 1 + 0.01 * int + (rf.power || 0) + (pv.power || 0), // skills and heals
@@ -190,18 +190,23 @@ function pSkills(p) {
   const key = `${p.job}|${p.branch}|${p.tier}|${p.skVer || 0}`;
   if (p._skKey !== key) {
     p._skKey = key;
-    const base = skillsOf(p.job, p.branch), ok = new Set([...base.map((x) => x.id), ...(PASSIVES[p.job] || []).map((x) => x.id)]);
+    const base = skillsOf(p.job, p.branch), ok = new Set([...base.map((x) => x.id), ...passivesOf(p.job).map((x) => x.id)]);
     if (p.sk) for (const id of Object.keys(p.sk)) if (!ok.has(id) || !(p.sk[id] > 0)) delete p.sk[id]; // another path's levels are given back
     p._sk = base.map((x) => skillAt(x, 1 + ((p.sk && p.sk[x.id]) || 0)));
   }
   return p._sk;
 }
-const spTotal = (p) => Math.max(0, p.lvl - 1) + 5 * (p.rb || 0);
+const spTotal = (p) => skillPoints(p.lvl, p.rb);
 const spSpent = (p) => { pSkills(p); return Object.values(p.sk || {}).reduce((a, n) => a + n, 0); };
 const spFree = (p) => Math.max(0, spTotal(p) - spSpent(p));
+// Hunting Spree: kills less than 5 s apart stack up to 5 times
+function comboAtk(p, pv) {
+  if (!pv.combo || !p.spree || clock() - p.spree.t > 5) return 0;
+  return pv.combo * p.spree.n;
+}
 function passiveFx(p) {
   const fx = {};
-  for (const pv of PASSIVES[p.job] || []) {
+  for (const pv of passivesOf(p.job)) {
     const n = (p.sk && p.sk[pv.id]) || 0;
     if (n) for (const [k, v] of Object.entries(pv.fx)) fx[k] = (fx[k] || 0) + v * n;
   }
@@ -209,8 +214,8 @@ function passiveFx(p) {
 }
 function skillUp(p, id) {
   if (typeof id !== 'string') return;
-  if (spFree(p) <= 0) return sysMsg(p, '📘 แต้มสกิลไม่พอ ได้เพิ่มทุกเลเวล · No skill points left.');
-  const i = pSkills(p).findIndex((x) => x.id === id), pv = (PASSIVES[p.job] || []).find((x) => x.id === id);
+  if (spFree(p) <= 0) return sysMsg(p, '📘 แต้มสกิลไม่พอ ได้ 1 แต้มทุก 2 เลเวล · No skill points left.');
+  const i = pSkills(p).findIndex((x) => x.id === id), pv = passivesOf(p.job).find((x) => x.id === id);
   if (i < 0 && !pv) return;
   const cur = (p.sk && p.sk[id]) || 0;
   if (i >= 0) {
@@ -352,12 +357,12 @@ function charRecord(p) {
     race: p.race, job: p.job, lvl: p.lvl, exp: p.exp, gold: p.gold,
     map: onStatic ? p.map : 'town', x: onStatic ? p.x : 16.5, y: onStatic ? p.y : 19.5, hp: p.hp, mp: p.mp,
     inv: p.inv, eq: p.eq,
-    kin: p.kin ? { type: p.kin.type, lvl: p.kin.lvl, exp: p.kin.exp, out: p.kin.out, evo: p.kin.evo, ai: p.kin.ai, sh: p.kin.sh ? 1 : 0, ...(p.kin.st ? { st: p.kin.st } : {}) } : null,
+    kin: p.kin ? { type: p.kin.type, lvl: p.kin.lvl, exp: p.kin.exp, out: p.kin.out, evo: p.kin.evo, ai: p.kin.ai, sh: p.kin.sh ? 1 : 0, ...(p.kin.st ? { st: p.kin.st } : {}), ...(p.kin.sup ? { sup: 1 } : {}) } : null,
     extra: {
       dia: p.dia || 0, diaLv: p.diaLv, pity: p.pity || 0, cp: p.cp || 0,
       branch: p.branch, bagX: p.bagX, kins: p.kins, dex: p.dex, dexR: p.dexR, dm: p.dm,
       tier: p.tier, life: p.life, quests: p.quests, qdone: p.qdone, guild: p.guild, isle: p.isle,
-      daily: p.daily, muteUntil: p.muteUntil, stp: p.stp, eqp: p.eqp, look: p.look, runes: p.runes, as: p.as, rb: p.rb, peak: p.peak, bank: p.bank, dg: p.dg, soul: p.soul, autoCfg: p.autoCfg, sk: p.sk,
+      daily: p.daily, muteUntil: p.muteUntil, stp: p.stp, eqp: p.eqp, look: p.look, runes: p.runes, as: p.as, rb: p.rb, peak: p.peak, bank: p.bank, dg: p.dg, soul: p.soul, autoCfg: p.autoCfg, sart: p.sart, refM: p.refM, ref20: p.ref20, sk: p.sk,
     },
   };
 }
@@ -712,6 +717,7 @@ function gainExp(p, amount) {
     p.hp = s.maxHp; p.mp = s.maxMp;
     p.invDirty = true; // rune slots open with levels
     diaMilestones(p);
+    if (p.refBy && p.lvl >= 20 && !p.ref20 && !p.rb) { p.ref20 = 1; addDia(p, REFERRAL.newbie20.dia, 'เพื่อนชวนมา: ถึง Lv 20'); }
     if (RUNE_SLOT_LVL.includes(p.lvl)) sysMsg(p, `🔮 ช่องรูนช่องที่ ${RUNE_SLOT_LVL.indexOf(p.lvl) + 1} เปิดแล้ว! เปิด ☰ → 🔮 รูน · A rune slot opened.`);
     fx(p.map, { k: 'lvl', id: p.id });
     broadcast({ t: 'chat', sys: true, text: `✨ ${p.name} reached level ${p.lvl}!` });
@@ -760,6 +766,10 @@ function damageMob(p, m, mult, opts = {}) {
   const rf = ps && !opts.kin ? relicFx(p.eq) : {}; // relics work on the player's own hits, not the Kin's
   const dmg = Math.max(1, Math.round((atk * mult * rand(0.9, 1.1) * (crit ? (ps ? ps.critM : 1.6) : 1) - def.def * 0.6 * (opts.defMult ?? 1)) * em * (def.boss ? 1 + (rf.boss || 0) + (ps && !opts.kin ? SOUL_PERKS.boss.per * (p.soul?.boss || 0) : 0) : 1)));
   m.hp -= dmg;
+  if (opts.kin && m.hp > 0 && !def.boss && !def.world) { // Super Art Reaper: the Kin finishes off weakened monsters
+    const art = superArt(p);
+    if (art?.execute && m.hp < m.maxHp * art.execute) { fx(m.map, { k: 'word', x: r1(m.x), y: r1(m.y), text: '💀', col: '#d9b3ff' }); m.hp = 0; }
+  }
   if (rf.leech && !p.dead && p.hp < ps.maxHp) p.hp = Math.min(ps.maxHp, p.hp + Math.max(1, Math.round(dmg * rf.leech)));
   if (!m.target) m.target = p.id;
   m.lastCrit = crit;
@@ -810,12 +820,13 @@ function killMob(p, m) {
   fx(m.map, { k: 'die', id: m.id });
   const rich = m.sh ? 3 : 1; // star-touched monsters give triple
   const rb = runeBonus(p.runes);
-  const gold = Math.round(randi(...def.gold) * rich * rate('gold') * (1 + rb.gold + (relicFx(p.eq).gold || 0) + (kinAura(p).gold || 0) + SOUL_PERKS.gold.per * (p.soul?.gold || 0)));
+  const pvk = passiveFx(p), sa = superArt(p) || {};
+  const gold = Math.round(randi(...def.gold) * rich * rate('gold') * (1 + rb.gold + (pvk.gold || 0) + (sa.gold || 0) + (relicFx(p.eq).gold || 0) + (kinAura(p).gold || 0) + SOUL_PERKS.gold.per * (p.soul?.gold || 0)));
   addGold(p, gold, 'mob');
   const loot = [`+${gold} gold`];
   let soldN = 0, soldGold = 0;
   for (let [id, chance] of def.drops) {
-    if (Math.random() >= chance * rate('drop')) continue;
+    if (Math.random() >= chance * rate('drop') * (1 + (pvk.drop || 0) + (sa.drop || 0))) continue;
     if (id.startsWith('@w:')) id = WEAPON_IDS[JOBS[p.job].weapon]?.[id.slice(3)]; // weapon for the killer's job
     if (!ITEMS[id]) continue;
     if (autoSellable(p, id)) { soldN++; soldGold += ITEMS[id].sell; continue; }
@@ -834,6 +845,8 @@ function killMob(p, m) {
     if (addItem(p, id, 1, 0, 'mob')) loot.push(`${ITEMS[id].icon} ${ITEMS[id].name}`);
     else sysMsg(p, `Your bag is full! ${ITEMS[id].name} was lost.`);
   }
+  if (pvk.kHeal && !p.dead) { const ks = stats(p); p.hp = Math.min(ks.maxHp, p.hp + Math.round(ks.maxHp * pvk.kHeal)); p.mp = Math.min(ks.maxMp, p.mp + Math.round(ks.maxMp * pvk.kHeal)); }
+  if (pvk.combo) { const t = clock(); p.spree = p.spree && t - p.spree.t <= 5 ? { n: Math.min(5, p.spree.n + 1), t } : { n: 1, t }; }
   if (soldN) { addGold(p, soldGold, 'autosell', '', { n: soldN }); loot.push(`🧹 ขายอัตโนมัติ ${soldN} ชิ้น +${soldGold} gold`); }
   // EXP is shared by party members nearby (+10% per extra member)
   const near = partyMembers(p).filter((o) => o.map === m.map && !o.dead && (o === p || dist(o, m) < 15));
@@ -843,7 +856,8 @@ function killMob(p, m) {
   if (def.trial) p.trialMob = null;
   if (def.world) worldBossFell(m, near);
   for (const o of near) {
-    gainExp(o, share * (1 + runeBonus(o.runes).exp + (relicFx(o.eq).exp || 0) + (kinAura(o).exp || 0) + SOUL_PERKS.exp.per * (o.soul?.exp || 0)) * catchUp(o));
+    const buddy = near.some((x) => x !== o && (x.key === o.refBy || x.refBy === o.key)) ? REFERRAL.buddyExp : 0;
+    gainExp(o, share * (1 + buddy + runeBonus(o.runes).exp + (passiveFx(o).exp || 0) + (relicFx(o.eq).exp || 0) + (kinAura(o).exp || 0) + SOUL_PERKS.exp.per * (o.soul?.exp || 0)) * catchUp(o));
     if (!def.trial && !def.world && !def.dungeon && def.lvl >= o.lvl - DIAMONDS.gap) {
       if (def.boss) addDia(o, DIAMONDS.boss(def.lvl), def.name);
       else if (def.lvl >= DIAMONDS.mobMinLvl && Math.random() < DIAMONDS.mobChance) addDia(o, 1, def.name);
@@ -892,7 +906,7 @@ function dexMark(p, type, v) {
 // Astral Kin (from the gacha) do not take up room in the box
 const boxUsed = (p) => p.kins.filter((k) => !RARE_KINS[k.type]).length;
 const kinRoom = (p) => !p.kin || boxUsed(p) < KIN_BOX;
-const boxed = (k) => ({ type: k.type, lvl: k.lvl, exp: k.exp, evo: !!k.evo, sh: k.sh ? 1 : 0, ai: k.ai, ...(k.st ? { st: k.st } : {}) });
+const boxed = (k) => ({ type: k.type, lvl: k.lvl, exp: k.exp, evo: !!k.evo, sh: k.sh ? 1 : 0, ai: k.ai, ...(k.st ? { st: k.st } : {}), ...(k.sup ? { sup: 1 } : {}) });
 // a quest step done by doing something once (enhance, gacha)
 function questEvent(p, kind) {
   for (const [id, st] of Object.entries(p.quests)) {
@@ -1270,8 +1284,17 @@ function hurtPlayer(p, dmg, srcName) {
     dmg -= share; l.hp -= share;
     if (l.hp < 1) { l.hp = 1; breakLink(l, 'Your soul was pushed out — the link broke!'); }
   }
+  const art = superArt(p);
+  if (art?.absorb) dmg = Math.max(1, Math.round(dmg * (1 - art.absorb))); // Super Art Guardian: the Kin takes part of the blow
   p.hp -= dmg; p.combatT = 4;
   fx(p.map, { k: 'dmg', x: r1(p.x), y: r1(p.y), v: dmg, to: 'p', id: p.id });
+  if (p.hp <= 0 && art?.revive && !p.duel && clock() >= (p.phoenixT || 0)) { // Super Art Phoenix
+    p.phoenixT = clock() + art.every;
+    p.hp = Math.round(stats(p).maxHp * art.revive);
+    fx(p.map, { k: 'heal', x: r1(p.x), y: r1(p.y), v: p.hp });
+    fx(p.map, { k: 'word', x: r1(p.x), y: r1(p.y), text: '🔥 Phoenix!', col: '#ffb45a' });
+    sysMsg(p, `🔥 Super Kin ฟีนิกซ์ชุบชีวิตคุณ! ใช้ได้อีกครั้งใน ${Math.round(art.every / 60)} นาที · Phoenix revived you.`);
+  }
   const guard = relicFx(p.eq).guard;
   if (p.hp <= 0 && guard && clock() >= (p.guardT || 0)) {
     p.guardT = clock() + guard;
@@ -1296,7 +1319,11 @@ function useSkill(p, i) {
   if (dollOf(p)) return sysMsg(p, 'You cannot use skills in Doll Form.');
   const s = stats(p);
   const t = clock();
-  const pay = () => { p.mp -= sk.mp; p.skillCds[i] = sk.cd; p.combatT = 4; stopGather(p); };
+  const pay = () => {
+    const echo = passiveFx(p).echo || 0;
+    if (echo && Math.random() < echo) fx(p.map, { k: 'word', x: r1(p.x), y: r1(p.y), text: '🔁 Echo', col: '#9fe0ff' }); else p.mp -= sk.mp;
+    p.skillCds[i] = sk.cd * (1 - (superArt(p)?.cdr || 0)); p.combatT = 4; stopGather(p);
+  };
   const near = (r) => [...players.values()].filter((o) => o.map === p.map && !o.link && dist(o, p) <= r);
   if (sk.kind === 'heal') {
     pay();
@@ -2846,11 +2873,12 @@ function gmCommand(p, cmd, args, rest) {
     case 'dia': addDia(p, Math.round(Number(args[0]) || 0), 'gm'); return;
     case 'pity': p.pity = Math.max(0, Math.round(Number(args[0]) || 0)); return;
     case 'level': {
-      const l = Math.max(1, Math.min(120, Number(args[0]) || 1));
+      const l = Math.max(1, Math.min(200, Number(args[0]) || 1));
       p.lvl = l; p.exp = 0; const s = stats(p); p.hp = s.maxHp; p.mp = s.maxMp; p.qDirty = true; markSave(p); diaMilestones(p);
       return sysMsg(p, `Level set to ${l}.`);
     }
     case 'tier': p.tier = Math.max(1, Math.min(3, Number(args[0]) || 1)); if (args[1] === 'a' || args[1] === 'b') p.branch = args[1]; setBranch(p, p.branch); return;
+    case 'rb': p.rb = Math.max(0, Math.min(REBIRTH.max, Number(args[0]) || 0)); markInv(p); markSave(p); return sysMsg(p, `Rebirths set to ${p.rb}.`);
     case 'worldboss': if (!wb.mob) spawnWorldBoss(); return;
     case 'lucky': p.lucky = !p.lucky; return sysMsg(p, `Lucky captures ${p.lucky ? 'on' : 'off'}.`); // every Seal Crystal succeeds
     case 'mission': for (const e of missionsFor(p).list) e.c = MISSIONS[e.id].n; p.qDirty = true; return;
@@ -3031,6 +3059,7 @@ function handle(conn, msg) {
     case 'bank': bankAct(p, msg); break;
     case 'bossInfo': bossInfo(p); break;
     case 'online': sendOnline(p); break;
+    case 'ref': if (msg.a === 'enter') refEnter(p, msg.code); else if (msg.a === 'claim') refClaim(p); else sendRef(p); break;
     case 'world': sendWorld(p); break;
     case 'goto': if (typeof msg.map === 'string') startGo(p, msg.map, !!msg.hunt); break;
     case 'gacha': gacha(p, msg.n === 10 ? 10 : 1); break;
@@ -3046,12 +3075,14 @@ function handle(conn, msg) {
           p.kins.splice(bi, 1);
           if (cur) p.kins.push(boxed(cur));
           delete p.buffs.kin;
-          p.kin = { ...newKin(b.type, p), lvl: b.lvl, exp: b.exp, evo: !!b.evo, sh: b.sh ? 1 : 0, ...(b.st ? { st: b.st } : {}), ai: { ...KIN_AI_DEFAULT, ...(b.ai || {}) }, map: p.map };
+          p.kin = { ...newKin(b.type, p), lvl: b.lvl, exp: b.exp, evo: !!b.evo, sh: b.sh ? 1 : 0, ...(b.st ? { st: b.st } : {}), ...(b.sup ? { sup: 1 } : {}), ai: { ...KIN_AI_DEFAULT, ...(b.ai || {}) }, map: p.map };
           fx(p.map, { k: 'hatch', id: p.id });
         }
         p.kDirty = true; markSave(p);
         break;
       }
+      if (msg.a === 'art') { setSuperArt(p, String(msg.id)); markInv(p); break; }
+      if (msg.a === 'awaken') { kinAwaken(p); break; }
       if (!p.kin) return;
       if (msg.a === 'out') {
         if (p.link) return;
@@ -3233,6 +3264,7 @@ function login(conn, msg, gsub = null) {
     acc = db.getAccount(key);
     audit.add('register', key, { data: { device: dev, race: msg.race, job: msg.job } });
   }
+  const isNew = !c;
   if (!c) {
     c = {
       race: msg.race, job: msg.job, lvl: 1, exp: 0, gold: 30, map: 'town',
@@ -3245,7 +3277,7 @@ function login(conn, msg, gsub = null) {
   let kin = null;
   if (c.kin && KINS[c.kin.type]) {
     const oldMode = c.kin.mode === 'follow' ? 'follow' : 'assist';
-    kin = { ...newKin(c.kin.type, { x: 0, y: 0 }), lvl: c.kin.lvl, exp: c.kin.exp, out: c.kin.out !== false, evo: !!c.kin.evo || c.kin.lvl >= KIN_EVOLVE, sh: c.kin.sh ? 1 : 0, ...(RARE_KINS[c.kin.type] ? { st: cleanStar(c.kin.st) } : {}), ai: { ...KIN_AI_DEFAULT, ...(c.kin.ai || { mode: oldMode }) } };
+    kin = { ...newKin(c.kin.type, { x: 0, y: 0 }), lvl: c.kin.lvl, exp: c.kin.exp, out: c.kin.out !== false, evo: !!c.kin.evo || c.kin.lvl >= KIN_EVOLVE, sh: c.kin.sh ? 1 : 0, ...(RARE_KINS[c.kin.type] ? { st: cleanStar(c.kin.st) } : {}), ...(c.kin.sup ? { sup: 1 } : {}), ai: { ...KIN_AI_DEFAULT, ...(c.kin.ai || { mode: oldMode }) } };
   }
   let plainN = 0;
   const kins = (Array.isArray(x.kins) ? x.kins : []).filter((k) => k && KINS[k.type] && (RARE_KINS[k.type] || plainN++ < KIN_BOX))
@@ -3277,6 +3309,10 @@ function login(conn, msg, gsub = null) {
   p.autoCfg = autoCfgOf(x.autoCfg);
   p.sk = {};
   if (x.sk && typeof x.sk === 'object') for (const [id, n] of Object.entries(x.sk)) { const v = Math.floor(Number(n)); if (v > 0 && /^[a-z_]{1,24}$/.test(id)) p.sk[id] = Math.min(SKILL_MAX, v); }
+  p.sart = SUPER_KIN.arts[x.sart] ? x.sart : null;
+  p.refM = Array.isArray(x.refM) ? x.refM.filter((n) => REFERRAL.milestones.some((m) => m.n === n)) : []; p.ref20 = x.ref20 ? 1 : 0;
+  p.refBy = db.getReferral(key)?.inviter || null;
+  db.setDevice(key, dev);
   p.soul = Object.fromEntries(Object.entries(SOUL_PERKS).map(([k, perk]) => [k, Math.max(0, Math.min(perk.max, Math.floor(x.soul?.[k]) || 0))]));
   p.dg = x.dg && typeof x.dg.d === 'string' && x.dg.n && typeof x.dg.n === 'object' ? { d: x.dg.d, n: Object.fromEntries(Object.keys(DUNGEONS).map((k) => [k, Math.max(0, Math.floor(x.dg.n[k]) || 0)])) } : null;
   p.bank = (Array.isArray(x.bank) ? x.bank : []).map((s) => cleanSlot(fixId(s.id), s.n, s.p)).filter((s) => ITEMS[s.id] && s.n > 0).slice(0, BANK_SLOTS); p.bank.cap = BANK_SLOTS;
@@ -3295,11 +3331,13 @@ function login(conn, msg, gsub = null) {
   audit.add('login', key, { data: { device: dev, lvl: p.lvl } });
   players.set(p.id, p);
   db.saveCharacter(key, charRecord(p));
+  if (isNew && msg.ref) setTimeout(() => { if (players.get(p.id) === p) refEnter(p, msg.ref, true); }, 1500); // came from a friend's invite link
+  if (spSpent(p) > spTotal(p)) { p.sk = {}; p.skVer = (p.skVer || 0) + 1; setTimeout(() => sysMsg(p, '📘 ระบบแต้มสกิลเปลี่ยนแล้ว: คืนแต้มสกิลให้ทั้งหมด เลือกใหม่ได้ฟรีที่ 📘 ตารางสกิล · Skill points were refunded.'), 2500); }
   const okPos = c.map && maps[c.map] && !maps[c.map].instance && !maps[c.map].isle && Number.isFinite(c.x) && !maps[c.map].blocked(c.x, c.y);
   send(p, {
-    t: 'welcome', id: p.id, job: p.job, tier: p.tier, branch: p.branch, passives: PASSIVES[p.job] || [], skillMax: SKILL_MAX, passiveMax: PASSIVE_MAX, skillReset: SKILL_RESET_COST, jobNames: jobNames(p.job, p.branch), skills: pSkills(p), items: ITEMS, kins: KINS,
+    t: 'welcome', id: p.id, job: p.job, tier: p.tier, branch: p.branch, passives: passivesOf(p.job), skillMax: SKILL_MAX, passiveMax: PASSIVE_MAX, skillReset: SKILL_RESET_COST, jobNames: jobNames(p.job, p.branch), skills: pSkills(p), items: ITEMS, kins: KINS,
     rebirth: REBIRTH, soulPerks: SOUL_PERKS, soulReset: SOUL_RESET_COST, expRate: BASE_EXP, elements: ELEMENTS, sets: SETS, bagCosts: BAG_COSTS, bagStep: BAG_STEP, dexGroups: DEX_GROUPS, wb: wbInfo(),
-    recipes: RECIPES, life: LIFE, events: activeEvents(), gm: isGm(p), kinEvolve: KIN_EVOLVE, gacha: GACHA, starMax: STAR_MAX,
+    recipes: RECIPES, life: LIFE, events: activeEvents(), gm: isGm(p), kinEvolve: KIN_EVOLVE, superKin: SUPER_KIN, gacha: GACHA, starMax: STAR_MAX,
     runes: { kinds: RUNE_KINDS, slots: RUNE_SLOT_LVL, fuse: RUNE_FUSE, max: RUNE_MAX, costs: Array.from({ length: RUNE_MAX }, (_, i) => runeFuseCost(i)) },
     mobs: Object.fromEntries(Object.entries(MOBS).map(([k, v]) => [k, { name: v.name, lvl: v.lvl, boss: !!v.boss, scale: v.scale || 1, flying: !!v.flying, el: v.el || null, tame: !!KINS[k], ...(MOB_VARIANTS[k] || {}) }])),
   });
@@ -3363,7 +3401,112 @@ function steer(e, mapId, tx, ty, speed, dt) {
 
 function kinAtk(p) {
   const k = p.kin, def = KINS[k.type];
-  return Math.round((def.atk + def.grow * (k.lvl - 1) + stats(p).atk * 0.15) * (k.evo ? 1.3 : 1) * (k.sh ? 1.15 : 1));
+  return Math.round((def.atk + def.grow * (k.lvl - 1) + stats(p).atk * 0.15) * (k.evo ? 1.3 : 1) * (k.sh ? 1.15 : 1) * (k.sup ? SUPER_KIN.atk : 1));
+}
+// the Super Art that works right now: only with an awakened Kin out at your side
+function superArt(p) {
+  const k = p.kin;
+  if (!p.sart || !k || !k.sup || !k.out || p.link || (p.rb || 0) < SUPER_KIN.rb) return null;
+  return SUPER_KIN.arts[p.sart];
+}
+// ---------------------------------------------------------------- invite a friend
+const REF_ABC = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'; // no 0/O or 1/I/L to misread
+function refCode(p) {
+  const acc = db.getAccount(p.key);
+  if (acc?.ref) return acc.ref;
+  for (let i = 0; i < 20; i++) {
+    const code = 'LT' + Array.from(crypto.randomBytes(5), (b) => REF_ABC[b % REF_ABC.length]).join('');
+    if (db.getAccountByRef(code)) continue;
+    db.setRef(p.key, code); return code;
+  }
+  return null;
+}
+const refGive = (p, r, src) => {
+  if (r.dia) addDia(p, r.dia, src);
+  if (r.gold) addGold(p, r.gold, src);
+  for (const [id, n] of r.items || []) giveOrDrop(p, id, n, src);
+};
+const rewardText = (r) => [r.dia ? `💎 ${r.dia}` : '', r.gold ? `💰 ${r.gold.toLocaleString()}` : '', ...(r.items || []).map(([id, n]) => `${ITEMS[id]?.icon || ''} ${ITEMS[id]?.name || id} ×${n}`)].filter(Boolean).join(' · ');
+// the friend's best level counts, so a friend who has been reborn still counts as past Lv 20 and 50
+const refBest = (r) => (r.rb > 0 ? 999 : Math.max(r.lvl || 0, r.peak || 0));
+function refEnter(p, raw, quiet = false) {
+  const code = String(raw || '').trim().toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 12);
+  const no = (m) => { if (!quiet) sysMsg(p, `🤝 ${m}`); sendRef(p); };
+  if (!code) return no('ใส่โค้ดเพื่อนก่อน · Enter a code.');
+  if (p.refBy || db.getReferral(p.key)) return no('คุณกรอกโค้ดเพื่อนไปแล้ว · You already used a friend code.');
+  if (p.rb || p.lvl > REFERRAL.maxLvl) return no(`กรอกโค้ดได้ถึง Lv ${REFERRAL.maxLvl} เท่านั้น · Codes are for new players (up to Lv ${REFERRAL.maxLvl}).`);
+  const inv = db.getAccountByRef(code);
+  if (!inv) return no('ไม่พบโค้ดนี้ · That code does not exist.');
+  if (inv.key === p.key) return no('ใช้โค้ดของตัวเองไม่ได้ · You cannot use your own code.');
+  // one friend from the inviter's own network (a housemate) is fine; more looks like alt accounts
+  const myDev = db.getAccount(p.key)?.dev || p.iph;
+  if (inv.dev && inv.dev === myDev && db.referralsBy(inv.key).filter((r) => r.dev === myDev).length >= 1) return no('ใช้โค้ดจากเครือข่ายเดียวกันได้แค่ 1 คน · Only one friend per network.');
+  db.addReferral(p.key, inv.key);
+  p.refBy = inv.key;
+  audit.add('referral', p.key, { data: { inviter: inv.key, code } });
+  refGive(p, REFERRAL.newbie, 'ชวนเพื่อน');
+  sysMsg(p, `🤝 ใช้โค้ดของ ${inv.name} สำเร็จ! ได้รับ ${rewardText(REFERRAL.newbie)} · ถึง Lv 20 รับอีก 💎 ${REFERRAL.newbie20.dia} · ปาร์ตี้กับ ${inv.name} ได้ EXP +${REFERRAL.buddyExp * 100}%`);
+  const o = [...players.values()].find((x) => x.key === inv.key);
+  if (o) { sysMsg(o, `🤝 ${p.name} เข้าเกมด้วยโค้ดของคุณ! เปิด ☰ → 🤝 ชวนเพื่อน เพื่อรับรางวัล`); sendRef(o, true); }
+  markSave(p); sendRef(p);
+}
+// rewards for the inviter: each friend's steps, then the milestones
+function refClaim(p) {
+  const rows = db.referralsBy(p.key), got = [];
+  for (const r of rows) {
+    const best = refBest(r);
+    let changed = false;
+    for (const st of REFERRAL.steps) {
+      if (r.paid[st.k] || best < st.lvl) continue;
+      r.paid[st.k] = 1; changed = true;
+      refGive(p, st, `ชวนเพื่อน: ${r.name}`); got.push(`${r.name} ${st.th}`);
+    }
+    if (changed) db.setReferralPaid(r.invitee, r.paid);
+  }
+  const active = rows.filter((r) => refBest(r) >= 20).length;
+  p.refM = p.refM || [];
+  for (const m of REFERRAL.milestones) {
+    if (active < m.n || p.refM.includes(m.n)) continue;
+    p.refM.push(m.n); refGive(p, m, `ชวนเพื่อนครบ ${m.n} คน`); got.push(`ครบ ${m.n} คน`);
+  }
+  sysMsg(p, got.length ? `🤝 รับรางวัลชวนเพื่อนแล้ว: ${got.join(', ')}` : '🤝 ยังไม่มีรางวัลใหม่ · Nothing new to claim yet.');
+  markSave(p); sendRef(p);
+}
+function sendRef(p, quiet = false) {
+  const rows = db.referralsBy(p.key);
+  const friends = rows.map((r) => {
+    const best = refBest(r);
+    return { n: r.name, lvl: r.rb > 0 ? `🌟${r.rb}` : r.lvl || 1, steps: REFERRAL.steps.map((st) => (r.paid[st.k] ? 2 : best >= st.lvl ? 1 : 0)) };
+  });
+  const active = rows.filter((r) => refBest(r) >= 20).length;
+  const by = p.refBy ? db.getAccount(p.refBy)?.name : null;
+  send(p, { t: 'ref', quiet: quiet ? 1 : 0, code: refCode(p), by, can: !p.refBy && !p.rb && p.lvl <= REFERRAL.maxLvl, maxLvl: REFERRAL.maxLvl, buddy: REFERRAL.buddyExp,
+    newbie: rewardText(REFERRAL.newbie), newbie20: REFERRAL.newbie20.dia, steps: REFERRAL.steps.map((st) => ({ th: st.th, r: rewardText(st) })),
+    friends, active, miles: REFERRAL.milestones.map((m) => ({ n: m.n, r: rewardText(m), done: (p.refM || []).includes(m.n) ? 1 : 0 })),
+    claim: friends.some((f) => f.steps.includes(1)) || REFERRAL.milestones.some((m) => active >= m.n && !(p.refM || []).includes(m.n)) });
+}
+function kinAwaken(p) {
+  const k = p.kin, S = SUPER_KIN;
+  if ((p.rb || 0) < S.rb) return sysMsg(p, `🌟 Super Kin ปลดล็อกเมื่อจุติครบ ${S.rb} ครั้ง · Unlocks after ${S.rb} rebirths.`);
+  if (!k) return sysMsg(p, 'ต้องมี Kin ข้างตัวก่อน · Bring out a Kin first.');
+  if (k.sup) return sysMsg(p, 'Kin ตัวนี้ตื่นแล้ว · Already awakened.');
+  const treats = p.inv.filter((x) => x.id === 'kin_treat').reduce((a, x) => a + x.n, 0);
+  if ((p.dia || 0) < S.dia || treats < S.treats) return sysMsg(p, `🌟 ปลุก Super Kin ใช้ 💎 ${S.dia} และ 🍪 Kin Treat ×${S.treats}`);
+  if (!takeItem(p, 'kin_treat', S.treats)) return;
+  addDia(p, -S.dia, 'super_kin', false);
+  k.sup = 1; if (!p.sart) p.sart = 'reaper';
+  fx(p.map, { k: 'hatch', id: p.id });
+  broadcast({ t: 'chat', sys: true, text: `🌟 ${p.name} ปลุก Super Kin ${KINS[k.type].name} สำเร็จ! · awakened a Super Kin!` });
+  p.kDirty = true; markSave(p);
+}
+function setSuperArt(p, id) {
+  const S = SUPER_KIN;
+  if (!S.arts[id] || (p.rb || 0) < S.rb || p.sart === id) return;
+  const first = !p.sart;
+  if (!first && p.gold < S.artCost) return sysMsg(p, `เปลี่ยนท่าพิเศษใช้ ${S.artCost} gold · Changing the Super Art costs ${S.artCost} gold.`);
+  if (!first) addGold(p, -S.artCost, 'super_art');
+  p.sart = id; markSave(p);
+  sysMsg(p, `${S.arts[id].icon} ท่าพิเศษ Super Kin: ${S.arts[id].th} · ${S.arts[id].about}`);
 }
 function tickKin(p, dt) {
   const k = p.kin;
@@ -3673,7 +3816,7 @@ function tickInner() {
       g: p.guild || 0, cs: p.eq.cos || 0, dl: dollOf(p) ? p.doll.type : 0, ln: p.link ? 1 : 0, pt: p.party || 0,
       ga: p.gather ? 1 : 0, wl: WEAPON_LOOK[p.eq.weapon] || 0, wp: p.eqp.weapon || 0, al: ARMOR_LOOK[p.eq.armor] || 0, lk: p.look || 0,
       du: p.duel ? p.duel.with : 0, rb: p.rb || 0,
-      k: p.kin && p.kin.out && !p.link ? { t: p.kin.type, x: r1(p.kin.x), y: r1(p.kin.y), l: p.kin.lvl, d: p.kin.dir, e: p.kin.evo ? 1 : 0, s: p.kin.sh ? 1 : 0 } : null,
+      k: p.kin && p.kin.out && !p.link ? { t: p.kin.type, x: r1(p.kin.x), y: r1(p.kin.y), l: p.kin.lvl, d: p.kin.dir, e: p.kin.evo ? 1 : 0, s: p.kin.sh ? 1 : 0, ...(p.kin.sup ? { u: 1 } : {}) } : null,
       cp: cpOf(p),
     }))).filter(Boolean);
     const snapM = (mobsByMap[mapId] || []).map((m) => ({
@@ -3694,8 +3837,8 @@ function tickInner() {
         ...base,
         me: {
           hp: p.hp, mh: s.maxHp, mp: p.mp, mm: s.maxMp, lvl: p.lvl, exp: p.exp, need: expToNext(p.lvl), gold: p.gold, tier: p.tier,
-          rb: p.rb || 0, ac: p.autoCfg, elv: effLvl(p), soul: p.soul || {}, sof: soulFree(p), rbn: rebirthLvl(p.rb), cu: catchUp(p), stp: p.stp, sfree: statFree(p), sk: p.sk, spf: spFree(p), crit: Math.round(s.crit * 100), aspd: r1(s.aspd * BASIC_SPEED), tg: p.target, auto: p.auto ? (p.auto.hunt ? 'hunt:' + p.auto.hunt : p.auto.go ? 'go:' + p.auto.go : p.auto.q || 'train') : null, look: p.look, cds: p.skillCds.map(r1), pcd: r1(p.potCd), dead: p.dead ? 1 : 0, atk: s.atk, def: s.def, buffs,
-          kin: p.kin ? { type: p.kin.type, lvl: p.kin.lvl, exp: p.kin.exp, need: kinExpToNext(p.kin.lvl), out: p.kin.out, evo: p.kin.evo, ai: p.kin.ai, sh: p.kin.sh ? 1 : 0, ...(p.kin.st ? { st: p.kin.st } : {}) } : null,
+          rb: p.rb || 0, ac: p.autoCfg, elv: effLvl(p), soul: p.soul || {}, sof: soulFree(p), rbn: rebirthLvl(p.rb), cu: catchUp(p), stp: p.stp, sfree: statFree(p), sk: p.sk, spf: spFree(p), spu: spSpent(p), spt: spTotal(p), crit: Math.round(s.crit * 100), aspd: r1(s.aspd * BASIC_SPEED), tg: p.target, auto: p.auto ? (p.auto.hunt ? 'hunt:' + p.auto.hunt : p.auto.go ? 'go:' + p.auto.go : p.auto.q || 'train') : null, look: p.look, cds: p.skillCds.map(r1), pcd: r1(p.potCd), dead: p.dead ? 1 : 0, atk: s.atk, def: s.def, buffs,
+          kin: p.kin ? { type: p.kin.type, lvl: p.kin.lvl, exp: p.kin.exp, need: kinExpToNext(p.kin.lvl), out: p.kin.out, evo: p.kin.evo, ai: p.kin.ai, sh: p.kin.sh ? 1 : 0, ...(p.kin.st ? { st: p.kin.st } : {}), ...(p.kin.sup ? { sup: 1 } : {}) } : null, sart: p.sart || null,
           el: playerEl(p), dia: p.dia || 0, cp: cpOf(p),
           life: p.life, guild: p.guild, link: p.link ? players.get(p.link)?.name : null, linked: p.linkedBy ? players.get(p.linkedBy)?.name : null,
           party: sendParty ? partyInfo(p) : undefined, gm: isGm(p) ? 1 : 0, vendor: vendors.has(p.key) ? 1 : 0,

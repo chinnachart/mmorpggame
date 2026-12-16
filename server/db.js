@@ -64,9 +64,28 @@ export function openDb(dir) {
   if (!acols.includes('banned_until')) db.exec('ALTER TABLE accounts ADD COLUMN banned_until INTEGER NOT NULL DEFAULT 0');
   if (!acols.includes('google')) db.exec('ALTER TABLE accounts ADD COLUMN google TEXT');
   db.exec('CREATE UNIQUE INDEX IF NOT EXISTS accounts_google ON accounts(google) WHERE google IS NOT NULL');
+  // invite-a-friend: each account's code, the device it last played on, and who invited whom
+  if (!acols.includes('ref')) db.exec('ALTER TABLE accounts ADD COLUMN ref TEXT');
+  if (!acols.includes('dev')) db.exec('ALTER TABLE accounts ADD COLUMN dev TEXT');
+  db.exec('CREATE UNIQUE INDEX IF NOT EXISTS accounts_ref ON accounts(ref) WHERE ref IS NOT NULL');
+  db.exec(`CREATE TABLE IF NOT EXISTS referrals (
+    invitee TEXT PRIMARY KEY REFERENCES accounts(key) ON DELETE CASCADE,
+    inviter TEXT NOT NULL,
+    ts      INTEGER NOT NULL,
+    paid    TEXT NOT NULL DEFAULT '{}'
+  )`);
+  db.exec('CREATE INDEX IF NOT EXISTS referrals_inviter ON referrals(inviter)');
 
   const q = {
     getAcc: db.prepare('SELECT * FROM accounts WHERE key = ?'),
+    getAccRef: db.prepare('SELECT * FROM accounts WHERE ref = ?'),
+    setAccRef: db.prepare('UPDATE accounts SET ref = ? WHERE key = ?'),
+    setAccDev: db.prepare('UPDATE accounts SET dev = ? WHERE key = ?'),
+    addRef: db.prepare('INSERT INTO referrals (invitee, inviter, ts) VALUES (?, ?, ?)'),
+    getRef: db.prepare('SELECT * FROM referrals WHERE invitee = ?'),
+    setRefPaid: db.prepare('UPDATE referrals SET paid = ? WHERE invitee = ?'),
+    refsBy: db.prepare(`SELECT r.invitee, r.ts, r.paid, a.name, a.dev, c.lvl, COALESCE(json_extract(c.extra, '$.peak'), 0) AS peak, COALESCE(json_extract(c.extra, '$.rb'), 0) AS rb
+      FROM referrals r JOIN accounts a ON a.key = r.invitee LEFT JOIN characters c ON c.account = r.invitee WHERE r.inviter = ? ORDER BY r.ts`),
     getAccG: db.prepare('SELECT * FROM accounts WHERE google = ?'),
     setAccG: db.prepare('UPDATE accounts SET google = ? WHERE key = ?'),
     addAcc: db.prepare('INSERT INTO accounts (key, name, salt, hash, created) VALUES (?, ?, ?, ?, ?)'),
@@ -103,6 +122,13 @@ export function openDb(dir) {
   const api = {
     getAccount: (key) => q.getAcc.get(key) || null,
     getAccountByGoogle: (sub) => q.getAccG.get(String(sub)) || null,
+    getAccountByRef: (code) => q.getAccRef.get(String(code)) || null,
+    setRef: (key, code) => q.setAccRef.run(code, key),
+    setDevice: (key, dev) => q.setAccDev.run(dev == null ? null : String(dev), key),
+    addReferral: (invitee, inviter) => q.addRef.run(invitee, inviter, Date.now()),
+    getReferral(invitee) { const r = q.getRef.get(invitee); return r ? { ...r, paid: JSON.parse(r.paid || '{}') } : null; },
+    setReferralPaid: (invitee, paid) => q.setRefPaid.run(JSON.stringify(paid), invitee),
+    referralsBy: (inviter) => q.refsBy.all(inviter).map((r) => ({ ...r, paid: JSON.parse(r.paid || '{}') })),
     setGoogle: (key, sub) => q.setAccG.run(sub == null ? null : String(sub), key),
     createAccount: (key, name, salt, hash) => q.addAcc.run(key, name, salt, hash, Date.now()),
     getCharacter(key) {

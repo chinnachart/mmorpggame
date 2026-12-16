@@ -5,8 +5,11 @@
 export function zoneMobStats(L, { boss = false, hpM = 1, atkM = 1, defM = 1 } = {}) {
   const k = L - 45;
   // tougher but softer-hitting than the first draft (owner's call): HP +40%, ATK -36% and slower ATK growth (3.5% a level instead of 4%)
-  const hp = 4500 * Math.pow(1.055, k), atk = 160 * Math.pow(1.035, k), def = 48 * Math.pow(1.033, k);
-  const exp = 900 * Math.pow(1.05, k), gold = 60 * Math.pow(1.03, k);
+  // past Lv 104 (the Lv 100–200 zones) growth slows to a pace player gear can follow; those zones add their own
+  // hpM/atkM on top, so monsters there hit hard and take long to fall without the curve running away
+  const k1 = Math.min(k, 59), k2 = Math.max(0, k - 59);
+  const hp = 4500 * Math.pow(1.055, k1) * Math.pow(1.016, k2), atk = 160 * Math.pow(1.035, k1) * Math.pow(1.028, k2), def = 48 * Math.pow(1.033, k1) * Math.pow(1.025, k2);
+  const exp = 900 * Math.pow(1.05, k1) * Math.pow(1.045, k2), gold = 60 * Math.pow(1.03, k);
   return {
     hp: Math.round(hp * hpM * (boss ? 14 : 1)), atk: Math.round(atk * atkM * (boss ? 1.3 : 1)), def: Math.round(def * defM * (boss ? 1.2 : 1)),
     exp: Math.round(exp * (boss ? 12 : 1) * Math.sqrt(hpM * atkM)), gold: [Math.round(gold * (boss ? 40 : 1)), Math.round(gold * (boss ? 60 : 1.7))],
@@ -106,14 +109,92 @@ export const ZONES = [
     boss: ['aeon_drake', 'Aeon Drake', 'starfall_drake', -60, 108, 'light', { scale: 2.8, range: 2.8, light: 1.15 }],
     relic: ['relic_aeon', 'Aeon Star', '🌠', { exp: 0.2, gold: 0.3, power: 0.1 }, 'EXP +20%, ทอง +30% จากมอนสเตอร์ และพลังสกิล +10%'],
   },
+  // ---------------------------------------------------------------- Lv 100–200: the far reaches
+  // every monster here carries hpM/atkM well above 1: slow fights that punish standing still
+  {
+    id: 'void', name: 'Voidscar Expanse', th: 'แดนรอยแผลแห่งความว่าง', minLvl: 100, lvl: [105, 124], seed: 10507, el: 'dark',
+    ground: 15, alt: 5, hazard: 6, obstacle: 5, dark: true, far: true,
+    gear: { key: 'void', prefix: 'Voidforged', armor: ['void_plate', 'Voidshroud', '🌑'], acc: ['void_band', 'Null Ring', '⚫'], mat: ['void_dust', 'Void Dust', '🌑'], bossMat: ['null_eye', 'Eye of Nothing', '👁️'] },
+    mobs: [
+      ['null_jelly', 'Null Jelly', 'jellopop', 260, 105, 'dark', { aggro: false, hpM: 1.5, atkM: 1.3, light: 0.6 }],
+      ['shade_hopper', 'Shade Hopper', 'hopkin', 230, 108, 'dark', { speed: 2.7, hpM: 1.3, atkM: 1.45, light: 0.6 }],
+      ['void_bat', 'Void Bat', 'duskwing', 250, 112, 'dark', { flying: true, speed: 2.9, hpM: 1.25, atkM: 1.5 }],
+      ['rift_crab', 'Rift Crab', 'ruin_crab', 230, 116, 'dark', { hpM: 1.8, defM: 1.5, atkM: 1.35 }],
+      ['hollow_knight', 'Hollow Knight', 'kael_phantom', 200, 120, 'dark', { speed: 2.4, hpM: 1.6, atkM: 1.55, defM: 1.3, light: 0.7 }],
+      ['void_golem', 'Void Golem', 'cliff_golem', 240, 124, 'dark', { speed: 1.2, hpM: 2.2, atkM: 1.5, defM: 1.6, aspd: 1.9, light: 0.6 }],
+    ],
+    boss: ['null_sovereign', 'Null Sovereign', 'warden', 230, 128, 'dark', { scale: 2.8, range: 2.8, hpM: 1.6, atkM: 1.4, light: 0.6 }],
+    relic: ['relic_null', 'Heart of Nothing', '🖤', { leech: 0.05, boss: 0.15 }, 'ดูดเลือด 5% และดาเมจใส่บอส +15%'],
+  },
+  {
+    id: 'inferno', name: 'Infernal Crown', th: 'มงกุฎนรกเพลิง', minLvl: 120, lvl: [125, 144], seed: 12508, el: 'fire',
+    ground: 11, alt: 1, hazard: 6, obstacle: 2, dark: true, far: true,
+    gear: { key: 'inferno', prefix: 'Hellfire', armor: ['inferno_plate', 'Hellplate', '♨️'], acc: ['inferno_band', 'Brimstone Ring', '🔴'], mat: ['hellstone', 'Hellstone', '♨️'], bossMat: ['crown_flame', 'Crown Flame', '👑'] },
+    mobs: [
+      ['magma_jelly', 'Magma Jelly', 'jellopop', 170, 125, 'fire', { aggro: false, hpM: 1.5, atkM: 1.35 }],
+      ['hellhound', 'Hellhound', 'thornboar', -30, 128, 'fire', { speed: 2.8, hpM: 1.4, atkM: 1.6 }],
+      ['cinder_imp', 'Cinder Imp', 'capling', 20, 132, 'fire', { hpM: 1.4, atkM: 1.55, wash: 10 }],
+      ['flame_wyvern', 'Flame Wyvern', 'sky_wyvern', 160, 136, 'fire', { flying: true, speed: 2.9, hpM: 1.5, atkM: 1.65 }],
+      ['brimstone_golem', 'Brimstone Golem', 'pebblor', 170, 140, 'fire', { speed: 1.1, hpM: 2.3, defM: 1.6, atkM: 1.5, aspd: 1.9 }],
+      ['ash_titan', 'Ash Titan', 'titan', 180, 144, 'fire', { scale: 1.2, hpM: 2, atkM: 1.6, defM: 1.4, range: 1.8 }],
+    ],
+    boss: ['flame_emperor', 'Flame Emperor', 'starfall_drake', 150, 148, 'fire', { scale: 3, range: 3, hpM: 1.6, atkM: 1.45 }],
+    relic: ['relic_flame', 'Emperor Flame', '🔥', { crit: 0.05, critM: 2 }, 'คริติคอล +5% และคริติคอลแรงขึ้นเป็น ×2.0'],
+  },
+  {
+    id: 'glacier', name: 'Everfrost Glacier', th: 'ธารน้ำแข็งนิรันดร์', minLvl: 140, lvl: [145, 164], seed: 14509, el: 'water',
+    ground: 12, alt: 10, hazard: 2, obstacle: 1, dark: false, far: true,
+    gear: { key: 'glacier', prefix: 'Everfrost', armor: ['glacier_plate', 'Everfrost Mail', '❄️'], acc: ['glacier_band', 'Rime Ring', '🔷'], mat: ['rime_crystal', 'Rime Crystal', '❄️'], bossMat: ['winter_heart', 'Winter Heart', '💙'] },
+    mobs: [
+      ['frost_jelly', 'Frost Jelly', 'jellopop', 20, 145, 'water', { aggro: false, hpM: 1.6, atkM: 1.35, light: 1.2 }],
+      ['ice_wisp', 'Ice Wisp', 'lantern_wisp', 180, 148, 'water', { flying: true, hpM: 1.3, atkM: 1.6, light: 1.2 }],
+      ['glacier_crab', 'Glacier Crab', 'ruin_crab', 30, 152, 'water', { hpM: 2, defM: 1.7, atkM: 1.4 }],
+      ['rime_wolf', 'Rime Wolf', 'thornboar', 180, 156, 'water', { speed: 2.9, hpM: 1.5, atkM: 1.7, light: 1.2 }],
+      ['frost_knight', 'Frost Knight', 'drowned_knight', 10, 160, 'water', { speed: 2.4, hpM: 1.8, atkM: 1.65, defM: 1.4 }],
+      ['glacier_titan', 'Glacier Titan', 'cliff_golem', 20, 164, 'water', { speed: 1.2, hpM: 2.5, defM: 1.7, atkM: 1.6, aspd: 1.9, light: 1.2 }],
+    ],
+    boss: ['winter_wyrm', 'Winter Wyrm', 'tidecaller', 0, 168, 'water', { scale: 2.9, range: 2.8, hpM: 1.7, atkM: 1.45, light: 1.2 }],
+    relic: ['relic_winter', 'Winter Heart', '💙', { power: 0.2, mp: 0.3 }, 'พลังสกิลและฮีล +20% และ MP +30%'],
+  },
+  {
+    id: 'elder', name: 'Elderwild', th: 'ป่าดึกดำบรรพ์', minLvl: 160, lvl: [165, 184], seed: 16510, el: 'dark',
+    ground: 13, alt: 8, hazard: 2, obstacle: 1, dark: true, far: true,
+    gear: { key: 'elder', prefix: 'Elderwood', armor: ['elder_plate', 'Ancient Bark', '🌳'], acc: ['elder_band', 'Root Ring', '🟢'], mat: ['elder_sap', 'Elder Sap', '🌿'], bossMat: ['world_seed', 'World Seed', '🌰'] },
+    mobs: [
+      ['moss_jelly', 'Moss Jelly', 'jellopop', 100, 165, 'dark', { aggro: false, hpM: 1.7, atkM: 1.4 }],
+      ['elder_capling', 'Elder Capling', 'capling', 80, 168, 'dark', { hpM: 1.6, atkM: 1.6 }],
+      ['thorn_beast', 'Thorn Beast', 'thornboar', 60, 172, 'dark', { speed: 2.7, hpM: 1.7, atkM: 1.75 }],
+      ['grove_widow', 'Grove Widow', 'matriarch', 80, 176, 'dark', { scale: 1.1, hpM: 1.8, atkM: 1.7 }],
+      ['ancient_ent', 'Ancient Ent', 'pebblor', 90, 180, 'dark', { speed: 1.1, hpM: 2.7, defM: 1.8, atkM: 1.6, aspd: 1.9 }],
+      ['elder_warden', 'Elder Warden', 'warden', 90, 184, 'dark', { scale: 1.3, hpM: 2.3, atkM: 1.75, range: 1.8 }],
+    ],
+    boss: ['world_tree', 'Heart of the World Tree', 'titan', 90, 188, 'dark', { scale: 3, range: 3, hpM: 1.8, atkM: 1.5 }],
+    relic: ['relic_seed', 'World Seed Bloom', '🌸', { exp: 0.25, leech: 0.04 }, 'EXP +25% และดูดเลือด 4%'],
+  },
+  {
+    id: 'eternity', name: 'Throne of Eternity', th: 'บัลลังก์นิรันดร์', minLvl: 180, lvl: [185, 200], seed: 18511, el: 'light',
+    ground: 16, alt: 4, hazard: 9, obstacle: 5, dark: false, far: true,
+    gear: { key: 'eternity', prefix: 'Eternal', armor: ['eternity_plate', 'Eternal Raiment', '👑'], acc: ['eternity_band', 'Ring of Ages', '💍'], mat: ['time_sand', 'Sand of Ages', '⏳'], bossMat: ['eternity_core', 'Core of Eternity', '🌟'] },
+    mobs: [
+      ['dawn_jelly', 'Dawn Jelly', 'jellopop', -150, 185, 'light', { aggro: false, hpM: 1.8, atkM: 1.45, light: 1.2 }],
+      ['seraph_sprite', 'Seraph Sprite', 'star_sprite', 0, 188, 'light', { flying: true, hpM: 1.6, atkM: 1.8, light: 1.2 }],
+      ['sun_wyvern', 'Sun Wyvern', 'sky_wyvern', 20, 191, 'light', { flying: true, speed: 3, hpM: 1.8, atkM: 1.85 }],
+      ['eternal_knight', 'Eternal Knight', 'kael_phantom', -140, 194, 'light', { speed: 2.5, hpM: 2.1, atkM: 1.85, defM: 1.5 }],
+      ['time_golem', 'Time Golem', 'cliff_golem', 160, 197, 'light', { speed: 1.2, hpM: 2.9, defM: 1.9, atkM: 1.7, aspd: 1.9, light: 1.25 }],
+      ['throne_guardian', 'Throne Guardian', 'warden', -160, 200, 'light', { scale: 1.35, hpM: 2.5, atkM: 1.9, range: 1.9, light: 1.25 }],
+    ],
+    boss: ['chronos', 'Chronos, the Last King', 'starfall_drake', -90, 205, 'light', { scale: 3.2, range: 3.2, hpM: 2, atkM: 1.6, light: 1.2 }],
+    relic: ['relic_eternity', 'Crown of Ages', '👑', { exp: 0.2, gold: 0.3, crit: 0.04, power: 0.15 }, 'EXP +20% ทอง +30% คริ +4% พลังสกิล +15%'],
+  },
 ];
 
-// gear numbers per zone (index 0 … 5)
+// gear numbers per zone (index 0 … 10)
 export const ZONE_GEAR = {
-  wAtk: [90, 135, 200, 300, 450, 680], wMp: [160, 220, 300, 400, 520, 680],
-  aDef: [80, 120, 180, 270, 400, 600], aHp: [600, 1000, 1700, 2800, 4600, 7500],
-  cAtk: [45, 68, 100, 150, 225, 340], cDef: [30, 45, 68, 100, 150, 225], cHp: [400, 650, 1100, 1800, 3000, 5000], cMp: [140, 180, 240, 320, 420, 560],
-  sell: [6000, 9000, 14000, 22000, 34000, 52000], tier: [5, 5, 5, 6, 6, 6],
+  wAtk: [90, 135, 200, 300, 450, 680, 980, 1400, 2000, 2850, 4000], wMp: [160, 220, 300, 400, 520, 680, 860, 1080, 1350, 1700, 2100],
+  aDef: [80, 120, 180, 270, 400, 600, 850, 1200, 1700, 2400, 3400], aHp: [600, 1000, 1700, 2800, 4600, 7500, 11000, 16000, 23000, 33000, 47000],
+  cAtk: [45, 68, 100, 150, 225, 340, 490, 700, 1000, 1420, 2000], cDef: [30, 45, 68, 100, 150, 225, 320, 450, 640, 900, 1270],
+  cHp: [400, 650, 1100, 1800, 3000, 5000, 7300, 10500, 15000, 21500, 30500], cMp: [140, 180, 240, 320, 420, 560, 720, 920, 1170, 1480, 1870],
+  sell: [6000, 9000, 14000, 22000, 34000, 52000, 80000, 120000, 180000, 270000, 400000], tier: [5, 5, 5, 6, 6, 6, 6, 6, 6, 6, 6],
 };
 
 // ---------------------------------------------------------------- dungeons

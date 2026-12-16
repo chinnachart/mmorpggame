@@ -40,7 +40,7 @@ function statText(it, plus = 0) {
   return parts.join(' · ');
 }
 // weapon line / armour look for drawing a character preview with your gear
-const WEAPON_LINES = ['wood', 'iron', 'crystal', 'silver', 'tidal', 'star', 'drake', 'ember', 'frost', 'gloom', 'storm', 'abyss', 'astral'];
+const WEAPON_LINES = ['wood', 'iron', 'crystal', 'silver', 'tidal', 'star', 'drake', 'ember', 'frost', 'gloom', 'storm', 'abyss', 'astral', 'void', 'inferno', 'glacier', 'elder', 'eternity'];
 const gearLook = () => ({
   wl: S.eq.weapon ? WEAPON_LINES.indexOf(S.eq.weapon.split('_')[0]) + 1 : 0,
   wp: S.eqp.weapon || 0,
@@ -96,7 +96,7 @@ export function bestPotion(kind) {
 }
 
 export function setGameData(w) {
-  S.items = w.items; S.kins = w.kins; S.skills = w.skills; S.job = w.job; S.jobNames = w.jobNames; S.recipes = w.recipes; S.life = w.life; S.kinEvolve = w.kinEvolve; S.gacha = w.gacha; S.starMax = w.starMax || 5;
+  S.items = w.items; S.kins = w.kins; S.superKin = w.superKin; S.skills = w.skills; S.job = w.job; S.jobNames = w.jobNames; S.recipes = w.recipes; S.life = w.life; S.kinEvolve = w.kinEvolve; S.gacha = w.gacha; S.starMax = w.starMax || 5;
   S.elements = w.elements || {}; S.sets = w.sets || {}; S.bagCosts = w.bagCosts || []; S.bagStep = w.bagStep || 10; S.dexGroups = w.dexGroups || {};
   S.passives = w.passives || []; S.skillMax = w.skillMax || 10; S.passiveMax = w.passiveMax || 10; S.skillReset = w.skillReset || 500;
   S.soulPerks = w.soulPerks || {}; S.soulReset = w.soulReset || 0; S.rebirth = w.rebirth || { max: 10 };
@@ -264,7 +264,7 @@ export function setMe(me) {
   $('bagGold').textContent = `💰 ${me.gold}`;
   $('shopGold').textContent = `💰 ${me.gold}`;
   if (isOpen('bag') && prev && (prev.lvl !== me.lvl || prev.atk !== me.atk || prev.def !== me.def || prev.mh !== me.mh)) renderBag();
-  const kk = JSON.stringify(me.kin);
+  const kk = JSON.stringify([me.kin, me.sart, me.rb]);
   if (isOpen('kinPanel') && kk !== lastKinKey) { lastKinKey = kk; renderKin(); }
   if (me.party !== undefined) {
     const pk = JSON.stringify(me.party);
@@ -493,7 +493,7 @@ let kinAnim = 0;
 function renderKin(force) {
   const body = $('kinBody');
   const k = S.me && S.me.kin;
-  if (force) lastKinKey = JSON.stringify(k);
+  if (force) lastKinKey = JSON.stringify([k, S.me && S.me.sart, S.me && S.me.rb]);
   body.innerHTML = '';
   const sealBtn = () => { const n = count('seal_crystal'); return n ? btn(`🔷 โยนผลึกใส่ตัวใกล้สุด (${n})`, () => { S.send({ t: 'use', id: 'seal_crystal' }); hide('kinPanel'); }) : ''; };
   const dexBtn = () => btn(`📘 Kin Dex (${Object.values(S.dex || {}).filter((v) => v === 2).length}/${Object.values(S.kins).filter((x) => !x.rare).length})`, () => openWin('dex'));
@@ -532,6 +532,25 @@ function renderKin(force) {
       btn(k.out ? 'Dismiss' : 'Summon', () => S.send({ t: 'kin', a: 'out' })),
       count('kin_treat') ? btn(`🍪 Give treat (${count('kin_treat')})`, () => S.send({ t: 'use', id: 'kin_treat' })) : '',
       dexBtn(), sealBtn(), gachaBtn()));
+  // Super Kin: unlocked by 10 rebirths
+  const SK = S.superKin;
+  if (SK) {
+    const rb = S.me.rb || 0, sec = el('div', { class: 'superkin' });
+    sec.append(el('h4', { textContent: `🌟 Super Kin${k.sup ? ' · ตื่นแล้ว' : ''}`, style: 'margin:10px 0 4px;color:#ffd66e' }));
+    if (rb < SK.rb) sec.append(el('p', { class: 'muted', style: 'font-size:12px', textContent: `🔒 ปลดล็อกเมื่อจุติครบ ${SK.rb} ครั้ง (ตอนนี้ ${rb}) · ปลุก Kin ให้แรงขึ้น ×${SK.atk} และได้ท่าพิเศษสุดโกง 1 ท่า` }));
+    else {
+      if (!k.sup) sec.append(el('div', { class: 'btns' }, btn(`🌟 ปลุก Super Kin (💎 ${SK.dia} + 🍪 ×${SK.treats})`, () => S.send({ t: 'kin', a: 'awaken' }), 'primary')));
+      sec.append(el('p', { style: 'font-size:12px;opacity:.85', textContent: `ท่าพิเศษทำงานเมื่อ Super Kin อยู่ข้างตัว เลือกได้ 1 ท่า${S.me.sart ? ` · เปลี่ยนท่าใช้ ${SK.artCost.toLocaleString()} gold` : ' (ครั้งแรกฟรี)'}` }));
+      const arts = el('div', { class: 'sarts' });
+      for (const [id, a] of Object.entries(SK.arts)) {
+        const on = S.me.sart === id;
+        arts.append(el('button', { class: 'sart' + (on ? ' on' : ''), onclick: () => { if (!on) S.send({ t: 'kin', a: 'art', id }); } },
+          el('b', { textContent: `${a.icon} ${a.th}` }), el('small', { textContent: a.about })));
+      }
+      sec.append(arts);
+    }
+    body.append(sec);
+  }
   // the Kin box: captured and hatched Kin in reserve
   const box = S.kinBox || [];
   body.append(el('h4', { textContent: `📦 กล่อง Kin (${box.filter((b) => !S.kins[b.type]?.rare).length}/${S.kinMax || 11}) · Astral Kin ไม่กินที่`, style: 'margin:10px 0 4px;color:#ffe48a' }));
@@ -799,6 +818,8 @@ const RENDER = {
       btn('👑 บอส & ดรอป', () => { S.send({ t: 'bossInfo' }); openWin('bosses', { pending: true }); }),
       btn('🗺️ แผนที่โลก', () => { S.send({ t: 'world' }); openWin('world', { pending: true }); }),
       btn('👥 คนออนไลน์', () => { S.send({ t: 'online' }); openWin('online', { pending: true }); }),
+      window.__guest?.() ? btn('🔑 บัญชี Guest ของฉัน', go('guest')) : '',
+      btn('🤝 ชวนเพื่อน รับเพชร', () => { S.send({ t: 'ref' }); openWin('ref', { pending: true }); }, 'primary'),
       btn('💎 กาชา Astral Kin', go('gacha')),
       btn('🎒 Bag', () => { closeWin(); toggleBag(); }), btn('🐾 Kin', () => { closeWin(); toggleKin(); }),
       btn('🏰 Guild', () => { S.send({ t: 'guild', a: 'info' }); openWin('guild', { pending: true }); }),
@@ -1040,7 +1061,7 @@ const RENDER = {
     const me = S.me || {}, sk = me.sk || {}, lvl = me.lvl || 1, tier = me.tier || 1, free = me.spf || 0;
     body.append(el('div', { class: 'sphead' },
       el('b', { class: free ? 'ok' : '', textContent: `แต้มสกิล ${free}` }),
-      el('small', { textContent: 'ได้ 1 แต้มทุกเลเวล (+5 ต่อการจุติ) ใช้อัปสกิลให้แรงขึ้น หรือเรียนสกิลติดตัว' })));
+      el('small', { textContent: `ได้ 1 แต้มทุก 2 เลเวล (+2 ต่อการจุติ) · แต้มมีไม่พออัปทุกอย่าง เลือกสายที่ชอบ · ใช้ไป ${me.spu ?? '?'} / ${me.spt ?? '?'}` })));
     const pct = (x) => `${Math.round(x * 100)}%`;
     const what = (x) => x.kind === 'heal' ? `ฟื้น ${pct(x.pct)} HP` : x.kind === 'revive' ? 'ชุบชีวิตเพื่อน'
       : x.buff ? Object.entries(x.buff).map(([k, v]) => `${k.toUpperCase()} ${k === 'aspd' ? '−' + pct(1 - v) + ' ดีเลย์' : (v >= 1 ? '+' : '−') + pct(Math.abs(v - 1))}`).join(' ') + ` ${x.dur}s`
@@ -1067,6 +1088,43 @@ const RENDER = {
     if (spent) body.append(el('div', { class: 'btns' }, btn(`↩️ คืนแต้มทั้งหมด${lvl >= 10 ? ` (${S.skillReset} gold)` : ' (ฟรีก่อน Lv 10)'}`, () => {
       if (confirm('คืนแต้มสกิลทั้งหมดแล้วเลือกใหม่?')) S.send({ t: 'skreset' });
     })));
+  },
+  guest(body, d, title) {
+    title('🔑 บัญชี Guest');
+    const g = window.__guest?.();
+    if (!g) return;
+    body.append(el('p', { textContent: 'ตอนนี้คุณเล่นแบบ Guest ข้อมูลเข้าใช้เก็บไว้ในเครื่องนี้ ถ้าล้างข้อมูลเบราว์เซอร์จะเข้าไม่ได้ จดชื่อกับรหัสนี้ไว้ เพื่อเข้าเล่นจากเครื่องอื่น' }),
+      el('div', { class: 'refcode' }, el('small', { textContent: 'ชื่อ · Name' }), el('b', { textContent: g.name, style: 'font-size:20px' })),
+      el('div', { class: 'refcode' }, el('small', { textContent: 'รหัสผ่าน · Password' }), el('b', { textContent: g.pass, style: 'font-size:16px;letter-spacing:1px;overflow-wrap:anywhere' })),
+      el('div', { class: 'btns' }, btn('📋 คัดลอกชื่อ + รหัส', async (e) => { try { await navigator.clipboard.writeText(`${g.name} / ${g.pass}`); e.currentTarget.textContent = '✅ คัดลอกแล้ว'; } catch { prompt('คัดลอก', `${g.name} / ${g.pass}`); } })),
+      el('p', { class: 'muted', textContent: 'อยากผูกกับ Gmail: ออกจากระบบ → กด "Sign in with Google" → ใส่ชื่อและรหัสนี้ ระบบจะผูกตัวละครนี้กับ Gmail ให้' }));
+  },
+  ref(body, d, title) {
+    title('🤝 ชวนเพื่อน · Invite friends');
+    if (d.pending || !d.code) { body.append(el('p', { textContent: 'กำลังโหลด…' })); return; }
+    const link = `${location.origin}/?ref=${d.code}`;
+    const msg = `มาเล่น Lumina Tales Online ด้วยกัน! ใส่โค้ด ${d.code} หรือกดลิงก์นี้ รับ ${d.newbie} ฟรี 👉 ${link}`;
+    const copy = async (text, b) => { try { await navigator.clipboard.writeText(text); b.textContent = '✅ คัดลอกแล้ว'; } catch { prompt('คัดลอกข้อความนี้', text); } };
+    const cBtn = btn('📋 คัดลอกลิงก์ชวน', (e) => copy(msg, e.currentTarget), 'primary');
+    body.append(el('div', { class: 'refcode' }, el('small', { textContent: 'โค้ดชวนเพื่อนของคุณ' }), el('b', { textContent: d.code })),
+      el('div', { class: 'btns' }, cBtn, navigator.share ? btn('📤 แชร์', () => navigator.share({ title: 'Lumina Tales Online', text: msg, url: link }).catch(() => {})) : ''),
+      el('p', { class: 'muted', textContent: `เพื่อนใหม่ได้ ${d.newbie} ทันที และ 💎 ${d.newbie20} เมื่อถึง Lv 20 · เล่นปาร์ตี้ด้วยกันได้ EXP +${Math.round(d.buddy * 100)}% ทั้งคู่` }));
+    body.append(el('h4', { textContent: '🎁 คุณได้ต่อเพื่อน 1 คน' }));
+    body.append(el('div', { class: 'refsteps' }, ...d.steps.map((st) => el('div', {}, el('b', { textContent: st.th }), el('small', { textContent: st.r })))));
+    body.append(el('h4', { textContent: `🏆 รางวัลสะสม (เพื่อนถึง Lv 20 แล้ว ${d.active} คน)` }));
+    for (const m of d.miles) body.append(el('div', { class: 'refmile' + (m.done ? ' done' : d.active >= m.n ? ' ready' : '') },
+      el('b', { textContent: `${m.done ? '✅' : d.active >= m.n ? '🎁' : '🔒'} ${m.n} คน` }), el('small', { textContent: m.r })));
+    if (d.claim) body.append(el('div', { class: 'btns' }, btn('🎁 รับรางวัลทั้งหมด', () => S.send({ t: 'ref', a: 'claim' }), 'primary')));
+    body.append(el('h4', { textContent: `👥 เพื่อนที่คุณชวน (${d.friends.length})` }));
+    if (!d.friends.length) body.append(el('p', { class: 'muted', textContent: 'ยังไม่มี ส่งลิงก์ให้เพื่อนเลย!' }));
+    for (const f of d.friends) body.append(el('div', { class: 'onrow' }, el('b', { textContent: f.n }), el('small', { textContent: `Lv ${f.lvl}` }),
+      el('small', { class: 'where', textContent: f.steps.map((v, i) => `${v === 2 ? '✅' : v === 1 ? '🎁' : '⬜'} ${d.steps[i].th}`).join(' · ') })));
+    if (d.by) body.append(el('p', { class: 'muted', textContent: `🤝 คุณมาจากคำชวนของ ${d.by}` }));
+    else if (d.can) {
+      const inp = el('input', { placeholder: 'โค้ดเพื่อน เช่น LTAB12C', maxLength: 12, style: 'text-transform:uppercase' });
+      body.append(el('h4', { textContent: '✍️ มีโค้ดเพื่อน? (กรอกได้ถึง Lv ' + d.maxLvl + ')' }),
+        el('div', { class: 'btns refin' }, inp, btn('ยืนยันโค้ด', () => S.send({ t: 'ref', a: 'enter', code: inp.value }), 'primary')));
+    }
   },
   online(body, d, title) {
     title('👥 ผู้เล่นออนไลน์');
