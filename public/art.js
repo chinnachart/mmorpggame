@@ -5,6 +5,30 @@ export const TW = 64, TH = 32;
 let VR = 0, VW = 0, VH = 0;
 export function setView(rot, w, h) { VR = ((rot % 4) + 4) % 4; VW = w; VH = h; }
 export const viewRot = () => VR;
+
+// ------------------------------------------------------------------ painted art (Whisperleaf Meadow)
+// Painted images replace the code-drawn shapes where they exist. Until an image has loaded, and anywhere
+// it is missing, the code art below is drawn instead, so the game never waits on an image.
+const ART = {};
+const artWaiters = [];
+const ART_FILES = {
+  grass: 'grass.jpg', dirt: 'dirt.jpg', tree1: 'tree1.png', tree2: 'tree2.png', tree3: 'tree3.png',
+  rock: 'rock.png', jellopop: 'jellopop.png', capling: 'capling.png', hopkin: 'hopkin.png', thornboar: 'thornboar.png', gelatus: 'gelatus.png',
+};
+let artLeft = Object.keys(ART_FILES).length;
+if (typeof Image !== 'undefined') for (const [k, f] of Object.entries(ART_FILES)) {
+  const im = new Image();
+  im.onload = () => { ART[k] = im; if (--artLeft === 0) artWaiters.splice(0).forEach((fn) => fn()); };
+  im.onerror = () => { if (--artLeft === 0) artWaiters.splice(0).forEach((fn) => fn()); };
+  im.src = 'art/meadow/' + f;
+}
+/** Runs fn once every painted image has loaded (or failed). */
+export function onArtReady(fn) { if (artLeft === 0) fn(); else artWaiters.push(fn); }
+// Maps that use the painted ground, trees and rocks.
+const PAINTED_MAPS = new Set(['meadow']);
+export const paintedMap = (id) => PAINTED_MAPS.has(id);
+// Height on screen (px) of each painted monster at scale 1; images face right.
+const MOB_ART_H = { jellopop: 30, capling: 36, hopkin: 36, thornboar: 40, gelatus: 34 };
 const rotXY = (x, y) => (VR === 0 ? [x, y] : VR === 1 ? [y, VW - x] : VR === 2 ? [VW - x, VH - y] : [VH - y, x]);
 export const iso = (x, y) => { const [a, b] = rotXY(x, y); return { x: (a - b) * TW / 2, y: (a + b) * TH / 2 }; };
 export const unIso = (sx, sy) => {
@@ -506,6 +530,17 @@ export function drawMob(ctx, x, y, k, t, dir, hitT, scale = 1, slowed = false) {
   if (slowed) { ellipse(ctx, 0, -2, 14, 5, 'rgba(150,210,255,.45)'); }
   ctx.scale(dir || 1, 1);
   if (hitT > 0) ctx.filter = `brightness(${(1 + Math.min(1, hitT / 0.12) * 0.9).toFixed(2)})`; // fades, so fast hits pulse instead of staying white
+  const art = !mv && ART[k] && MOB_ART_H[k];
+  if (art) { // painted sprite, with the same squash, bob and hit flash as the code art
+    const im = ART[k], h = MOB_ART_H[k], w = im.width * h / im.height;
+    const hopper = k === 'hopkin', sq = hopper ? 0 : Math.sin(t * (k === 'gelatus' ? 3 : 5)) * 0.06;
+    const lift = hopper ? Math.abs(Math.sin(t * 6)) * 5 : k === 'capling' ? Math.abs(Math.sin(t * 4)) * 1.5 : 0;
+    ctx.translate(0, -lift);
+    ctx.scale(1 + sq, 1 - sq);
+    ctx.drawImage(im, -w / 2, -h + 2, w, h);
+    ctx.restore();
+    return;
+  }
   if (mv) { ctx = tintCtx(real, mv); k = mv.base; }
   if (k === 'jellopop') {
     const sq = Math.sin(t * 5) * 0.08;
@@ -697,7 +732,15 @@ export function drawCrystal(ctx, x, y, t, s) {
     ctx.beginPath(); ctx.moveTo(x + dx - w * 0.6, y - h * 0.75); ctx.lineTo(x + dx, y - h); ctx.lineTo(x + dx, y - 2); ctx.closePath(); ctx.fill();
   }
 }
-export function drawTree(ctx, x, y, s) {
+export function drawTree(ctx, x, y, s, painted = false) {
+  const im = painted && ART['tree' + (1 + (Math.abs(s * 7 + 3) % 3))];
+  if (im) { // painted tree that sways gently from the trunk
+    const h = 74, w = im.width * h / im.height, sw = Math.sin(performance.now() / 1100 + s) * 0.018;
+    ellipse(ctx, x, y, w * 0.3, 7, 'rgba(20,50,20,.28)');
+    ctx.save(); ctx.translate(x, y + 2); ctx.transform(1, 0, sw, 1, 0, 0);
+    ctx.drawImage(im, -w / 2, -h, w, h); ctx.restore();
+    return;
+  }
   ellipse(ctx, x, y, 16, 6, 'rgba(0,0,0,.25)');
   ctx.fillStyle = '#7a4e2c'; ctx.fillRect(x - 3.5, y - 22, 7, 22);
   const g = ['#2f7d3a', '#3e9a45', '#55b552'];
@@ -707,7 +750,9 @@ export function drawTree(ctx, x, y, s) {
   ellipse(ctx, x + sw * 1.4, y - 52, 10, 9, g[2]);
   ellipse(ctx, x - 6 + sw, y - 46, 4, 3, 'rgba(255,255,255,.18)');
 }
-export function drawRock(ctx, x, y) {
+export function drawRock(ctx, x, y, painted = false) {
+  const im = painted && ART.rock;
+  if (im) { const h = 34, w = im.width * h / im.height; ellipse(ctx, x, y + 1, w * 0.4, 5, 'rgba(0,0,0,.22)'); ctx.drawImage(im, x - w / 2, y - h + 4, w, h); return; }
   ellipse(ctx, x, y + 1, 15, 5, 'rgba(0,0,0,.25)');
   ctx.fillStyle = '#8c8a9a';
   ctx.beginPath(); ctx.moveTo(x - 14, y); ctx.lineTo(x - 10, y - 14); ctx.lineTo(x + 2, y - 19); ctx.lineTo(x + 13, y - 10); ctx.lineTo(x + 14, y); ctx.closePath(); ctx.fill();
@@ -767,8 +812,28 @@ export function prerenderGround(map) {
   const g = c.getContext('2d');
   let seed = 1;
   const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+  // painted textures for grass, path and flowers, laid in one continuous pattern across the whole map
+  const pat = {};
+  if (paintedMap(map.id)) for (const [t, k] of [[0, 'grass'], [1, 'dirt'], [4, 'grass']]) {
+    if (!ART[k]) continue;
+    pat[t] = g.createPattern(ART[k], 'repeat');
+    pat[t].setTransform(new DOMMatrix().scale(0.5, 0.5));
+  }
   for (let y = 0; y < map.h; y++) for (let x = 0; x < map.w; x++) {
     const t = map.ground[y][x], cols = GROUND_COL[t];
+    if (pat[t]) {
+      const p = iso(x + 0.5, y + 0.5), px = p.x + offX, py = p.y - TH / 2;
+      g.beginPath(); g.moveTo(px, py - 0.5); g.lineTo(px + TW / 2 + 0.5, py + TH / 2); g.lineTo(px, py + TH + 0.5); g.lineTo(px - TW / 2 - 0.5, py + TH / 2); g.closePath();
+      g.fillStyle = pat[t]; g.fill();
+      if (t === 4) for (let i = 0; i < 6; i++) { // a few painted-looking wildflowers on the grass
+        const fx = px - 13 + rnd() * 26, fy = py + 9 + rnd() * 14;
+        g.fillStyle = 'rgba(30,80,30,.25)'; g.beginPath(); g.ellipse(fx, fy + 1.4, 2.6, 1.2, 0, 0, Math.PI * 2); g.fill();
+        g.fillStyle = ['#fff3a0', '#ffc2dc', '#ffffff', '#d2c2ff'][Math.floor(rnd() * 4)];
+        for (let a = 0; a < 5; a++) { g.beginPath(); g.arc(fx + Math.cos(a * 1.26) * 1.5, fy + Math.sin(a * 1.26) * 0.9, 1.1, 0, Math.PI * 2); g.fill(); }
+        g.fillStyle = '#f0b030'; g.beginPath(); g.arc(fx, fy, 0.8, 0, Math.PI * 2); g.fill();
+      }
+      continue;
+    }
     const p = iso(x + 0.5, y + 0.5); // tile centre, so the diamond is right from every side
     const px = p.x + offX, py = p.y - TH / 2;
     g.beginPath(); g.moveTo(px, py); g.lineTo(px + TW / 2, py + TH / 2); g.lineTo(px, py + TH); g.lineTo(px - TW / 2, py + TH / 2); g.closePath();

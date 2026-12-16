@@ -1,7 +1,7 @@
 // Lumina Tales Online - browser client (desktop + mobile).
 import {
   TW, TH, iso, RACE_LOOK, JOB_LOOK, ellipse, drawChar, drawMob, drawKin, drawShiny, drawTree, drawRock, drawWall, drawLamp,
-  drawPortal, drawCrystal, drawNode, drawPillar, drawFurn, drawCrop, drawStall, prerenderGround, prerenderMini,
+  drawPortal, drawCrystal, onArtReady, paintedMap, drawNode, drawPillar, drawFurn, drawCrop, drawStall, prerenderGround, prerenderMini,
   attackPose, ATK_RELEASE, setMobVariants, setView, viewRot, setRareKins, unIso, depthOf, screenVec, worldDir, viewMatrix,
 } from './art.js';
 import {
@@ -27,6 +27,8 @@ function faceOf(e) {
   return e.vd || d;
 }
 let viewTurn = Number(localStorage.getItem('lto_view')) || 0;
+// painted images load in the background; redraw the ground once they are in
+onArtReady(() => { if (map && paintedMap(map.id)) ground = prerenderGround(map); });
 function turnView(by) {
   viewTurn = (viewTurn + by + 4) % 4;
   recenter();
@@ -938,8 +940,8 @@ function render(dt, t, now) {
   for (const d of list) {
     if (d.o) {
       const s = iso(d.o.x, d.o.y);
-      if (d.o.o === 1) drawTree(ctx, s.x, s.y + 4, d.o.tx * 3 + d.o.ty);
-      else if (d.o.o === 2) drawRock(ctx, s.x, s.y + 4);
+      if (d.o.o === 1) drawTree(ctx, s.x, s.y + 4, d.o.tx * 3 + d.o.ty, paintedMap(map.id));
+      else if (d.o.o === 2) drawRock(ctx, s.x, s.y + 4, paintedMap(map.id));
       else if (d.o.o === 3) drawWall(ctx, d.o.tx, d.o.ty);
       else if (d.o.o === 4) drawLamp(ctx, s.x, s.y, t);
       else if (d.o.o === 5) drawCrystal(ctx, s.x, s.y + 4, t, d.o.tx + d.o.ty);

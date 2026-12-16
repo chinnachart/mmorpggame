@@ -3663,7 +3663,13 @@ const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; cha
 // Build id = hash of the client files, so a page from an older deploy can tell it is stale.
 const BUILD = (() => {
   const h = crypto.createHash('sha1');
-  for (const f of fs.readdirSync(PUBLIC).sort()) h.update(f).update(fs.readFileSync(path.join(PUBLIC, f)));
+  const walk = (dir, rel) => { // folders too (public/art/...), so new art also changes the build id
+    for (const f of fs.readdirSync(dir).sort()) {
+      const full = path.join(dir, f), r = rel + f;
+      if (fs.statSync(full).isDirectory()) walk(full, r + '/'); else h.update(r).update(fs.readFileSync(full));
+    }
+  };
+  walk(PUBLIC, '');
   return h.digest('hex').slice(0, 12);
 })();
 const server = http.createServer((req, res) => {

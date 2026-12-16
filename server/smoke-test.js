@@ -14,7 +14,11 @@ import { ZONES } from './endgame.js';
 const PORT = 3900 + Math.floor(Math.random() * 90);
 const DATA_DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'lto-'));
 const PUB = path.join(path.dirname(new URL(import.meta.url).pathname), '..', 'public');
-const BUILD = (() => { const h = crypto.createHash('sha1'); for (const f of fs.readdirSync(PUB).sort()) h.update(f).update(fs.readFileSync(path.join(PUB, f))); return h.digest('hex').slice(0, 12); })();
+const BUILD = (() => { // same as the server: every file under public/, folders included
+  const h = crypto.createHash('sha1');
+  const walk = (dir, rel) => { for (const f of fs.readdirSync(dir).sort()) { const full = path.join(dir, f), r = rel + f; if (fs.statSync(full).isDirectory()) walk(full, r + '/'); else h.update(r).update(fs.readFileSync(full)); } };
+  walk(PUB, ''); return h.digest('hex').slice(0, 12);
+})();
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let failed = false, passed = 0;
 const check = (cond, label) => { console.log(`${cond ? 'PASS' : 'FAIL'}  ${label}`); if (!cond) failed = true; else passed++; };
@@ -1558,6 +1562,13 @@ try {
     k.send({ t: 'skreset' });
     check(await wait(() => k.snap.me.spf === 19 && !Object.keys(k.snap.me.sk).length) && k.snap.me.gold === g0 - 500, 'reset gives every point back for 500 gold');
   }
+
+  section('painted meadow art is served');
+  for (const f of ['grass.jpg', 'dirt.jpg', 'tree1.png', 'tree2.png', 'tree3.png', 'rock.png', 'jellopop.png', 'capling.png', 'hopkin.png', 'thornboar.png', 'gelatus.png']) {
+    const r = await fetch(`http://localhost:${PORT}/art/meadow/${f}`);
+    check(r.status === 200 && /image\//.test(r.headers.get('content-type') || ''), `art/meadow/${f} served as an image`);
+  }
+  check((await fetch(`http://localhost:${PORT}/art/`)).status === 404, 'a folder address answers 404 instead of crashing');
 
   // ------------------------------------------------------------ admin panel, audit log, alerts
   {
