@@ -1,7 +1,7 @@
 // Game data for Lumina Tales Online. All names and designs here are original.
 // Maps live in maps.js, quests in quests.js.
 
-import { ZONES, ZONE_GEAR, zoneMobStats, DUNGEON_MOBS } from './endgame.js';
+import { ZONES, WINGS, ZONE_GEAR, zoneMobStats, DUNGEON_MOBS } from './endgame.js';
 
 export const TICK_MS = 100;
 export const INV_SLOTS = 40;
@@ -469,6 +469,22 @@ ZONES.forEach((z) => {
   add(z.boss, true);
 });
 
+// the wing fields east of each zone: 4 kinds each plus a roaming Chief (elite, not a boss)
+for (const w of WINGS) {
+  const g = w.gear;
+  for (const [id, name, base, hue, lvl, el, x = {}] of [...w.mobs, w.chief]) {
+    const ch = !!x.chief, st = zoneMobStats(lvl, { hpM: x.hpM, atkM: x.atkM, defM: x.defM });
+    MOB_VARIANTS[id] = { base, hue, sat: x.sat ?? 1, light: x.light ?? 1, ...(x.wash !== undefined ? { wash: x.wash } : {}) };
+    MOBS[id] = {
+      name, el, lvl, ...st, zone: w.parent, wing: w.id, speed: x.speed ?? 1.9, aggro: x.aggro ?? true, aspd: x.aspd ?? 1.4, range: x.range ?? 1.4,
+      ...(x.flying ? { flying: true } : {}), ...(x.scale ? { scale: x.scale } : {}), ...(ch ? { chief: true, respawn: 90 } : {}),
+      drops: ch
+        ? [[g.mat[0], 1], [g.mat[0], 0.6], ['upgrade_stone', 0.6], ['hi_hp_potion', 0.5], ['@w:' + g.key, 0.03], [g.armor[0], 0.02], [g.acc[0], 0.02], ['prism_shard', 0.01], ['blessed_stone', 0.01]]
+        : [[g.mat[0], 0.45], ['hi_hp_potion', 0.08], ['hi_mp_potion', 0.06], ['@w:' + g.key, 0.007], [g.armor[0], 0.005], [g.acc[0], 0.004], ['prism_shard', 0.002], ['blessed_stone', 0.0015]],
+    };
+  }
+}
+
 // rare finds in the high zones: boss form dolls, Blessed Stones, Rune Caches, Prism Shards
 export const BOSS_DOLLS = { pyre_tyrant: { atk: 1.3, hp: 1.15 }, frost_monarch: { def: 1.35, hp: 1.3 }, thorn_widow: { atk: 1.2, aspd: 0.8 }, stormlord: { atk: 1.25, speed: 1.25 }, rift_colossus: { atk: 1.25, def: 1.25, hp: 1.25 }, aeon_drake: { atk: 1.4, def: 1.2, hp: 1.2, speed: 1.1 },
   null_sovereign: { atk: 1.35, def: 1.3, hp: 1.3 }, flame_emperor: { atk: 1.5, hp: 1.2 }, winter_wyrm: { def: 1.45, hp: 1.4, atk: 1.15 },
@@ -673,6 +689,9 @@ export const DEX_GROUPS = {
   ruins:     { name: 'Sunken Ruins', types: ['ruin_crab', 'drowned_knight'], gold: 2600, items: [['upgrade_stone', 8], ['kin_treat', 4]] },
   highlands: { name: 'Starfall Highlands', types: ['star_sprite', 'cliff_golem', 'sky_wyvern'], gold: 5000, items: [['upgrade_stone', 12], ['kin_treat', 6]] },
 };
+WINGS.forEach((w, i) => {
+  DEX_GROUPS[w.id] = { name: w.name, types: [...w.mobs.map((m) => m[0]), w.chief[0]], gold: 8000 + 3000 * i, items: [['upgrade_stone', 10 + Math.floor(i / 2)], ['kin_treat', 5]] };
+});
 ZONES.forEach((z, i) => {
   DEX_GROUPS[z.id] = { name: z.name, types: z.mobs.map((m) => m[0]), gold: 12000 * (i + 1), items: [['upgrade_stone', 15 + i * 5], ['kin_treat', 8]] };
 });

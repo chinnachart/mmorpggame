@@ -9,7 +9,7 @@ export const O = {
   COPPER: 6, SILVER: 7, HERB: 8, STARSTONE: 9, PILLAR: 10,
   RUG: 26, SPROUT: 30, CROP: 31,
 };
-import { ZONES } from './endgame.js';
+import { ZONES, WINGS } from './endgame.js';
 export const WALKABLE_OBJ = new Set([O.NONE, O.RUG]);
 
 function rng(seed) {
@@ -279,8 +279,8 @@ function makeZone(z, idx) {
   rect(ground, 23, 0, 2, h, G.DIRT);               // the road north
   rect(ground, 18, 40, 12, 5, G.STONE);            // camp
   rect(ground, 25, 6, 10, 2, G.DIRT);              // path to the lair
-  const next = ZONES[idx + 1];
-  border(obj, w, h, [[23, h - 1], [24, h - 1], ...(next ? [[23, 0], [24, 0]] : [])], z.obstacle === O.TREE ? O.TREE : O.ROCK);
+  const next = ZONES[idx + 1], wing = WINGS.find((x) => x.parent === z.id && x.k === 0);
+  border(obj, w, h, [[23, h - 1], [24, h - 1], ...(next ? [[23, 0], [24, 0]] : []), ...(wing ? [[w - 1, 23], [w - 1, 24]] : [])], z.obstacle === O.TREE ? O.TREE : O.ROCK);
   for (let j = 1; j < h - 1; j++) for (let i = 1; i < w - 1; i++) {
     const g = ground[j][i];
     if (g === z.hazard || g === G.DIRT || g === G.STONE && z.alt !== G.STONE) continue;
@@ -288,6 +288,9 @@ function makeZone(z, idx) {
     const v = r();
     if (v < 0.045) obj[j][i] = z.obstacle;
     else if (v < 0.06) obj[j][i] = O.ROCK;
+  }
+  if (wing) { // a cleared road east to the wing fields (drawn after the scenery so the rest of the map stays as it was)
+    for (let i = 25; i < w - 1; i++) for (const j of [23, 24]) { ground[j][i] = G.DIRT; obj[j][i] = O.NONE; }
   }
   const prev = idx ? ZONES[idx - 1].id : 'highlands';
   const [m1, m2, m3, m4, m5, m6] = z.mobs.map((m) => m[0]);
@@ -297,6 +300,7 @@ function makeZone(z, idx) {
     portals: [
       ...(idx ? portal2(23, h - 1, 1, 0, prev, 23.5, 1.5, 1, 0) : portal2(23, h - 1, 1, 0, prev, 41.5, 20.5, 0, 1)),
       ...(next ? portal2(23, 0, 1, 0, next.id, 23.5, 45.5, 1, 0, { minLvl: next.minLvl }) : []),
+      ...(wing ? portal2(w - 1, 23, 0, 1, wing.id, 1.5, 19.5, 0, 1, { minLvl: wing.minLvl }) : []),
     ],
     npcs: [
       { id: 'z' + (idx + 1), name: ['Scout Ifa', 'Trapper Halle', 'Warden Moss', 'Rider Quill', 'Seeker Vane', 'Oracle Sena'][idx], kind: 'shop', roles: ['shop', 'travel'], shop: 'camp', x: 20.5, y: 42.5,
@@ -311,6 +315,48 @@ function makeZone(z, idx) {
       { type: m5, count: 6, area: [3, 3, 17, 11] },
       { type: m6, count: 5, area: [27, 9, 8, 6] },
       { type: z.boss[0], count: 1, area: [38, 6, 2, 2] },
+    ],
+  };
+}
+
+// A wing field: a 40×40 strip east of its zone. West gate back, east gate on to the next wing.
+const WW = 40, WH = 40;
+function makeWing(z) {
+  const w = WW, h = WH, r = rng(z.seed);
+  const ground = grid(w, h, z.ground), obj = grid(w, h, O.NONE);
+  const blobs = Array.from({ length: 5 }, () => [4 + r() * 32, 3 + r() * 34, 1.5 + r() * 2.5, 1.5 + r() * 2]);
+  const road = (j) => j >= 18 && j <= 21;
+  for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) {
+    if (r() < 0.14) ground[j][i] = z.alt;
+    if (road(j)) continue;
+    for (const [bx, by, rx, ry] of blobs) { const a = (i - bx) / rx, b = (j - by) / ry; if (a * a + b * b < 1) ground[j][i] = z.hazard; }
+  }
+  rect(ground, 0, 19, w, 2, G.DIRT); // the road east
+  const list = WINGS.filter((x) => x.parent === z.parent), next = list[z.k + 1];
+  const prevId = z.k ? list[z.k - 1].id : z.parent;
+  border(obj, w, h, [[0, 19], [0, 20], ...(next ? [[w - 1, 19], [w - 1, 20]] : [])], z.obstacle === O.TREE ? O.TREE : O.ROCK);
+  for (let j = 1; j < h - 1; j++) for (let i = 1; i < w - 1; i++) {
+    const g = ground[j][i];
+    if (g === z.hazard || g === G.DIRT || road(j) || (i < 4 && j > 15 && j < 24)) continue;
+    const v = r();
+    if (v < 0.05) obj[j][i] = z.obstacle;
+    else if (v < 0.065) obj[j][i] = O.ROCK;
+  }
+  const [m1, m2, m3, m4] = z.mobs.map((m) => m[0]);
+  return {
+    id: z.id, name: z.name, w, h, ground, obj, safe: false, minLvl: z.minLvl, dark: z.dark, wing: true,
+    spawn: { x: 1.5, y: 19.5 },
+    portals: [
+      ...portal2(0, 19, 0, 1, prevId, z.k ? 38.5 : 46.5, z.k ? 19.5 : 23.5, 0, 1),
+      ...(next ? portal2(w - 1, 19, 0, 1, next.id, 1.5, 19.5, 0, 1, { minLvl: next.minLvl }) : []),
+    ],
+    npcs: [],
+    spawns: [
+      { type: m1, count: 7, area: [4, 3, 15, 13] },
+      { type: m2, count: 7, area: [21, 3, 16, 13] },
+      { type: m3, count: 7, area: [4, 24, 15, 13] },
+      { type: m4, count: 7, area: [21, 24, 16, 13] },
+      { type: z.chief[0], count: 1, area: [26, 8, 6, 24] },
     ],
   };
 }
@@ -366,6 +412,7 @@ export function addBlocked(m) {
 export function buildMaps() {
   const maps = { town: makeTown(), meadow: makeMeadow(), cave: makeCave(), depths: makeDepths(), highlands: makeHighlands() };
   ZONES.forEach((z, i) => { maps[z.id] = makeZone(z, i); });
+  for (const wg of WINGS) maps[wg.id] = makeWing(wg);
   for (const m of Object.values(maps)) addBlocked(m);
   return maps;
 }

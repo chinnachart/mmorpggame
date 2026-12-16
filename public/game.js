@@ -87,6 +87,14 @@ let myJobNames = null, elInfo = {};
 let race = localStorage.getItem('lt.race') || 'human';
 let job = localStorage.getItem('lt.job') || 'swordsman';
 $('name').value = localStorage.getItem('lt.name') || '';
+// "stay signed in": the server gives this device a token at each login. With it the player can come back
+// (after a drop, a server update or closing the tab) without typing the password.
+const savedTok = () => { const t = localStorage.getItem('lt.tok'), n = localStorage.getItem('lt.tokName'); return t && n ? { t, n } : null; };
+const tokFor = (name) => { const s = savedTok(); return s && s.n.toLowerCase() === name.toLowerCase() ? s.t : null; };
+let noAuto = false; // set when the drop was on purpose (log out, signed in elsewhere)
+window.__logout = () => { noAuto = true; localStorage.removeItem('lt.tok'); localStorage.removeItem('lt.tokName'); try { ws && ws.close(); } catch {} };
+{ const s = savedTok(); if (s) { $('name').value = s.n; $('pass').placeholder = '🔓 จำการเข้าระบบไว้แล้ว ไม่ต้องใส่รหัส'; } }
+$('name').addEventListener('input', () => { $('pass').placeholder = tokFor($('name').value.trim()) ? '🔓 จำการเข้าระบบไว้แล้ว ไม่ต้องใส่รหัส' : 'อย่างน้อย 4 ตัวอักษร'; });
 // ---- character select: job cards with portraits, a turning character on a podium, job details
 const JOB_CARD = {
   swordsman: { th: 'นักดาบ', weapon: '🗡️ ดาบ · Sword', path: ['Swordsman', 'Knight', 'Paladin'], alt: ['Berserker', 'Warlord'], st: { HP: 110, MP: 30, ATK: 12, DEF: 5, ระยะ: 1 }, desc: 'นักสู้ระยะประชิด เลือดเยอะ ทนทาน เหมาะกับผู้เริ่มต้น' },
@@ -197,6 +205,12 @@ const newGuest = () => {
   localStorage.setItem('lt.guest', JSON.stringify(g)); return g;
 };
 { const g = guestRec(); if (g && !g.fresh) $('guestBtn').textContent = `⚡ เล่นต่อแบบ Guest (${g.name})`; }
+// back from an automatic reconnect: log straight in with the saved token
+if (sessionStorage.getItem('lt.auto') && savedTok()) {
+  sessionStorage.removeItem('lt.auto');
+  $('name').value = savedTok().n; $('pass').value = '';
+  setTimeout(connect, 60);
+}
 $('guestBtn').onclick = () => {
   const g = guestRec() || newGuest();
   $('name').value = g.name; $('pass').value = g.pass; guestTry = 1;
@@ -232,18 +246,38 @@ window.__gLogin = (tok) => gSignedIn({ credential: tok }); // used by automated 
 function connect() {
   const name = $('name').value.trim(), pass = $('pass').value;
   $('loginErr').textContent = '';
-  if (!gCred && (!name || !pass)) { $('loginErr').textContent = 'ใส่ชื่อและรหัสผ่าน หรือกดปุ่ม Google · Enter a name and password, or use Google.'; return; }
+  const tok = !gCred && !pass && name ? tokFor(name) : null;
+  if (!gCred && !tok && (!name || !pass)) { $('loginErr').textContent = 'ใส่ชื่อและรหัสผ่าน หรือกดปุ่ม Google · Enter a name and password, or use Google.'; return; }
   localStorage.setItem('lt.name', name); localStorage.setItem('lt.race', race); localStorage.setItem('lt.job', job);
   $('play').disabled = true;
   if (ws) ws.close();
   ws = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws`);
-  ws.onopen = () => ws.send(JSON.stringify({ t: 'login', name, pass, race, job, v: BUILD, ...(gCred ? { g: gCred } : {}), ...(refFromLink() ? { ref: refFromLink() } : {}) }));
+  ws.onopen = () => ws.send(JSON.stringify({ t: 'login', name, pass, race, job, v: BUILD, ...(gCred ? { g: gCred } : {}), ...(tok ? { tok } : {}), ...(refFromLink() ? { ref: refFromLink() } : {}) }));
   ws.onmessage = (e) => { try { onMsg(JSON.parse(e.data)); } catch (err) { reportErr(err); } };
   ws.onclose = () => {
     $('play').disabled = false;
+    if (myId && !noAuto && savedTok()) { reconnectSoon(); return; }
     if (myId) $('conn').classList.remove('hidden');
     else if (!$('loginErr').textContent) $('loginErr').textContent = 'เชื่อมต่อเซิร์ฟเวอร์ไม่ได้';
   };
+}
+// A dropped game reconnects by itself: wait until the server answers again, then reload the page,
+// which logs back in with the saved token (and picks up a new version if the drop was an update).
+function reconnectSoon() {
+  const box = $('conn');
+  box.classList.remove('hidden');
+  box.textContent = '📶 หลุดการเชื่อมต่อ — กำลังเชื่อมต่อใหม่อัตโนมัติ…';
+  let n = 0;
+  const tryOnce = () => {
+    n++;
+    fetch('/health', { cache: 'no-store' }).then((r) => r.ok ? r.text() : Promise.reject()).then(() => {
+      sessionStorage.setItem('lt.auto', '1'); location.reload();
+    }).catch(() => {
+      if (n === 10) box.textContent = '📶 เซิร์ฟเวอร์กำลังเริ่มใหม่ — รอสักครู่ ระบบจะพากลับเข้าเกมเอง…';
+      setTimeout(tryOnce, Math.min(8000, 1500 + n * 500));
+    });
+  };
+  setTimeout(tryOnce, 800);
 }
 // Errors are shown on screen (so a screenshot tells what broke) and sent to the server's /diag list.
 const seenErr = new Set();
@@ -313,9 +347,16 @@ function showPing() {
 }
 function onMsg(m) {
   switch (m.t) {
+    case 'kicked': noAuto = true; break;
+    case 'rename':
+      if (m.err) { const e = $('renameErr'); if (e) e.textContent = m.err; break; }
+      { const g = guestRec(); if (g) { g.name = m.ok; delete g.fresh; localStorage.setItem('lt.guest', JSON.stringify(g)); } }
+      localStorage.setItem('lt.tokName', m.ok); localStorage.setItem('lt.name', m.ok);
+      break; // the server closes the socket; reconnectSoon() logs in again under the new name
     case 'pong': rtt = Math.round(performance.now() - m.c); showPing(); break;
     case 'loginFail':
       $('loginErr').textContent = m.err; $('play').disabled = false; ws.close();
+      if (m.tokBad) { localStorage.removeItem('lt.tok'); localStorage.removeItem('lt.tokName'); $('pass').placeholder = 'อย่างน้อย 4 ตัวอักษร'; $('pass').focus(); }
       if (guestTry && guestTry < 4 && guestRec()?.fresh && /Wrong password/.test(m.err)) { guestTry++; const g = newGuest(); $('name').value = g.name; $('pass').value = g.pass; $('loginErr').textContent = ''; setTimeout(connect, 200); break; } // the random guest name was taken: pick another
       if (m.gRetry) { gCred = null; $('gNote').textContent = ''; $('play').textContent = 'เข้าสู่โลก · Enter World'; }
       if (m.needName) $('name').focus();
@@ -324,11 +365,12 @@ function onMsg(m) {
     case 'welcome':
       myJobNames = m.jobNames; elInfo = m.elements || {};
       sessionStorage.removeItem('lt.reloaded');
+      if (m.tok) { localStorage.setItem('lt.tok', m.tok); localStorage.setItem('lt.tokName', m.name); localStorage.setItem('lt.name', m.name); $('name').value = m.name; }
       myId = m.id; mobInfo = m.mobs; setMobVariants(mobInfo); setRareKins(m.kins); kinInfo = m.kins; items = m.items; events = m.events; myRace = race;
       $('login').classList.add('hidden'); $('hud').classList.remove('hidden');
       setGameData(m); setWb(m.wb);
       initTips($('name').value.trim());
-      { const g = guestRec(); if (guestTry && g && g.name.toLowerCase() === $('name').value.trim().toLowerCase()) { if (g.fresh) { delete g.fresh; localStorage.setItem('lt.guest', JSON.stringify(g)); } S_guest = g; } }
+      { const g = guestRec(); if (g && g.name.toLowerCase() === $('name').value.trim().toLowerCase()) { if (g.fresh) { delete g.fresh; localStorage.setItem('lt.guest', JSON.stringify(g)); } S_guest = g; } }
       initAdvice();
       setTimeout(() => $('help').classList.add('hidden'), 12000);
       break;

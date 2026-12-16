@@ -9,7 +9,7 @@ import { WebSocket } from 'ws';
 import { buildMaps, buildRuins, makeIsle, addBlocked, O } from './maps.js';
 import { NODES, ITEMS, RECIPES, MOBS, SHOPS, DAILY, KINS, JOBS, SETS, DEX_GROUPS, MISSIONS, ELEMENTS, elMult, jobName, skillsOf } from './data.js';
 import { QUESTS } from './quests.js';
-import { ZONES } from './endgame.js';
+import { ZONES, WINGS } from './endgame.js';
 
 const PORT = 3900 + Math.floor(Math.random() * 90);
 const DATA_DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'lto-'));
@@ -96,11 +96,11 @@ fs.writeFileSync(path.join(DATA_DIR, 'players.json'), JSON.stringify({
   raw.close();
 }
 const srv = spawn(process.execPath, ['--disable-warning=ExperimentalWarning', 'server/server.js'], {
-  env: { ...process.env, PORT, DATA_DIR, GM_NAMES: 'tutor,gmo,smithy,duela,kira,betty,relica,gemma,autor,wanda,skilla,refa,refb,magi,fighta', MOD_NAMES: 'modsy', GOOGLE_CLIENT_ID: '123-test.apps.googleusercontent.com', GOOGLE_TEST_TOKENS: '1', RELIC_RATE: '1000', EXP_RATE: '1' }, stdio: ['ignore', 'pipe', 'inherit'],
+  env: { ...process.env, PORT, DATA_DIR, GM_NAMES: 'wingo,tutor,gmo,smithy,duela,kira,betty,relica,gemma,autor,wanda,skilla,refa,refb,magi,fighta', MOD_NAMES: 'modsy', GOOGLE_CLIENT_ID: '123-test.apps.googleusercontent.com', GOOGLE_TEST_TOKENS: '1', RELIC_RATE: '1000', EXP_RATE: '1' }, stdio: ['ignore', 'pipe', 'inherit'],
 });
 
 // ------------------------------------------------------------------ bot helpers
-const LISTEN = ['ref', 'bank', 'bosses', 'runes', 'enhanced', 'duel', 'quests', 'invite', 'trade', 'vsetup', 'vshop', 'rank', 'guild', 'daily', 'cast', 'dep', 'tile', 'job', 'craft', 'vendors', 'npcs', 'inspect', 'kins', 'junk', 'wb', 'gacha', 'online', 'world'];
+const LISTEN = ['rename', 'ref', 'bank', 'bosses', 'runes', 'enhanced', 'duel', 'quests', 'invite', 'trade', 'vsetup', 'vshop', 'rank', 'guild', 'daily', 'cast', 'dep', 'tile', 'job', 'craft', 'vendors', 'npcs', 'inspect', 'kins', 'junk', 'wb', 'gacha', 'online', 'world'];
 function bot(name, job, pass = 'secret1', race = 'sylvan') {
   return new Promise((resolve, reject) => {
     const ws = new WebSocket(`ws://localhost:${PORT}/ws`);
@@ -1082,8 +1082,11 @@ try {
     const before = g4.inv.length;
     g4.send({ t: 'sortBag' });
     await wait(() => g4.chats.some((c) => /จัดกระเป๋าแล้ว/.test(c.text)), 3000);
-    const types = g4.inv.map((s) => ({ use: 0, equip: 1, rune: 2, mat: 3 })[g4.welcome.items[s.id].type] ?? 4);
-    check(g4.inv.length <= before && types.every((t, i) => !i || types[i - 1] <= t) && count(g4, 'jelly_gel') >= 120, 'the bag is sorted by kind and nothing is lost');
+    // the bag arrives with the next world tick, just after the chat note: wait for it rather than read a stale copy
+    const typesOf = () => g4.inv.map((s) => ({ use: 0, equip: 1, rune: 2, mat: 3 })[g4.welcome.items[s.id].type] ?? 4);
+    const sorted = () => { const t = typesOf(); return t.every((v, i) => !i || t[i - 1] <= v); };
+    await wait(sorted, 3000);
+    check(g4.inv.length <= before && sorted() && count(g4, 'jelly_gel') >= 120, 'the bag is sorted by kind and nothing is lost');
     g4.send({ t: 'bossInfo' });
     check(await wait(() => g4.last.bosses, 3000) && g4.last.bosses.list.length === Object.values((await import('./data.js')).MOBS).filter((m) => m.boss && !m.dungeon && !m.trial).length && g4.last.bosses.list[0].type === 'gelatus' && g4.last.bosses.list[0].relic.id === 'relic_crown'
       && g4.last.bosses.list[0].relic.c === 1 && g4.last.bosses.list.every((b) => b.map && b.drops.length), 'boss drop list names every boss, its map, drops and relic chance');
@@ -1753,6 +1756,82 @@ try {
     const sk2 = await bot('Skilla', 'swordsman', 'skillapass');
     check(await wait(() => sk2.snap && sk2.snap.me.kin && sk2.snap.me.kin.sup === 1 && sk2.snap.me.sart === 'guardian'), 'Super Kin and its art are kept after logging in again');
     sk2.ws.close();
+  }
+
+  section('30 wing fields east of the zones');
+  {
+    check(WINGS.length === 30 && new Set(WINGS.map((w) => w.id)).size === 30, `30 new wing fields (${WINGS.length})`);
+    check(WINGS.every((w) => w.mobs.length === 4 && w.mobs.every((m) => MOBS[m[0]] && MOBS[m[0]].wing === w.id) && MOBS[w.chief[0]].chief && !MOBS[w.chief[0]].boss), 'each wing has 4 new kinds and a Chief (not a boss)');
+    check(WINGS.every((w) => DEX_GROUPS[w.id] && DEX_GROUPS[w.id].types.every((t) => KINS[t])), 'each wing has its own Kin Dex page');
+    const g = await bot('Wingo', 'swordsman', 'wingopass');
+    await gm(g, '/level 60');
+    await gm(g, '/tp ember 44.5 23.5'); await wait(() => g.map.id === 'ember');
+    check(g.map.portals.some((p) => p.x === 47 && p.y === 23), 'Emberwaste has an east gate to its first wing');
+    check(await goMap(g, 47, 23, 'ember_w1'), 'walking through the east gate enters Emberwaste Outskirts');
+    check(await wait(() => g.snap && g.snap.m.some((m) => m.k === 'cinder_jelly_w1')), 'the wing has its own monsters');
+    check(g.map.portals.some((p) => p.x === 39) && g.map.portals.some((p) => p.x === 0), 'a wing links back west and on east');
+    check(await goMap(g, 39, 19, 'ember_w2'), 'and the next wing follows on');
+    g.send({ t: 'world' });
+    check(await wait(() => g.last.world && g.last.world.list.some((m) => m.id === 'ember_w3')), 'the world map lists the wings');
+    const last = WINGS[WINGS.length - 1];
+    check(last.lvl[1] <= 205 && WINGS.every((w, i) => !i || w.parent !== WINGS[i - 1].parent || w.lvl[0] > WINGS[i - 1].lvl[0]), 'each wing is a step tougher than the one before');
+
+    section('hidden GMs');
+    await gm(g, '/tp town 12.5 14.5'); await wait(() => g.map.id === 'town');
+    const n = await bot('Novice', 'mage', 'novicepass');
+    await wait(() => n.snap);
+    await sleep(400);
+    check(!n.snap.p.some((p) => p.id === g.id) && g.snap.p.some((p) => p.id === n.id), 'players do not see a GM on the map; the GM sees them');
+    n.send({ t: 'online' }); await wait(() => n.last.online);
+    check(!n.last.online.list.some((o) => o.n === 'Wingo'), 'a hidden GM is not on the online list');
+    check(!n.chats.some((c) => /Wingo/.test(c.text || '')), 'no "joined" note for a hidden GM');
+    await gm(g, '/show'); await sleep(400);
+    check(n.snap.p.some((p) => p.id === g.id), '/show makes the GM visible');
+    await gm(g, '/hide'); await sleep(400);
+    check(!n.snap.p.some((p) => p.id === g.id), '/hide hides again');
+    g.ws.close(); n.ws.close();
+
+    section('stay signed in and guest rename');
+    const raw = (msg) => new Promise((res) => {
+      const ws = new WebSocket(`ws://localhost:${PORT}/ws`);
+      ws.on('open', () => ws.send(JSON.stringify({ t: 'login', v: BUILD, race: 'sylvan', job: 'mage', ...msg })));
+      ws.on('message', (r) => { const m = JSON.parse(r); if (m.t === 'welcome' || m.t === 'loginFail') { res({ ws, m }); } });
+    });
+    const q1 = await bot('Guest04321', 'archer', 'guestpass99');
+    const tok1 = q1.welcome.tok;
+    check(typeof tok1 === 'string' && tok1.length > 20 && q1.welcome.name === 'Guest04321', 'login hands the device a sign-in token');
+    await gm(q1, '/gold 5'); // not a GM: ignored
+    q1.ws.close(); await sleep(400);
+    let r = await raw({ name: 'Guest04321', tok: tok1 });
+    check(r.m.t === 'welcome' && r.m.name === 'Guest04321' && r.m.tok && r.m.tok !== tok1, 'the token logs in without the password and is swapped for a new one');
+    const tok2 = r.m.tok; r.ws.close(); await sleep(300);
+    r = await raw({ name: 'Guest04321', tok: tok1 });
+    check(r.m.t === 'loginFail' && r.m.tokBad, 'a used token no longer works');
+    r.ws.close();
+    r = await raw({ name: 'Guest04321', tok: 'made-up-token-xyz' });
+    check(r.m.t === 'loginFail' && r.m.tokBad, 'a made-up token is refused');
+    r.ws.close(); await sleep(300);
+    const q2 = await bot('Guest04321', 'archer', 'guestpass99');
+    await wait(() => q2.snap);
+    const lvl0 = q2.snap.me.lvl, gold0 = q2.snap.me.gold;
+    q2.send({ t: 'rename', name: 'ab' }); await wait(() => q2.last.rename);
+    check(q2.last.rename.err, 'too short a name is refused');
+    q2.last.rename = null; q2.send({ t: 'rename', name: 'Bob' }); await wait(() => q2.last.rename);
+    check(q2.last.rename.err && /มีคนใช้/.test(q2.last.rename.err), 'a taken name is refused');
+    q2.last.rename = null; q2.send({ t: 'rename', name: 'Nova_1' }); await wait(() => q2.last.rename);
+    check(q2.last.rename.ok === 'Nova_1', 'a guest renames to a free name');
+    check(await wait(() => q2.ws.readyState === 3, 3000), 'the old session ends after the rename');
+    const q3 = await bot('Nova_1', 'archer', 'guestpass99');
+    await wait(() => q3.snap);
+    check(q3.snap.me.lvl === lvl0 && q3.snap.me.gold === gold0, 'the renamed account keeps its level and gold with the same password');
+    q3.ws.close(); await sleep(300);
+    r = await raw({ name: 'Nova_1', tok: tok2 });
+    check(r.m.t === 'welcome' && r.m.name === 'Nova_1', 'the device token follows the account to its new name');
+    r.ws.close(); await sleep(300);
+    const q4 = await bot('Nova_1', 'archer', 'guestpass99');
+    q4.send({ t: 'rename', name: 'Nova_2' }); await wait(() => q4.last.rename);
+    check(q4.last.rename.err, 'only a Guest name can be changed (once)');
+    q4.ws.close();
   }
 
   section('invite a friend');

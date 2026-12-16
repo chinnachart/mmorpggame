@@ -75,6 +75,13 @@ export function openDb(dir) {
     paid    TEXT NOT NULL DEFAULT '{}'
   )`);
   db.exec('CREATE INDEX IF NOT EXISTS referrals_inviter ON referrals(inviter)');
+  // "stay signed in": a device keeps a random token; only its SHA-256 is stored here
+  db.exec(`CREATE TABLE IF NOT EXISTS sessions (
+    hash TEXT PRIMARY KEY,
+    key  TEXT NOT NULL REFERENCES accounts(key) ON DELETE CASCADE ON UPDATE CASCADE,
+    exp  INTEGER NOT NULL
+  )`);
+  db.exec('CREATE INDEX IF NOT EXISTS sessions_key ON sessions(key)');
 
   const q = {
     getAcc: db.prepare('SELECT * FROM accounts WHERE key = ?'),
@@ -131,6 +138,36 @@ export function openDb(dir) {
     referralsBy: (inviter) => q.refsBy.all(inviter).map((r) => ({ ...r, paid: JSON.parse(r.paid || '{}') })),
     setGoogle: (key, sub) => q.setAccG.run(sub == null ? null : String(sub), key),
     createAccount: (key, name, salt, hash) => q.addAcc.run(key, name, salt, hash, Date.now()),
+    // move an account to a new name (guest rename): every row that points at the old key follows it
+    addSession(key, hash, exp) {
+      db.prepare('DELETE FROM sessions WHERE exp < ?').run(Date.now());
+      db.prepare('INSERT OR REPLACE INTO sessions (hash, key, exp) VALUES (?, ?, ?)').run(hash, key, exp);
+      // at most 6 devices per account: the oldest falls out
+      db.prepare('DELETE FROM sessions WHERE key = ? AND hash NOT IN (SELECT hash FROM sessions WHERE key = ? ORDER BY exp DESC LIMIT 6)').run(key, key);
+    },
+    sessionAccount(hash) {
+      const r = db.prepare('SELECT a.* FROM sessions s JOIN accounts a ON a.key = s.key WHERE s.hash = ? AND s.exp > ?').get(hash, Date.now());
+      return r || null;
+    },
+    dropSession: (hash) => db.prepare('DELETE FROM sessions WHERE hash = ?').run(hash),
+    dropSessions: (key) => db.prepare('DELETE FROM sessions WHERE key = ?').run(key),
+    renameAccount(oldKey, newKey, newName) {
+      return api.tx(() => {
+        const a = q.getAcc.get(oldKey);
+        if (!a || q.getAcc.get(newKey)) return false;
+        db.prepare('UPDATE accounts SET ref = NULL, google = NULL WHERE key = ?').run(oldKey);
+        db.prepare('INSERT INTO accounts (key, name, salt, hash, created, banned_until, google, ref, dev) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)')
+          .run(newKey, newName, a.salt, a.hash, a.created, a.banned_until || 0, a.google ?? null, a.ref ?? null, a.dev ?? null);
+        db.prepare('UPDATE characters SET account = ? WHERE account = ?').run(newKey, oldKey);
+        db.prepare('UPDATE vendors SET owner = ?, name = ? WHERE owner = ?').run(newKey, newName, oldKey);
+        db.prepare('UPDATE referrals SET invitee = ? WHERE invitee = ?').run(newKey, oldKey);
+        db.prepare('UPDATE referrals SET inviter = ? WHERE inviter = ?').run(newKey, oldKey);
+        db.prepare('UPDATE guilds SET leader = ? WHERE leader = ?').run(newKey, oldKey);
+        db.prepare('UPDATE sessions SET key = ? WHERE key = ?').run(newKey, oldKey);
+        db.prepare('DELETE FROM accounts WHERE key = ?').run(oldKey);
+        return true;
+      });
+    },
     getCharacter(key) {
       const row = q.getChar.get(key);
       if (!row) return null;
@@ -152,7 +189,7 @@ export function openDb(dir) {
       try { const r = fn(); db.exec('COMMIT'); return r; } catch (e) { db.exec('ROLLBACK'); throw e; }
     },
     ban: (key, until) => q.ban.run(until, key),
-    setPass: (key, salt, hash) => q.setPass.run(salt, hash, key),
+    setPass: (key, salt, hash) => { q.setPass.run(salt, hash, key); db.prepare('DELETE FROM sessions WHERE key = ?').run(key); },
     searchAccounts: (text, n = 50) => q.search.all('%' + String(text).replace(/[\\%_]/g, (ch) => '\\' + ch) + '%', n),
     counts: () => q.counts.get(),
     richest: (n = 10) => q.richest.all(n),

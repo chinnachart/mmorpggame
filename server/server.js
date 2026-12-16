@@ -15,7 +15,7 @@ import {
   SKILL_MAX, SKILL_RESET_COST, PASSIVES, PASSIVE_MAX, skillAt, skillPoints, passivesOf, SUPER_KIN, REFERRAL,
 } from './data.js';
 import { G, O, buildMaps, buildRuins, buildArena, makeIsle, addBlocked } from './maps.js';
-import { ZONES, DUNGEONS, DG_FLOOR_MULT, DG_RANKS } from './endgame.js';
+import { ZONES, WINGS, DUNGEONS, DG_FLOOR_MULT, DG_RANKS } from './endgame.js';
 import { QUESTS, questState, questReady, questProgress, countItem } from './quests.js';
 import { openDb } from './db.js';
 import { createCloud } from './cloud.js';
@@ -76,6 +76,10 @@ const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
 const r1 = (v) => Math.round(v * 100) / 100;
 const hashPass = (pass, salt) => crypto.scryptSync(pass, salt, 32).toString('hex');
 const isGm = (p) => GM_NAMES.has(p.key);
+// GMs walk the world unseen by players (not on the map, the online list, rankings or join/leave notes).
+// A GM types /show to appear and /hide to vanish again. Other GMs always see them.
+const gmHidden = (o) => isGm(o) && !o.gmShow;
+const seesAll = (p) => isGm(p);
 // Moderators can look, mute, kick and ban from the admin panel but cannot hand out items or gold.
 const MOD_NAMES = new Set(String(process.env.MOD_NAMES || '').split(',').map((s) => s.trim().toLowerCase()).filter(Boolean));
 
@@ -2024,13 +2028,13 @@ function autoHunt(p, type) {
 }
 // ---------------------------------------------------------------- online list and world map
 function sendOnline(p) {
-  const list = [...players.values()].map((o) => ({
+  const list = [...players.values()].filter((o) => o === p || !gmHidden(o) || seesAll(p)).map((o) => ({
     id: o.id, n: o.name, l: o.lvl, rb: o.rb || 0, job: jobName(o.job, o.tier, o.branch),
     map: (maps[baseMap(o.map)] || maps[o.map])?.name || '', g: o.guild || '', me: o === p ? 1 : 0, cp: o.cp || 0,
   })).sort((a, b) => b.me - a.me || b.rb - a.rb || b.l - a.l).slice(0, 200);
   send(p, { t: 'online', list, n: players.size });
 }
-const WORLD_ORDER = ['town', 'meadow', 'cave', 'depths', 'ruins', 'highlands', ...ZONES.map((z) => z.id)];
+const WORLD_ORDER = ['town', 'meadow', 'cave', 'depths', 'ruins', 'highlands', ...ZONES.flatMap((z) => [z.id, ...WINGS.filter((w) => w.parent === z.id).map((w) => w.id)])];
 function sendWorld(p) {
   const here = baseMap(p.map);
   const list = WORLD_ORDER.filter((id) => maps[id] || id === 'ruins').map((id) => {
@@ -2042,7 +2046,7 @@ function sendWorld(p) {
       id, name: id === 'ruins' ? 'Sunken Ruins' : m.name, safe: !!(m && m.safe), min: (m && m.minLvl) || (id === 'ruins' ? 16 : 0),
       lv: lv.length ? [Math.min(...lv), Math.max(...lv)] : null, boss, here: id === here ? 1 : 0,
       ok: !!r && !r.blocked, need: r && r.blocked ? r.blocked : 0,
-      pop: [...players.values()].filter((o) => baseMap(o.map) === id).length,
+      pop: [...players.values()].filter((o) => baseMap(o.map) === id && !gmHidden(o)).length,
     };
   });
   send(p, { t: 'world', list });
@@ -2916,6 +2920,8 @@ function gmCommand(p, cmd, args, rest) {
   log('gm', p.key, { cmd, args });
   const target = () => findPlayer(args[0]);
   switch (cmd) {
+    case 'show': p.gmShow = true; return sysMsg(p, '👁️ ผู้เล่นมองเห็นคุณแล้ว (/hide เพื่อซ่อน)');
+    case 'hide': p.gmShow = false; return sysMsg(p, '🫥 ซ่อนตัวแล้ว ผู้เล่นมองไม่เห็นคุณ (/show เพื่อปรากฏตัว)');
     case 'give': {
       const id = args[0], n = Math.max(1, Math.min(999, Number(args[1]) || 1));
       if (!ITEMS[id]) return sysMsg(p, 'ไม่รู้จักไอเทมนี้');
@@ -2985,7 +2991,7 @@ function gmCommand(p, cmd, args, rest) {
     case 'logs': return send(p, { t: 'chat', sys: true, text: JSON.stringify(audit.query({ kind: args[0] || 'trade', limit: 5 }).map((r) => ({ kind: r.kind, actor: r.actor, data: r.data }))) });
     case 'who': return sysMsg(p, [...players.values()].map((o) => `${o.name}(${o.map})`).join(', '));
   }
-  sysMsg(p, 'GM: /give id n · /gold n · /level n · /tier n · /heal · /tp map [x y] · /summon name · /announce text · /kick name · /ban name hours · /unban name · /mute name min · /unmute name · /spawn mob n · /event name on|off|auto · /logs kind · /who');
+  sysMsg(p, 'GM: /show · /hide (ผู้เล่นมองเห็น/ไม่เห็นคุณ) · /give id n · /gold n · /level n · /tier n · /heal · /tp map [x y] · /summon name · /announce text · /kick name · /ban name hours · /unban name · /mute name min · /unmute name · /spawn mob n · /event name on|off|auto · /logs kind · /who');
 }
 
 // ---------------------------------------------------------------- message handling
@@ -3113,6 +3119,7 @@ function handle(conn, msg) {
     case 'online': sendOnline(p); break;
     case 'ref': if (msg.a === 'enter') refEnter(p, msg.code); else if (msg.a === 'claim') refClaim(p); else sendRef(p); break;
     case 'world': sendWorld(p); break;
+    case 'rename': guestRename(p, msg); break;
     case 'feedback': if (msg.a === 'list') send(p, { t: 'feedback', mine: audit.fbMine(p.key) }); else feedback(p, msg); break;
     case 'goto': if (typeof msg.map === 'string') startGo(p, msg.map, !!msg.hunt); break;
     case 'gacha': gacha(p, msg.n === 10 ? 10 : 1); break;
@@ -3230,7 +3237,8 @@ function handle(conn, msg) {
       if (clock() - (p.rankT || 0) < 2) return;
       p.rankT = clock();
       flushSaves();
-      send(p, { t: 'rank', list: db.ranking(20), cp: db.rankingCp(20) });
+      { const pub = (r) => seesAll(p) || !GM_NAMES.has(String(r.name).toLowerCase());
+        send(p, { t: 'rank', list: db.ranking(20 + GM_NAMES.size).filter(pub).slice(0, 20), cp: db.rankingCp(20 + GM_NAMES.size).filter(pub).slice(0, 20) }); }
       break;
     }
   }
@@ -3261,6 +3269,14 @@ async function verifyGoogle(tok) {
     return String(j.sub);
   } catch { return null; }
 }
+const tokHash = (t) => crypto.createHash('sha256').update(String(t).slice(0, 100)).digest('hex');
+const SESSION_DAYS = 30;
+function newSession(key, old) {
+  if (old) db.dropSession(tokHash(old));
+  const tok = crypto.randomBytes(24).toString('base64url');
+  db.addSession(key, tokHash(tok), Date.now() + SESSION_DAYS * 864e5);
+  return tok;
+}
 function login(conn, msg, gsub = null) {
   if (conn.player) return;
   if (!db) { dbReady.then(() => login(conn, msg, gsub)); return; }
@@ -3272,14 +3288,20 @@ function login(conn, msg, gsub = null) {
     verifyGoogle(msg.g).then((sub) => { conn.gBusy = false; if (conn.ws.readyState !== 1) return; if (sub) login(conn, msg, sub); else fail('ยืนยัน Gmail ไม่สำเร็จ กรุณากดปุ่ม Google ใหม่อีกครั้ง · Google sign-in failed, try again.', { gRetry: true }); });
     return;
   }
-  const gAcc = gsub ? db.getAccountByGoogle(gsub) : null;
+  // a saved device token stands in for the password (auto re-login after a drop or a server update)
+  let tAcc = null;
+  if (msg.tok && !gsub) {
+    tAcc = db.sessionAccount(tokHash(msg.tok));
+    if (!tAcc) return fail('เซสชันหมดอายุ กรุณาใส่รหัสผ่านอีกครั้ง · Please enter your password again.', { tokBad: true });
+  }
+  const gAcc = gsub ? db.getAccountByGoogle(gsub) : tAcc;
   const name = gAcc ? gAcc.name : String(msg.name || '').trim();
   const pass = String(msg.pass || '');
   if (gsub && !gAcc && !name) return fail('เข้าด้วย Gmail ครั้งแรก: ตั้งชื่อตัวละคร เลือกเผ่าและอาชีพ แล้วกด "เข้าสู่โลก" · First time with Gmail: pick a name, race and job, then press Enter World.', { needName: true });
   // A page left open from an older version would break on new data: make it reload.
   if (msg.v !== BUILD) return fail('เกมมีอัปเดตใหม่ — กรุณารีโหลดหน้าเว็บ (ปิดแท็บแล้วเปิดใหม่) · Game updated, please reload the page.', { reload: true });
   if (!NAME_RE.test(name)) return fail('ชื่อต้องยาว 3-14 ตัว (ตัวอักษรหรือตัวเลข)', gsub ? { needName: true } : undefined);
-  if (!gsub && (pass.length < 4 || pass.length > 64)) return fail('รหัสผ่านต้องยาว 4-64 ตัวอักษร');
+  if (!gsub && !tAcc && (pass.length < 4 || pass.length > 64)) return fail('รหัสผ่านต้องยาว 4-64 ตัวอักษร');
   const key = name.toLowerCase();
   const dev = audit.iph(conn.ip);
   let acc = db.getAccount(key);
@@ -3304,7 +3326,7 @@ function login(conn, msg, gsub = null) {
       cleanupPlayer(o);
       db.saveCharacter(key, charRecord(o));
       toSave.delete(o); o.kicked = true; players.delete(o.id);
-      sysMsg(o, 'มีการล็อกอินบัญชีนี้จากที่อื่น'); o.ws.close();
+      send(o, { t: 'kicked' }); sysMsg(o, 'มีการล็อกอินบัญชีนี้จากที่อื่น'); o.ws.close();
     }
     c = db.getCharacter(key);
   } else {
@@ -3388,14 +3410,14 @@ function login(conn, msg, gsub = null) {
   if (spSpent(p) > spTotal(p)) { p.sk = {}; p.skVer = (p.skVer || 0) + 1; setTimeout(() => sysMsg(p, '📘 ระบบแต้มสกิลเปลี่ยนแล้ว: คืนแต้มสกิลให้ทั้งหมด เลือกใหม่ได้ฟรีที่ 📘 ตารางสกิล · Skill points were refunded.'), 2500); }
   const okPos = c.map && maps[c.map] && !maps[c.map].instance && !maps[c.map].isle && Number.isFinite(c.x) && !maps[c.map].blocked(c.x, c.y);
   send(p, {
-    t: 'welcome', id: p.id, job: p.job, tier: p.tier, branch: p.branch, passives: passivesOf(p.job), skillMax: SKILL_MAX, passiveMax: PASSIVE_MAX, skillReset: SKILL_RESET_COST, jobNames: jobNames(p.job, p.branch), skills: pSkills(p), items: ITEMS, kins: KINS,
+    t: 'welcome', tok: newSession(key, msg.tok), name: p.name, id: p.id, job: p.job, tier: p.tier, branch: p.branch, passives: passivesOf(p.job), skillMax: SKILL_MAX, passiveMax: PASSIVE_MAX, skillReset: SKILL_RESET_COST, jobNames: jobNames(p.job, p.branch), skills: pSkills(p), items: ITEMS, kins: KINS,
     rebirth: REBIRTH, soulPerks: SOUL_PERKS, soulReset: SOUL_RESET_COST, expRate: BASE_EXP, elements: ELEMENTS, sets: SETS, grades: GRADE_INFO, bagCosts: BAG_COSTS, bagStep: BAG_STEP, dexGroups: DEX_GROUPS, wb: wbInfo(),
     recipes: RECIPES, life: LIFE, events: activeEvents(), gm: isGm(p), kinEvolve: KIN_EVOLVE, superKin: SUPER_KIN, gacha: GACHA, starMax: STAR_MAX,
     runes: { kinds: RUNE_KINDS, slots: RUNE_SLOT_LVL, fuse: RUNE_FUSE, max: RUNE_MAX, costs: Array.from({ length: RUNE_MAX }, (_, i) => runeFuseCost(i)) },
     mobs: Object.fromEntries(Object.entries(MOBS).map(([k, v]) => [k, { name: v.name, lvl: v.lvl, boss: !!v.boss, scale: v.scale || 1, flying: !!v.flying, el: v.el || null, tame: !!KINS[k], ...(MOB_VARIANTS[k] || {}) }])),
   });
   enterMap(p, okPos ? c.map : 'town', okPos ? c.x : undefined, okPos ? c.y : undefined);
-  broadcast({ t: 'chat', sys: true, text: `${p.name} เข้าสู่โลกแล้ว` });
+  if (!gmHidden(p)) broadcast({ t: 'chat', sys: true, text: `${p.name} เข้าสู่โลกแล้ว` });
   for (const ev of activeEvents()) sysMsg(p, `🏮 ${EVENTS[ev].name}: ${EVENTS[ev].desc}`);
   dailyReward(p);
   diaMilestones(p);
@@ -3417,6 +3439,27 @@ function dailyReward(p) {
 }
 
 // tidy up all the social state a player holds (disconnect or kick)
+// A guest (GuestNNNNN) may pick a real name once. The account moves to the new name with its password,
+// the session ends, and the page logs straight back in under the new name.
+const GUEST_RE = /^guest\d{5}$/;
+function guestRename(p, msg) {
+  const name = String(msg.name || '').trim(), key = name.toLowerCase();
+  const no = (text) => send(p, { t: 'rename', err: text });
+  if (!GUEST_RE.test(p.key)) return no('เปลี่ยนชื่อได้เฉพาะบัญชี Guest เท่านั้น');
+  if (!NAME_RE.test(name)) return no('ชื่อต้องยาว 3-14 ตัว (ตัวอักษร ตัวเลข หรือ _)');
+  if (GUEST_RE.test(key)) return no('ตั้งชื่อใหม่ที่ไม่ใช่ Guest');
+  if (GM_NAMES.has(key) || MOD_NAMES.has(key) || /^(gm|admin|mod|system|lumina)/i.test(name)) return no('ใช้ชื่อนี้ไม่ได้');
+  if (db.getAccount(key)) return no('ชื่อนี้มีคนใช้แล้ว ลองชื่ออื่น');
+  if (p.trade || p.duel || vendors.has(p.key)) return no('ปิดการแลกเปลี่ยน ดวล หรือแผงร้านก่อน แล้วค่อยเปลี่ยนชื่อ');
+  const old = p.key;
+  cleanupPlayer(p);
+  db.saveCharacter(old, charRecord(p));
+  toSave.delete(p); p.kicked = true; players.delete(p.id);
+  if (!db.renameAccount(old, key, name)) { p.kicked = false; players.set(p.id, p); return no('เปลี่ยนชื่อไม่สำเร็จ ลองใหม่อีกครั้ง'); }
+  audit.add('rename', key, { data: { from: old } });
+  send(p, { t: 'rename', ok: name });
+  setTimeout(() => { try { p.ws.close(); } catch {} }, 150);
+}
 function cleanupPlayer(p) {
   flushFarm(p);
   audit.add('logout', p.key, { data: { lvl: p.lvl, gold: p.gold } });
@@ -3877,6 +3920,8 @@ function tickInner() {
       ...(m.sh ? { sh: 1 } : {}), ...(m.owner ? { ow: m.owner } : {}),
     }));
     const base = { t: 's', ts: now, p: snapP, m: snapM, fx: fxByMap[mapId] || [] };
+    const hidden = new Set(ps.filter(gmHidden).map((o) => o.id));
+    const basePub = hidden.size ? { ...base, p: snapP.filter((e) => !hidden.has(e.id)) } : base;
     fxByMap[mapId] = [];
     for (const p of ps) guard('snapSelf', p.name, () => {
       if (p.invDirty) { p.invDirty = false; send(p, { t: 'inv', inv: p.inv, eq: p.eq, eqp: p.eqp, cap: bagCap(p), bagX: p.bagX || 0, set: setBonus(p.eq), runes: p.runes, rslots: runeSlots(p), as: p.as }); }
@@ -3887,7 +3932,7 @@ function tickInner() {
       if (dollOf(p)) buffs.push({ id: 'doll', name: `ร่าง ${MOBS[p.doll.type].name}`, left: Math.ceil(p.doll.until - t) });
       if (p.linkedBy) buffs.push({ id: 'link', name: 'Soul Link', left: 0 });
       send(p, {
-        ...base,
+        ...(seesAll(p) ? base : basePub),
         me: {
           hp: p.hp, mh: s.maxHp, mp: p.mp, mm: s.maxMp, lvl: p.lvl, exp: p.exp, need: expToNext(p.lvl), gold: p.gold, tier: p.tier,
           rb: p.rb || 0, ac: p.autoCfg, elv: effLvl(p), soul: p.soul || {}, sof: soulFree(p), rbn: rebirthLvl(p.rb), cu: catchUp(p), stp: p.stp, sfree: statFree(p), sk: p.sk, spf: spFree(p), spu: spSpent(p), spt: spTotal(p), crit: Math.round(s.crit * 100), aspd: r1(s.aspd * BASIC_SPEED), tg: p.target, auto: p.auto ? (p.auto.hunt ? 'hunt:' + p.auto.hunt : p.auto.go ? 'go:' + p.auto.go : p.auto.q || 'train') : null, look: p.look, cds: p.skillCds.map(r1), pcd: r1(p.potCd), dead: p.dead ? 1 : 0, atk: s.atk, def: s.def, buffs,
@@ -3979,7 +4024,7 @@ wss.on('connection', (ws, req) => {
     try { db.saveCharacter(p.key, charRecord(p)); } catch (e) { console.error('save failed', e); }
     players.delete(p.id);
     for (const m of mobs.values()) if (m.target === p.id) m.target = null;
-    broadcast({ t: 'chat', sys: true, text: `${p.name} ออกจากโลกแล้ว` });
+    if (!gmHidden(p)) broadcast({ t: 'chat', sys: true, text: `${p.name} ออกจากโลกแล้ว` });
   });
 });
 

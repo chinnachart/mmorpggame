@@ -835,7 +835,7 @@ const RENDER = {
       btn('🏝️ เกาะลอยฟ้าของฉัน', () => { S.send({ t: 'chat', text: '/isle' }); closeWin(); }),
       btn('📖 คู่มือเกม', go('guide')), btn('⌨️ ตั้งค่าปุ่ม', go('keys')), btn('🔊 เสียง', go('sound')), btn('💡 เริ่มคำแนะนำใหม่', () => { closeWin(); S.hooks.restartTips?.(); }),
       btn('❓ วิธีเล่น', go('help')),
-      btn('🚪 ออกจากระบบ · Log out', () => { if (confirm('ออกจากระบบ? · Log out?')) { try { window.google?.accounts?.id?.disableAutoSelect(); } catch {} location.replace('/play?nointro'); } })));
+      btn('🚪 ออกจากระบบ · Log out', () => { if (confirm('ออกจากระบบ? · Log out?')) { try { window.google?.accounts?.id?.disableAutoSelect(); } catch {} window.__logout?.(); location.replace('/play?nointro'); } })));
   },
   feedback(body, d, title) {
     title('🐞 แจ้งบัค / 💡 เสนอไอเดีย');
@@ -1135,6 +1135,16 @@ const RENDER = {
     title('🔑 บัญชี Guest');
     const g = window.__guest?.();
     if (!g) return;
+    if (/^Guest\d{5}$/.test(g.name)) {
+      const inp = el('input', { type: 'text', maxLength: 14, placeholder: 'ชื่อใหม่ 3-14 ตัว', id: 'renameIn' });
+      body.append(el('h4', { textContent: '✏️ ตั้งชื่อตัวละครใหม่ (ทำได้ 1 ครั้ง)' }), inp,
+        el('p', { class: 'err', id: 'renameErr' }),
+        el('div', { class: 'btns' }, btn('✏️ เปลี่ยนชื่อ', () => {
+          const n = inp.value.trim();
+          if (!/^[\p{L}\p{M}\p{N}_]{3,14}$/u.test(n)) { $('renameErr').textContent = 'ชื่อต้องยาว 3-14 ตัว (ตัวอักษร ตัวเลข หรือ _)'; return; }
+          if (confirm(`เปลี่ยนชื่อเป็น "${n}"? เกมจะเชื่อมต่อใหม่ครู่หนึ่ง · ของและเลเวลอยู่ครบ`)) S.send({ t: 'rename', name: n });
+        }, 'primary')));
+    }
     body.append(el('p', { textContent: 'ตอนนี้คุณเล่นแบบ Guest ข้อมูลเข้าใช้เก็บไว้ในเครื่องนี้ ถ้าล้างข้อมูลเบราว์เซอร์จะเข้าไม่ได้ จดชื่อกับรหัสนี้ไว้ เพื่อเข้าเล่นจากเครื่องอื่น' }),
       el('div', { class: 'refcode' }, el('small', { textContent: 'ชื่อ · Name' }), el('b', { textContent: g.name, style: 'font-size:20px' })),
       el('div', { class: 'refcode' }, el('small', { textContent: 'รหัสผ่าน · Password' }), el('b', { textContent: g.pass, style: 'font-size:16px;letter-spacing:1px;overflow-wrap:anywhere' })),

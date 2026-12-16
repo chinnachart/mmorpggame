@@ -240,3 +240,33 @@ export const DUNGEONS = {
 // the rank names shown in the menu, by position
 export const DG_RANKS = ['ธรรมดา · Normal', 'ยาก · Hard', 'ชำนาญ · Expert', 'ปรมาจารย์ · Master', 'ตำนาน · Legend', 'เทพ · Mythic'];
 export const DUNGEON_MAX_LVL = 105;
+
+// ---------------------------------------------------------------- wings: 30 more fields chained east of the zones
+// Each zone opens east into a chain of wing fields (3 for the first 8 zones, 2 for the last 3 = 30 maps).
+// Every wing has 4 new kinds (recoloured cousins of the zone's monsters), a step tougher than the last,
+// and a roaming Chief: a big elite (not a boss) that drops more of the zone's materials and gear.
+const WING_WORDS = [
+  ['Outskirts', 'ชายขอบ', 'Feral'],
+  ['Hollows', 'โพรงลึก', 'Dire'],
+  ['Heartlands', 'ใจกลาง', 'Elder'],
+];
+export const WINGS = [];
+ZONES.forEach((z, zi) => {
+  const n = zi < 8 ? 3 : 2, [a] = z.lvl;
+  for (let k = 0; k < n; k++) {
+    const [word, th, pre] = WING_WORDS[k], base = a + 3 + k * 4;
+    const pick = [0, 1, 2, 3, 4, 5].map((i) => z.mobs[(i + k * 2) % 6]);
+    const mobs = pick.slice(0, 4).map(([id, name, sprite, hue, , el, x], i) => [
+      `${id}_w${k + 1}`, `${pre} ${name}`, sprite, (hue + 70 * (k + 1) + i * 15) % 360, base + [0, 1, 3, 4][i], el,
+      { ...x, hpM: (x.hpM || 1) * (1.08 + k * 0.06), atkM: (x.atkM || 1) * 0.95 },
+    ]);
+    const [cid, cname, csprite, chue, , cel, cx] = pick[5];
+    const chief = [`${cid}_c${k + 1}`, `${cname} Chief`, csprite, (chue + 200 + k * 40) % 360, base + 6, cel,
+      { ...cx, hpM: 5, atkM: 1.25, defM: 1.3, scale: 1.7, speed: 1.5, aspd: 1.7, chief: true }];
+    WINGS.push({
+      id: `${z.id}_w${k + 1}`, name: `${z.name} ${word}`, th: `${z.th} · ${th}`, parent: z.id, k, last: k === n - 1,
+      minLvl: Math.max(z.minLvl, base - 4), lvl: [base, base + 6], seed: z.seed * 7 + k * 131, el: z.el,
+      ground: z.ground, alt: z.alt, hazard: z.hazard, obstacle: z.obstacle, dark: z.dark, gear: z.gear, mobs, chief,
+    });
+  }
+});
