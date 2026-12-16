@@ -897,7 +897,7 @@ try {
   }
   bt.send({ t: 'move', x: meOf(bt).x, y: meOf(bt).y });
   { const gold = bt.snap.me.gold; bt.send({ t: 'dexClaim', g: 'meadow' });
-    check(await wait(() => bt.last.kins.dexR.includes('meadow')) && bt.snap.me.gold === gold + DEX_GROUPS.meadow.gold, 'Kin Dex region reward claimed'); }
+    check(await wait(() => bt.last.kins.dexR.includes('meadow') && bt.snap.me.gold === gold + DEX_GROUPS.meadow.gold, 5000), `Kin Dex region reward claimed (gold ${gold} -> ${bt.snap.me.gold})`); }
   await gm(bt, '/give kin_egg 1');
   const boxN = bt.last.kins.box.length;
   bt.send({ t: 'use', id: 'kin_egg' });
@@ -1375,7 +1375,7 @@ try {
     // aura: swap the SSR in and compare with a plain Kin at the side
     const plainI = g.last.kins.box.findIndex((k) => !KINS[k.type].rare);
     g.send({ t: 'kin', a: 'swap', i: plainI }); await wait(() => !KINS[g.snap.me.kin.type].rare, 3000);
-    await sleep(300);
+    await sleep(2500); // Combat Power is cached for 2 s
     const plain = { atk: g.snap.me.atk, mh: g.snap.me.mh, cp: g.snap.me.cp };
     const ssrI = g.last.kins.box.findIndex((k) => k.type === ssr.type), ssrSt = g.last.kins.box[ssrI].st || 1;
     g.send({ t: 'kin', a: 'swap', i: ssrI }); await wait(() => g.snap.me.kin.type === ssr.type, 3000);

@@ -3419,7 +3419,10 @@ const server = http.createServer((req, res) => {
   });
 });
 
-const wss = new WebSocketServer({ server, path: '/ws', maxPayload: 8192 });
+// Snapshots are JSON with the same keys ten times a second: compressing them cuts what each
+// player downloads several times over (browsers negotiate this on their own).
+const wss = new WebSocketServer({ server, path: '/ws', maxPayload: 8192,
+  perMessageDeflate: { threshold: 256, zlibDeflateOptions: { level: 3, memLevel: 7 }, serverMaxWindowBits: 13, concurrencyLimit: 16 } });
 wss.on('connection', (ws, req) => {
   const conn = { ws, player: null, msgs: 0, window: Date.now(), ip: clientIp(req) };
   ws.on('message', (raw) => {
