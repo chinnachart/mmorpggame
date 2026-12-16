@@ -521,3 +521,14 @@ canvas.panning { cursor: grabbing; }
 #advice { flex-wrap: wrap; } #advice #adviceText { flex: 1 1 140px; }
 @media (max-width: 380px) { #status { width: calc(100vw - 114px); } }
 @media (max-width: 380px) { #sLine .ad { display: none; } #status .row.small { font-size: 10px; gap: 2px; letter-spacing: -.2px; } }
+#sLine .cpn { font-weight: bold; color: #ffe08a; }
+#sLine .cpd { font-style: normal; font-size: 10px; margin-left: 3px; }
+#sLine .cpd.up { color: #7dff9a; } #sLine .cpd.down { color: #ff8a8a; }
+#sLine.cpUp { animation: cpUp .9s ease-out; } #sLine.cpDown { animation: cpDown .9s ease-out; }
+@keyframes cpUp { 0% { box-shadow: 0 0 0 0 rgba(125,255,154,.9); background: rgba(40,110,50,.9); } 100% { box-shadow: 0 0 0 8px rgba(125,255,154,0); } }
+@keyframes cpDown { 0% { box-shadow: 0 0 0 0 rgba(255,120,120,.9); background: rgba(120,30,30,.9); } 100% { box-shadow: 0 0 0 8px rgba(255,120,120,0); } }
+/* the Kin's portrait rides on the shoulder of the player's portrait */
+#sKin { position: absolute; left: calc(var(--ph) * -.4); top: calc(var(--ph) * -.12); width: calc(var(--ph) * .36); height: calc(var(--ph) * .36); border-radius: 50%; z-index: 2;
+  background: radial-gradient(circle at 50% 40%, #fff6dc, #d8b878); border: 2px solid #e8b45a; box-shadow: 0 0 0 1px #5a3414, 0 2px 4px rgba(0,0,0,.5); pointer-events: auto; }
+#sKin.away { filter: grayscale(.85) brightness(.8); }
+#sKin.sup { border-color: #ffe27a; box-shadow: 0 0 0 1px #5a3414, 0 0 10px 2px rgba(255,220,110,.85); }

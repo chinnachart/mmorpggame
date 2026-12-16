@@ -145,17 +145,20 @@ function stats(p, steady = false) { // steady: leave out what comes and goes (bu
   const st = p.stp || {}, rb = runeBonus(p.runes), rf = relicFx(p.eq), rm = 1 + REBIRTH.bonus * (p.rb || 0);
   const str = st.str || 0, agi = st.agi || 0, vit = st.vit || 0, int = st.int || 0, dex = st.dex || 0;
   const pv = passiveFx(p);
+  // magic jobs (staff, mace) draw their attack from INT; DEX steadies the spell. Fighters use STR.
+  const mag = j.weapon === 'staff' || j.weapon === 'mace';
+  const atkStat = mag ? 1 + 0.01 * int + 0.004 * dex + 0.004 * str : 1 + 0.01 * str;
   return {
     maxHp: Math.round(((j.hp + j.grow.hp * l) * r.hp * tm + e.hp) * (d.hp || 1) * (1 + 0.015 * vit) * sb.hp * (1 + rb.hp) * (1 + (au.hp || 0)) * (1 + (pv.hp || 0)) * rm),
     maxMp: Math.round(((j.mp + j.grow.mp * l) * r.mp * tm + e.mp) * (1 + 0.02 * int) * (1 + rb.mp) * (1 + (rf.mp || 0)) * (1 + (au.mp || 0)) * (1 + (pv.mp || 0)) * rm),
-    atk: Math.round(((j.atk + j.grow.atk * l) * r.atk * tm + e.atk) * bm('atk') * (d.atk || 1) * link * (1 + 0.01 * str) * sb.atk * (1 + rb.atk) * (1 + (au.atk || 0)) * (1 + (pv.atk || 0) + (steady ? 0 : comboAtk(p, pv))) * rm),
+    atk: Math.round(((j.atk + j.grow.atk * l) * r.atk * tm + e.atk) * bm('atk') * (d.atk || 1) * link * atkStat * sb.atk * (1 + rb.atk) * (1 + (au.atk || 0)) * (1 + (pv.atk || 0) + (steady ? 0 : comboAtk(p, pv))) * rm),
     def: Math.round(((j.def + j.grow.def * l) * r.def * tm + e.def) * bm('def') * (d.def || 1) * link * (1 + 0.005 * vit) * sb.def * (1 + rb.def) * (1 + (au.def || 0)) * (1 + (pv.def || 0)) * rm),
     range: j.range,
     aspd: j.aspd * r.aspd * bm('aspd') * (d.aspd || 1) / (1 + 0.015 * agi) / (1 + rb.aspd) / (1 + (pv.aspd || 0)),
     speed: 3.6 * r.speed * bm('speed') * (d.speed || 1) * Math.min(1.2, 1 + 0.002 * agi) * (1 + (pv.speed || 0)),
     crit: Math.min(0.6, 0.08 + 0.004 * dex + rb.crit + (rf.crit || 0) + (au.crit || 0) + (pv.crit || 0)),
     critM: (rf.critM || 1.6) + SOUL_PERKS.crit.per * (p.soul?.crit || 0),
-    power: 1 + 0.01 * int + (rf.power || 0) + (pv.power || 0), // skills and heals
+    power: 1 + (mag ? 0.015 * int + 0.003 * dex : 0.01 * int) + (rf.power || 0) + (pv.power || 0), // skills and heals
   };
 }
 // what an Astral Kin at your side adds all the time (stronger with every star)
@@ -167,12 +170,32 @@ function kinAura(p, steady = false) {
   return a;
 }
 // Combat Power: one number for how strong a character is (attack, defence, life, their Kin). Passing buffs do not count.
-function combatPower(p) {
-  const s = stats(p, true);
+function combatPower(p, live = false) {
+  const s = stats(p, !live);
   const dps = s.atk * (1 + s.crit * (s.critM - 1)) / s.aspd * (0.6 + 0.4 * s.power);
-  const k = p.kin, kd = k && KINS[k.type];
+  const k = p.kin, kd = k && (!live || (k.out && !p.link)) && KINS[k.type];
   const kin = kd ? (kd.atk + kd.grow * (k.lvl - 1)) * (k.evo ? 1.3 : 1) * (k.sh ? 1.15 : 1) / kd.aspd : 0;
   return Math.round(dps * 6 + s.def * 5 + s.maxHp * 0.3 + s.maxMp * 0.1 + kin * 4);
+}
+// the number in the top-left: goes up and down with buffs, the Kin's aura and whether the Kin is out
+function liveCp(p) {
+  const t = clock();
+  if (p.cplT === undefined || t - p.cplT > 0.4) { p.cplT = t; p.cpl = combatPower(p, true); }
+  return p.cpl;
+}
+// which kinds of buff are on a player, for the effect drawn around them: 1 attack, 2 defence, 4 speed, 8 other, 16 Kin aura
+function buffBits(p) {
+  let b = 0;
+  for (const x of Object.values(p.buffs)) {
+    const m = x.mod || {};
+    if ((m.atk || 1) > 1 || (m.power || 1) > 1) b |= 1;
+    if ((m.def || 1) > 1) b |= 2;
+    if ((m.aspd || 1) < 1 || (m.speed || 1) > 1) b |= 4;
+    if (!(b & 7)) b |= 8;
+  }
+  if (p.linkedBy) b |= 8;
+  if (Object.keys(kinAura(p)).length) b |= 16;
+  return b;
 }
 function cpOf(p) {
   const t = clock();
@@ -3812,7 +3835,7 @@ function tickInner() {
     const snapP = ps.map((p) => guard('snapPlayer', p.name, () => ({
       id: p.id, n: p.name, r: p.race, j: p.job, tr: p.tier, br: p.branch === 'b' ? 1 : 0, l: p.lvl, x: r1(p.x), y: r1(p.y), d: p.dir,
       hp: p.hp, mh: stats(p).maxHp, mv: p.path.length || p.step ? 1 : 0, dead: p.dead ? 1 : 0,
-      w: tier(p.eq.weapon), a: tier(p.eq.armor), b: Object.keys(p.buffs).length || p.linkedBy ? 1 : 0,
+      w: tier(p.eq.weapon), a: tier(p.eq.armor), b: Object.keys(p.buffs).length || p.linkedBy ? 1 : 0, bf: buffBits(p),
       g: p.guild || 0, cs: p.eq.cos || 0, dl: dollOf(p) ? p.doll.type : 0, ln: p.link ? 1 : 0, pt: p.party || 0,
       ga: p.gather ? 1 : 0, wl: WEAPON_LOOK[p.eq.weapon] || 0, wp: p.eqp.weapon || 0, al: ARMOR_LOOK[p.eq.armor] || 0, lk: p.look || 0,
       du: p.duel ? p.duel.with : 0, rb: p.rb || 0,
@@ -3839,7 +3862,7 @@ function tickInner() {
           hp: p.hp, mh: s.maxHp, mp: p.mp, mm: s.maxMp, lvl: p.lvl, exp: p.exp, need: expToNext(p.lvl), gold: p.gold, tier: p.tier,
           rb: p.rb || 0, ac: p.autoCfg, elv: effLvl(p), soul: p.soul || {}, sof: soulFree(p), rbn: rebirthLvl(p.rb), cu: catchUp(p), stp: p.stp, sfree: statFree(p), sk: p.sk, spf: spFree(p), spu: spSpent(p), spt: spTotal(p), crit: Math.round(s.crit * 100), aspd: r1(s.aspd * BASIC_SPEED), tg: p.target, auto: p.auto ? (p.auto.hunt ? 'hunt:' + p.auto.hunt : p.auto.go ? 'go:' + p.auto.go : p.auto.q || 'train') : null, look: p.look, cds: p.skillCds.map(r1), pcd: r1(p.potCd), dead: p.dead ? 1 : 0, atk: s.atk, def: s.def, buffs,
           kin: p.kin ? { type: p.kin.type, lvl: p.kin.lvl, exp: p.kin.exp, need: kinExpToNext(p.kin.lvl), out: p.kin.out, evo: p.kin.evo, ai: p.kin.ai, sh: p.kin.sh ? 1 : 0, ...(p.kin.st ? { st: p.kin.st } : {}), ...(p.kin.sup ? { sup: 1 } : {}) } : null, sart: p.sart || null,
-          el: playerEl(p), dia: p.dia || 0, cp: cpOf(p),
+          el: playerEl(p), dia: p.dia || 0, cp: cpOf(p), cpl: liveCp(p),
           life: p.life, guild: p.guild, link: p.link ? players.get(p.link)?.name : null, linked: p.linkedBy ? players.get(p.linkedBy)?.name : null,
           party: sendParty ? partyInfo(p) : undefined, gm: isGm(p) ? 1 : 0, vendor: vendors.has(p.key) ? 1 : 0,
         },

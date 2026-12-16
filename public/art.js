@@ -385,10 +385,9 @@ export function drawChar(ctx, x, y, o, t) {
   const bob = Math.abs(Math.cos(ph)) * 2.2 * wk + breathe * 0.6 * (1 - wk);
   const hurt = o.hurt || 0; // 1 -> 0 right after being hit
   ellipse(ctx, x, y, 13, 5, 'rgba(0,0,0,.25)');
-  if (o.aura) {
-    ctx.strokeStyle = `rgba(185,162,255,${0.5 + Math.sin(t * 5) * 0.3})`; ctx.lineWidth = 2;
-    ctx.beginPath(); ctx.ellipse(x, y, 17, 7, 0, 0, Math.PI * 2); ctx.stroke();
-  }
+  const bf = o.bf == null ? (o.aura ? 8 : 0) : o.bf;
+  if (bf) buffBack(ctx, x, y, bf, t, o.seed || 0);
+  if (o.burst != null && o.burst < 1) buffBurst(ctx, x, y, o.burst, o.burstBits || bf);
   if (o.dead) { // topple over instead of snapping flat
     const f = o.fall == null ? 1 : o.fall, e = f * f * (3 - 2 * f);
     ctx.save(); ctx.globalAlpha = 1 - 0.5 * e; ctx.translate(x, y - 6); ctx.rotate(Math.PI / 2 * dir * e + Math.sin(f * Math.PI) * -0.25 * dir); ctx.translate(-x, -y + 6 - Math.sin(f * Math.PI) * 5);
@@ -1314,4 +1313,75 @@ export function drawKinEvo(ctx, x, y, t) {
     const a = t * 2 + (i * Math.PI * 2) / 3;
     ellipse(ctx, x + Math.cos(a) * 12, y - 16 + Math.sin(a) * 4, 1.6, 1.6, '#ffe866');
   }
+}
+
+// ---------------------------------------------------------------- buff effects around a character
+// bits: 1 attack (fire), 2 defence (shield dome), 4 speed (wind), 8 other (violet ring), 16 Kin aura (gold motes)
+const BUFF_COL = { 1: [255, 110, 60], 2: [110, 190, 255], 4: [120, 255, 170], 8: [185, 162, 255], 16: [255, 214, 107] };
+function buffBack(ctx, x, y, bf, t, seed) {
+  ctx.save();
+  if (bf & 1) { // a ring of flame on the ground
+    const g = ctx.createRadialGradient(x, y, 4, x, y, 20);
+    g.addColorStop(0, 'rgba(255,140,60,0)'); g.addColorStop(0.7, `rgba(255,90,40,${0.28 + Math.sin(t * 9) * 0.08})`); g.addColorStop(1, 'rgba(255,60,30,0)');
+    ctx.fillStyle = g; ctx.beginPath(); ctx.ellipse(x, y, 20, 8, 0, 0, Math.PI * 2); ctx.fill();
+  }
+  if (bf & 8) {
+    ctx.strokeStyle = `rgba(185,162,255,${0.5 + Math.sin(t * 5) * 0.3})`; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.ellipse(x, y, 17, 7, 0, 0, Math.PI * 2); ctx.stroke();
+  }
+  if (bf & 16) {
+    ctx.strokeStyle = `rgba(255,214,107,${0.45 + Math.sin(t * 3) * 0.2})`; ctx.lineWidth = 1.5; ctx.setLineDash([3, 4]); ctx.lineDashOffset = -t * 12;
+    ctx.beginPath(); ctx.ellipse(x, y, 21, 9, 0, 0, Math.PI * 2); ctx.stroke(); ctx.setLineDash([]);
+  }
+  ctx.restore();
+}
+export function drawBuffFront(ctx, x, y, bf, t, seed = 0) {
+  if (!bf) return;
+  ctx.save();
+  if (bf & 1) { // embers rising
+    for (let i = 0; i < 7; i++) {
+      const ph = (t * 0.9 + i / 7 + seed * 0.13) % 1, a = i * 2.4 + seed;
+      const ex = x + Math.cos(a) * 13 * (1 - ph * 0.4), ey = y - ph * 42 + Math.sin(a) * 4;
+      ctx.fillStyle = `rgba(255,${120 + 100 * (1 - ph) | 0},50,${(1 - ph) * 0.9})`;
+      ctx.beginPath(); ctx.arc(ex, ey, 2.2 * (1 - ph) + 0.6, 0, Math.PI * 2); ctx.fill();
+    }
+  }
+  if (bf & 2) { // a soft shield dome with hex shimmer
+    const a = 0.26 + Math.sin(t * 4) * 0.06;
+    const g = ctx.createRadialGradient(x, y - 20, 6, x, y - 18, 26);
+    g.addColorStop(0, 'rgba(150,210,255,0)'); g.addColorStop(0.85, `rgba(120,190,255,${a})`); g.addColorStop(1, `rgba(200,235,255,${a + 0.25})`);
+    ctx.fillStyle = g; ctx.beginPath(); ctx.ellipse(x, y - 18, 21, 26, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = `rgba(170,220,255,${0.55 + Math.sin(t * 4) * 0.2})`; ctx.lineWidth = 1.5; ctx.stroke();
+    ctx.strokeStyle = `rgba(200,235,255,${0.35 + Math.sin(t * 4 + 1) * 0.15})`; ctx.lineWidth = 1;
+    for (let i = 0; i < 6; i++) { const ang = t * 0.8 + i * Math.PI / 3; const hx = x + Math.cos(ang) * 14, hy = y - 18 + Math.sin(ang) * 17;
+      ctx.beginPath(); for (let k = 0; k < 6; k++) { const q = k * Math.PI / 3; ctx[k ? 'lineTo' : 'moveTo'](hx + Math.cos(q) * 3, hy + Math.sin(q) * 3); } ctx.closePath(); ctx.stroke(); }
+  }
+  if (bf & 4) { // wind streaks circling the legs
+    ctx.lineWidth = 2; ctx.lineCap = 'round';
+    for (let i = 0; i < 3; i++) {
+      const a0 = t * 6 + i * 2.1;
+      ctx.strokeStyle = `rgba(140,255,190,${0.55 - i * 0.12})`;
+      ctx.beginPath(); ctx.ellipse(x, y - 8 - i * 6, 16 - i * 2, 6, 0, a0, a0 + 1.6); ctx.stroke();
+    }
+  }
+  if (bf & 16) { // golden motes from the Kin's aura
+    for (let i = 0; i < 5; i++) {
+      const ph = (t * 0.5 + i / 5 + seed * 0.07) % 1, a = i * 1.3 + t;
+      ctx.fillStyle = `rgba(255,224,130,${Math.sin(ph * Math.PI) * 0.9})`;
+      const mx = x + Math.cos(a) * 18, my = y - 10 - ph * 30;
+      ctx.beginPath(); ctx.moveTo(mx, my - 2.5); ctx.lineTo(mx + 1, my); ctx.lineTo(mx, my + 2.5); ctx.lineTo(mx - 1, my); ctx.closePath(); ctx.fill();
+    }
+  }
+  ctx.restore();
+}
+// the moment a buff starts: a ring bursts outward and a column of light rises
+function buffBurst(ctx, x, y, p, bits) {
+  const k = [1, 2, 4, 16, 8].find((b) => bits & b) || 8, [r, g, b] = BUFF_COL[k], e = 1 - (1 - p) * (1 - p);
+  ctx.save();
+  ctx.strokeStyle = `rgba(${r},${g},${b},${1 - p})`; ctx.lineWidth = 3 * (1 - p) + 1;
+  ctx.beginPath(); ctx.ellipse(x, y, 10 + 34 * e, 4 + 14 * e, 0, 0, Math.PI * 2); ctx.stroke();
+  const col = ctx.createLinearGradient(x, y, x, y - 70);
+  col.addColorStop(0, `rgba(${r},${g},${b},${0.55 * (1 - p)})`); col.addColorStop(1, `rgba(${r},${g},${b},0)`);
+  ctx.fillStyle = col; ctx.fillRect(x - 12 * (1 - p * 0.5), y - 70, 24 * (1 - p * 0.5), 70);
+  ctx.restore();
 }

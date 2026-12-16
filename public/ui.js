@@ -33,6 +33,7 @@ const plusStat = (v, plus) => (v && plus ? v + Math.max(plus, Math.ceil(v * 0.08
 const ENH_RATE = [100, 95, 90, 80, 70, 60, 50, 40, 30, 20];
 const enhStones = (plus) => (plus < 4 ? 1 : plus < 7 ? 2 : 3);
 const enhGold = (it, plus) => 40 * (plus + 1) * Math.max(1, it.tier || 1);
+const MAGIC_JOB = () => S.job === 'mage' || S.job === 'cleric';
 const plusName = (it, plus) => `${it.name}${plus ? ` +${plus}` : ''}`;
 function statText(it, plus = 0) {
   const parts = [];
@@ -620,7 +621,7 @@ const GUIDE = [
   ]],
   ['💪 อัปสเตตัส', [
     'ได้ 3 แต้มทุกเลเวล กดปุ่ม 💪 ข้างทอง (หรือ 🧝 Character) เพื่อเพิ่มแต้ม',
-    'STR = พลังโจมตี · AGI = ตีเร็ว เดินเร็ว · VIT = HP และ DEF · INT = MP และพลังสกิล/ฮีล · DEX = คริติคอล',
+    'STR = พลังโจมตี (สายนักรบ) · INT = พลังเวท MP และสกิล/ฮีล (นักเวท นักบวช ใช้ INT แทน STR) · AGI = ตีเร็ว เดินเร็ว · VIT = HP และ DEF · DEX = คริติคอล (สายเวทได้พลังเวทด้วย)',
     'รีเซ็ตแต้มฟรีก่อน Lv 10 หลังจากนั้น 200 ทอง',
   ]],
   ['🗺️ แผนที่', [
@@ -959,8 +960,8 @@ const RENDER = {
     g.restore();
     // status points
     const STATS = [
-      ['str', 'STR', 'พลังโจมตี +1%'], ['agi', 'AGI', 'ตีเร็วขึ้น +1.5% · เดินเร็วขึ้นเล็กน้อย'], ['vit', 'VIT', 'HP +1.5% · DEF +0.5%'],
-      ['int', 'INT', 'MP +2% · สกิล/ฮีลแรงขึ้น +1%'], ['dex', 'DEX', 'โอกาสคริติคอล +0.4%'],
+      ['str', 'STR', MAGIC_JOB() ? 'พลังโจมตี +0.4% (สายเวทใช้ INT เป็นหลัก)' : 'พลังโจมตี +1%'], ['agi', 'AGI', 'ตีเร็วขึ้น +1.5% · เดินเร็วขึ้นเล็กน้อย'], ['vit', 'VIT', 'HP +1.5% · DEF +0.5%'],
+      ['int', 'INT', MAGIC_JOB() ? 'พลังเวท (โจมตี) +1% · สกิล/ฮีล +1.5% · MP +2%' : 'MP +2% · สกิล/ฮีลแรงขึ้น +1%'], ['dex', 'DEX', MAGIC_JOB() ? 'คริติคอล +0.4% · พลังเวท +0.4% · สกิล +0.3%' : 'โอกาสคริติคอล +0.4%'],
     ];
     // points are placed here first and only spent when the player confirms: nothing is sent (or waited for) per tap
     const pend = (S.statPend ||= {});

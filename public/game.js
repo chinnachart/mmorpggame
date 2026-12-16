@@ -1,6 +1,6 @@
 // Lumina Tales Online - browser client (desktop + mobile).
 import {
-  TW, TH, iso, RACE_LOOK, JOB_LOOK, ellipse, drawChar, drawMob, drawKin, drawShiny, drawTree, drawRock, drawWall, drawLamp,
+  TW, TH, iso, RACE_LOOK, JOB_LOOK, ellipse, drawChar, drawBuffFront, drawMob, drawKin, drawShiny, drawTree, drawRock, drawWall, drawLamp,
   drawPortal, drawCrystal, onArtReady, paintedMap, drawHouse, houseBox, drawFountain, drawSign, artImage, drawNode, drawPillar, drawFurn, drawCrop, drawStall, prerenderGround, prerenderMini,
   attackPose, ATK_RELEASE, setMobVariants, setView, viewRot, setRareKins, unIso, depthOf, screenVec, worldDir, viewMatrix,
 } from './art.js';
@@ -483,7 +483,7 @@ function onSnap(s) {
   // lowest observed (arrival - server time), allowed to creep up slowly so clock drift can't freeze motion
   const est = nowL - ts;
   clockOff = clockOff === null || est < clockOff ? est : clockOff + Math.min(2, (est - clockOff) * 0.02);
-  syncEnt(players, s.p, ['x', 'y', 'd', 'hp', 'mh', 'mv', 'dead', 'l', 'n', 'r', 'j', 'w', 'a', 'b', 'tr', 'g', 'cs', 'dl', 'ln', 'pt', 'ga', 'wl', 'wp', 'al', 'lk', 'du', 'rb'], ts);
+  syncEnt(players, s.p, ['x', 'y', 'd', 'hp', 'mh', 'mv', 'dead', 'l', 'n', 'r', 'j', 'w', 'a', 'b', 'bf', 'tr', 'g', 'cs', 'dl', 'ln', 'pt', 'ga', 'wl', 'wp', 'al', 'lk', 'du', 'rb'], ts);
   syncEnt(mobs, s.m, ['x', 'y', 'd', 'hp', 'mh', 'k', 'sl', 'sh', 'ow', 'l'], ts);
   for (const f of s.fx) onFx(f);
   me = s.me;
@@ -696,8 +696,7 @@ function updateHud() {
   const short = (n) => n >= 1e9 ? +(n / 1e9).toFixed(2) + 'B' : n >= 1e6 ? +(n / 1e6).toFixed(2) + 'M' : n >= 1e5 ? Math.floor(n / 1e3) + 'K' : String(n);
   $('sGold').textContent = `💰 ${short(me.gold)}`; $('sGold').title = `${me.gold.toLocaleString()} gold`;
   $('sDia').textContent = `💎 ${short(me.dia || 0)}`; $('sDia').title = `${(me.dia || 0).toLocaleString()} เพชร · diamonds`;
-  const sst = $('sStats'), full = `⚡ ${(me.cp || 0).toLocaleString()} · ATK ${me.atk} · DEF ${me.def}`;
-  if (sst.title !== full) { sst.title = full; sst.textContent = ''; sst.append(`⚡ ${(me.cp || 0).toLocaleString()}`); const ad = document.createElement('span'); ad.className = 'ad'; ad.textContent = ` · ATK ${me.atk} · DEF ${me.def}`; sst.append(ad); }
+  showPower(me);
   $('sPts').classList.toggle('hidden', !me.sfree);
   if (me.sfree) $("sPts").textContent = `💪${me.sfree}`;
   $('sSp').classList.toggle('hidden', !me.spf || me.lvl < 3);
@@ -1204,9 +1203,16 @@ function render(dt, t, now) {
         const goal = now - p.idle0 > 5000 ? 1 : 0, sdt = Math.min(0.1, (now - (p.sitT || now)) / 1000);
         p.sitT = now; p.sitA = (p.sitA || 0) + (goal - (p.sitA || 0)) * Math.min(1, sdt * (goal ? 3 : 14));
       }
+      { // a new kind of buff just started: play the burst
+        const bf = p.bf || 0, nb = bf & ~(p.bfPrev || 0);
+        if (nb && p.bfPrev != null) { p.burstT = now; p.burstBits = nb; }
+        p.bfPrev = bf;
+      }
+      const burst = p.burstT && now - p.burstT < 700 ? (now - p.burstT) / 700 : null;
       if (p.dl) drawMob(ctx, s.x, s.y, p.dl, t + p.seed, pd, 0, p.dl === 'warden' ? 1.2 : 1);
       else drawChar(ctx, s.x, s.y, { race: p.r, job: p.j, dir: p.atk && now - p.atk.t0 < p.atk.dur ? p.atk.dir : pd, face: p.atk && now - p.atk.t0 < p.atk.dur ? Math.max(-0.5, Math.min(0.5, faceV(p))) : faceV(p), walk: { ph: p.walkPh || 0, amt: p.dead ? 0 : p.walkAmt || 0 }, hurt: (p.hurtT || 0) / 0.25, fall: p.fallT0 ? Math.min(1, (now - p.fallT0) / 420) : 1, dead: p.dead, swing: swing || (p.ga ? Math.sin(t * 10) * 0.8 : 0),
-        atk: p.atk && now - p.atk.t0 < p.atk.dur ? { p: (now - p.atk.t0) / p.atk.dur, c: p.atk.c, n: p.atk.n } : null, seed: p.seed, weapon: p.w, armor: p.a, aura: p.b, tier: p.tr, cos: p.cs, wl: p.wl, wp: p.wp, al: p.al, look: p.lk, sit: p.sitA > 0.02 ? p.sitA : 0 }, t);
+        atk: p.atk && now - p.atk.t0 < p.atk.dur ? { p: (now - p.atk.t0) / p.atk.dur, c: p.atk.c, n: p.atk.n } : null, seed: p.seed, weapon: p.w, armor: p.a, aura: p.b, bf: p.bf, burst, burstBits: p.burstBits, tier: p.tr, cos: p.cs, wl: p.wl, wp: p.wp, al: p.al, look: p.lk, sit: p.sitA > 0.02 ? p.sitA : 0 }, t);
+      if (!p.dl && !p.dead) drawBuffFront(ctx, s.x, s.y, p.bf || 0, t, p.seed || 0);
       const mineP = players.get(myId);
       const ally = mineP && p.pt && p.pt === mineP.pt && p.id !== myId;
       label(ctx, s.x, s.y - 74, `${p.rb ? '🌟' + p.rb + ' ' : ''}${p.n}  Lv${p.l}`, p.id === myId ? '#9fe0ff' : ally ? '#8aff9a' : '#ffffff');
@@ -1427,7 +1433,7 @@ if (location.search.includes('debug')) {
     sit: () => { const p = players.get(myId); return p ? +(p.sitA || 0).toFixed(2) : null; },
     walkTo,
     toScreen(x, y) { const s = iso(x, y); return { x: (s.x - camera.x) * zoom + W / 2, y: (s.y - camera.y) * zoom + H / 2 }; },
-    players: () => [...players.values()].map((p) => ({ id: p.id, n: p.n, x: p.x, y: p.y, wl: p.wl, wp: p.wp, al: p.al, lk: p.lk, du: p.du })),
+    players: () => [...players.values()].map((p) => ({ id: p.id, bf: p.bf, n: p.n, x: p.x, y: p.y, wl: p.wl, wp: p.wp, al: p.al, lk: p.lk, du: p.du })),
     state: () => ({ map: map && map.id, isle: map && map.isle, me, pos: players.get(myId) && { x: players.get(myId).x, y: players.get(myId).y }, npcs: map && map.npcs, mobs: [...mobs.values()].map((m) => ({ id: m.id, k: m.k, x: m.x, y: m.y })), vendors, inv: invCache }),
   };
 }
@@ -1466,9 +1472,48 @@ function layoutHud() {
   }
 }
 let faceKey = '';
+// Combat Power in the top-left: the live number (buffs, Kin aura, Kin out) counts toward its new value,
+// flashes green or red when it moves, and shows how far buffs push it above the steady number
+const cpView = { shown: null, from: 0, to: 0, t0: 0, raf: 0 };
+function showPower(me) {
+  const live = me.cpl ?? me.cp ?? 0, base = me.cp ?? live, sst = $('sStats');
+  const full = `⚡ พลังรบ ${live.toLocaleString()} (ปกติ ${base.toLocaleString()}) · ATK ${me.atk} · DEF ${me.def}`;
+  if (!sst.firstChild) { sst.innerHTML = '<b class="cpn"></b><i class="cpd"></i><span class="ad"></span>'; }
+  sst.title = full;
+  sst.querySelector('.ad').textContent = ` · ATK ${me.atk} · DEF ${me.def}`;
+  const d = live - base, dd = sst.querySelector('.cpd');
+  dd.textContent = d ? `${d > 0 ? '▲' : '▼'}${Math.abs(d).toLocaleString()}` : ''; dd.className = 'cpd ' + (d > 0 ? 'up' : d < 0 ? 'down' : '');
+  if (cpView.to === live && cpView.shown != null) return;
+  const line = $('sLine');
+  if (cpView.shown != null && live !== cpView.to) { line.classList.remove('cpUp', 'cpDown'); void line.offsetWidth; line.classList.add(live > cpView.to ? 'cpUp' : 'cpDown'); }
+  cpView.from = cpView.shown ?? live; cpView.to = live; cpView.t0 = performance.now();
+  cancelAnimationFrame(cpView.raf);
+  const step = () => {
+    const k = Math.min(1, (performance.now() - cpView.t0) / 600), e = 1 - (1 - k) ** 3;
+    cpView.shown = Math.round(cpView.from + (cpView.to - cpView.from) * e);
+    sst.querySelector('.cpn').textContent = `⚡ ${cpView.shown.toLocaleString()}`;
+    if (k < 1) cpView.raf = requestAnimationFrame(step);
+  };
+  step();
+}
+let kinFaceKey = null;
 function drawFace() {
   const mine = players.get(myId), cv = $('sFace');
   if (!mine || !cv) return;
+  const kin = me && me.kin, kc = $('sKin');
+  if (kc) {
+    const kk = kin ? [kin.type, kin.evo, kin.sh, kin.out ? 1 : 0, kin.sup ? 1 : 0].join('|') : '';
+    if (kk !== kinFaceKey) {
+      kinFaceKey = kk; kc.classList.toggle('hidden', !kin); kc.classList.toggle('away', !!kin && !kin.out); kc.classList.toggle('sup', !!kin && !!kin.sup);
+      if (kin) {
+        const k = kc.getContext('2d'); k.clearRect(0, 0, 64, 64);
+        k.save(); k.translate(32, 50); k.scale(1.35, 1.35);
+        try { drawKin(k, 0, 0, kin.type, 1.2, 1, !!kin.evo, !!kin.sh); } catch {}
+        k.restore();
+        kc.title = `Kin · ${kin.type} Lv ${kin.lvl}${kin.out ? '' : ' (อยู่ในกล่อง · resting)'}`;
+      }
+    }
+  }
   const key = [mine.r, mine.j, JSON.stringify(mine.lk || 0), mine.al, mine.cs, mine.a, mine.tr].join('|');
   if (key === faceKey) return;
   faceKey = key;

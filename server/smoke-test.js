@@ -96,7 +96,7 @@ fs.writeFileSync(path.join(DATA_DIR, 'players.json'), JSON.stringify({
   raw.close();
 }
 const srv = spawn(process.execPath, ['--disable-warning=ExperimentalWarning', 'server/server.js'], {
-  env: { ...process.env, PORT, DATA_DIR, GM_NAMES: 'tutor,gmo,smithy,duela,kira,betty,relica,gemma,autor,wanda,skilla,refa,refb', MOD_NAMES: 'modsy', GOOGLE_CLIENT_ID: '123-test.apps.googleusercontent.com', GOOGLE_TEST_TOKENS: '1', RELIC_RATE: '1000', EXP_RATE: '1' }, stdio: ['ignore', 'pipe', 'inherit'],
+  env: { ...process.env, PORT, DATA_DIR, GM_NAMES: 'tutor,gmo,smithy,duela,kira,betty,relica,gemma,autor,wanda,skilla,refa,refb,magi,fighta', MOD_NAMES: 'modsy', GOOGLE_CLIENT_ID: '123-test.apps.googleusercontent.com', GOOGLE_TEST_TOKENS: '1', RELIC_RATE: '1000', EXP_RATE: '1' }, stdio: ['ignore', 'pipe', 'inherit'],
 });
 
 // ------------------------------------------------------------------ bot helpers
@@ -1684,6 +1684,26 @@ try {
     check(dia0 >= 100 && tu.snap.me.dia === dia1 + 30, 'lesson 4 refunds 30 diamonds');
     check(tu.last.quests.done >= 4 && !quest(tu, 't_4'), 'tutorial chain finished');
     tu.ws.close();
+  }
+
+  section('magic jobs: INT and DEX power spells');
+  {
+    const mg = await bot('Magi', 'mage', 'magipass');
+    await gm(mg, '/level 30');
+    await wait(() => mg.snap.me.lvl === 30, 3000);
+    const a0 = mg.snap.me.atk;
+    mg.send({ t: 'stat', k: 'int', n: 20 });
+    check(await wait(() => mg.snap.me.atk >= Math.round(a0 * 1.18), 3000), `a mage's INT raises attack (${a0} -> ${mg.snap.me.atk})`);
+    const a1 = mg.snap.me.atk;
+    mg.send({ t: 'stat', k: 'dex', n: 5 });
+    check(await wait(() => mg.snap.me.atk > a1, 3000), `a mage's DEX adds spell power too (${a1} -> ${mg.snap.me.atk})`);
+    const sw = await bot('Fighta', 'swordsman', 'fightapass');
+    await gm(sw, '/level 30');
+    await wait(() => sw.snap.me.lvl === 30, 3000);
+    const f0 = sw.snap.me.atk;
+    sw.send({ t: 'stat', k: 'int', n: 20 }); await sleep(600);
+    check(sw.snap.me.atk === f0, 'a swordsman still gets no attack from INT');
+    mg.ws.close(); sw.ws.close();
   }
 
   section('Lv 100–200 zones and Super Kin');
