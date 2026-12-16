@@ -26,20 +26,18 @@
   nav { margin-left: auto; display: flex; gap: 18px; align-items: center; }
   nav a { color: var(--dim); text-decoration: none; font-size: 15px; }
   nav a:hover { color: var(--ink); }
-  /* the call to action: a chunky game button — flat colour, dark outline, hard shadow; it sinks when pressed */
-  .btn { position: relative; display: inline-flex; align-items: center; gap: 10px; background: #ffc83d; color: #2a1a05; font-weight: 800; text-decoration: none; letter-spacing: .01em;
-    border: 3px solid #2a1a05; border-radius: 14px; padding: 13px 30px 14px; font-size: 20px; line-height: 1.2; box-shadow: 0 6px 0 #2a1a05, inset 0 2px 0 rgba(255,255,255,.55), inset 0 -3px 0 rgba(160,90,0,.28); transition: transform .08s, box-shadow .08s, background .15s; -webkit-tap-highlight-color: transparent; }
-  .btn .go { display: grid; place-items: center; width: 30px; height: 30px; border-radius: 50%; background: #2a1a05; color: #ffc83d; font-size: 13px; padding-left: 2px; flex: none; }
-  .btn small { display: block; font-size: 12px; font-weight: 600; opacity: .75; margin-top: 1px; }
-  .btn:hover { background: #ffd65e; transform: translateY(-2px); box-shadow: 0 8px 0 #2a1a05, inset 0 2px 0 rgba(255,255,255,.55), inset 0 -3px 0 rgba(160,90,0,.28); }
-  .btn:active { transform: translateY(5px); box-shadow: 0 1px 0 #2a1a05; }
-  .btn.big { animation: nudge 2.6s ease-in-out infinite; text-align: left; }
+  /* the call to action: a gold fantasy plaque — double border, serif capitals; it sinks when pressed */
+  .btn { display: inline-flex; align-items: center; justify-content: center; background: linear-gradient(180deg, #f6d27a, #d99a2b); color: #4a2406; font-family: Georgia, "Times New Roman", serif; font-weight: 800; text-decoration: none; letter-spacing: .12em; text-shadow: 0 1px 0 rgba(255, 255, 255, .5);
+    border: 2px solid #5b3410; border-radius: 8px; padding: 11px 54px; font-size: 28px; line-height: 1.2; margin: 5px 5px 14px; box-shadow: 0 0 0 3px #f3dfa0, 0 0 0 5px #5b3410, 0 9px 0 #3a1f08, 0 16px 20px rgba(0, 0, 0, .4); transition: transform .08s, box-shadow .08s, filter .15s; -webkit-tap-highlight-color: transparent; }
+  .btn:hover { filter: brightness(1.07); transform: translateY(-2px); box-shadow: 0 0 0 3px #f3dfa0, 0 0 0 5px #5b3410, 0 11px 0 #3a1f08, 0 18px 22px rgba(0, 0, 0, .4); }
+  .btn:active { transform: translateY(7px); box-shadow: 0 0 0 3px #f3dfa0, 0 0 0 5px #5b3410, 0 2px 0 #3a1f08, 0 5px 8px rgba(0, 0, 0, .4); }
+  .btn.big { animation: nudge 2.6s ease-in-out infinite; }
   .btn.big:hover, .btn.big:active { animation: none; }
   @keyframes nudge { 0%, 78%, 100% { transform: translateY(0) rotate(0); } 84% { transform: translateY(-4px) rotate(-1.5deg); } 90% { transform: translateY(0) rotate(1.5deg); } 95% { transform: translateY(-2px) rotate(0); } }
   @media (prefers-reduced-motion: reduce) { .btn.big { animation: none; } }
-  .btn.small { padding: 6px 14px 7px; font-size: 15px; border-width: 2px; border-radius: 10px; box-shadow: 0 3px 0 #2a1a05; }
-  .btn.small:hover { transform: translateY(-1px); box-shadow: 0 4px 0 #2a1a05; }
-  .btn.small:active { transform: translateY(3px); box-shadow: 0 0 0 #2a1a05; }
+  .btn.small { padding: 5px 18px; font-size: 16px; border-width: 1px; border-radius: 6px; margin: 3px 3px 7px; box-shadow: 0 0 0 2px #f3dfa0, 0 0 0 3px #5b3410, 0 5px 0 #3a1f08; }
+  .btn.small:hover { transform: translateY(-1px); box-shadow: 0 0 0 2px #f3dfa0, 0 0 0 3px #5b3410, 0 6px 0 #3a1f08; }
+  .btn.small:active { transform: translateY(4px); box-shadow: 0 0 0 2px #f3dfa0, 0 0 0 3px #5b3410, 0 1px 0 #3a1f08; }
   .hero { position: relative; text-align: center; padding: 0 0 40px; background: var(--bg); }
   .hero .art { position: relative; min-height: min(78vh, 640px); display: grid; align-items: end; background: #2b2140 url(art-hero.jpg) center 35% / cover no-repeat; }
   .hero .art::after { content: ""; position: absolute; inset: 0; background: linear-gradient(180deg, rgba(28,22,40,.15) 0%, rgba(28,22,40,0) 30%, rgba(28,22,40,.72) 68%, var(--bg) 100%); }
@@ -110,7 +108,7 @@
       <a class="hide" href="#features">ระบบเกม</a>
       <a class="hide" href="#jobs">อาชีพ</a>
       <a class="hide" href="#start">วิธีเริ่มเล่น</a>
-      <a class="btn small" href="/play">เล่นเลย</a>
+      <a class="btn small" href="/play">PLAY</a>
     </nav>
   </div>
 </header>
@@ -121,7 +119,7 @@
       <span class="tag">OPEN BETA · EXP ×2</span>
       <h1>Lumina Tales <span>Online</span></h1>
       <p class="lead">MMORPG แนวอบอุ่น เล่นฟรีบนเบราว์เซอร์ทั้งคอมและมือถือ ไม่ต้องติดตั้ง ออกผจญภัย จับมอนสเตอร์เป็นคู่หู แล้วชวนเพื่อนมาล่าบอสด้วยกัน</p>
-      <a class="btn big" href="/play"><span class="go">▶</span><span>เข้าเกมเลย<small>ฟรี · ไม่ต้องดาวน์โหลด</small></span></a>
+      <a class="btn big" href="/play">PLAY</a>
       <div class="sub"><span class="online" id="online" hidden><i class="dot"></i><span id="onlineN"></span></span></div>
     </div>
   </div>
@@ -221,7 +219,7 @@
       <li><b>เลือกเผ่าและอาชีพ แล้วกด Enter World</b><span>การ์ดแนะนำในเกมจะพาเล่นทีละขั้น</span></li>
       <li><b>บนมือถือ: เพิ่มลงหน้าจอโฮม</b><span>เปิดเต็มจอได้เหมือนแอป</span></li>
     </ol>
-    <p class="cta" style="margin-top:26px"><a class="btn big" href="/play"><span class="go">▶</span><span>เข้าเกมเลย<small>ฟรี · ไม่ต้องดาวน์โหลด</small></span></a></p>
+    <p class="cta" style="margin-top:26px"><a class="btn big" href="/play">PLAY</a></p>
   </div>
 </section>
 
