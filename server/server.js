@@ -9,7 +9,7 @@ import { monitorEventLoopDelay } from 'node:perf_hooks';
 import { WebSocketServer } from 'ws';
 import {
   TICK_MS, INV_SLOTS, STACK_MAX, PARTY_MAX, GUILD_COST, RACES, JOBS, jobName, jobNames, skillsOf, TIER_MULT, ITEMS, SHOPS, STARTER_WEAPON, RUNE_KINDS, RUNE_MAX, RUNE_FUSE, RUNE_SLOT_LVL, runeFuseCost, runeBonus, relicFx, BANK_SLOTS, REBIRTH, rebirthLvl, SOUL_PERKS, SOUL_RESET_COST, CATCHUP, SEAL_SHOP,
-  ELEMENTS, elMult, SETS, setBonus, BAG_STEP, BAG_COSTS, KIN_BOX, DEX_GROUPS, RARE_KINS, starMult, STAR_MAX, GACHA, DIAMONDS, SHINY_RATE, MISSIONS, MISSION_BONUS, WORLD_BOSS,
+  ELEMENTS, elMult, SETS, setBonus, GRADES, GRADE_INFO, BAG_STEP, BAG_COSTS, KIN_BOX, DEX_GROUPS, RARE_KINS, starMult, STAR_MAX, GACHA, DIAMONDS, SHINY_RATE, MISSIONS, MISSION_BONUS, WORLD_BOSS,
   RECIPES, LIFE, lifeExpToNext, NODES, FISHING, MOBS, DOLLS, DOLL_TIME, KINS, KIN_EVOLVE, KIN_AI_DEFAULT,
   expToNext, kinExpToNext, MOB_VARIANTS, dungeonStats, EVENTS, DAILY, ITEM_ALIASES, WEAPON_IDS, WEAPON_LOOK, ARMOR_LOOK,
   SKILL_MAX, SKILL_RESET_COST, PASSIVES, PASSIVE_MAX, skillAt, skillPoints, passivesOf, SUPER_KIN, REFERRAL,
@@ -141,7 +141,7 @@ function stats(p, steady = false) { // steady: leave out what comes and goes (bu
   const d = (!steady && dollOf(p)) || {};
   const link = !steady && p.linkedBy ? 1.15 : 1;
   const bm = steady ? () => 1 : (k) => buffMult(p, k), au = kinAura(p, steady);
-  const sb = setBonus(p.eq) || { hp: 1, def: 1, atk: 1 };
+  const sb = setBonus(p.eq) || { hp: 1, def: 1, atk: 1, fx: {} }, sf = sb.fx || {};
   const st = p.stp || {}, rb = runeBonus(p.runes), rf = relicFx(p.eq), rm = 1 + REBIRTH.bonus * (p.rb || 0);
   const str = st.str || 0, agi = st.agi || 0, vit = st.vit || 0, int = st.int || 0, dex = st.dex || 0;
   const pv = passiveFx(p);
@@ -150,15 +150,15 @@ function stats(p, steady = false) { // steady: leave out what comes and goes (bu
   const atkStat = mag ? 1 + 0.01 * int + 0.004 * dex + 0.004 * str : 1 + 0.01 * str;
   return {
     maxHp: Math.round(((j.hp + j.grow.hp * l) * r.hp * tm + e.hp) * (d.hp || 1) * (1 + 0.015 * vit) * sb.hp * (1 + rb.hp) * (1 + (au.hp || 0)) * (1 + (pv.hp || 0)) * rm),
-    maxMp: Math.round(((j.mp + j.grow.mp * l) * r.mp * tm + e.mp) * (1 + 0.02 * int) * (1 + rb.mp) * (1 + (rf.mp || 0)) * (1 + (au.mp || 0)) * (1 + (pv.mp || 0)) * rm),
+    maxMp: Math.round(((j.mp + j.grow.mp * l) * r.mp * tm + e.mp) * (1 + 0.02 * int) * (1 + rb.mp) * (1 + (rf.mp || 0)) * (1 + (au.mp || 0)) * (1 + (pv.mp || 0)) * (1 + (sf.mp || 0)) * rm),
     atk: Math.round(((j.atk + j.grow.atk * l) * r.atk * tm + e.atk) * bm('atk') * (d.atk || 1) * link * atkStat * sb.atk * (1 + rb.atk) * (1 + (au.atk || 0)) * (1 + (pv.atk || 0) + (steady ? 0 : comboAtk(p, pv))) * rm),
     def: Math.round(((j.def + j.grow.def * l) * r.def * tm + e.def) * bm('def') * (d.def || 1) * link * (1 + 0.005 * vit) * sb.def * (1 + rb.def) * (1 + (au.def || 0)) * (1 + (pv.def || 0)) * rm),
     range: j.range,
-    aspd: j.aspd * r.aspd * bm('aspd') * (d.aspd || 1) / (1 + 0.015 * agi) / (1 + rb.aspd) / (1 + (pv.aspd || 0)),
-    speed: 3.6 * r.speed * bm('speed') * (d.speed || 1) * Math.min(1.2, 1 + 0.002 * agi) * (1 + (pv.speed || 0)),
-    crit: Math.min(0.6, 0.08 + 0.004 * dex + rb.crit + (rf.crit || 0) + (au.crit || 0) + (pv.crit || 0)),
+    aspd: j.aspd * r.aspd * bm('aspd') * (d.aspd || 1) / (1 + 0.015 * agi) / (1 + rb.aspd) / (1 + (pv.aspd || 0)) / (1 + (sf.aspd || 0)),
+    speed: 3.6 * r.speed * bm('speed') * (d.speed || 1) * Math.min(1.2, 1 + 0.002 * agi) * (1 + (pv.speed || 0)) * (1 + (sf.speed || 0)),
+    crit: Math.min(0.6, 0.08 + 0.004 * dex + rb.crit + (rf.crit || 0) + (au.crit || 0) + (pv.crit || 0) + (sf.crit || 0)),
     critM: (rf.critM || 1.6) + SOUL_PERKS.crit.per * (p.soul?.crit || 0),
-    power: 1 + (mag ? 0.015 * int + 0.003 * dex : 0.01 * int) + (rf.power || 0) + (pv.power || 0), // skills and heals
+    power: 1 + (mag ? 0.015 * int + 0.003 * dex : 0.01 * int) + (rf.power || 0) + (pv.power || 0) + (sf.power || 0), // skills and heals
   };
 }
 // what an Astral Kin at your side adds all the time (stronger with every star)
@@ -843,17 +843,21 @@ function killMob(p, m) {
   fx(m.map, { k: 'die', id: m.id });
   const rich = m.sh ? 3 : 1; // star-touched monsters give triple
   const rb = runeBonus(p.runes);
-  const pvk = passiveFx(p), sa = superArt(p) || {};
-  const gold = Math.round(randi(...def.gold) * rich * rate('gold') * (1 + rb.gold + (pvk.gold || 0) + (sa.gold || 0) + (relicFx(p.eq).gold || 0) + (kinAura(p).gold || 0) + SOUL_PERKS.gold.per * (p.soul?.gold || 0)));
+  const pvk = passiveFx(p), sa = superArt(p) || {}, sfx = setBonus(p.eq)?.fx || {};
+  const gold = Math.round(randi(...def.gold) * rich * rate('gold') * (1 + rb.gold + (pvk.gold || 0) + (sa.gold || 0) + (sfx.gold || 0) + (relicFx(p.eq).gold || 0) + (kinAura(p).gold || 0) + SOUL_PERKS.gold.per * (p.soul?.gold || 0)));
   addGold(p, gold, 'mob');
   const loot = [`+${gold} gold`];
   let soldN = 0, soldGold = 0;
   for (let [id, chance] of def.drops) {
-    if (Math.random() >= chance * rate('drop') * (1 + (pvk.drop || 0) + (sa.drop || 0))) continue;
     if (id.startsWith('@w:')) id = WEAPON_IDS[JOBS[p.job].weapon]?.[id.slice(3)]; // weapon for the killer's job
     if (!ITEMS[id]) continue;
+    const gr = ITEMS[id].grade; // rarer grades drop less often
+    if (Math.random() >= chance * (gr ? GRADE_INFO[gr].drop : 1) * rate('drop') * (1 + (pvk.drop || 0) + (sa.drop || 0) + (sfx.drop || 0))) continue;
     if (autoSellable(p, id)) { soldN++; soldGold += ITEMS[id].sell; continue; }
-    if (addItem(p, id, 1, 0, 'mob')) loot.push(`${ITEMS[id].icon} ${ITEMS[id].name}`);
+    if (addItem(p, id, 1, 0, 'mob')) {
+      loot.push(`${ITEMS[id].icon} ${gr ? `[${gr}] ` : ''}${ITEMS[id].name}`);
+      if (gr && GRADES.indexOf(gr) >= GRADES.indexOf('S')) broadcast({ t: 'chat', sys: true, text: `🌈 ${p.name} ได้ของระดับ [${gr}] ${ITEMS[id].icon} ${ITEMS[id].name} จาก ${def.name}!` });
+    }
     else sysMsg(p, `กระเป๋าเต็ม! ${ITEMS[id].name} หล่นหายไป`);
   }
   // upgrade stones: ~6% from normal monsters (more from stronger ones), 2–4 guaranteed from bosses
@@ -876,11 +880,12 @@ function killMob(p, m) {
   const share = Math.ceil((def.exp * rich * rate('exp') * (1 + 0.1 * (near.length - 1))) / near.length);
   sysMsg(p, `ล้ม ${m.sh ? '🌟 Star-touched ' : ''}${def.name}: +${share} EXP, ${loot.join(', ')}`);
   if (def.boss) broadcast({ t: 'chat', sys: true, text: `🏆 ${p.name} ล้มบอส ${def.name} ได้แล้ว!` });
+  if (def.boss) fx(m.map, { k: 'cheer', x: Math.round(m.x * 10) / 10, y: Math.round(m.y * 10) / 10, id: p.id }); // everyone on the map jumps for joy
   if (def.trial) p.trialMob = null;
   if (def.world) worldBossFell(m, near);
   for (const o of near) {
     const buddy = near.some((x) => x !== o && (x.key === o.refBy || x.refBy === o.key)) ? REFERRAL.buddyExp : 0;
-    gainExp(o, share * (1 + buddy + runeBonus(o.runes).exp + (passiveFx(o).exp || 0) + (relicFx(o.eq).exp || 0) + (kinAura(o).exp || 0) + SOUL_PERKS.exp.per * (o.soul?.exp || 0)) * catchUp(o));
+    gainExp(o, share * (1 + buddy + (setBonus(o.eq)?.fx?.exp || 0) + runeBonus(o.runes).exp + (passiveFx(o).exp || 0) + (relicFx(o.eq).exp || 0) + (kinAura(o).exp || 0) + SOUL_PERKS.exp.per * (o.soul?.exp || 0)) * catchUp(o));
     if (!def.trial && !def.world && !def.dungeon && def.lvl >= o.lvl - DIAMONDS.gap) {
       if (def.boss) addDia(o, DIAMONDS.boss(def.lvl), def.name);
       else if (def.lvl >= DIAMONDS.mobMinLvl && Math.random() < DIAMONDS.mobChance) addDia(o, 1, def.name);
@@ -1213,7 +1218,7 @@ function bossInfo(p) {
     const drops = [];
     for (let [id, c] of d.drops || []) {
       if (id.startsWith('@w:')) id = WEAPON_IDS[JOBS[p.job].weapon]?.[id.slice(3)];
-      if (ITEMS[id]) drops.push({ id, c: pct(c * rate('drop')) });
+      if (ITEMS[id]) drops.push({ id, c: pct(c * (ITEMS[id].grade ? GRADE_INFO[ITEMS[id].grade].drop : 1) * rate('drop')) });
     }
     return { type, name: d.name, lvl: d.lvl, el: d.el, world: d.world ? 1 : 0, map: maps[where]?.name || (where === 'ruins' ? 'Sunken Ruins (ดันเจี้ยน)' : ''), respawn: d.world ? WORLD_BOSS.every : d.respawn || 0,
       drops, relic: d.relic ? { id: d.relic[0], c: pct(d.relic[1] * RELIC_RATE) } : null, stones: '2–4', rune: d.lvl >= 15 ? 2 : 1 };
@@ -1223,7 +1228,7 @@ function bossInfo(p) {
 // spare gear = not enhanced, and either for another job or no better than what is worn in that slot
 // would this fresh drop be thrown away anyway? (the player's own auto-sell switches decide)
 function isSpareGear(p, it) {
-  if (!it || it.type !== 'equip' || it.slot === 'cos' || !it.sell) return false;
+  if (!it || it.type !== 'equip' || it.slot === 'cos' || !it.sell || it.mythic) return false; // mythic set pieces are never junk
   const cur = ITEMS[p.eq[it.slot]];
   return !!((it.wtype && it.wtype !== JOBS[p.job].weapon) || (cur && (it.lvl || 0) <= (cur.lvl || 0) && (it.tier || 0) <= (cur.tier || 0)));
 }
@@ -3384,7 +3389,7 @@ function login(conn, msg, gsub = null) {
   const okPos = c.map && maps[c.map] && !maps[c.map].instance && !maps[c.map].isle && Number.isFinite(c.x) && !maps[c.map].blocked(c.x, c.y);
   send(p, {
     t: 'welcome', id: p.id, job: p.job, tier: p.tier, branch: p.branch, passives: passivesOf(p.job), skillMax: SKILL_MAX, passiveMax: PASSIVE_MAX, skillReset: SKILL_RESET_COST, jobNames: jobNames(p.job, p.branch), skills: pSkills(p), items: ITEMS, kins: KINS,
-    rebirth: REBIRTH, soulPerks: SOUL_PERKS, soulReset: SOUL_RESET_COST, expRate: BASE_EXP, elements: ELEMENTS, sets: SETS, bagCosts: BAG_COSTS, bagStep: BAG_STEP, dexGroups: DEX_GROUPS, wb: wbInfo(),
+    rebirth: REBIRTH, soulPerks: SOUL_PERKS, soulReset: SOUL_RESET_COST, expRate: BASE_EXP, elements: ELEMENTS, sets: SETS, grades: GRADE_INFO, bagCosts: BAG_COSTS, bagStep: BAG_STEP, dexGroups: DEX_GROUPS, wb: wbInfo(),
     recipes: RECIPES, life: LIFE, events: activeEvents(), gm: isGm(p), kinEvolve: KIN_EVOLVE, superKin: SUPER_KIN, gacha: GACHA, starMax: STAR_MAX,
     runes: { kinds: RUNE_KINDS, slots: RUNE_SLOT_LVL, fuse: RUNE_FUSE, max: RUNE_MAX, costs: Array.from({ length: RUNE_MAX }, (_, i) => runeFuseCost(i)) },
     mobs: Object.fromEntries(Object.entries(MOBS).map(([k, v]) => [k, { name: v.name, lvl: v.lvl, boss: !!v.boss, scale: v.scale || 1, flying: !!v.flying, el: v.el || null, tame: !!KINS[k], ...(MOB_VARIANTS[k] || {}) }])),

@@ -69,7 +69,7 @@ check(Object.values(QUESTS).every((q) => !q.prev || QUESTS[q.prev]), 'all quest 
 check(Object.values(MOBS).every((m) => ELEMENTS[m.el]), 'every monster has an element');
 check(Object.entries(MOBS).every(([id, m]) => m.trial || m.world || m.dungeon || id === 'lantern_wisp' || (KINS[id] && KINS[id].el === m.el)), 'every wild monster can become a Kin');
 check(Object.values(DEX_GROUPS).every((g) => g.types.every((t) => KINS[t]) && g.items.every(([id]) => ITEMS[id])), 'Kin Dex groups are valid');
-check(Object.values(SETS).every((st) => st.ids.length === 6 && st.ids.every((id) => ITEMS[id].set)), 'gear sets are valid');
+check(Object.values(SETS).every((st) => st.ids.length === (st.pieces || 6) && st.ids.every((id) => ITEMS[id].set)), 'gear sets are valid');
 check(Object.values(MISSIONS).every((m) => m.n > 0 && m.items.every(([id]) => ITEMS[id])), 'daily missions are valid');
 check(Object.keys(JOBS).every((j) => skillsOf(j, 'b').length === 6 && new Set([...skillsOf(j, 'a'), ...skillsOf(j, 'b')].map((x) => x.id)).size === 9 && jobName(j, 2, 'b') !== jobName(j, 2, 'a')), 'every job has two paths with their own skills');
 check(elMult('water', 'fire') === 1.5 && elMult('fire', 'water') === 0.75 && elMult('light', 'dark') === 1.5 && elMult('dark', 'light') === 1.5 && elMult(null, 'fire') === 1 && elMult('water', 'water') === 1, 'element chart');
@@ -114,6 +114,7 @@ function bot(name, job, pass = 'secret1', race = 'sylvan') {
       if (m.t === 'inv') { b.inv = m.inv; b.eq = m.eq; b.eqp = m.eqp; b.invMsg = m; }
       if (m.t === 's') for (const f of m.fx) if (f.k === 'dmg' && f.e) (b.elFx ||= []).push(f);
       if (m.t === 's') for (const f of m.fx) if (f.k === 'dmg' && f.to === 'm') (b.hits ||= []).push(f);
+      if (m.t === 's') for (const f of m.fx) if (f.k === 'cheer') b.cheer = f;
       if (m.t === 'duel') (b.duels ||= []).push(m);
       if (m.t === 'chat') b.chats.push(m);
       if (m.t === 'dialog') b.dialogs.push(m);
@@ -811,6 +812,7 @@ try {
   await gm(sm, '/spawn gelatus 1');
   await sleep(300);
   await killNearest(sm, 'gelatus', 40000);
+  check(await wait(() => sm.cheer && (du2.map.id !== sm.map.id || du2.cheer), 3000) && sm.cheer.id === sm.id, 'boss down: everyone on the map gets the cheer (jump for joy)');
   check(await wait(() => count(sm, 'upgrade_stone') >= st0 + 2, 3000), `boss drops 2–4 stones (${count(sm, 'upgrade_stone') - st0})`);
   check(await wait(() => count(sm, 'relic_crown') >= 1, 3000) && sm.chats.some((c) => /เรลิกหายาก/.test(c.text)), 'the boss dropped its relic and the server announced it');
   sm.ws.close(); du2.ws.close();
@@ -834,12 +836,21 @@ try {
   check(await wait(() => bt.invMsg.cap === 50 && bt.invMsg.bagX === 1), 'bag expanded to 50 slots');
   const sAtk0 = bt.snap.me.atk;
   for (const id of ['iron_sword', 'leather_vest']) { bt.send({ t: 'equip', i: slot(bt, id) }); await sleep(300); }
-  check(await wait(() => bt.invMsg.set && bt.invMsg.set.n === 2 && bt.invMsg.set.hp === 1.08), 'two set pieces give the 2-piece bonus');
+  check(await wait(() => bt.invMsg.set && bt.invMsg.set.n === 2 && bt.invMsg.set.def === 1.1 && bt.invMsg.set.hp === 1), 'two Iron pieces give Iron’s own 2-piece bonus (DEF +10%)');
+  const sDef2 = bt.snap.me.def;
   const sAtk2 = bt.snap.me.atk;
   bt.send({ t: 'equip', i: slot(bt, 'tusk_amulet') });
-  check(await wait(() => bt.invMsg.set && bt.invMsg.set.n === 3 && bt.invMsg.set.atk === 1.1), 'three set pieces give the full bonus');
+  check(await wait(() => bt.invMsg.set && bt.invMsg.set.n === 3 && bt.invMsg.set.hp === 1.1 && Math.abs(bt.invMsg.set.def - 1.15) < 1e-9), 'three Iron pieces add HP +10% DEF +5%');
   await sleep(300);
-  check(bt.snap.me.atk >= Math.floor((sAtk2 + 4) * 1.1) - 1 && sAtk2 > sAtk0, `set bonus raises ATK (${sAtk0} → ${sAtk2} → ${bt.snap.me.atk})`);
+  check(bt.snap.me.def > sDef2 && sAtk2 > sAtk0, `set bonus raises DEF (${sDef2} → ${bt.snap.me.def})`);
+  { // every set gives something different, and the new mythic sets drop only from their boss
+    const D = await import('./data.js'), sigs = Object.keys(D.SETS).map((k) => JSON.stringify(D.SET_FX[k]?.two) + JSON.stringify(D.SET_FX[k]?.three));
+    check(new Set(sigs).size === sigs.length && Object.keys(D.SETS).every((k) => D.SET_FX[k]), `all ${sigs.length} sets have their own bonus`);
+    const my = Object.entries(D.ITEMS).filter(([, i]) => i.mythic);
+    check(my.length === 16 && my.every(([id, i]) => D.MOBS[i.mythic].drops.some(([d]) => d === id) && ['SSS', 'UR'].includes(i.grade)), '8 mythic sets (16 pieces) drop from their bosses, grade SSS/UR');
+    const sb = D.setBonus({ armor: 'tempest_aegis', acc: 'tempest_circlet' });
+    check(sb.n === 2 && sb.max === 2 && sb.fx.aspd > 0 && sb.fx.speed > 0, 'a 2-piece mythic set is complete with 2 pieces');
+  }
 
   section('open beta: capture, Kin box, Kin Dex, elements');
   await gm(bt, '/level 40'); // strong enough that meadow monsters cannot kill the tester mid-test
@@ -1076,6 +1087,11 @@ try {
     g4.send({ t: 'bossInfo' });
     check(await wait(() => g4.last.bosses, 3000) && g4.last.bosses.list.length === Object.values((await import('./data.js')).MOBS).filter((m) => m.boss && !m.dungeon && !m.trial).length && g4.last.bosses.list[0].type === 'gelatus' && g4.last.bosses.list[0].relic.id === 'relic_crown'
       && g4.last.bosses.list[0].relic.c === 1 && g4.last.bosses.list.every((b) => b.map && b.drops.length), 'boss drop list names every boss, its map, drops and relic chance');
+    { // rarity grades C B A S SSS UR
+      const W = g4.welcome, eq = Object.values(W.items).filter((i) => i.type === 'equip'), gs = new Set(eq.map((i) => i.grade));
+      check(eq.every((i) => ['C', 'B', 'A', 'S', 'SSS', 'UR'].includes(i.grade)) && ['C', 'B', 'A', 'S', 'SSS', 'UR'].every((g) => gs.has(g)) && W.grades.UR.drop < W.grades.C.drop, 'every piece of gear has a grade C→UR, rarer grades drop less');
+      check(W.items.cloth_tunic.grade === 'C' && Object.values(W.items).filter((i) => i.slot === 'relic').every((i) => i.grade === 'SSS' || i.grade === 'UR'), 'starter gear is grade C, relics are SSS or UR');
+    }
     g4.send({ t: 'bank', a: 'in', i: slot(g4, 'jelly_gel'), n: 'all' });
     check(await wait(() => g4.chats.some((c) => /Keeper Nori/.test(c.text)), 3000) && !g4.last.bank, 'storage needs Keeper Nori');
     await gm(g4, '/tp town 13.5 16.5');

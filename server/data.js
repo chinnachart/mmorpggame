@@ -265,13 +265,73 @@ export const SETS = {
   drake:   { name: 'Drake Set',   ids: [...wl('drake'), 'drake_armor', 'drake_eye'] },
 };
 for (const z of ZONES) SETS[z.gear.key] = { name: `${z.gear.prefix} Set`, ids: [...wl(z.gear.key), z.gear.armor[0], z.gear.acc[0]] };
+// Mythic sets: two boss-only pieces (armour + accessory), very rare, each with its own strong bonus.
+// [set, name, boss, armour id, armour name, accessory id, accessory name, based on (armour, acc), boost, grade, icons]
+const MYTHIC = [
+  ['moonfall', 'Moonfall Regalia', 'titan', 'moonfall_mantle', 'Moonfall Mantle', 'moonfall_tiara', 'Moonfall Tiara', ['tidal_mail', 'titan_band'], 1.25, 'SSS', ['🌙', '👑']],
+  ['ashguard', 'Tyrant Ashguard', 'pyre_tyrant', 'ashguard_mail', 'Ashguard Mail', 'ashguard_sigil', 'Ashguard Sigil', ['ember_plate', 'ember_band'], 1.2, 'SSS', ['🌋', '🔶']],
+  ['rime', "Monarch's Rime", 'frost_monarch', 'rime_regalia', 'Rime Regalia', 'rime_diadem', 'Rime Diadem', ['frost_plate', 'frost_band'], 1.2, 'SSS', ['❄️', '💠']],
+  ['thornqueen', 'Thornqueen', 'thorn_widow', 'thornqueen_gown', 'Thornqueen Gown', 'thornqueen_brooch', 'Thornqueen Brooch', ['gloom_plate', 'gloom_band'], 1.2, 'SSS', ['🌹', '🥀']],
+  ['tempest', 'Tempest Crown', 'stormlord', 'tempest_aegis', 'Tempest Aegis', 'tempest_circlet', 'Tempest Circlet', ['storm_plate', 'storm_band'], 1.2, 'UR', ['🌩️', '⚡']],
+  ['aeon', 'Aeon Vestments', 'aeon_drake', 'aeon_vestment', 'Aeon Vestment', 'aeon_hourglass', 'Aeon Hourglass', ['astral_plate', 'astral_band'], 1.2, 'UR', ['⏳', '⌛']],
+  ['sovereign', 'Null Sovereign', 'null_sovereign', 'sovereign_shroud', 'Sovereign Shroud', 'sovereign_eye', 'Sovereign Eye', ['void_plate', 'void_band'], 1.2, 'UR', ['🕳️', '👁️']],
+  ['timeless', 'Timeless King', 'chronos', 'timeless_robe', 'Timeless Robe', 'timeless_crown', 'Timeless Crown', ['eternity_plate', 'eternity_band'], 1.2, 'UR', ['🕰️', '👑']],
+];
+export const MYTHIC_DROP = 0.05; // base chance per piece from its boss (before the grade makes it rarer)
+for (const [sid, name, boss, aid, an, cid, cn, [ba, bc], k, grade, [ia, ic]] of MYTHIC) {
+  const A = ITEMS[ba], C = ITEMS[bc], up = (v) => (v ? Math.round(v * k) : undefined);
+  const strip = (o) => Object.fromEntries(Object.entries(o).filter(([, v]) => v !== undefined));
+  ITEMS[aid] = strip({ name: an, type: 'equip', slot: 'armor', tier: A.tier, lvl: A.lvl + 2, def: up(A.def), hp: up(A.hp), sell: Math.round(A.sell * 2), icon: ia, grade, mythic: boss, desc: `ชุดตำนาน · ดรอปจากบอสเท่านั้น (หายากมาก)` });
+  ITEMS[cid] = strip({ name: cn, type: 'equip', slot: 'acc', tier: C.tier, lvl: C.lvl + 2, atk: up(C.atk), def: up(C.def), hp: up(C.hp), mp: up(C.mp), sell: Math.round(C.sell * 2), icon: ic, grade, mythic: boss, desc: `ชุดตำนาน · ดรอปจากบอสเท่านั้น (หายากมาก)` });
+  ARMOR_LOOK[aid] = ARMOR_LOOK[ba] || 7;
+  SETS[sid] = { name, ids: [aid, cid], pieces: 2, mythic: boss };
+}
 for (const [sid, st] of Object.entries(SETS)) for (const id of st.ids) ITEMS[id].set = sid;
+// What each set gives. two: with 2 pieces · three: added at 3 pieces (mythic sets have 2 pieces and a bigger two).
+// keys: hp def atk mp power (+x%), crit (+x chance), aspd speed (x% faster), exp gold drop (+x%)
+export const SET_FX = {
+  iron:     { th: 'ทนทาน',        two: { def: 0.10 },               three: { hp: 0.10, def: 0.05 } },
+  crystal:  { th: 'พลังเวท',      two: { mp: 0.15 },                three: { power: 0.12 } },
+  silver:   { th: 'คมกริบ',       two: { crit: 0.04 },              three: { atk: 0.08 } },
+  tidal:    { th: 'กระแสน้ำ',     two: { hp: 0.12 },                three: { def: 0.08, mp: 0.08 } },
+  star:     { th: 'ดวงดาวนำโชค',  two: { exp: 0.08 },               three: { drop: 0.10, gold: 0.08 } },
+  drake:    { th: 'มังกร',        two: { atk: 0.10 },               three: { crit: 0.04, hp: 0.05 } },
+  ember:    { th: 'เปลวเพลิง',    two: { atk: 0.12 },               three: { aspd: 0.08 } },
+  frost:    { th: 'น้ำแข็ง',       two: { def: 0.14 },               three: { hp: 0.12 } },
+  gloom:    { th: 'เงามืด',       two: { crit: 0.06 },              three: { atk: 0.10 } },
+  storm:    { th: 'พายุ',         two: { aspd: 0.10 },              three: { speed: 0.06, atk: 0.05 } },
+  abyss:    { th: 'ห้วงลึก',      two: { hp: 0.15 },                three: { atk: 0.08 } },
+  astral:   { th: 'ดวงดาว',       two: { power: 0.15 },             three: { mp: 0.15, atk: 0.05 } },
+  void:     { th: 'ความว่างเปล่า', two: { atk: 0.12, crit: 0.03 },   three: { aspd: 0.06 } },
+  inferno:  { th: 'นรกเพลิง',     two: { atk: 0.15 },               three: { aspd: 0.08, crit: 0.02 } },
+  glacier:  { th: 'ธารน้ำแข็ง',   two: { def: 0.16 },               three: { hp: 0.15 } },
+  elder:    { th: 'ต้นไม้โบราณ',  two: { gold: 0.15, drop: 0.08 },  three: { exp: 0.10, hp: 0.08 } },
+  eternity: { th: 'นิรันดร์',      two: { atk: 0.10, def: 0.10 },    three: { hp: 0.10, crit: 0.05, power: 0.10 } },
+  moonfall:   { th: 'จันทราตก',     two: { hp: 0.12, mp: 0.15, speed: 0.06 } },
+  ashguard:   { th: 'ทรราชเถ้า',     two: { atk: 0.16, aspd: 0.08 } },
+  rime:       { th: 'ราชันน้ำแข็ง',   two: { def: 0.2, hp: 0.12 } },
+  thornqueen: { th: 'ราชินีหนาม',    two: { crit: 0.08, atk: 0.08 } },
+  tempest:    { th: 'มงกุฎพายุ',     two: { aspd: 0.14, speed: 0.08, atk: 0.06 } },
+  aeon:       { th: 'กาลเวลา',       two: { power: 0.18, atk: 0.10, hp: 0.10 } },
+  sovereign:  { th: 'ราชันว่างเปล่า', two: { atk: 0.15, crit: 0.08 } },
+  timeless:   { th: 'ราชาไร้กาล',     two: { atk: 0.15, def: 0.15, hp: 0.15, crit: 0.05 } },
+};
+const FX_LABEL = { hp: 'HP', def: 'DEF', atk: 'ATK', mp: 'MP', power: 'พลังสกิล', crit: 'คริ', aspd: 'ความเร็วตี', speed: 'ความเร็วเดิน', exp: 'EXP', gold: 'ทอง', drop: 'ดรอป' };
+export const fxText = (fx) => Object.entries(fx).map(([k, v]) => `${FX_LABEL[k] || k} +${Math.round(v * 100)}%`).join(' ');
+for (const [sid, st] of Object.entries(SETS)) {
+  const f = SET_FX[sid] || { th: '', two: { hp: 0.08, def: 0.08 }, three: { atk: 0.1 } };
+  st.th = f.th; st.max = st.pieces || 3; st.two = fxText(f.two); st.three = f.three ? fxText(f.three) : '';
+}
 export function setBonus(eq) {
   const n = {};
   for (const id of [eq.weapon, eq.armor, eq.acc]) { const sid = id && ITEMS[id]?.set; if (sid) n[sid] = (n[sid] || 0) + 1; }
   const best = Object.entries(n).sort((a, b) => b[1] - a[1])[0];
-  if (!best || best[1] < 2) return best ? { id: best[0], name: SETS[best[0]].name, n: best[1], hp: 1, def: 1, atk: 1 } : null;
-  return { id: best[0], name: SETS[best[0]].name, n: best[1], hp: 1.08, def: 1.08, atk: best[1] >= 3 ? 1.1 : 1 };
+  if (!best) return null;
+  const [sid, cnt] = best, st = SETS[sid], f = SET_FX[sid] || { two: {}, three: {} }, fx = {};
+  if (cnt >= 2) for (const [k, v] of Object.entries(f.two)) fx[k] = (fx[k] || 0) + v;
+  if (cnt >= 3 && f.three) for (const [k, v] of Object.entries(f.three)) fx[k] = (fx[k] || 0) + v;
+  // hp, def, atk stay multipliers (what the server always read); the rest are extra shares
+  return { id: sid, name: st.name, th: st.th, n: cnt, max: st.max, two: st.two, three: st.three, fx, hp: 1 + (fx.hp || 0), def: 1 + (fx.def || 0), atk: 1 + (fx.atk || 0) };
 }
 // bag expansion: +10 slots each, bought from Elder Tomo
 export const BAG_STEP = 10;
@@ -779,3 +839,33 @@ export function skillAt(sk, lv) {
   if (sk.dur) out.dur = +(sk.dur * (1 + SKILL_UP.dur * u)).toFixed(1);
   return out;
 }
+
+// ---------------------------------------------------------------- rarity grades
+// Every piece of equipment has a grade, from common to legendary. Higher grades drop less often.
+export const GRADES = ['C', 'B', 'A', 'S', 'SSS', 'UR'];
+export const GRADE_INFO = {
+  C:   { th: 'ธรรมดา',   drop: 1,    col: '#c2c8d2' },
+  B:   { th: 'ดี',        drop: 0.8,  col: '#7fe08a' },
+  A:   { th: 'หายาก',    drop: 0.6,  col: '#6fb8ff' },
+  S:   { th: 'ล้ำค่า',    drop: 0.42, col: '#c58bff' },
+  SSS: { th: 'ตำนาน',    drop: 0.3,  col: '#ffb040' },
+  UR:  { th: 'ในตำนานสูงสุด', drop: 0.22, col: '#ff5d8f' },
+};
+export function gradeOf(id) {
+  const it = ITEMS[id];
+  if (!it || it.type !== 'equip') return null;
+  if (it.grade) return it.grade;
+  if (it.slot === 'relic') return (it.lvl || 0) >= 60 ? 'UR' : 'SSS';
+  const shop = SHOP_IDS.has(id);
+  if (it.slot === 'cos') return shop ? 'B' : 'A';
+  const t = it.tier || 1;
+  if (t <= 2) return 'C';
+  if (t <= 4) return shop ? 'B' : 'A';
+  if (t === 5) return 'S';
+  return (it.lvl || 0) >= 100 ? 'SSS' : 'S';
+}
+const SHOP_IDS = new Set(Object.values(SHOPS).flat().map((x) => (typeof x === 'string' ? x : x.id)));
+export function applyGrades() { for (const id of Object.keys(ITEMS)) { const g = gradeOf(id); if (g) ITEMS[id].grade = g; } }
+applyGrades();
+// mythic set pieces drop only from their own boss
+for (const [id, it] of Object.entries(ITEMS)) if (it.mythic && MOBS[it.mythic]) MOBS[it.mythic].drops.push([id, MYTHIC_DROP]);

@@ -54,12 +54,17 @@ function reqText(it) {
   if (it.wtype) out.push(el('span', { class: JOB_WEAPON[S.job] !== it.wtype ? 'bad' : '', textContent: ` · เฉพาะ${WEAPON_JOB[it.wtype]}` }));
   return out;
 }
-const setNote = (it) => (it.set && S.sets[it.set] ? ` 🧩 ${S.sets[it.set].name}` : '');
+const setNote = (it) => { const st = it.set && S.sets[it.set]; return st ? ` 🧩 ${st.name}${st.th ? ' (' + st.th + ')' : ''} · 2 ชิ้น: ${st.two}${st.three ? ' · 3 ชิ้น: +' + st.three : ''}` : ''; };
+// the set worn now and what it gives
+const setNow = (st) => `🧩 ${st.name} ${st.n}/${st.max || 3}${st.n >= 2 ? ' · ' + st.two : ''}${st.n >= 3 && st.three ? ' · ' + st.three : ''}${st.n < (st.max || 3) ? ` (ใส่ครบ ${st.n < 2 ? 2 : st.max} ชิ้นได้ ${st.n < 2 ? st.two : st.three})` : ''}`;
 function describe(it, plus = 0) {
   if (it.type === 'equip') return el('span', {}, `${SLOT_NAME[it.slot]}${statText(it, plus) ? ' · ' + statText(it, plus) : ''} · `, ...reqText(it), setNote(it), it.desc ? ` · ${it.desc}` : '');
   return it.desc || '';
 }
 const tierClass = (it) => (it.tier ? 't' + Math.min(6, it.tier) : '');
+// rarity grade badge: C B A S SSS UR
+const gradeBadge = (it) => (it && it.grade ? el('i', { class: 'grade g' + it.grade, textContent: it.grade, title: S.grades[it.grade]?.th || '' }) : '');
+const gradeCol = (it) => (it && it.grade && S.grades[it.grade] ? S.grades[it.grade].col : '');
 const count = (id) => S.inv.filter((s) => s.id === id).reduce((a, s) => a + s.n, 0);
 // an item "kind" in the bag: same id and same enhancement level
 const kindKey = (s) => s.id + '|' + (s.p || 0);
@@ -98,7 +103,7 @@ export function bestPotion(kind) {
 
 export function setGameData(w) {
   S.items = w.items; S.kins = w.kins; S.superKin = w.superKin; S.skills = w.skills; S.job = w.job; S.jobNames = w.jobNames; S.recipes = w.recipes; S.life = w.life; S.kinEvolve = w.kinEvolve; S.gacha = w.gacha; S.starMax = w.starMax || 5;
-  S.elements = w.elements || {}; S.sets = w.sets || {}; S.bagCosts = w.bagCosts || []; S.bagStep = w.bagStep || 10; S.dexGroups = w.dexGroups || {};
+  S.elements = w.elements || {}; S.sets = w.sets || {}; S.grades = w.grades || {}; S.bagCosts = w.bagCosts || []; S.bagStep = w.bagStep || 10; S.dexGroups = w.dexGroups || {};
   S.passives = w.passives || []; S.skillMax = w.skillMax || 10; S.passiveMax = w.passiveMax || 10; S.skillReset = w.skillReset || 500;
   S.soulPerks = w.soulPerks || {}; S.soulReset = w.soulReset || 0; S.rebirth = w.rebirth || { max: 10 };
   S.runeInfo = w.runes || { kinds: {}, slots: [], fuse: 3, max: 5, costs: [] };
@@ -343,14 +348,14 @@ function renderBag() {
   for (const slotEl of document.querySelectorAll('.eslot')) {
     const slot = slotEl.dataset.slot, id = S.eq[slot], it = id && S.items[id];
     slotEl.innerHTML = '';
-    slotEl.append(it ? it.icon : '', el('i', { textContent: SLOT_NAME[slot] }), it && S.eqp[slot] ? el('span', { class: 'plus', textContent: '+' + S.eqp[slot] }) : '');
+    slotEl.append(it ? it.icon : '', it ? gradeBadge(it) : '', el('i', { textContent: SLOT_NAME[slot] }), it && S.eqp[slot] ? el('span', { class: 'plus', textContent: '+' + S.eqp[slot] }) : '');
     slotEl.classList.toggle('full', !!it);
     slotEl.classList.toggle('sel', !!(S.sel && S.sel.slot === slot));
     slotEl.onclick = () => { S.sel = it ? { slot } : null; S.confirmDiscard = false; renderBag(); };
   }
   if (me) {
     const st = S.set;
-    const setLine = st ? `<br><span class="setline${st.n >= 2 ? ' on' : ''}">🧩 ${st.name} ${st.n}/3${st.n >= 3 ? ' · HP/DEF +8% ATK +10%' : st.n === 2 ? ' · HP/DEF +8%' : ''}</span>` : '';
+    const setLine = st ? `<br><span class="setline${st.n >= 2 ? ' on' : ''}">${setNow(st)}</span>` : '';
     $('charStats').innerHTML = `<b>${jobTitle()}</b><br>ATK <b>${me.atk}</b> · DEF <b>${me.def}</b><br>HP ${me.mh} · MP ${me.mm}${setLine}`;
   }
   const grid = $('bagGrid');
@@ -359,7 +364,8 @@ function renderBag() {
     const s = S.inv[i], it = s && S.items[s.id];
     const c = el('div', { class: 'cell' + (it ? ' ' + tierClass(it) : '') + (S.sel && S.sel.i === i ? ' sel' : '') });
     if (it) {
-      c.append(it.icon);
+      c.append(it.icon, gradeBadge(it));
+      if (it.grade) c.classList.add('gr' + it.grade);
       if (s.n > 1) c.append(el('b', { textContent: s.n }));
       if (s.p) c.append(el('span', { class: 'plus', textContent: '+' + s.p }));
       c.title = plusName(it, s.p);
@@ -397,7 +403,7 @@ function renderItemInfo() {
   if (S.sel.slot) {
     const it = S.items[S.eq[S.sel.slot]], pl = S.eqp[S.sel.slot] || 0;
     if (!it) return;
-    box.append(el('b', { textContent: `${it.icon} ${plusName(it, pl)}` }), el('div', {}, describe(it, pl)),
+    box.append(el('b', { textContent: `${it.icon} ${plusName(it, pl)}`, style: gradeCol(it) ? `color:${gradeCol(it)}` : '' }, ' ', gradeBadge(it)), it.grade ? el('div', { class: 'muted', textContent: `ระดับ ${it.grade} · ${S.grades[it.grade]?.th || ''}` }) : '', el('div', {}, describe(it, pl)),
       el('div', { class: 'btns' }, btn('ถอด', () => { S.send({ t: 'unequip', slot: S.sel.slot }); S.sel = null; })));
     return;
   }
@@ -417,7 +423,7 @@ function renderItemInfo() {
       S.send({ t: 'discard', i }); S.sel = null; S.confirmDiscard = false;
     },
   }));
-  box.append(el('b', { textContent: `${it.icon} ${plusName(it, s.p)}${s.n > 1 ? ' ×' + s.n : ''}` }), el('div', {}, describe(it, s.p)),
+  box.append(el('b', { textContent: `${it.icon} ${plusName(it, s.p)}${s.n > 1 ? ' ×' + s.n : ''}`, style: gradeCol(it) ? `color:${gradeCol(it)}` : '' }, ' ', gradeBadge(it)), it.grade ? el('div', { class: 'muted', textContent: `ระดับ ${it.grade} · ${S.grades[it.grade]?.th || ''}` }) : '', el('div', {}, describe(it, s.p)),
     el('div', { textContent: it.sell ? `ขายได้ ${it.sell} ทอง` : 'ขายให้ร้านค้าไม่ได้', style: 'opacity:.6;font-size:11px' }), btns);
 }
 
@@ -988,7 +994,7 @@ const RENDER = {
         `💰 ${me.gold}${me.guild ? ` · 🏰 ${me.guild}` : ''}`, el('br'),
         el('small', { textContent: `เส้นทางอาชีพ: ${S.jobNames.join(' → ')}`, style: 'opacity:.7' }), el('br'),
         el('small', { textContent: me.el && S.elements[me.el] ? `ธาตุโจมตี: ${S.elements[me.el].icon} ${EL_TH[me.el]} (จาก Kin)` : 'ธาตุโจมตี: ไม่มี (เรียก Kin ออกมาเพื่อรับธาตุ)', style: 'opacity:.7' }),
-        S.set && S.set.n >= 2 ? el('div', { class: 'setline on', textContent: `🧩 ${S.set.name} ${S.set.n}/3 — HP/DEF +8%${S.set.n >= 3 ? ' · ATK +10%' : ''}` }) : '')));
+        S.set && S.set.n >= 2 ? el('div', { class: 'setline on', textContent: setNow(S.set) }) : '')));
     const g = cv.getContext('2d');
     g.save(); g.translate(45, 92); g.scale(1.3, 1.3);
     drawChar(g, 0, 0, { race: S.hooks.myRace(), job: S.job, dir: 1, tier: me.tier, weapon: S.items[S.eq.weapon]?.tier || 0, armor: S.items[S.eq.armor]?.tier || 0, cos: S.eq.cos, look: me.look, ...gearLook() }, 0);
@@ -1199,9 +1205,9 @@ const RENDER = {
       const mins = Math.round(b.respawn / 60);
       const box = el('div', { class: 'bossbox' }, el('b', { textContent: `${S.elements?.[b.el]?.icon || ''} ${b.name} · Lv ${b.lvl}` }),
         el('small', { textContent: ` ${b.map}${b.world ? ' · บอสโลก มาทุก ' + mins + ' นาที' : ' · เกิดใหม่ทุก ' + mins + ' นาที'}` }));
-      if (b.relic && S.items[b.relic.id]) { const it = S.items[b.relic.id]; box.append(el('div', { class: 'droprow relic' }, el('span', { textContent: `${it.icon} ${it.name}` }), el('b', { textContent: pct(b.relic.c) }), el('small', { textContent: it.desc })));
+      if (b.relic && S.items[b.relic.id]) { const it = S.items[b.relic.id]; box.append(el('div', { class: 'droprow relic' }, el('span', { textContent: `${it.icon} ${it.name} ` }, gradeBadge(it)), el('b', { textContent: pct(b.relic.c) }), el('small', { textContent: it.desc })));
       }
-      for (const dr of [...b.drops].sort((x, y) => x.c - y.c)) { const it = S.items[dr.id]; if (it) box.append(el('div', { class: 'droprow' }, el('span', { textContent: `${it.icon} ${it.name}` }), el('b', { textContent: pct(dr.c) }))); }
+      for (const dr of [...b.drops].sort((x, y) => x.c - y.c)) { const it = S.items[dr.id]; if (it) box.append(el('div', { class: 'droprow' }, el('span', { textContent: `${it.icon} ${it.name} `, style: gradeCol(it) ? `color:${gradeCol(it)}` : '' }, gradeBadge(it)), el('b', { textContent: pct(dr.c) }))); }
       box.append(el('div', { class: 'droprow' }, el('span', { textContent: '💠 หินตีบวก ×' + b.stones }), el('b', { textContent: '100%' })),
         el('div', { class: 'droprow' }, el('span', { textContent: `🔮 รูนสุ่มชนิด ระดับ ${b.rune === 2 ? 'II' : 'I'}` }), el('b', { textContent: '100%' })));
       body.append(box);

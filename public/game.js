@@ -10,6 +10,7 @@ import {
 } from './ui.js';
 import { initTips, updateTips, restartTips } from './guide.js';
 import { actionOf } from './keys.js';
+import { SKILL_FX } from './skillfx.js';
 import { unlock, sfx, setMusicMood } from './sound.js';
 // audio may only start after the player interacts with the page
 for (const ev of ['pointerdown', 'keydown']) window.addEventListener(ev, unlock, { passive: true });
@@ -62,6 +63,9 @@ let zoom = Math.min(window.innerWidth, window.innerHeight) < 600 ? 0.85 : 1.15;
 let ws = null, myId = null, map = null, ground = null, mini = null, statics = [];
 const players = new Map(), mobs = new Map(), bubbles = new Map();
 let effects = [];
+// boss down: everyone on the map jumps for joy for a moment (see the 'cheer' effect)
+let cheer = null; const CHEER_MS = 2600;
+const cheerOf = (seed, now) => { if (!cheer) return null; const c = (now - cheer.t0 - ((seed || 0) * 997 % 250)) / CHEER_MS; return c >= 0 && c < 1 ? c : null; };
 let shakeT = 0; // screen shake after your own critical hits
 let me = null, mobInfo = {}, items = {}, kinInfo = {};
 let clickMark = null, placing = null, cast = null, myRace = 'human', events = [];
@@ -583,57 +587,18 @@ function onFx(f) {
       const dir = screenVec(f.tx - p.x, f.ty - p.y).x >= 0 ? 1 : -1;
       p.atk = { t0: now, dur: 440, c: true, n: (p.atk ? p.atk.n : 0) + 1, dir };
     }
-    if (f.w && p) { // whiff: nothing in reach
-      if (f.id === myId) sfx('skill');
-      if (p.j === 'archer' || p.j === 'mage') effects.push({ k: 'proj', from: { x: p.dx, y: p.dy }, to: { x: f.tx, y: f.ty }, job: p.j === 'archer' ? 'archer' : f.s === 'fireball' || f.s === 'meteor' ? 'fire' : 'mage', t0: now + 180, life: 260 });
-      else { const l = Math.hypot(f.tx - p.x, f.ty - p.y) || 1, ax = p.dx + (f.tx - p.x) / l * 1.1, ay = p.dy + (f.ty - p.y) / l * 1.1; effects.push({ k: 'slash', x: ax, y: ay, t0: now + 120, life: 320, big: 1 }, { k: 'cut', x: ax, y: ay, ang: 0.5 * (f.tx - f.ty - (p.x - p.y) >= 0 ? 1 : -1), t0: now + 120, life: 220 }); }
-      return;
-    }
-    if (FX_ALIAS[f.s]) f = { ...f, s: FX_ALIAS[f.s] }; // path-B skills reuse the look of a similar skill
+    // every skill has its own drawn effect (skillfx.js); a whiff plays the same move at the aim point
+    const SND = FX_ALIAS[f.s] || f.s;
     if (f.id === myId) {
-      if (['fireball', 'meteor', 'starfall', 'nova', 'judgement', 'bash', 'smite', 'frost'].includes(f.s)) sfx('boom');
-      else if (['heal', 'sanctuary', 'revive'].includes(f.s)) sfx('heal');
-      else if (['guard', 'swift', 'bless', 'warcry', 'focus'].includes(f.s)) sfx('buff');
+      if (['fireball', 'meteor', 'starfall', 'nova', 'judgement', 'bash', 'smite', 'frost'].includes(SND)) sfx('boom');
+      else if (['heal', 'sanctuary', 'revive'].includes(SND)) sfx('heal');
+      else if (['guard', 'swift', 'bless', 'warcry', 'focus'].includes(SND)) sfx('buff');
       else sfx('skill');
     }
-    if (f.s === 'fireball' && p) {
-      effects.push({ k: 'proj', from: { x: p.dx, y: p.dy }, to: { x: f.tx, y: f.ty }, job: 'fire', t0: now, life: 300 });
-      effects.push({ k: 'boom', x: f.tx, y: f.ty, t0: now + 300, life: 500 });
-    } else if (f.s === 'double' && p) {
-      effects.push({ k: 'proj', from: { x: p.dx, y: p.dy }, to: { x: f.tx, y: f.ty }, job: 'archer', t0: now, life: 200 });
-      effects.push({ k: 'proj', from: { x: p.dx, y: p.dy }, to: { x: f.tx, y: f.ty }, job: 'archer', t0: now + 120, life: 200 });
-    } else if (f.s === 'slash' && p) {
-      effects.push({ k: 'slash', x: f.tx, y: f.ty, t0: now, life: 350, big: 1 }); p.swingT = 0.3;
-    } else if (f.s === 'heal' && p) effects.push({ k: 'ring', x: p.dx, y: p.dy, t0: now, life: 700, color: '120,255,150' });
-    else if (f.s === 'whirl' && p) { effects.push({ k: 'spin', x: p.dx, y: p.dy, t0: now, life: 450 }); p.swingT = 0.3; }
-    else if (f.s === 'rain' && p) {
-      for (let i = 0; i < 9; i++) effects.push({ k: 'drop', x: f.tx + (Math.random() - 0.5) * 3, y: f.ty + (Math.random() - 0.5) * 3, t0: now + i * 40, life: 300 });
-    } else if (f.s === 'frost' && p) effects.push({ k: 'ring', x: p.dx, y: p.dy, t0: now, life: 600, color: '150,220,255', big: 1 });
-    else if (f.s === 'meteor' && p) {
-      effects.push({ k: 'meteor', x: f.tx, y: f.ty, t0: now, life: 450 });
-      effects.push({ k: 'boom', x: f.tx, y: f.ty, t0: now + 450, life: 700, big: 1 });
-    } else if (f.s === 'holy' && p) {
-      effects.push({ k: 'proj', from: { x: p.dx, y: p.dy }, to: { x: f.tx, y: f.ty }, job: 'cleric', t0: now, life: 220 });
-      effects.push({ k: 'pillar', x: f.tx, y: f.ty, t0: now + 200, life: 500 });
-    } else if (['guard', 'swift', 'bless', 'warcry', 'focus'].includes(f.s) && p) {
-      effects.push({ k: 'ring', x: p.dx, y: p.dy, t0: now, life: 800, color: f.s === 'warcry' ? '255,150,90' : '185,162,255', big: ['bless', 'warcry'].includes(f.s) ? 1 : 0 });
-      effects.push({ k: 'sparkle', x: p.dx, y: p.dy, t0: now, life: 800 });
-    } else if (['bash', 'smite', 'pierce'].includes(f.s) && p) {
-      if (f.s === 'pierce') effects.push({ k: 'proj', from: { x: p.dx, y: p.dy }, to: { x: f.tx, y: f.ty }, job: 'archer', t0: now, life: 150 });
-      if (f.s === 'smite') effects.push({ k: 'pillar', x: f.tx, y: f.ty, t0: now, life: 600 });
-      effects.push({ k: 'boom', x: f.tx, y: f.ty, t0: now + 120, life: 400, color: f.s === 'smite' ? '255,240,150' : '255,255,255' });
-      p.swingT = 0.3;
-    } else if (f.s === 'snare' && p) effects.push({ k: 'ring', x: f.tx, y: f.ty, t0: now, life: 900, color: '200,230,160', big: 1 });
-    else if (f.s === 'starfall' && p) {
-      for (let i = 0; i < 7; i++) effects.push({ k: 'meteor', x: f.tx + (Math.random() - 0.5) * 4, y: f.ty + (Math.random() - 0.5) * 4, t0: now + i * 70, life: 400 });
-      effects.push({ k: 'boom', x: f.tx, y: f.ty, t0: now + 450, life: 600, big: 1, color: '255,240,150' });
-    } else if ((f.s === 'judgement' || f.s === 'nova') && p) {
-      effects.push({ k: 'ring', x: p.dx, y: p.dy, t0: now, life: 700, color: f.s === 'nova' ? '200,160,255' : '255,230,120', big: 1 });
-      effects.push({ k: 'boom', x: p.dx, y: p.dy, t0: now + 100, life: 700, big: 1, color: f.s === 'nova' ? '200,160,255' : '255,230,120' });
-      p.swingT = 0.3;
-    } else if ((f.s === 'sanctuary' || f.s === 'revive') && p) {
-      effects.push({ k: 'ring', x: p.dx, y: p.dy, t0: now, life: 1000, color: '255,250,200', big: 1 });
-      effects.push({ k: 'pillar', x: p.dx, y: p.dy, t0: now, life: 900 });
+    const def = SKILL_FX[f.s];
+    if (p && def) {
+      effects.push({ k: 'sk', s: f.s, id: f.id, px: p.dx, py: p.dy, tx: f.tx ?? p.dx, ty: f.ty ?? p.dy, t0: now, life: def.life, seed: Math.random() * 100 });
+      if (def.melee) p.swingT = 0.3;
     }
   } else if (f.k === 'chain') {
     const p = players.get(f.id);
@@ -677,6 +642,12 @@ function onFx(f) {
       effects.push({ k: 'ring', x: p.dx, y: p.dy, t0: now, life: 1200, color: '255,220,100' });
       effects.push({ k: 'text', x: p.dx, y: p.dy, text: 'เลเวลอัป!', color: '#ffe066', big: 1, t0: now, life: 1600 });
     }
+  } else if (f.k === 'cheer') {
+    cheer = { t0: now };
+    sfx('boss');
+    effects.push({ k: 'confetti', x: f.x, y: f.y, t0: now, life: 2600, seed: Math.random() * 1000 });
+    for (const p of players.values()) if (!p.dead) effects.push({ k: 'text', x: p.dx, y: p.dy, text: ['🎉', '🥳', '✨', '🙌'][Math.abs(p.seed | 0) % 4], color: '#fff', t0: now + 150, life: 1600 });
+    effects.push({ k: 'text', x: f.x, y: f.y, text: '🏆 ล้มบอสแล้ว!', color: '#ffe066', big: 1, t0: now, life: 2400 });
   } else if (f.k === 'die') {
     const m = mobs.get(f.id);
     if (me && me.tg === f.id) { sfx('die'); sfx('coin'); }
@@ -1173,12 +1144,13 @@ function render(dt, t, now) {
         ctx.fillStyle = g; ctx.beginPath(); ctx.arc(s.x, s.y - 10, 26, 0, Math.PI * 2); ctx.fill();
         for (let i = 0; i < 4; i++) { const a = (tt * 0.8 + i / 4) % 1; ctx.fillStyle = `rgba(255,236,150,${1 - a})`; ctx.beginPath(); ctx.arc(s.x + Math.sin(i * 2.3 + tt * 2) * 12, s.y - 4 - a * 30, 1.6, 0, Math.PI * 2); ctx.fill(); }
       }
-      drawKin(ctx, s.x, s.y, d.kin.t, t + d.owner.seed, faceOf(d.kin), d.kin.e, d.kin.s);
+      const kc = cheerOf((d.owner.seed || 0) + 7, now), kh = kc == null ? 0 : Math.abs(Math.sin(Math.min(1, kc / 0.85) * Math.PI * 4)) * 12 * (kc < 0.85 ? 1 : 0);
+      drawKin(ctx, s.x, s.y - kh, d.kin.t, t + d.owner.seed, faceOf(d.kin), d.kin.e, d.kin.s);
       if (d.owner.id === myId) label(ctx, s.x, s.y - 30, `${d.kin.u ? '🌟 ' : ''}Lv${d.kin.l}`, d.kin.u ? '#ffe08a' : '#ffc8f0');
     } else if (d.npc) {
       const n = d.npc, s = iso(n.x, n.y);
       if (n.kind === 'sign') drawSign(ctx, s.x, s.y, t);
-      else drawChar(ctx, s.x, s.y, { race: 'human', job: n.look?.job || 'cleric', hair: n.look?.hair, body: n.look?.body, dir: -1, face: 1, weapon: 2 }, t);
+      else drawChar(ctx, s.x, s.y, { race: 'human', job: n.look?.job || 'cleric', hair: n.look?.hair, body: n.look?.body, dir: -1, face: 1, weapon: 2, cheer: cheerOf(n.x * 31 + n.y, now) }, t);
       label(ctx, s.x, s.y - 74, n.name, '#ffe48a');
       const bob = Math.sin(t * 3) * 3;
       const mark = questMarks()[n.id];
@@ -1215,7 +1187,7 @@ function render(dt, t, now) {
       const burst = p.burstT && now - p.burstT < 700 ? (now - p.burstT) / 700 : null;
       if (p.dl) drawMob(ctx, s.x, s.y, p.dl, t + p.seed, pd, 0, p.dl === 'warden' ? 1.2 : 1);
       else drawChar(ctx, s.x, s.y, { race: p.r, job: p.j, dir: p.atk && now - p.atk.t0 < p.atk.dur ? p.atk.dir : pd, face: p.atk && now - p.atk.t0 < p.atk.dur ? Math.max(-0.5, Math.min(0.5, faceV(p))) : faceV(p), walk: { ph: p.walkPh || 0, amt: p.dead ? 0 : p.walkAmt || 0 }, hurt: (p.hurtT || 0) / 0.25, fall: p.fallT0 ? Math.min(1, (now - p.fallT0) / 420) : 1, dead: p.dead, swing: swing || (p.ga ? Math.sin(t * 10) * 0.8 : 0),
-        atk: p.atk && now - p.atk.t0 < p.atk.dur ? { p: (now - p.atk.t0) / p.atk.dur, c: p.atk.c, n: p.atk.n } : null, seed: p.seed, weapon: p.w, armor: p.a, aura: p.b, bf: p.bf, burst, burstBits: p.burstBits, tier: p.tr, cos: p.cs, wl: p.wl, wp: p.wp, al: p.al, look: p.lk, sit: p.sitA > 0.02 ? p.sitA : 0 }, t);
+        atk: p.atk && now - p.atk.t0 < p.atk.dur ? { p: (now - p.atk.t0) / p.atk.dur, c: p.atk.c, n: p.atk.n } : null, cheer: p.dead ? null : cheerOf(p.seed, now), seed: p.seed, weapon: p.w, armor: p.a, aura: p.b, bf: p.bf, burst, burstBits: p.burstBits, tier: p.tr, cos: p.cs, wl: p.wl, wp: p.wp, al: p.al, look: p.lk, sit: p.sitA > 0.02 ? p.sitA : 0 }, t);
       if (!p.dl && !p.dead) drawBuffFront(ctx, s.x, s.y, p.bf || 0, t, p.seed || 0);
       const mineP = players.get(myId);
       const ally = mineP && p.pt && p.pt === mineP.pt && p.id !== myId;
@@ -1387,6 +1359,21 @@ function drawEffects(now) {
     } else if (f.k === 'pillar') {
       const s = iso(f.x, f.y);
       ctx.fillStyle = `rgba(255,240,160,${0.6 * (1 - a)})`; ctx.fillRect(s.x - 10, s.y - 90, 20, 90);
+    } else if (f.k === 'sk') { // a skill's own effect: self skills stay on the caster as they move
+      const d = SKILL_FX[f.s], pl = d && d.self ? players.get(f.id) : null;
+      const P = iso(pl ? pl.dx : f.px, pl ? pl.dy : f.py), T = iso(f.tx, f.ty);
+      if (d) { ctx.save(); d.draw(ctx, a, P, T, f.seed); ctx.restore(); }
+    } else if (f.k === 'confetti') { // boss down: a burst of paper confetti and stars over the field
+      const s = iso(f.x, f.y), cols = ['#ff5d8f', '#ffd166', '#6ee7b7', '#7cc7ff', '#c49bff', '#ffffff'];
+      for (let i = 0; i < 70; i++) {
+        const r1 = Math.sin(f.seed + i * 12.9898) * 43758.5453, rr = r1 - Math.floor(r1), r2 = Math.sin(f.seed + i * 78.233) * 12345.678, rs = r2 - Math.floor(r2);
+        const ang = rr * Math.PI * 2, sp = 70 + rs * 170, tt = a * 2.6;
+        const x = s.x + Math.cos(ang) * sp * Math.min(1, tt * 1.6), y = s.y - 40 - Math.sin(ang) * 0.5 * sp * Math.min(1, tt * 1.6) - 70 * Math.min(1, tt * 2) + 90 * tt * tt * 0.35;
+        ctx.save(); ctx.globalAlpha = Math.min(1, (1 - a) * 2.5); ctx.translate(x, y); ctx.rotate(tt * 6 + i);
+        ctx.fillStyle = cols[i % cols.length];
+        if (i % 5 === 0) { ctx.font = '18px sans-serif'; ctx.textAlign = 'center'; ctx.fillText('★', 0, 6); } else ctx.fillRect(-5, -2.5 * Math.abs(Math.cos(tt * 9 + i)) - 0.8, 10, 5 * Math.abs(Math.cos(tt * 9 + i)) + 1.6);
+        ctx.restore();
+      }
     } else if (f.k === 'sparkle') {
       const s = iso(f.x, f.y);
       for (let i = 0; i < 6; i++) {

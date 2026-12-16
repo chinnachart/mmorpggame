@@ -393,7 +393,14 @@ export function drawChar(ctx, x, y, o, t) {
     ctx.save(); ctx.globalAlpha = 1 - 0.5 * e; ctx.translate(x, y - 6); ctx.rotate(Math.PI / 2 * dir * e + Math.sin(f * Math.PI) * -0.25 * dir); ctx.translate(-x, -y + 6 - Math.sin(f * Math.PI) * 5);
   }
   const P = attackPose(o.job, o.atk);
-  const sit = o.sit || 0; // 0 standing … 1 sitting on the ground, legs out in front
+  // boss down: three happy hops with both arms (and the weapon) thrown up; o.cheer = 0..1
+  const ch = o.cheer != null && o.cheer >= 0 && o.cheer < 1 && !o.atk ? o.cheer : null;
+  const chUp = ch == null ? 0 : Math.min(1, ch * 8, (1 - ch) * 6);
+  if (ch != null) {
+    const hop = Math.abs(Math.sin(Math.min(1, ch / 0.85) * Math.PI * 3));
+    P.lift += hop * 20 * (ch < 0.85 ? 1 : 0); P.wy -= 13 * chUp; P.wx -= 2 * chUp; P.wa -= 0.9 * chUp; P.lean += Math.sin(ch * Math.PI * 6) * 0.06;
+  }
+  const sit = o.atk || ch != null ? 0 : o.sit || 0; // 0 standing … 1 sitting on the ground, legs out in front
   ctx.save();
   ctx.translate(x - hurt * 2.5 * dir, y - bob - P.lift + sit * 6.5);
   ctx.scale(dir, 1);
@@ -495,7 +502,7 @@ export function drawChar(ctx, x, y, o, t) {
   ctx.restore(); }
   // arms: the back arm pulls the bowstring, the front hand grips the weapon
   const armSw = o.atk ? 0 : stride * 3.2 * wk; // free arm swings against the legs
-  ellipse(ctx, o.job === 'archer' ? -8 + (hx - 9) - P.pull * 9 : -8 + P.wx * 0.3 + armSw, -16 + (o.job === 'archer' ? -P.pull * 2 : 0) - Math.abs(armSw) * 0.25, 3, 4, skin);
+  ellipse(ctx, (o.job === 'archer' ? -8 + (hx - 9) - P.pull * 9 : -8 + P.wx * 0.3 + armSw) - 2 * chUp, -16 + (o.job === 'archer' ? -P.pull * 2 : 0) - Math.abs(armSw) * 0.25 - 15 * chUp, 3, 4, skin);
   ellipse(ctx, hx - 1, hy - 1, 3, 4, skin);
   };
   if (back) drawArms();
