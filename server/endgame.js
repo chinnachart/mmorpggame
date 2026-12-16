@@ -4,7 +4,8 @@
 // stats of a monster of level L (before the DIFFICULTY setting is applied)
 export function zoneMobStats(L, { boss = false, hpM = 1, atkM = 1, defM = 1 } = {}) {
   const k = L - 45;
-  const hp = 3200 * Math.pow(1.055, k), atk = 250 * Math.pow(1.04, k), def = 48 * Math.pow(1.033, k);
+  // tougher but softer-hitting than the first draft (owner's call): HP +40%, ATK -36% and slower ATK growth (3.5% a level instead of 4%)
+  const hp = 4500 * Math.pow(1.055, k), atk = 160 * Math.pow(1.035, k), def = 48 * Math.pow(1.033, k);
   const exp = 900 * Math.pow(1.05, k), gold = 60 * Math.pow(1.03, k);
   return {
     hp: Math.round(hp * hpM * (boss ? 14 : 1)), atk: Math.round(atk * atkM * (boss ? 1.3 : 1)), def: Math.round(def * defM * (boss ? 1.2 : 1)),
