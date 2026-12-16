@@ -693,13 +693,15 @@ function updateHud() {
   $('bHp').style.width = (100 * me.hp / me.mh) + '%'; $('tHp').textContent = `HP ${me.hp}/${me.mh}`;
   $('bMp').style.width = (100 * me.mp / me.mm) + '%'; $('tMp').textContent = `MP ${me.mp}/${me.mm}`;
   $('bXp').style.width = (100 * me.exp / me.need) + '%';
-  $('sGold').textContent = `💰 ${me.gold}`;
-  $('sDia').textContent = `💎 ${me.dia || 0}`;
-  $('sStats').textContent = `⚡ ${(me.cp || 0).toLocaleString()} · ATK ${me.atk} · DEF ${me.def}`;
+  const short = (n) => n >= 1e9 ? +(n / 1e9).toFixed(2) + 'B' : n >= 1e6 ? +(n / 1e6).toFixed(2) + 'M' : n >= 1e5 ? Math.floor(n / 1e3) + 'K' : String(n);
+  $('sGold').textContent = `💰 ${short(me.gold)}`; $('sGold').title = `${me.gold.toLocaleString()} gold`;
+  $('sDia').textContent = `💎 ${short(me.dia || 0)}`; $('sDia').title = `${(me.dia || 0).toLocaleString()} เพชร · diamonds`;
+  const sst = $('sStats'), full = `⚡ ${(me.cp || 0).toLocaleString()} · ATK ${me.atk} · DEF ${me.def}`;
+  if (sst.title !== full) { sst.title = full; sst.textContent = ''; sst.append(`⚡ ${(me.cp || 0).toLocaleString()}`); const ad = document.createElement('span'); ad.className = 'ad'; ad.textContent = ` · ATK ${me.atk} · DEF ${me.def}`; sst.append(ad); }
   $('sPts').classList.toggle('hidden', !me.sfree);
-  if (me.sfree) $('sPts').textContent = `💪 +${me.sfree}`;
+  if (me.sfree) $("sPts").textContent = `💪${me.sfree}`;
   $('sSp').classList.toggle('hidden', !me.spf || me.lvl < 3);
-  if (me.spf) $('sSp').textContent = `📘 +${me.spf}`;
+  if (me.spf) $("sSp").textContent = `📘${me.spf}`;
   $('bXp').parentElement.title = `EXP ${me.exp}/${me.need}`;
   $('deadBox').classList.toggle('hidden', !me.dead);
   const tg = me.tg && (mobs.get(me.tg) || (!duel && players.get(me.tg))); // the duel bar shows the opponent
@@ -1448,6 +1450,11 @@ setInterval(fitSideBtns, 1500);
 
 // ---- painted HUD helpers: the status plate keeps its round ring, the minimap gets its frame, the plate shows our face
 function layoutHud() {
+  const tr = $('tracker'), sb = $('sideBtns');
+  if (tr && sb) { // the quest tracker stays left of the side buttons however many columns they use
+    const xs = [...sb.children].filter((e) => e.getClientRects().length).map((e) => e.getBoundingClientRect().left);
+    tr.style.right = xs.length ? Math.max(62, innerWidth - Math.min(...xs) + 8) + 'px' : '';
+  }
   const mm = $('minimap'), fr = $('miniFrame');
   if (mm && fr) {
     const r = mm.getBoundingClientRect();
@@ -1482,7 +1489,7 @@ function keepNotesClear() {
     for (const k of ['left', 'top', 'transform', 'width']) n.style[k] = '';
     if (!shown(n)) continue;
     if (!blockers.some((b) => hits(n.getBoundingClientRect(), b))) continue;
-    const st = $('status').getBoundingClientRect();
+    const st = { bottom: Math.max($('status').getBoundingClientRect().bottom, $('sLine').getBoundingClientRect().bottom) };
     const right = Math.min(...blockers.filter((b) => b.top < innerHeight * 0.6).map((b) => b.left), innerWidth) - 10;
     Object.assign(n.style, { left: '8px', transform: 'none', top: (st.bottom + 8 + (id === 'advice' && shown($('tip')) ? $('tip').getBoundingClientRect().height + 8 : 0)) + 'px', width: Math.max(180, Math.min(440, right - 8)) + 'px' });
   }

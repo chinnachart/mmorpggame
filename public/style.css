@@ -470,7 +470,7 @@ canvas.panning { cursor: grabbing; }
 .panel.window, #pmenu, #party, #targetFrame, #inviteBox, #deadBox, #duelBar, #castBar { background: none; border-style: solid; border-color: transparent; border-width: 14px; border-image: url(art/hud/panel.png) 36 fill / 14px stretch; border-radius: 0; padding: 4px 6px; }
 #chat::before { content: ''; position: absolute; inset: -8px -6px -6px -8px; border: 12px solid transparent; border-image: url(art/hud/panel.png) 36 fill / 12px stretch; opacity: .72; z-index: -1; pointer-events: none; }
 /* notices: a velvet ribbon with curled ends */
-#banner, #advice { background: url(art/hud/ribbon.png) center / 100% 100% no-repeat; border: 0; border-radius: 0; padding: 10px 12% 12px; min-height: 52px; box-shadow: none; display: flex; align-items: center; justify-content: center; gap: 8px; }
+#banner, #advice { background: url(art/hud/ribbon.png) center / 100% 100% no-repeat; border: 0; border-radius: 0; padding: 10px clamp(34px, 9vw, 64px) 12px; min-height: 52px; box-shadow: none; display: flex; align-items: center; justify-content: center; gap: 8px; }
 #advice { width: min(440px, 86vw); }
 #banner button, #advice button { color: #3b2412; background: linear-gradient(#ffe39a, #e9a13a); border: 1px solid #8a5a2b; font-weight: bold; }
 #advice #adviceX { background: rgba(255,255,255,.2); color: #fff; }
@@ -501,3 +501,23 @@ canvas.panning { cursor: grabbing; }
   body:has(#gwin:not(.hidden)) #chat:not(.open), body:has(#dialog:not(.hidden)) #chat:not(.open) { display: none; }
   body:has(#gwin:not(.hidden)) #chat.open { z-index: 4; }
 }
+#advice #adviceText { min-width: 0; overflow-wrap: anywhere; }
+/* power · ATK · DEF and ping sit in their own strip under the status plate */
+#sLine { position: absolute; left: calc(var(--ph) * -.55); right: calc(var(--ph) * .04); top: calc(100% + var(--ph) * .14 - 7px); display: flex; justify-content: center; gap: 8px; padding: 2px 10px 3px;
+  font-size: 11px; white-space: nowrap; color: #ffe9a8; text-shadow: 0 1px 2px #000; background: rgba(40,22,10,.82); border: 1px solid rgba(232,180,90,.7); border-top: 0; border-radius: 0 0 10px 10px; pointer-events: auto; }
+#sLine #sStats { font-size: inherit; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+#buffs { top: calc(148px + env(safe-area-inset-top)); }
+@media (max-width: 700px), (max-height: 500px) { #buffs { top: calc(132px + env(safe-area-inset-top)); } }
+@media (max-height: 500px) { #buffs { top: auto; } }
+#status .row.small { display: flex; gap: 5px; align-items: center; text-overflow: clip; }
+#status .row.small .pts { padding: 0 4px; margin: 0; font-size: 10.5px; line-height: 15px; flex: none; }
+#status .row.small #sGold, #status .row.small #sDia { flex: none; }
+/* the point buttons sit as badges on the bottom of the portrait, so the gold row never runs out of room */
+#status .row.small .pts { position: absolute; top: calc(var(--ph) * .6); z-index: 2; box-shadow: 0 1px 3px rgba(0,0,0,.6); background: linear-gradient(#ffe39a, #e9a13a); color: #3b2412; font-weight: bold; border-color: #8a5a2b; }
+#status .row.small #sPts { left: calc(var(--ph) * -.98); }
+#status .row.small #sSp { left: calc(var(--ph) * -.56); }
+#status .row.small #sPts.hidden + #sSp { left: calc(var(--ph) * -.78); }
+/* narrow ribbon: buttons drop under the text */
+#advice { flex-wrap: wrap; } #advice #adviceText { flex: 1 1 140px; }
+@media (max-width: 380px) { #status { width: calc(100vw - 114px); } }
+@media (max-width: 380px) { #sLine .ad { display: none; } #status .row.small { font-size: 10px; gap: 2px; letter-spacing: -.2px; } }
