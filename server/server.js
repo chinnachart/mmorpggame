@@ -5,6 +5,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
+import { monitorEventLoopDelay } from 'node:perf_hooks';
 import { WebSocketServer } from 'ws';
 import {
   TICK_MS, INV_SLOTS, STACK_MAX, PARTY_MAX, GUILD_COST, RACES, JOBS, jobName, jobNames, skillsOf, TIER_MULT, ITEMS, SHOPS, STARTER_WEAPON, RUNE_KINDS, RUNE_MAX, RUNE_FUSE, RUNE_SLOT_LVL, runeFuseCost, runeBonus, relicFx, BANK_SLOTS, REBIRTH, rebirthLvl, SOUL_PERKS, SOUL_RESET_COST, CATCHUP, SEAL_SHOP,
@@ -363,6 +364,40 @@ function findPath(map, sx, sy, tx, ty, maxNodes = 4000) {
     }
   }
   return null;
+}
+// A tap on a tree, rock or wall: walk to the nearest open tile instead of not moving at all.
+function openTileNear(map, x, y, fromX, fromY, r = 3) {
+  const tx = Math.floor(x), ty = Math.floor(y);
+  if (!map.blocked(tx, ty)) return { x, y };
+  let best = null, bd = Infinity;
+  for (let dy = -r; dy <= r; dy++) for (let dx = -r; dx <= r; dx++) {
+    const nx = tx + dx, ny = ty + dy;
+    if (nx < 0 || ny < 0 || nx >= map.w || ny >= map.h || map.blocked(nx, ny)) continue;
+    const d = Math.hypot(nx + 0.5 - x, ny + 0.5 - y) + 0.15 * Math.hypot(nx + 0.5 - fromX, ny + 0.5 - fromY);
+    if (d < bd) { bd = d; best = { x: nx + 0.5, y: ny + 0.5 }; }
+  }
+  return best;
+}
+// clear straight line (with a little body width) between two points?
+function lineClear(map, ax, ay, bx, by) {
+  const d = Math.hypot(bx - ax, by - ay), n = Math.ceil(d / 0.2);
+  for (let i = 1; i <= n; i++) {
+    const x = ax + ((bx - ax) * i) / n, y = ay + ((by - ay) * i) / n;
+    if (map.blocked(x - 0.22, y - 0.22) || map.blocked(x + 0.22, y - 0.22) || map.blocked(x - 0.22, y + 0.22) || map.blocked(x + 0.22, y + 0.22)) return false;
+  }
+  return true;
+}
+// Drop waypoints that a straight walk can skip, so players glide instead of zig-zagging tile by tile.
+function smoothPath(map, sx, sy, path) {
+  if (path.length < 2) return path;
+  const out = [];
+  let ax = sx, ay = sy, i = 0;
+  while (i < path.length) {
+    let j = path.length - 1;
+    while (j > i && !lineClear(map, ax, ay, path[j].x, path[j].y)) j--;
+    out.push(path[j]); ax = path[j].x; ay = path[j].y; i = j + 1;
+  }
+  return out;
 }
 // path to any free tile next to (tx, ty), nearest first
 function pathNextTo(map, p, tx, ty, r = 1) {
@@ -2676,6 +2711,12 @@ function gmCommand(p, cmd, args, rest) {
 function handle(conn, msg) {
   if (!msg || typeof msg.t !== 'string') return;
   if (msg.t === 'login') return login(conn, msg);
+  if (msg.t === 'ping') { // the client measures its round trip; it reports the last one so /diag can show real players' lag
+    conn.ws.send(JSON.stringify({ t: 'pong', c: msg.c }));
+    const r = Number(msg.rtt);
+    if (conn.player && Number.isFinite(r) && r > 0 && r < 30000) conn.player.rtt = Math.round(r);
+    return;
+  }
   const p = conn.player;
   if (!p) return;
   const map = maps[p.map];
@@ -2690,7 +2731,10 @@ function handle(conn, msg) {
       const x = Number(msg.x), y = Number(msg.y);
       if (!Number.isFinite(x) || !Number.isFinite(y)) return;
       p.target = null; p.npc = null; p.act = null; stopGather(p);
-      p.path = findPath(map, p.x, p.y, x, y) || [];
+      const to = openTileNear(map, x, y, p.x, p.y);
+      const path = to && findPath(map, p.x, p.y, to.x, to.y, 6000);
+      if (path && path.length) path[path.length - 1] = { x: Math.max(0.3, Math.min(map.w - 0.3, to.x)), y: Math.max(0.3, Math.min(map.h - 0.3, to.y)) };
+      p.path = path ? smoothPath(map, p.x, p.y, path) : [];
       break;
     }
     case 'stat': { // spend status points: { k: 'str', n: 1 } · reset: { reset: true }
@@ -3331,7 +3375,37 @@ function noteError(where, e, who) {
 }
 function guard(where, who, fn) { try { return fn(); } catch (e) { noteError(where, e, who); return undefined; } }
 
+// ---- lag watch: how long each tick takes, how late timers fire (event loop delay) and CPU use
+const perf = { ticks: [], late: [], loop: monitorEventLoopDelay({ resolution: 20 }), cpu0: process.cpuUsage(), t0: Date.now(), cpu: 0, since: Date.now() };
+perf.loop.enable();
+setInterval(() => { // CPU share over the last 10 s
+  const c = process.cpuUsage(perf.cpu0), ms = Date.now() - perf.t0;
+  perf.cpu = Math.round(((c.user + c.system) / 1000 / ms) * 1000) / 10; perf.cpu0 = process.cpuUsage(); perf.t0 = Date.now();
+}, 10000).unref();
+const pct = (a, q) => { if (!a.length) return 0; const b = [...a].sort((x, y) => x - y); return b[Math.min(b.length - 1, Math.floor(b.length * q))]; };
+function lagReport() {
+  const r = (v) => Math.round(v * 10) / 10, online = [...players.values()];
+  const rtts = online.map((p) => p.rtt).filter(Boolean);
+  return {
+    tick_ms: { avg: r(perf.ticks.reduce((a, b) => a + b, 0) / (perf.ticks.length || 1)), p95: r(pct(perf.ticks, 0.95)), max: r(Math.max(0, ...perf.ticks)) },
+    tick_late_ms: { p95: r(pct(perf.late, 0.95)), max: r(Math.max(0, ...perf.late)) },
+    event_loop_delay_ms: { p99: r(perf.loop.percentile(99) / 1e6), max: r(perf.loop.max / 1e6) },
+    cpu_percent: perf.cpu, rss_mb: Math.round(process.memoryUsage().rss / 1048576),
+    players_ping_ms: rtts.length ? { avg: Math.round(rtts.reduce((a, b) => a + b, 0) / rtts.length), max: Math.max(...rtts), n: rtts.length } : null,
+    region: process.env.RENDER_REGION || null, window_s: Math.round(perf.ticks.length * TICK_MS / 1000), uptime_s: Math.round(process.uptime()),
+  };
+}
+let tickAt = 0;
 function tick() {
+  const t0 = performance.now();
+  if (tickAt) { perf.late.push(Math.max(0, t0 - tickAt - TICK_MS)); if (perf.late.length > 600) perf.late.shift(); }
+  tickAt = t0;
+  try { tickInner(); } finally {
+    perf.ticks.push(performance.now() - t0); if (perf.ticks.length > 600) perf.ticks.shift();
+    if (Date.now() - perf.since > 60000) { perf.loop.reset(); perf.since = Date.now(); }
+  }
+}
+function tickInner() {
   const now = Date.now(), dt = Math.min(0.25, (now - last) / 1000);
   last = now;
   for (const p of [...players.values()]) guard('tickPlayer', p.name, () => tickPlayer(p, dt));
@@ -3405,7 +3479,7 @@ const server = http.createServer((req, res) => {
   if (url.startsWith('/admin/api/')) { if (!adminApi) { res.writeHead(503); return res.end(); } adminApi(req, res, url, clientIp(req)); return; }
   if (url === '/status') { res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }); return res.end(JSON.stringify({ online: players.size })); }
   if (url === '/health') { res.writeHead(200); return res.end('ok'); }
-  if (url === '/diag') { res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }); return res.end(JSON.stringify({ build: BUILD, online: players.size, errors: recentErrors.map(({ key, ...r }) => r) }, null, 1)); }
+  if (url === '/diag') { res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }); return res.end(JSON.stringify({ build: BUILD, online: players.size, lag: lagReport(), errors: recentErrors.map(({ key, ...r }) => r) }, null, 1)); }
   if (url === '/version') { res.writeHead(200, { 'Content-Type': 'text/plain', 'Cache-Control': 'no-store' }); return res.end(BUILD); }
   const file = path.join(PUBLIC, path.normalize(url));
   if (!file.startsWith(PUBLIC + path.sep)) { res.writeHead(403); return res.end(); }

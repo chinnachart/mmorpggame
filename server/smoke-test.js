@@ -1353,6 +1353,7 @@ try {
     check(!g.last.gacha && said(g, /Not enough diamonds/), 'a 10-call is refused without 900 diamonds');
     g.send({ t: 'gacha', n: 1 }); await wait(() => g.last.gacha, 3000);
     const first = g.last.gacha?.res?.[0];
+    await wait(() => first && dia() === 65 && g.snap.me.kin?.type === first.type, 3000); // the snapshot follows the result
     check(first && first.new === 1 && first.st === 1 && dia() === 65 && g.snap.me.kin?.type === first.type, `one call costs 100 diamonds and the first Astral Kin walks beside you (${first?.g} ${first?.type})`);
     check(g.snap.me.kin?.st === 1 && KINS[first.type].rare === first.g, 'the Astral Kin has one star and its grade');
     await gm(g, '/dia 20000'); await wait(() => dia() === 20065, 3000);
@@ -1418,6 +1419,40 @@ try {
     await wait(() => g2.last.kins, 3000);
     check(g2.snap.me.dia === keep.dia && g2.snap.me.kin.type === keep.kin && g2.snap.me.kin.st === keep.st && g2.last.kins.box.length === keep.n, `diamonds, stars and all ${keep.n + 1} Kin are kept across a login`);
     g2.ws.close();
+  }
+
+  section('tap to walk: obstacles and straight paths');
+  {
+    const g = await bot('Gemma', 'swordsman', 'gemmapass');
+    const M = allMaps.meadow;
+    // a lone obstacle (tree or rock) with open ground right around it and a clear straight run past it
+    const clear = (ax, ay, bx, by) => { for (let i = 0; i <= 40; i++) { const x = ax + (bx - ax) * i / 40, y = ay + (by - ay) * i / 40;
+      for (const [ox, oy] of [[-.3, -.3], [.3, -.3], [-.3, .3], [.3, .3]]) if (M.blocked(x + ox, y + oy)) return false; } return true; };
+    let spot = null;
+    for (let y = 8; y < M.h - 8 && !spot; y++) for (let x = 8; x < M.w - 8 && !spot; x++) {
+      if (!M.blocked(x, y)) continue;
+      let open = 0; for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) if ((dx || dy) && !M.blocked(x + dx, y + dy)) open++;
+      if (open === 8 && clear(x - 3.5, y + 0.5, x - 1.5, y + 0.5) && clear(x - 3.5, y - 2.5, x + 3.5, y + 0.5)) spot = { x, y };
+    }
+    check(!!spot, `found a lone obstacle on the meadow (${spot && spot.x},${spot && spot.y})`);
+    if (spot) {
+      await gm(g, `/tp meadow ${spot.x - 3.5} ${spot.y + 0.5}`);
+      await wait(() => g.map.id === 'meadow' && Math.abs(meOf(g).x - (spot.x - 3.5)) < 0.2, 4000);
+      g.send({ t: 'move', x: spot.x + 0.5, y: spot.y + 0.5 }); // tap right on the tree
+      const near = await wait(() => { const m = meOf(g); return Math.hypot(m.x - spot.x - 0.5, m.y - spot.y - 0.5) < 1.6; }, 5000);
+      const m = meOf(g);
+      check(near && !M.blocked(m.x, m.y), `tapping a tree or rock walks up next to it (${m.x.toFixed(1)},${m.y.toFixed(1)})`);
+      // across open ground: one straight walk, not tile-by-tile
+      await gm(g, `/tp meadow ${spot.x - 3.5} ${spot.y - 2.5}`);
+      await wait(() => Math.abs(meOf(g).y - (spot.y - 2.5)) < 0.2, 4000);
+      const sx = meOf(g).x, sy = meOf(g).y, pts = [];
+      g.send({ t: 'move', x: spot.x + 3.5, y: spot.y + 0.5 });
+      await wait(() => { const q = meOf(g); pts.push({ x: q.x, y: q.y }); return Math.hypot(q.x - spot.x - 3.5, q.y - spot.y - 0.5) < 0.3; }, 8000);
+      const ex = spot.x + 3.5, ey = spot.y + 0.5, L = Math.hypot(ex - sx, ey - sy);
+      const off = Math.max(...pts.map((q) => Math.abs((ex - sx) * (sy - q.y) - (sx - q.x) * (ey - sy)) / L));
+      const end = meOf(g);
+      check(Math.hypot(end.x - ex, end.y - ey) < 0.3 && off < 0.35, `open ground is crossed in a straight line (largest sidestep ${off.toFixed(2)} tiles)`);
+    }
   }
 
   // ------------------------------------------------------------ admin panel, audit log, alerts

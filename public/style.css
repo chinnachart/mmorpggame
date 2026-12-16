@@ -333,3 +333,4 @@ body.duel-on #tip { display: none; }
 
 /* app icon on the login card */
 #login .appicon { display: block; width: 72px; height: 72px; margin: 0 auto 8px; border-radius: 18px; box-shadow: 0 0 0 2px rgba(255,255,255,.14), 0 6px 16px rgba(0,0,0,.45); }
+#sPing { font-size: 10px; opacity: .85; } #sPing.ok { color: #8ef0a6; } #sPing.mid { color: #ffd65e; } #sPing.bad { color: #ff8a8a; }

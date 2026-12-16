@@ -150,8 +150,17 @@ function buildStatics() {
 }
 
 // ------------------------------------------------------------------ network
+// ping: a round trip every 3 s, shown next to the gold; the last value goes back so the server can report real lag
+let rtt = 0;
+setInterval(() => sendMsg({ t: 'ping', c: performance.now(), rtt }), 3000);
+function showPing() {
+  const e = $('sPing'); if (!e) return;
+  e.textContent = rtt ? `📶 ${rtt}ms` : '';
+  e.className = rtt < 150 ? 'ok' : rtt < 300 ? 'mid' : 'bad';
+}
 function onMsg(m) {
   switch (m.t) {
+    case 'pong': rtt = Math.round(performance.now() - m.c); showPing(); break;
     case 'loginFail':
       $('loginErr').textContent = m.err; $('play').disabled = false; ws.close();
       if (m.reload && !sessionStorage.getItem('lt.reloaded')) { sessionStorage.setItem('lt.reloaded', '1'); location.reload(); }
@@ -968,19 +977,38 @@ function hpBar(ctx, x, y, f, col, w = 1) {
   ctx.fillStyle = 'rgba(0,0,0,.6)'; ctx.fillRect(x - 16 * w, y, 32 * w, 4);
   ctx.fillStyle = col; ctx.fillRect(x - 16 * w, y, 32 * w * Math.max(0, f), 4);
 }
-function bubble(ctx, x, y, text) {
-  ctx.font = '12px "Trebuchet MS", sans-serif';
-  const words = text.split(' '), lines = [];
+// Thai is written without spaces between words: break lines at word boundaries (Intl.Segmenter)
+// and, for a single over-long word, between letters, so a bubble never spills out of its box.
+const wordSeg = typeof Intl !== 'undefined' && Intl.Segmenter ? new Intl.Segmenter('th', { granularity: 'word' }) : null;
+const charSeg = typeof Intl !== 'undefined' && Intl.Segmenter ? new Intl.Segmenter('th', { granularity: 'grapheme' }) : null;
+function wrapText(ctx, text, maxW, maxLines = 4) {
+  const pieces = wordSeg ? [...wordSeg.segment(text)].map((x) => x.segment) : text.split(/(\s+)/);
+  const lines = [];
   let cur = '';
-  for (const w of words) { const n = cur ? cur + ' ' + w : w; if (ctx.measureText(n).width > 150 && cur) { lines.push(cur); cur = w; } else cur = n; }
-  lines.push(cur);
-  const wdt = Math.min(160, Math.max(...lines.map((l) => ctx.measureText(l).width))) + 14, h = lines.length * 14 + 8;
+  const push = () => { if (cur.trim()) lines.push(cur.trim()); cur = ''; };
+  for (const w of pieces) {
+    if (ctx.measureText(cur + w).width <= maxW) { cur += w; continue; }
+    if (ctx.measureText(w).width <= maxW) { push(); cur = w.trimStart(); continue; }
+    for (const c of charSeg ? [...charSeg.segment(w)].map((x) => x.segment) : Array.from(w)) {
+      if (ctx.measureText(cur + c).width > maxW && cur) push();
+      cur += c;
+    }
+  }
+  push();
+  if (lines.length > maxLines) { lines.length = maxLines; lines[maxLines - 1] = lines[maxLines - 1].replace(/.{0,2}$/u, '') + '…'; }
+  return lines.length ? lines : [''];
+}
+function bubble(ctx, x, y, text) {
+  ctx.font = '13px "Trebuchet MS", "Noto Sans Thai", "Thonburi", "Leelawadee UI", sans-serif';
+  const lines = wrapText(ctx, text, 150), LH = 18; // tall enough for Thai vowels and tone marks above and below
+  const wdt = Math.max(...lines.map((l) => ctx.measureText(l).width)) + 16, h = lines.length * LH + 10;
   const bx = x - wdt / 2, by = y - h;
   ctx.fillStyle = 'rgba(255,255,255,.95)';
   ctx.beginPath(); ctx.roundRect(bx, by, wdt, h, 8); ctx.fill();
   ctx.beginPath(); ctx.moveTo(x - 5, y); ctx.lineTo(x + 5, y); ctx.lineTo(x, y + 6); ctx.fill();
-  ctx.fillStyle = '#332'; ctx.textAlign = 'center';
-  lines.forEach((l, i) => ctx.fillText(l, x, by + 15 + i * 14));
+  ctx.fillStyle = '#332'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  lines.forEach((l, i) => ctx.fillText(l, x, by + 5 + LH / 2 + i * LH + 1));
+  ctx.textBaseline = 'alphabetic';
 }
 
 function drawEffects(now) {
