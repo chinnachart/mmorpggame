@@ -132,21 +132,30 @@ export const DUNGEON_MOBS = [
   ['iron_matriarch', 'Iron Matriarch', 'matriarch', 0, 'dark', { boss: true, hpM: 0.45, atkM: 1.15, scale: 2.4, range: 2.4, sat: 0.25, light: 0.85 }],
   ['titan_revenant', 'Titan Revenant', 'titan', 120, 'dark', { boss: true, hpM: 0.55, atkM: 1.2, scale: 2.3, range: 2.5, light: 0.7 }],
 ];
+// Each run climbs 5 floors. The level is fixed by the rank you pick (not by your own level):
+// floor 1 is easy, every floor is a step harder, the last floor (a boss) is the hardest.
+// Clearing a floor pays out right away; clearing floor 5 adds the big prize.
+export const DG_FLOOR_MULT = [0.55, 0.7, 0.85, 1, 1.25]; // HP and ATK of each floor, against a normal monster of that level
 export const DUNGEONS = {
   boss: {
-    name: 'Hall of Tyrants', th: 'โถงทรราช', icon: '👹', minLvl: 45, daily: 2, lvlAdd: 3, ground: 15, alt: 3, dark: true,
-    about: 'บอส 3 ตัวต่อเนื่อง โหดกว่าบอสในโซน · three bosses in a row',
-    waves: [[['ashen_tyrant', 1]], [['iron_matriarch', 1]], [['titan_revenant', 1]]],
+    name: 'Hall of Tyrants', th: 'โถงทรราช', icon: '👹', minLvl: 45, daily: 2, ground: 15, alt: 3, dark: true,
+    about: 'ไต่ 5 ชั้น ชั้นละบอส ชั้น 5 โหดสุด · five floors of tyrants, the fifth is the worst',
+    tiers: [45, 60, 75, 90, 100],
+    waves: [[['ashen_tyrant', 1]], [['iron_matriarch', 1]], [['titan_revenant', 1]], [['ashen_tyrant', 1], ['iron_matriarch', 1]], [['titan_revenant', 1]]],
   },
   gold: {
-    name: 'Gilded Vault', th: 'คลังทองคำ', icon: '💰', minLvl: 20, daily: 2, time: 300, ground: 7, alt: 3, dark: false,
-    about: 'มอนสเตอร์ดรอปทองเยอะมาก มีเวลา 5 นาที · monsters drop piles of gold, 5 minutes',
-    waves: [[['coin_jelly', 8], ['treasure_wisp', 4]], [['gilded_crab', 7], ['coin_jelly', 6]], [['vault_keeper', 1], ['treasure_wisp', 6]]],
+    name: 'Gilded Vault', th: 'คลังทองคำ', icon: '💰', minLvl: 20, daily: 2, time: 420, ground: 7, alt: 3, dark: false,
+    about: 'ไต่ 5 ชั้น มอนดรอปทองเยอะ เคลียร์ชั้นไหนได้ทองชั้นนั้น เวลา 7 นาที · gold on every floor, 7 minutes',
+    tiers: [20, 35, 50, 65, 80, 95],
+    waves: [[['coin_jelly', 6]], [['coin_jelly', 5], ['treasure_wisp', 3]], [['gilded_crab', 5], ['treasure_wisp', 2]], [['gilded_crab', 5], ['coin_jelly', 4]], [['vault_keeper', 1], ['treasure_wisp', 4]]],
   },
   rune: {
     name: 'Rune Sanctum', th: 'วิหารรูน', icon: '🔮', minLvl: 20, daily: 2, ground: 3, alt: 15, dark: true,
-    about: 'จบด่านแล้วได้รูน 2 เม็ด มีลุ้นรูนระดับสูง · clear it for 2 runes, with a chance at rare levels',
-    waves: [[['rune_sprite', 8]], [['glyph_knight', 5], ['rune_sprite', 4]], [['rune_arbiter', 1]]],
+    about: 'ไต่ 5 ชั้น ชั้น 2 และ 4 ได้รูน ชั้น 5 ได้ 2 เม็ด มีลุ้นรูนระดับสูง · runes on floors 2, 4 and 5',
+    tiers: [20, 35, 50, 65, 80, 95],
+    waves: [[['rune_sprite', 5]], [['rune_sprite', 7]], [['glyph_knight', 4]], [['glyph_knight', 4], ['rune_sprite', 3]], [['rune_arbiter', 1]]],
   },
 };
+// the rank names shown in the menu, by position
+export const DG_RANKS = ['ธรรมดา · Normal', 'ยาก · Hard', 'ชำนาญ · Expert', 'ปรมาจารย์ · Master', 'ตำนาน · Legend', 'เทพ · Mythic'];
 export const DUNGEON_MAX_LVL = 105;

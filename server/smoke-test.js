@@ -1164,36 +1164,47 @@ try {
     const dl = z.dialogs.at(-1).opts;
     check(dl.length === 3 && dl.every((o) => /2\/2/.test(o.label)), `three dungeons, two entries each per day (${dl.map((o) => o.k).join(' ')})`);
     z.send({ t: 'opt', npc: 'n1', k: 'dg:rune' });
+    check(await wait(() => z.dialogs.at(-1).opts.some((o) => o.k === 'dg:rune:0'), 3000), 'a dungeon asks for a rank first');
+    { const ro = z.dialogs.at(-1).opts;
+      check(ro.length === 6 && /⭐/.test(ro[5].label) && !ro.some((o) => /🔒/.test(o.label)), `six ranks, the highest one recommended at level 100 (${ro.map((o) => o.label.slice(0, 12)).join(' | ')})`); }
+    z.send({ t: 'opt', npc: 'n1', k: 'dg:rune:0' });
     check(await wait(() => z.map.id.startsWith('dg:rune#') && z.map.name === 'Rune Sanctum', 4000), 'entered a private Rune Sanctum');
-    check(await wait(() => z.snap.m.some((m) => m.k === 'rune_sprite') && z.snap.m.every((m) => m.l === 100), 12000), 'wave 1 arrives, scaled to the player level (100)');
-    check(z.snap.m[0].mh > 50000, `dungeon monsters use level-scaled HP (${z.snap.m[0] && z.snap.m[0].mh})`);
+    check(await wait(() => z.snap.m.some((m) => m.k === 'rune_sprite') && z.snap.m.every((m) => m.l === 20), 12000), 'floor 1 of the Normal rank is level 20, whatever the player level');
+    const hp1 = z.snap.m[0].mh;
+    check(hp1 < 5000, `a level-20 floor-1 monster stays weak (${hp1} HP)`);
     const r0 = runesOf(z);
+    const floors = [['rune_sprite', 22], ['glyph_knight', 24], ['glyph_knight', 26], ['rune_arbiter', 28]];
+    for (const [k, l] of floors) {
+      await gm(z, '/wave');
+      check(await wait(() => z.snap.m.some((m) => m.k === k && m.l === l), 8000), `the next floor: ${k} at level ${l}`);
+    }
+    check(said(z, /ผ่านชั้น 1\/5/) && said(z, /ผ่านชั้น 4\/5/), 'every cleared floor pays out on the spot');
+    check(runesOf(z) >= r0 + 2, `floors 2 and 4 of the sanctum give a rune each (${runesOf(z) - r0})`);
+    check(z.snap.m.find((m) => m.k === 'rune_arbiter').mh > hp1 * 3, 'the last floor is much the hardest');
+    const r1 = runesOf(z);
     await gm(z, '/wave');
-    check(await wait(() => z.snap.m.some((m) => m.k === 'glyph_knight'), 7000), 'the next wave follows when the hall is cleared');
-    await gm(z, '/wave');
-    check(await wait(() => z.snap.m.some((m) => m.k === 'rune_arbiter'), 7000), 'the last wave is the boss');
-    await gm(z, '/wave');
-    check(await wait(() => said(z, /เคลียร์ วิหารรูน/) && runesOf(z) >= r0 + 2, 7000), `clearing the sanctum awards runes (${runesOf(z) - r0})`);
-    check(z.inv.some((x) => x && /^rune_[a-z]+_[345]$/.test(x.id)), 'sanctum runes are level III or better at high level');
+    check(await wait(() => said(z, /เคลียร์ วิหารรูน/) && runesOf(z) >= r1 + 2, 7000), `clearing the sanctum awards two more runes (${runesOf(z) - r1})`);
     await toTown();
-    z.send({ t: 'opt', npc: 'n1', k: 'dg:rune' });
-    check(await wait(() => z.map.id.startsWith('dg:rune#'), 4000) && await wait(() => z.snap.m.some((m) => m.k === 'rune_sprite'), 9000), 'a finished dungeon starts fresh on the second entry');
+    z.send({ t: 'opt', npc: 'n1', k: 'dg:rune:5' });
+    check(await wait(() => z.map.id.startsWith('dg:rune#'), 4000) && await wait(() => z.snap.m.some((m) => m.k === 'rune_sprite' && m.l === 95), 9000), 'a finished dungeon starts fresh on the second entry, at the chosen rank (Lv 95)');
     await toTown();
     const nc = z.chats.length;
-    z.send({ t: 'opt', npc: 'n1', k: 'dg:rune' });
+    z.send({ t: 'opt', npc: 'n1', k: 'dg:rune:0' });
     check(await wait(() => z.chats.slice(nc).some((c) => /ครบ 2 รอบ/.test(c.text)), 3000) && z.map.id === 'town', 'the third entry of the day is refused');
     const gold0 = z.snap.me.gold;
-    z.send({ t: 'opt', npc: 'n1', k: 'dg:gold' });
+    z.send({ t: 'opt', npc: 'n1', k: 'dg:gold:5' });
     check(await wait(() => z.map.id.startsWith('dg:gold#'), 4000) && await wait(() => z.snap.m.some((m) => m.k === 'coin_jelly'), 9000), 'entered the Gilded Vault');
-    for (const k of ['gilded_crab', 'vault_keeper']) { await gm(z, '/wave'); await wait(() => z.snap.m.some((m) => m.k === k), 7000); }
+    for (const k of ['treasure_wisp', 'gilded_crab', 'coin_jelly', 'vault_keeper']) { await gm(z, '/wave'); await wait(() => z.snap.m.some((m) => m.k === k), 8000); }
     await gm(z, '/wave');
-    check(await wait(() => said(z, /เคลียร์ คลังทองคำ/) && z.snap.me.gold > gold0 + 50000, 7000), `the vault pays out a lot of gold (+${z.snap.me.gold - gold0})`);
+    check(await wait(() => said(z, /เคลียร์ คลังทองคำ/) && z.snap.me.gold > gold0 + 30000, 7000), `the vault pays out a lot of gold (+${z.snap.me.gold - gold0})`);
     await toTown();
-    z.send({ t: 'opt', npc: 'n1', k: 'dg:boss' });
-    check(await wait(() => z.map.id.startsWith('dg:boss#'), 4000) && await wait(() => z.snap.m.some((m) => m.k === 'ashen_tyrant' && m.l === Math.min(105, z.snap.me.lvl) + 3), 9000), 'Hall of Tyrants: the first tyrant is three levels above the player');
-    for (const k of ['iron_matriarch', 'titan_revenant']) { await gm(z, '/wave'); await wait(() => z.snap.m.some((m) => m.k === k), 7000); }
+    const stB = count(z, 'upgrade_stone');
+    z.send({ t: 'opt', npc: 'n1', k: 'dg:boss:4' });
+    check(await wait(() => z.map.id.startsWith('dg:boss#'), 4000) && await wait(() => z.snap.m.some((m) => m.k === 'ashen_tyrant' && m.l === 100), 9000), 'Hall of Tyrants: the Legend rank starts at level 100');
+    for (const k of ['iron_matriarch', 'titan_revenant', 'iron_matriarch', 'titan_revenant']) { await gm(z, '/wave'); await wait(() => z.snap.m.some((m) => m.k === k), 8000); }
+    check(count(z, 'upgrade_stone') >= stB + 4, `each tyrant floor gives upgrade stones (+${count(z, 'upgrade_stone') - stB})`);
     await gm(z, '/wave');
-    check(await wait(() => said(z, /เคลียร์ โถงทรราช/) && count(z, 'tyrant_seal') >= 2, 7000), `three tyrants down: Tyrant Seals awarded (${count(z, 'tyrant_seal')})`);
+    check(await wait(() => said(z, /เคลียร์ โถงทรราช/) && count(z, 'tyrant_seal') >= 2, 7000), `five floors down: Tyrant Seals awarded (${count(z, 'tyrant_seal')})`);
     section('rare items: seal trade, rune cache, blessed stone, boss doll');
     await toTown(); await talk(z, 'n1');
     check(z.dialogs.at(-1).opts.some((o) => o.k === 'seal'), 'guides trade Tyrant Seals once you hold some');

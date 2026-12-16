@@ -14,7 +14,7 @@ import {
   expToNext, kinExpToNext, MOB_VARIANTS, dungeonStats, EVENTS, DAILY, ITEM_ALIASES, WEAPON_IDS, WEAPON_LOOK, ARMOR_LOOK,
 } from './data.js';
 import { G, O, buildMaps, buildRuins, buildArena, makeIsle, addBlocked } from './maps.js';
-import { ZONES, DUNGEONS, DUNGEON_MAX_LVL } from './endgame.js';
+import { ZONES, DUNGEONS, DG_FLOOR_MULT, DG_RANKS } from './endgame.js';
 import { QUESTS, questState, questReady, questProgress, countItem } from './quests.js';
 import { openDb } from './db.js';
 import { createCloud } from './cloud.js';
@@ -487,27 +487,43 @@ function closeDungeon(id) {
   delete maps[id]; delete fxByMap[id];
   for (const mob of [...mobs.values()]) if (mob.map === id) mobs.delete(mob.id);
 }
-function enterDungeon(p, kind) {
+const DG_STEP = 2; // each floor is this many levels above the one before
+const dgRankOpen = (p, d, r) => effLvl(p) >= Math.max(d.minLvl, d.tiers[r] - 5);
+const dgBestRank = (p, d) => { let r = 0; d.tiers.forEach((t, i) => { if (effLvl(p) >= t) r = i; }); return r; };
+function dungeonRanks(p, npc, kind) {
+  const d = DUNGEONS[kind];
+  if (!d) return;
+  const best = dgBestRank(p, d);
+  const opts = d.tiers.map((t, r) => ({
+    k: `dg:${kind}:${r}`,
+    label: `${dgRankOpen(p, d, r) ? '' : '🔒 '}${DG_RANKS[r]} — Lv ${t}–${t + DG_STEP * (d.waves.length - 1)}${r === best ? ' ⭐ แนะนำ' : ''}`,
+  }));
+  const text = `${d.icon} ${d.th} · ${d.name}\n${d.about}\n\nเลือกระดับความยาก: เลเวลมอนคงที่ตามระดับ ไม่ปรับตามตัวคุณ ชั้น 1 ง่าย ชั้น 5 โหดสุด เคลียร์ชั้นไหนได้รางวัลทันที · Pick a rank. Monster levels are fixed; every floor pays out.\nเหลือ ${dgLeft(p, kind)}/${d.daily} รอบวันนี้`;
+  send(p, { t: 'dialog', npc: npc.name, nid: npc.id, text, opts });
+}
+function enterDungeon(p, kind, rank) {
   const d = DUNGEONS[kind];
   if (!d || p.dead || p.link) return;
+  rank = Math.max(0, Math.min(d.tiers.length - 1, Math.floor(Number(rank)) || 0));
   if (effLvl(p) < d.minLvl) return sysMsg(p, `🔒 ${d.th} เปิดที่ Lv ${d.minLvl} · ${d.name} opens at level ${d.minLvl}.`);
   const party = p.party && parties.get(p.party);
   const id = `dg:${kind}#` + (party ? 'p' + party.id : p.id);
   if (maps[id] && (maps[id].dg.done || !dgPlayers(maps[id]).length)) closeDungeon(id); // a finished or abandoned run: start over
   let map = maps[id];
+  if (!map && !dgRankOpen(p, d, rank)) return sysMsg(p, `🔒 ระดับ ${DG_RANKS[rank]} ต้อง Lv ${Math.max(d.minLvl, d.tiers[rank] - 5)} ขึ้นไป · Rank locked.`);
   if (!map || !map.dg.paid.has(p.key)) {
     if (dgLeft(p, kind) <= 0) return sysMsg(p, `วันนี้เข้า ${d.th} ครบ ${d.daily} รอบแล้ว กลับมาใหม่พรุ่งนี้ · No entries left today for ${d.name}.`);
   }
   if (!map) {
-    const lvl = Math.min(DUNGEON_MAX_LVL, Math.max(d.minLvl, effLvl(p))) + (d.lvlAdd || 0);
+    const lvl = d.tiers[rank];
     map = maps[id] = buildArena(id, d, maps.town.spawn);
-    map.dg = { kind, lvl, wave: -1, done: false, paid: new Set(), until: d.time ? clock() + d.time : 0 };
+    map.dg = { kind, rank, lvl, wave: -1, done: false, paid: new Set(), until: d.time ? clock() + d.time : 0 };
     if (d.time) setTimeout(() => { if (maps[id] === map && !map.dg.done) dungeonEnd(map, false); }, d.time * 1000);
     setTimeout(() => { if (maps[id] === map) dungeonWave(map); }, 4000);
   }
   if (!map.dg.paid.has(p.key)) { map.dg.paid.add(p.key); dgToday(p).n[kind] = (p.dg.n[kind] || 0) + 1; markSave(p); }
   enterMap(p, id);
-  sysMsg(p, `${d.icon} ${d.th} · ${d.name} (Lv ${map.dg.lvl}) — ${d.about}. เหลือ ${dgLeft(p, kind)}/${d.daily} รอบวันนี้${d.time ? ` · เวลา ${Math.round(d.time / 60)} นาที` : ''}`);
+  sysMsg(p, `${d.icon} ${d.th} · ${d.name} ระดับ ${DG_RANKS[map.dg.rank]} (Lv ${map.dg.lvl}–${map.dg.lvl + DG_STEP * (d.waves.length - 1)}) — ${d.about}. เหลือ ${dgLeft(p, kind)}/${d.daily} รอบวันนี้${d.time ? ` · เวลา ${Math.round(d.time / 60)} นาที` : ''}`);
   audit.add('dungeon', p.key, { item: kind, amount: map.dg.lvl, data: { left: dgLeft(p, kind) } });
 }
 function dungeonWave(map) {
@@ -515,17 +531,22 @@ function dungeonWave(map) {
   g.wave++;
   const wave = d.waves[g.wave];
   if (!wave) return dungeonEnd(map, true);
+  const lvl = dgFloorLvl(g), mult = DG_FLOOR_MULT[g.wave] ?? 1;
   for (const [type, count] of wave) {
-    const sp = { type, count, area: MOBS[type].boss ? [12, 7, 4, 4] : [4, 3, 20, 13], noRespawn: true, st: dungeonStats(type, g.lvl) };
+    const st = dungeonStats(type, lvl);
+    st.hp = Math.round(st.hp * mult); st.atk = Math.round(st.atk * mult);
+    const sp = { type, count, area: MOBS[type].boss ? [12, 7, 4, 4] : [4, 3, 20, 13], noRespawn: true, st };
     for (let i = 0; i < count; i++) spawnMob(map, sp);
   }
-  dgSay(map, `${d.icon} เวฟ ${g.wave + 1}/${d.waves.length}: ${wave.map(([t, n]) => `${MOBS[t].name}${n > 1 ? ' ×' + n : ''}`).join(', ')}`);
+  const last = g.wave === d.waves.length - 1;
+  dgSay(map, `${d.icon} ชั้น ${g.wave + 1}/${d.waves.length}${last ? ' (ชั้นสุดท้าย โหดสุด!)' : ''} · Lv ${lvl}: ${wave.map(([t, n]) => `${MOBS[t].name}${n > 1 ? ' ×' + n : ''}`).join(', ')}`);
 }
 function dungeonKill(map) {
   const g = map.dg;
   if (g.done || g.next) return;
   for (const mob of mobs.values()) if (mob.map === map.id) return; // wave still standing
   g.next = true;
+  if (g.wave < DUNGEONS[g.kind].waves.length - 1) dungeonFloorReward(map);
   setTimeout(() => { g.next = false; if (maps[map.id] === map && !g.done) dungeonWave(map); }, 2500);
 }
 // rune level from a cleared Rune Sanctum: II below Lv 45, III above; 15% one level higher, 3% two higher
@@ -533,27 +554,49 @@ function sanctumRuneLvl(lvl) {
   const r = Math.random();
   return Math.min(RUNE_MAX, (lvl >= 45 ? 3 : 2) + (r < 0.03 ? 2 : r < 0.18 ? 1 : 0));
 }
+const dgFloorLvl = (g) => g.lvl + DG_STEP * Math.max(0, g.wave);
+const dgBase = (lvl) => Math.round(60 * Math.pow(1.03, lvl - 45)); // same gold growth as monsters
+// a floor below the last one is cleared: everyone inside gets that floor's prize now
+function dungeonFloorReward(map) {
+  const g = map.dg, d = DUNGEONS[g.kind], f = g.wave, lvl = dgFloorLvl(g), base = dgBase(lvl);
+  for (const o of dgPlayers(map)) {
+    const got = [];
+    if (g.kind === 'gold') { const gold = Math.round(base * [12, 16, 22, 30][f] * rate('gold')); addGold(o, gold, 'dungeon', 'gold'); got.push(`+${gold} gold`); }
+    if (g.kind === 'rune' && (f === 1 || f === 3)) {
+      const kinds = Object.keys(RUNE_KINDS), l = Math.max(1, sanctumRuneLvl(lvl) - 1), id = `rune_${kinds[randi(0, kinds.length - 1)]}_${l}`;
+      if (giveOrDrop(o, id, 1, 'dungeon')) got.push(`${ITEMS[id].icon} ${ITEMS[id].name}`);
+    }
+    if (g.kind === 'rune' && !got.length) { const gold = Math.round(base * 6 * rate('gold')); addGold(o, gold, 'dungeon', 'rune'); got.push(`+${gold} gold`); }
+    if (g.kind === 'boss') {
+      const gold = Math.round(base * 10 * rate('gold')), stones = randi(1, 2);
+      addGold(o, gold, 'dungeon', 'boss'); got.push(`+${gold} gold`);
+      if (giveOrDrop(o, 'upgrade_stone', stones, 'dungeon')) got.push(`💠 Upgrade Stone ×${stones}`);
+    }
+    sysMsg(o, `✅ ผ่านชั้น ${f + 1}/${d.waves.length}! รางวัล: ${got.join(', ')} · ชั้นต่อไปยากขึ้น`);
+    markSave(o);
+  }
+}
 function dungeonEnd(map, cleared) {
   const g = map.dg, d = DUNGEONS[g.kind];
   if (g.done) return;
   g.done = true;
   for (const mob of [...mobs.values()]) if (mob.map === map.id) { mobs.delete(mob.id); fx(map.id, { k: 'die', id: mob.id }); }
   if (!cleared) return dgSay(map, `⌛ หมดเวลา! ${d.th} ปิดแล้ว ออกทางประตูทิศใต้ · Time is up. Leave through the south door.`);
-  const base = Math.round(60 * Math.pow(1.03, g.lvl - 45)); // same gold growth as monsters
+  const top = g.lvl + DG_STEP * (d.waves.length - 1), base = dgBase(top);
   for (const o of dgPlayers(map)) {
     const got = [`💎 ${DIAMONDS.dungeon[g.kind]}`];
     addDia(o, DIAMONDS.dungeon[g.kind], d.th, false);
-    if (g.kind === 'gold') { const gold = Math.round(base * 150 * rate('gold')); addGold(o, gold, 'dungeon', 'gold'); got.push(`+${gold} gold`); }
+    if (g.kind === 'gold') { const gold = Math.round(base * 70 * rate('gold')); addGold(o, gold, 'dungeon', 'gold'); got.push(`+${gold} gold`); }
     if (g.kind === 'rune') {
       const kinds = Object.keys(RUNE_KINDS);
       for (let i = 0; i < 2; i++) {
-        const l = sanctumRuneLvl(g.lvl), id = `rune_${kinds[randi(0, kinds.length - 1)]}_${l}`;
+        const l = sanctumRuneLvl(top), id = `rune_${kinds[randi(0, kinds.length - 1)]}_${l}`;
         if (giveOrDrop(o, id, 1, 'dungeon')) got.push(`${ITEMS[id].icon} ${ITEMS[id].name}`);
         if (l >= 4) broadcast({ t: 'chat', sys: true, text: `🔮 ${o.name} ได้รูนหายาก ${ITEMS[id].name} จาก ${d.th}!` });
       }
     }
     if (g.kind === 'boss') {
-      const gold = Math.round(base * 60 * rate('gold')); addGold(o, gold, 'dungeon', 'boss'); got.push(`+${gold} gold`);
+      const gold = Math.round(base * 40 * rate('gold')); addGold(o, gold, 'dungeon', 'boss'); got.push(`+${gold} gold`);
       const seals = 2 + (Math.random() < 0.25 ? 1 : 0), stones = randi(4, 7);
       if (giveOrDrop(o, 'tyrant_seal', seals, 'dungeon')) got.push(`🔱 Tyrant Seal ×${seals}`);
       if (giveOrDrop(o, 'upgrade_stone', stones, 'dungeon')) got.push(`💠 Upgrade Stone ×${stones}`);
@@ -1635,10 +1678,17 @@ function npcOption(p, nid, k) {
   }
   if (k === 'dg' && does(npc, 'travel')) {
     const opts = Object.entries(DUNGEONS).map(([id, d]) => ({ k: 'dg:' + id, label: `${d.icon} ${d.th} · ${d.name} — Lv ${d.minLvl}+ · เหลือ ${dgLeft(p, id)}/${d.daily} รอบ` }));
-    const text = Object.values(DUNGEONS).map((d) => `${d.icon} ${d.th}: ${d.about}`).join('\n') + '\nมอนสเตอร์ปรับเลเวลตามคุณ เข้าพร้อมปาร์ตี้ได้ · Monsters match your level. Bring your party.';
+    const text = Object.values(DUNGEONS).map((d) => `${d.icon} ${d.th}: ${d.about}`).join('\n') + '\nเลือกระดับความยากได้ เลเวลมอนคงที่ ไม่ปรับตามตัวคุณ เข้าพร้อมปาร์ตี้ได้ · Monsters match your level. Bring your party.';
     return send(p, { t: 'dialog', npc: npc.name, nid: npc.id, text, opts });
   }
-  if (k.startsWith('dg:') && does(npc, 'travel')) return enterDungeon(p, k.slice(3));
+  if (k.startsWith('dg:') && does(npc, 'travel')) {
+    const [kind, r] = k.slice(3).split(':');
+    const d = DUNGEONS[kind];
+    if (!d) return;
+    const party = p.party && parties.get(p.party), run = maps[`dg:${kind}#` + (party ? 'p' + party.id : p.id)];
+    if (r === undefined && !(run && !run.dg.done && dgPlayers(run).length)) return dungeonRanks(p, npc, kind); // pick a rank first
+    return enterDungeon(p, kind, r);
+  }
   if (k === 'tv' && does(npc, 'travel')) {
     const opts = travelSpots(p).filter((d) => d.id !== p.map).map((d) => ({ k: 'tv:' + d.id, label: `${d.icon} ${d.name} — ${d.cost} gold` }));
     return send(p, { t: 'dialog', npc: npc.name, nid: npc.id, text: 'ไปที่ไหนดี? โซนจะเปิดเมื่อเลเวลถึง · Where to? Zones open as you level up.', opts });
