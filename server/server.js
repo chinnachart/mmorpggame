@@ -1899,6 +1899,42 @@ function autoHunt(p, type) {
     p.path = findPath(maps[p.map], p.x, p.y, ax + aw / 2, ay + ah / 2, 4000) || [];
   }
 }
+// ---------------------------------------------------------------- online list and world map
+function sendOnline(p) {
+  const list = [...players.values()].map((o) => ({
+    id: o.id, n: o.name, l: o.lvl, rb: o.rb || 0, job: jobName(o.job, o.tier, o.branch),
+    map: (maps[baseMap(o.map)] || maps[o.map])?.name || '', g: o.guild || '', me: o === p ? 1 : 0, cp: o.cp || 0,
+  })).sort((a, b) => b.me - a.me || b.rb - a.rb || b.l - a.l).slice(0, 200);
+  send(p, { t: 'online', list, n: players.size });
+}
+const WORLD_ORDER = ['town', 'meadow', 'cave', 'depths', 'ruins', 'highlands', ...ZONES.map((z) => z.id)];
+function sendWorld(p) {
+  const here = baseMap(p.map);
+  const list = WORLD_ORDER.filter((id) => maps[id] || id === 'ruins').map((id) => {
+    const m = maps[id], sp = spawnsOf(id).filter((x) => !x.event);
+    const lv = sp.filter((x) => !MOBS[x.type].boss).map((x) => (x.st && x.st.lvl) || MOBS[x.type].lvl);
+    const boss = [...new Set(sp.filter((x) => MOBS[x.type].boss).map((x) => MOBS[x.type].name))];
+    const r = id === here ? { here: true } : routeTo(p, id);
+    return {
+      id, name: id === 'ruins' ? 'Sunken Ruins' : m.name, safe: !!(m && m.safe), min: (m && m.minLvl) || (id === 'ruins' ? 16 : 0),
+      lv: lv.length ? [Math.min(...lv), Math.max(...lv)] : null, boss, here: id === here ? 1 : 0,
+      ok: !!r && !r.blocked, need: r && r.blocked ? r.blocked : 0,
+      pop: [...players.values()].filter((o) => baseMap(o.map) === id).length,
+    };
+  });
+  send(p, { t: 'world', list });
+}
+function startGo(p, dest, hunt) {
+  if (p.dead || p.link || !WORLD_ORDER.includes(dest)) return;
+  if (baseMap(p.map) === dest) { if (hunt && !maps[p.map].safe) startHunt(p, '*'); else sysMsg(p, '🗺️ คุณอยู่ที่นี่แล้ว · You are already here.'); return; }
+  const r = routeTo(p, dest);
+  if (!r) return sysMsg(p, '🗺️ หาทางไปไม่เจอ · No way there.');
+  if (r.blocked) return sysMsg(p, `🔒 ทางไปต้อง Lv ${r.blocked} · The way needs level ${r.blocked}.`);
+  p.auto = { q: null, go: dest, then: hunt ? 'hunt' : null, t: 0, wait: 0 };
+  p.path = [];
+  sysMsg(p, `🗺️ กำลังเดินไป ${dest === 'ruins' ? 'Sunken Ruins' : maps[dest].name}${hunt ? ' แล้วออโต้ล่ามอนต่อ' : ''} · แตะพื้นเพื่อหยุด`);
+}
+
 // auto-hunt: keep fighting one chosen monster type on the current map
 const huntTypes = (mapId) => [...new Set(spawnsOf(baseMap(mapId)).filter((sp) => !sp.event || eventActive(sp.event)).map((sp) => sp.type))];
 function startHunt(p, type) {
@@ -1991,6 +2027,14 @@ function tickAuto(p, dt) {
     if (m && m.map === p.map) { autoSkill(p, m, s); return; }
   }
   if (a.hunt) return autoHuntHere(p, a);
+  if (a.go) {
+    if (autoTravel(p, a.go)) return;
+    const then = a.then;
+    p.auto = null;
+    sysMsg(p, `🗺️ ถึง ${maps[p.map].name} แล้ว · Arrived.`);
+    if (then === 'hunt' && !maps[p.map].safe) startHunt(p, '*');
+    return;
+  }
   if (!a.q) {
     const nq = pickAutoQuest(p);
     if (nq) { a.q = nq; a.train = null; sysMsg(p, `🧭 New quest unlocked: ${QUESTS[nq].name}`); return; }
@@ -2916,6 +2960,9 @@ function handle(conn, msg) {
     case 'soulReset': soulReset(p); break;
     case 'bank': bankAct(p, msg); break;
     case 'bossInfo': bossInfo(p); break;
+    case 'online': sendOnline(p); break;
+    case 'world': sendWorld(p); break;
+    case 'goto': if (typeof msg.map === 'string') startGo(p, msg.map, !!msg.hunt); break;
     case 'gacha': gacha(p, msg.n === 10 ? 10 : 1); break;
     case 'mclaim': missionClaim(p, msg.k); break;
     case 'dexClaim': if (typeof msg.g === 'string') dexClaim(p, msg.g); break;
@@ -3541,7 +3588,7 @@ function tickInner() {
         ...base,
         me: {
           hp: p.hp, mh: s.maxHp, mp: p.mp, mm: s.maxMp, lvl: p.lvl, exp: p.exp, need: expToNext(p.lvl), gold: p.gold, tier: p.tier,
-          rb: p.rb || 0, ac: p.autoCfg, elv: effLvl(p), soul: p.soul || {}, sof: soulFree(p), rbn: rebirthLvl(p.rb), cu: catchUp(p), stp: p.stp, sfree: statFree(p), crit: Math.round(s.crit * 100), aspd: r1(s.aspd * BASIC_SPEED), tg: p.target, auto: p.auto ? (p.auto.hunt ? 'hunt:' + p.auto.hunt : p.auto.q || 'train') : null, look: p.look, cds: p.skillCds.map(r1), pcd: r1(p.potCd), dead: p.dead ? 1 : 0, atk: s.atk, def: s.def, buffs,
+          rb: p.rb || 0, ac: p.autoCfg, elv: effLvl(p), soul: p.soul || {}, sof: soulFree(p), rbn: rebirthLvl(p.rb), cu: catchUp(p), stp: p.stp, sfree: statFree(p), crit: Math.round(s.crit * 100), aspd: r1(s.aspd * BASIC_SPEED), tg: p.target, auto: p.auto ? (p.auto.hunt ? 'hunt:' + p.auto.hunt : p.auto.go ? 'go:' + p.auto.go : p.auto.q || 'train') : null, look: p.look, cds: p.skillCds.map(r1), pcd: r1(p.potCd), dead: p.dead ? 1 : 0, atk: s.atk, def: s.def, buffs,
           kin: p.kin ? { type: p.kin.type, lvl: p.kin.lvl, exp: p.kin.exp, need: kinExpToNext(p.kin.lvl), out: p.kin.out, evo: p.kin.evo, ai: p.kin.ai, sh: p.kin.sh ? 1 : 0, ...(p.kin.st ? { st: p.kin.st } : {}) } : null,
           el: playerEl(p), dia: p.dia || 0, cp: cpOf(p),
           life: p.life, guild: p.guild, link: p.link ? players.get(p.link)?.name : null, linked: p.linkedBy ? players.get(p.linkedBy)?.name : null,

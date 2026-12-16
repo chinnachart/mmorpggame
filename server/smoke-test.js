@@ -9,6 +9,7 @@ import { WebSocket } from 'ws';
 import { buildMaps, buildRuins, makeIsle, addBlocked, O } from './maps.js';
 import { NODES, ITEMS, RECIPES, MOBS, SHOPS, DAILY, KINS, JOBS, SETS, DEX_GROUPS, MISSIONS, ELEMENTS, elMult, jobName, skillsOf } from './data.js';
 import { QUESTS } from './quests.js';
+import { ZONES } from './endgame.js';
 
 const PORT = 3900 + Math.floor(Math.random() * 90);
 const DATA_DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'lto-'));
@@ -95,7 +96,7 @@ const srv = spawn(process.execPath, ['--disable-warning=ExperimentalWarning', 's
 });
 
 // ------------------------------------------------------------------ bot helpers
-const LISTEN = ['bank', 'bosses', 'runes', 'enhanced', 'duel', 'quests', 'invite', 'trade', 'vsetup', 'vshop', 'rank', 'guild', 'daily', 'cast', 'dep', 'tile', 'job', 'craft', 'vendors', 'npcs', 'inspect', 'kins', 'junk', 'wb', 'gacha'];
+const LISTEN = ['bank', 'bosses', 'runes', 'enhanced', 'duel', 'quests', 'invite', 'trade', 'vsetup', 'vshop', 'rank', 'guild', 'daily', 'cast', 'dep', 'tile', 'job', 'craft', 'vendors', 'npcs', 'inspect', 'kins', 'junk', 'wb', 'gacha', 'online', 'world'];
 function bot(name, job, pass = 'secret1', race = 'sylvan') {
   return new Promise((resolve, reject) => {
     const ws = new WebSocket(`ws://localhost:${PORT}/ws`);
@@ -481,7 +482,7 @@ try {
   check(await wait(() => g.last.vsetup), 'Shop Puppet opens the stall setup');
   g.send({ t: 'vcreate', title: 'Tusk shop', items: [{ i: slot(g, 'boar_tusk'), n: 3, price: 25 }] });
   check(await wait(() => g.last.vendors && g.last.vendors.list.some((v) => v.id === 'gmo')), 'stall appears in town');
-  check(count(g, 'boar_tusk') === 2 && count(g, 'shop_puppet') === 0, 'items and puppet moved into the stall');
+  check(await wait(() => count(g, 'boar_tusk') === 2 && count(g, 'shop_puppet') === 0, 3000), 'items and puppet moved into the stall');
   g.ws.close();
   await sleep(500);
   await walk(b, 7.5, 20.5).catch(() => {});
@@ -1492,6 +1493,34 @@ try {
     k = await bot('Autor', 'mage', 'autorpass');
     await wait(() => k.snap && k.snap.me.ac, 3000);
     check(k.snap.me.ac.hp === 50 && k.snap.me.ac.off.includes(off[0]), 'auto settings are saved with the character');
+  }
+
+  section('online list and world map with auto travel');
+  {
+    const w = await bot('Wanda', 'archer', 'wandapass');
+    await gm(w, '/level 30');
+    w.send({ t: 'online' });
+    check(await wait(() => w.last.online), 'the online list answers');
+    const ol = w.last.online;
+    check(ol.list[0].me === 1 && ol.list[0].n === 'Wanda' && ol.n >= 1 && ol.list.every((o) => o.n && o.l >= 1 && o.job && typeof o.map === 'string'), `online list: me first, with level, job and map (${ol.n} online)`);
+    await gm(w, '/tp town 12.5 14.5'); await wait(() => w.map.id === 'town');
+    w.send({ t: 'world' });
+    check(await wait(() => w.last.world), 'the world map answers');
+    const wl = w.last.world.list;
+    check(wl.length >= 11 && wl.find((m) => m.id === 'town').here === 1 && wl.find((m) => m.id === 'meadow').ok && wl.find((m) => m.id === 'meadow').lv, `world map lists every area with its monster levels (${wl.length})`);
+    check(wl.find((m) => m.id === ZONES[ZONES.length - 1].id).ok === false && wl.find((m) => m.id === ZONES[ZONES.length - 1].id).need > 30, 'far zones show the level they need');
+    w.send({ t: 'goto', map: 'cave' });
+    check(await wait(() => w.snap.me.auto === 'go:cave', 3000), 'auto travel starts');
+    check(await wait(() => w.map.id === 'cave', 60000), 'the character walks through the gates to the Crystal Cavern on its own');
+    check(await wait(() => !w.snap.me.auto, 4000) && said(w, /ถึง/), 'travel ends on arrival');
+    w.send({ t: 'goto', map: 'meadow', hunt: 1 });
+    check(await wait(() => w.map.id === 'meadow', 60000) && await wait(() => w.snap.me.auto === 'hunt:*', 4000), 'go-and-hunt starts auto-hunting on arrival');
+    w.send({ t: 'auto', q: null });
+    w.send({ t: 'goto', map: ZONES[ZONES.length - 1].id });
+    await sleep(500);
+    check(!w.snap.me.auto && said(w, /ต้อง Lv/), 'a zone above your level is refused');
+    w.send({ t: 'goto', map: 'nowhere' }); await sleep(300);
+    check(!w.snap.me.auto, 'an unknown place is ignored');
   }
 
   // ------------------------------------------------------------ admin panel, audit log, alerts

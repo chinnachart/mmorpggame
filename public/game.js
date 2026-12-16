@@ -215,6 +215,8 @@ function onMsg(m) {
     case 'runed': sfx('quest'); break;
     case 'bank': closeDialog(); openWin('bank', m); break;
     case 'bosses': if (winKind() === 'bosses') openWin('bosses', m); break;
+    case 'online': if (winKind() === 'online') openWin('online', m); break;
+    case 'world': if (winKind() === 'world') openWin('world', m); break;
     case 'vsetup': closeWindows(); openWin('vsetup'); break;
     case 'vshop': closeDialog(); onWin('vshop', m); break;
     case 'rank': if (winKind() === 'rank') openWin('rank', m); break;
@@ -647,6 +649,8 @@ document.addEventListener('focusout', () => setTimeout(resetPageZoom, 120));
 window.visualViewport?.addEventListener('resize', () => setTimeout(resetPageZoom, 200));
 $('btnRotate').onclick = () => turnView(1);
 $('btnRecenter').onclick = recenter;
+function openWorld() { sendMsg({ t: 'world' }); openWin('world', { pending: true }); }
+$('minimap').addEventListener('click', openWorld);
 $('btnZoomIn').onclick = () => (zoom = Math.min(2, zoom * 1.15));
 $('btnZoomOut').onclick = () => (zoom = Math.max(0.5, zoom / 1.15));
 
@@ -685,6 +689,7 @@ const RUN = {
   bag: () => toggleBag(), kin: () => toggleKin(),
   rotate: () => turnView(1),
   recenter: () => recenter(),
+  world: () => openWorld(), online: () => { sendMsg({ t: 'online' }); openWin('online', { pending: true }); },
   quest: () => $('btnQuest').click(), menu: () => $('btnMenu').click(), auto: () => $('btnAuto').click(), hunt: () => $('btnHunt').click(),
 };
 window.addEventListener('keydown', (e) => {

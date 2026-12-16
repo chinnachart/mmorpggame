@@ -277,7 +277,8 @@ export function setMe(me) {
   else if (me.auto && S.bannerKind !== 'place') {
     const q = S.quests.list.find((x) => x.id === me.auto);
     const hk = hunting && me.auto.slice(5), hm = hk && hk !== '*' && S.hooks.mob(hk);
-    setBanner(hunting ? `🎯 ออโต้ล่า: ${hk === '*' ? 'ทุกตัวในแผนที่' : hm ? hm.name : hk}` : me.auto === 'train' ? '🧭 Auto: ฝึกเลเวล' : `🧭 Auto: ${q ? q.name : 'quest'}`, 'Stop', () => S.send({ t: 'auto', q: null }), 'auto');
+    const goTo = me.auto.startsWith('go:') && me.auto.slice(3), gw = goTo && S.world && S.world.find((x) => x.id === goTo);
+    setBanner(hunting ? `🎯 ออโต้ล่า: ${hk === '*' ? 'ทุกตัวในแผนที่' : hm ? hm.name : hk}` : goTo ? `🗺️ กำลังเดินไป ${gw ? gw.name : goTo}` : me.auto === 'train' ? '🧭 Auto: ฝึกเลเวล' : `🧭 Auto: ${q ? q.name : 'quest'}`, 'Stop', () => S.send({ t: 'auto', q: null }), 'auto');
   } else if (!me.auto && S.bannerKind === 'auto') setBanner(null);
   if (S.win && S.win.kind === 'char' && prev && (prev.lvl !== me.lvl || JSON.stringify(prev.life) !== JSON.stringify(me.life))) renderWin();
 }
@@ -788,6 +789,8 @@ const RENDER = {
     body.append(el('div', { class: 'menu' },
       btn('📜 Quests', go('quests')), btn('🧝 Character', go('char')), btn('👗 แต่งตัว', go('look')), btn('🎯 ออโต้ล่ามอน', go('hunt')), btn('🔮 รูน', go('runes')),
       btn('👑 บอส & ดรอป', () => { S.send({ t: 'bossInfo' }); openWin('bosses', { pending: true }); }),
+      btn('🗺️ แผนที่โลก', () => { S.send({ t: 'world' }); openWin('world', { pending: true }); }),
+      btn('👥 คนออนไลน์', () => { S.send({ t: 'online' }); openWin('online', { pending: true }); }),
       btn('💎 กาชา Astral Kin', go('gacha')),
       btn('🎒 Bag', () => { closeWin(); toggleBag(); }), btn('🐾 Kin', () => { closeWin(); toggleKin(); }),
       btn('🏰 Guild', () => { S.send({ t: 'guild', a: 'info' }); openWin('guild', { pending: true }); }),
@@ -1022,6 +1025,35 @@ const RENDER = {
     items.forEach((s, i) => body.append(row(s, 'ถอน', { t: 'bank', a: 'out', i })));
     body.append(el('h4', { textContent: `ในกระเป๋า (${S.inv.length})` }));
     S.inv.forEach((s, i) => { if (S.items[s.id]) body.append(row(s, 'ฝาก', { t: 'bank', a: 'in', i })); });
+  },
+  online(body, d, title) {
+    title('👥 ผู้เล่นออนไลน์');
+    if (d.pending || !d.list) { body.append(el('p', { textContent: 'กำลังโหลด…' })); return; }
+    body.append(el('div', { class: 'btns' }, el('span', { textContent: `ออนไลน์ตอนนี้ ${d.n} คน` }), btn('🔄 รีเฟรช', () => S.send({ t: 'online' }))));
+    for (const o of d.list) {
+      body.append(el('div', { class: 'onrow' + (o.me ? ' me' : '') },
+        el('b', { textContent: `${o.rb ? '🌟' + o.rb + ' ' : ''}${o.n}${o.me ? ' (คุณ)' : ''}` }),
+        el('small', { textContent: `Lv ${o.l} ${o.job}${o.g ? ' · 🏰 ' + o.g : ''} · ⚡${o.cp}` }),
+        el('small', { class: 'where', textContent: `📍 ${o.map}` }),
+        o.me ? '' : btn('💬', () => { closeWin(); S.hooks.whisper && S.hooks.whisper(o.n); })));
+    }
+  },
+  world(body, d, title) {
+    title('🗺️ แผนที่โลก · World map');
+    if (d.pending || !d.list) { body.append(el('p', { textContent: 'กำลังโหลด…' })); return; }
+    S.world = d.list;
+    body.append(el('p', { class: 'muted', textContent: 'กด "เดินไป" แล้วตัวละครจะเดินผ่านประตูไปเอง หรือ "ไปล่า" ให้ออโต้ล่ามอนต่อเมื่อถึง แตะพื้นเพื่อหยุด' }));
+    const lvl = S.me ? S.me.lvl : 1;
+    for (const m of d.list) {
+      const fit = m.lv && lvl >= m.lv[0] - 2 && lvl <= m.lv[1] + 3;
+      body.append(el('div', { class: 'wmrow' + (m.here ? ' here' : '') + (m.ok || m.here ? '' : ' lock') + (fit ? ' fit' : '') },
+        el('div', { class: 'wmname' },
+          el('b', { textContent: `${m.safe ? '🏠' : m.ok || m.here ? '⚔️' : '🔒'} ${m.name}${m.here ? ' · 📍 คุณอยู่ที่นี่' : ''}` }),
+          el('small', { textContent: [m.lv ? `มอน Lv ${m.lv[0]}–${m.lv[1]}` : 'เขตปลอดภัย', m.boss.length ? '👑 ' + m.boss.join(', ') : '', m.pop ? `👥 ${m.pop}` : '', fit ? '⭐ เหมาะกับคุณ' : '', m.need ? `ต้อง Lv ${m.need}` : ''].filter(Boolean).join(' · ') })),
+        el('div', { class: 'wmbtns' },
+          m.here || !m.ok ? '' : btn('🚶 เดินไป', () => { S.send({ t: 'goto', map: m.id }); closeWin(); }),
+          (m.ok || m.here) && !m.safe ? btn('🎯 ไปล่า', () => { S.send({ t: 'goto', map: m.id, hunt: 1 }); closeWin(); }, 'primary') : '')));
+    }
   },
   bosses(body, d, title) {
     title('👑 บอส & โอกาสดรอป');

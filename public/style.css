@@ -349,3 +349,15 @@ body.duel-on #tip { display: none; }
 #btnRecenter { position: absolute; left: 50%; bottom: calc(150px + env(safe-area-inset-bottom)); transform: translateX(-50%); z-index: 4;
   padding: 6px 12px; border-radius: 16px; background: rgba(43,39,64,.92); border: 1px solid #ffd66e; color: #fff; font-size: 13px; }
 canvas.panning { cursor: grabbing; }
+
+/* online list and world map */
+.onrow { display: grid; grid-template-columns: 1fr auto; gap: 0 8px; align-items: center; padding: 6px 8px; border-radius: 8px; background: rgba(255,255,255,.05); margin-bottom: 4px; }
+.onrow small { grid-column: 1; opacity: .85; font-size: 11px; } .onrow .where { color: #9fe0ff; }
+.onrow button { grid-column: 2; grid-row: 1 / span 3; }
+.onrow.me { border: 1px solid #ffd66e; }
+.wmrow { display: flex; gap: 6px; align-items: center; padding: 7px 8px; border-radius: 9px; background: rgba(255,255,255,.05); margin-bottom: 5px; border: 1px solid transparent; }
+.wmrow .wmname { flex: 1; min-width: 0; } .wmrow small { display: block; font-size: 11px; opacity: .85; }
+.wmrow.here { border-color: #9fe0ff; } .wmrow.fit { border-color: rgba(255,214,110,.7); } .wmrow.lock { opacity: .5; }
+.wmbtns { flex: none; width: 92px; display: flex; flex-direction: column; gap: 4px; }
+.wmrow .wmbtns button { width: 100%; margin: 0; padding: 5px 4px; font-size: 12px; flex: none; }
+#minimap { cursor: pointer; }
