@@ -92,7 +92,7 @@ fs.writeFileSync(path.join(DATA_DIR, 'players.json'), JSON.stringify({
   raw.close();
 }
 const srv = spawn(process.execPath, ['--disable-warning=ExperimentalWarning', 'server/server.js'], {
-  env: { ...process.env, PORT, DATA_DIR, GM_NAMES: 'gmo,smithy,duela,kira,betty,relica,gemma,autor', MOD_NAMES: 'modsy', RELIC_RATE: '1000', EXP_RATE: '1' }, stdio: ['ignore', 'pipe', 'inherit'],
+  env: { ...process.env, PORT, DATA_DIR, GM_NAMES: 'gmo,smithy,duela,kira,betty,relica,gemma,autor,wanda,skilla', MOD_NAMES: 'modsy', RELIC_RATE: '1000', EXP_RATE: '1' }, stdio: ['ignore', 'pipe', 'inherit'],
 });
 
 // ------------------------------------------------------------------ bot helpers
@@ -1521,6 +1521,42 @@ try {
     check(!w.snap.me.auto && said(w, /ต้อง Lv/), 'a zone above your level is refused');
     w.send({ t: 'goto', map: 'nowhere' }); await sleep(300);
     check(!w.snap.me.auto, 'an unknown place is ignored');
+  }
+
+  section('skill tree: skill points, skill levels, passives');
+  {
+    let k = await bot('Skilla', 'swordsman', 'skillapass');
+    await gm(k, '/level 20');
+    check(await wait(() => k.snap.me.spf === 19), `a level-20 character has 19 skill points (${k.snap.me.spf})`);
+    check(k.welcome.passives.length === 3 && k.welcome.skillMax === 10, 'passives and the skill cap come with the welcome');
+    const base = k.welcome.skills.find((x) => x.id === 'slash');
+    k.last.job = null;
+    k.send({ t: 'skup', id: 'slash' });
+    check(await wait(() => k.last.job && k.last.job.skills.find((x) => x.id === 'slash').lv === 2), 'Power Slash goes to level 2');
+    const s2 = k.last.job.skills.find((x) => x.id === 'slash');
+    check(s2.mult > base.mult && s2.mp >= base.mp, `a higher level hits harder (×${base.mult} → ×${s2.mult})`);
+    check(await wait(() => k.snap.me.spf === 18 && k.snap.me.sk.slash === 1), 'one point was spent');
+    for (let i = 0; i < 10; i++) { k.send({ t: 'skup', id: 'slash' }); await sleep(60); }
+    check(await wait(() => k.snap.me.sk.slash === 9) && k.snap.me.spf === 10, `Power Slash stops at level 10 (${k.snap.me.sk.slash + 1})`);
+    k.send({ t: 'skup', id: 'bash' }); await sleep(300);
+    check(!k.snap.me.sk.bash && said(k, /ยังไม่ปลดล็อก/), 'a skill of the next job cannot be raised yet');
+    const hp0 = k.snap.me.mh;
+    k.send({ t: 'skup', id: 'p_body' });
+    check(await wait(() => k.snap.me.sk.p_body === 1 && k.snap.me.mh > hp0), `the Iron Body passive raises max HP (${hp0} → ${k.snap.me.mh})`);
+    k.send({ t: 'skup', id: 'p_skin' }); await sleep(300);
+    check(!k.snap.me.sk.p_skin, 'a passive above your level stays locked');
+    k.send({ t: 'skup', id: 'fireball' }); await sleep(300);
+    check(!k.snap.me.sk.fireball, "another job's skill is refused");
+    k.ws.close(); await sleep(600);
+    k = await bot('Skilla', 'swordsman', 'skillapass');
+    check(await wait(() => k.snap && k.snap.me.sk && k.snap.me.sk.slash === 9 && k.snap.me.sk.p_body === 1), 'skill levels are kept after logging in again');
+    check(k.welcome.skills.find((x) => x.id === 'slash').lv === 10, 'the hotbar gets the levelled skill on login');
+    k.send({ t: 'skreset' }); await sleep(400);
+    check(k.snap.me.sk.slash === 9, 'a reset needs 500 gold from level 10');
+    await gm(k, '/gold 600');
+    const g0 = k.snap.me.gold;
+    k.send({ t: 'skreset' });
+    check(await wait(() => k.snap.me.spf === 19 && !Object.keys(k.snap.me.sk).length) && k.snap.me.gold === g0 - 500, 'reset gives every point back for 500 gold');
   }
 
   // ------------------------------------------------------------ admin panel, audit log, alerts

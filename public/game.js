@@ -225,7 +225,7 @@ function onMsg(m) {
     case 'daily': setTimeout(() => openWin('daily', m), 800); break;
     case 'job':
       myJobNames = m.names; setJob(m);
-      addChat(null, `🎖️ You are now a ${m.name}! New skills are on your hotbar.`, true);
+      if (!m.quiet) addChat(null, `🎖️ You are now a ${m.name}! New skills are on your hotbar.`, true);
       break;
     case 'cast':
       if (m.dur > 0) { cast = { t0: performance.now(), dur: m.dur * 1000 }; $('castLabel').textContent = m.label; $('castBar').classList.remove('hidden'); } else { cast = null; $('castBar').classList.add('hidden'); }
@@ -509,6 +509,8 @@ function updateHud() {
   $('sStats').textContent = `⚡ ${(me.cp || 0).toLocaleString()} · ATK ${me.atk} · DEF ${me.def}`;
   $('sPts').classList.toggle('hidden', !me.sfree);
   if (me.sfree) $('sPts').textContent = `💪 +${me.sfree}`;
+  $('sSp').classList.toggle('hidden', !me.spf || me.lvl < 3);
+  if (me.spf) $('sSp').textContent = `📘 +${me.spf}`;
   $('bXp').parentElement.title = `EXP ${me.exp}/${me.need}`;
   $('deadBox').classList.toggle('hidden', !me.dead);
   const tg = me.tg && (mobs.get(me.tg) || (!duel && players.get(me.tg))); // the duel bar shows the opponent
@@ -649,6 +651,7 @@ document.addEventListener('focusout', () => setTimeout(resetPageZoom, 120));
 window.visualViewport?.addEventListener('resize', () => setTimeout(resetPageZoom, 200));
 $('btnRotate').onclick = () => turnView(1);
 $('btnRecenter').onclick = recenter;
+$('sSp').onclick = () => openWin('skills');
 function openWorld() { sendMsg({ t: 'world' }); openWin('world', { pending: true }); }
 $('minimap').addEventListener('click', openWorld);
 $('btnZoomIn').onclick = () => (zoom = Math.min(2, zoom * 1.15));
@@ -689,7 +692,7 @@ const RUN = {
   bag: () => toggleBag(), kin: () => toggleKin(),
   rotate: () => turnView(1),
   recenter: () => recenter(),
-  world: () => openWorld(), online: () => { sendMsg({ t: 'online' }); openWin('online', { pending: true }); },
+  world: () => openWorld(), skills: () => openWin('skills'), online: () => { sendMsg({ t: 'online' }); openWin('online', { pending: true }); },
   quest: () => $('btnQuest').click(), menu: () => $('btnMenu').click(), auto: () => $('btnAuto').click(), hunt: () => $('btnHunt').click(),
 };
 window.addEventListener('keydown', (e) => {

@@ -361,3 +361,14 @@ canvas.panning { cursor: grabbing; }
 .wmbtns { flex: none; width: 92px; display: flex; flex-direction: column; gap: 4px; }
 .wmrow .wmbtns button { width: 100%; margin: 0; padding: 5px 4px; font-size: 12px; flex: none; }
 #minimap { cursor: pointer; }
+
+/* skill tree */
+.sphead { display: flex; flex-direction: column; gap: 2px; padding: 8px; border-radius: 9px; background: rgba(120,200,255,.1); margin-bottom: 6px; }
+.sphead b { font-size: 16px; } .sphead b.ok { color: #8ef0a6; } .sphead small { opacity: .8; font-size: 11px; }
+.skrow { display: flex; gap: 8px; align-items: center; padding: 6px 8px; border-radius: 9px; background: rgba(255,255,255,.05); margin-bottom: 5px; }
+.skrow .ic { font-size: 22px; width: 30px; text-align: center; flex: none; }
+.skrow .sknm { flex: 1; min-width: 0; } .skrow small { display: block; font-size: 11px; opacity: .85; }
+.skrow .sklv { font-size: 12px; color: #ffd66e; }
+#gwBody .skrow button { flex: none; width: auto; min-width: 52px; margin: 0; padding: 8px 10px; font-size: 15px; box-shadow: none; }
+.skrow .skmax { flex: none; min-width: 48px; text-align: center; font-size: 12px; opacity: .8; }
+.skrow.locked { opacity: .5; }

@@ -685,3 +685,46 @@ for (const [id, r] of Object.entries(RELICS)) {
   MOBS[r.boss].relic = [id, r.chance];
 }
 export const relicFx = (eq) => ITEMS[eq?.relic]?.fx || {};
+
+// ---------------------------------------------------------------- skill tree
+// One skill point per level (and 5 more for every rebirth). A point raises a skill one level
+// (up to SKILL_MAX) or learns a level of a passive. Points come back with a reset.
+export const SKILL_MAX = 10;
+export const SKILL_UP = { power: 0.07, buff: 0.04, dur: 0.05, mp: 0.03 }; // per level above 1
+export const SKILL_RESET_COST = 500; // gold, from level 10
+export const PASSIVE_MAX = 10;
+// fx per passive level: hp/mp/atk/def multiply (+x), crit adds, aspd makes attacks faster, power adds to skills and heals
+export const PASSIVES = {
+  swordsman: [
+    { id: 'p_body', name: 'Iron Body', th: 'กายเหล็ก', icon: '❤️', lvl: 5, fx: { hp: 0.03 }, about: 'HP +3% ต่อเลเวล' },
+    { id: 'p_blade', name: 'Blade Mastery', th: 'ชำนาญดาบ', icon: '⚔️', lvl: 12, fx: { atk: 0.02 }, about: 'ATK +2% ต่อเลเวล' },
+    { id: 'p_skin', name: 'Steel Skin', th: 'ผิวเหล็กกล้า', icon: '🛡️', lvl: 30, fx: { def: 0.03 }, about: 'DEF +3% ต่อเลเวล' },
+  ],
+  archer: [
+    { id: 'p_eye', name: 'Eagle Eye', th: 'ตาเหยี่ยว', icon: '🎯', lvl: 5, fx: { crit: 0.006 }, about: 'คริติคอล +0.6% ต่อเลเวล' },
+    { id: 'p_draw', name: 'Quick Draw', th: 'ง้างไว', icon: '💨', lvl: 12, fx: { aspd: 0.015 }, about: 'ตีเร็วขึ้น 1.5% ต่อเลเวล' },
+    { id: 'p_hunt', name: "Hunter's Mark", th: 'สัญชาตญาณนักล่า', icon: '🏹', lvl: 30, fx: { atk: 0.02 }, about: 'ATK +2% ต่อเลเวล' },
+  ],
+  mage: [
+    { id: 'p_well', name: 'Mana Well', th: 'บ่อมานา', icon: '💧', lvl: 5, fx: { mp: 0.04 }, about: 'MP +4% ต่อเลเวล' },
+    { id: 'p_mind', name: 'Arcane Mind', th: 'จิตเวท', icon: '🔮', lvl: 12, fx: { power: 0.025 }, about: 'พลังสกิล +2.5% ต่อเลเวล' },
+    { id: 'p_ward', name: 'Spell Ward', th: 'ม่านเวท', icon: '🛡️', lvl: 30, fx: { hp: 0.02, def: 0.02 }, about: 'HP และ DEF +2% ต่อเลเวล' },
+  ],
+  cleric: [
+    { id: 'p_faith', name: 'Faith', th: 'ศรัทธา', icon: '💧', lvl: 5, fx: { mp: 0.03, hp: 0.01 }, about: 'MP +3% และ HP +1% ต่อเลเวล' },
+    { id: 'p_grace', name: 'Grace', th: 'พระคุณ', icon: '✨', lvl: 12, fx: { power: 0.025 }, about: 'พลังรักษาและสกิล +2.5% ต่อเลเวล' },
+    { id: 'p_holy', name: 'Holy Armor', th: 'เกราะศักดิ์สิทธิ์', icon: '🛡️', lvl: 30, fx: { def: 0.025, hp: 0.015 }, about: 'DEF +2.5% และ HP +1.5% ต่อเลเวล' },
+  ],
+};
+// a skill as it is at `lv` (1 = as learned)
+export function skillAt(sk, lv) {
+  const u = Math.max(0, Math.min(SKILL_MAX, lv) - 1);
+  if (!u) return { ...sk, lv: 1 };
+  const out = { ...sk, lv: u + 1, mp: Math.round(sk.mp * (1 + SKILL_UP.mp * u)) };
+  if (sk.mult) out.mult = +(sk.mult * (1 + SKILL_UP.power * u)).toFixed(3);
+  if (sk.pct) out.pct = +(sk.pct * (1 + SKILL_UP.power * u)).toFixed(3);
+  if (sk.healSelf) out.healSelf = +(sk.healSelf * (1 + SKILL_UP.power * u)).toFixed(3);
+  if (sk.buff) out.buff = Object.fromEntries(Object.entries(sk.buff).map(([k, v]) => [k, +(1 + (v - 1) * (1 + SKILL_UP.buff * u)).toFixed(3)]));
+  if (sk.dur) out.dur = +(sk.dur * (1 + SKILL_UP.dur * u)).toFixed(1);
+  return out;
+}

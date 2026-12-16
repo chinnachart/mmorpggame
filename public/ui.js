@@ -98,6 +98,7 @@ export function bestPotion(kind) {
 export function setGameData(w) {
   S.items = w.items; S.kins = w.kins; S.skills = w.skills; S.job = w.job; S.jobNames = w.jobNames; S.recipes = w.recipes; S.life = w.life; S.kinEvolve = w.kinEvolve; S.gacha = w.gacha; S.starMax = w.starMax || 5;
   S.elements = w.elements || {}; S.sets = w.sets || {}; S.bagCosts = w.bagCosts || []; S.bagStep = w.bagStep || 10; S.dexGroups = w.dexGroups || {};
+  S.passives = w.passives || []; S.skillMax = w.skillMax || 10; S.passiveMax = w.passiveMax || 10; S.skillReset = w.skillReset || 500;
   S.soulPerks = w.soulPerks || {}; S.soulReset = w.soulReset || 0; S.rebirth = w.rebirth || { max: 10 };
   S.runeInfo = w.runes || { kinds: {}, slots: [], fuse: 3, max: 5, costs: [] };
   setupSkills();
@@ -106,7 +107,7 @@ export function setGameData(w) {
 export function setJob(m) {
   S.jobNames = m.names; S.skills = m.skills;
   setupSkills();
-  if (S.win && S.win.kind === 'char') renderWin();
+  if (S.win && (S.win.kind === 'char' || S.win.kind === 'skills')) renderWin();
 }
 export function setGacha(m) {
   S.pity = m.pity || 0;
@@ -280,6 +281,7 @@ export function setMe(me) {
     const goTo = me.auto.startsWith('go:') && me.auto.slice(3), gw = goTo && S.world && S.world.find((x) => x.id === goTo);
     setBanner(hunting ? `🎯 ออโต้ล่า: ${hk === '*' ? 'ทุกตัวในแผนที่' : hm ? hm.name : hk}` : goTo ? `🗺️ กำลังเดินไป ${gw ? gw.name : goTo}` : me.auto === 'train' ? '🧭 Auto: ฝึกเลเวล' : `🧭 Auto: ${q ? q.name : 'quest'}`, 'Stop', () => S.send({ t: 'auto', q: null }), 'auto');
   } else if (!me.auto && S.bannerKind === 'auto') setBanner(null);
+  if (S.win && S.win.kind === 'skills' && prev && (prev.spf !== me.spf || prev.lvl !== me.lvl)) renderWin();
   if (S.win && S.win.kind === 'char' && prev && (prev.lvl !== me.lvl || JSON.stringify(prev.life) !== JSON.stringify(me.life))) renderWin();
 }
 
@@ -684,6 +686,7 @@ function findAdvice() {
   if (!me || !S.inv) return null;
   const jw = JOB_WEAPON[S.job], out = [];
   const add = (key, text, go, label) => out.push({ key, text, go, label });
+  if (me.spf > 0 && me.lvl >= 3) add('skill', `📘 มีแต้มสกิลเหลือ ${me.spf} แต้ม`, () => openWin('skills'), 'อัปสกิล');
   if (me.sfree > 0) add('stat', `💪 มีแต้มสเตตัสเหลือ ${me.sfree} แต้ม`, () => openWin('char'), 'อัปเลย');
   // better gear lying in the bag
   let best = null;
@@ -788,6 +791,7 @@ const RENDER = {
     const go = (k) => () => openWin(k);
     body.append(el('div', { class: 'menu' },
       btn('📜 Quests', go('quests')), btn('🧝 Character', go('char')), btn('👗 แต่งตัว', go('look')), btn('🎯 ออโต้ล่ามอน', go('hunt')), btn('🔮 รูน', go('runes')),
+      btn('📘 ตารางสกิล', go('skills')),
       btn('👑 บอส & ดรอป', () => { S.send({ t: 'bossInfo' }); openWin('bosses', { pending: true }); }),
       btn('🗺️ แผนที่โลก', () => { S.send({ t: 'world' }); openWin('world', { pending: true }); }),
       btn('👥 คนออนไลน์', () => { S.send({ t: 'online' }); openWin('online', { pending: true }); }),
@@ -1025,6 +1029,39 @@ const RENDER = {
     items.forEach((s, i) => body.append(row(s, 'ถอน', { t: 'bank', a: 'out', i })));
     body.append(el('h4', { textContent: `ในกระเป๋า (${S.inv.length})` }));
     S.inv.forEach((s, i) => { if (S.items[s.id]) body.append(row(s, 'ฝาก', { t: 'bank', a: 'in', i })); });
+  },
+  skills(body, d, title) {
+    title('📘 ตารางสกิล · Skills');
+    const me = S.me || {}, sk = me.sk || {}, lvl = me.lvl || 1, tier = me.tier || 1, free = me.spf || 0;
+    body.append(el('div', { class: 'sphead' },
+      el('b', { class: free ? 'ok' : '', textContent: `แต้มสกิล ${free}` }),
+      el('small', { textContent: 'ได้ 1 แต้มทุกเลเวล (+5 ต่อการจุติ) ใช้อัปสกิลให้แรงขึ้น หรือเรียนสกิลติดตัว' })));
+    const pct = (x) => `${Math.round(x * 100)}%`;
+    const what = (x) => x.kind === 'heal' ? `ฟื้น ${pct(x.pct)} HP` : x.kind === 'revive' ? 'ชุบชีวิตเพื่อน'
+      : x.buff ? Object.entries(x.buff).map(([k, v]) => `${k.toUpperCase()} ${k === 'aspd' ? '−' + pct(1 - v) + ' ดีเลย์' : (v >= 1 ? '+' : '−') + pct(Math.abs(v - 1))}`).join(' ') + ` ${x.dur}s`
+      : `ดาเมจ ×${+x.mult.toFixed(2)}${x.hits > 1 ? ' ×' + x.hits + ' ครั้ง' : ''}`;
+    body.append(el('h4', { textContent: '⚔️ สกิลกดใช้ · ทุกเลเวล: พลัง +7% บัฟ +4% นานขึ้น 5% (MP +3%)' }));
+    S.skills.forEach((x) => {
+      const needJob = (x.tier || 1) > tier, locked = x.lvl > lvl || needJob, lv = x.lv || 1, max = lv >= S.skillMax;
+      body.append(el('div', { class: 'skrow' + (locked ? ' locked' : '') },
+        el('span', { class: 'ic', textContent: SKILL_ICON[x.id] || '⭐' }),
+        el('div', { class: 'sknm' }, el('b', { textContent: `${x.name} ` }), el('span', { class: 'sklv', textContent: `Lv ${lv}/${S.skillMax}` }),
+          el('small', { textContent: locked ? (needJob ? `เปิดเมื่อเปลี่ยนอาชีพเป็น ${S.jobNames[(x.tier || 1) - 1]}` : `เปิดที่ Lv ${x.lvl}`) : `${what(x)} · ${x.mp} MP · คูลดาวน์ ${x.cd}s` })),
+        locked || max ? el('span', { class: 'skmax', textContent: max ? 'MAX' : '🔒' }) : btn('+1', () => S.send({ t: 'skup', id: x.id }), free ? 'primary' : '')));
+    });
+    body.append(el('h4', { textContent: '🌿 สกิลติดตัว (Passive) · ทำงานตลอดเวลา' }));
+    for (const pv of S.passives) {
+      const n = sk[pv.id] || 0, locked = (me.elv || lvl) < pv.lvl, max = n >= S.passiveMax;
+      body.append(el('div', { class: 'skrow' + (locked ? ' locked' : '') },
+        el('span', { class: 'ic', textContent: pv.icon }),
+        el('div', { class: 'sknm' }, el('b', { textContent: `${pv.th} · ${pv.name} ` }), el('span', { class: 'sklv', textContent: `Lv ${n}/${S.passiveMax}` }),
+          el('small', { textContent: locked ? `เปิดที่ Lv ${pv.lvl} · ${pv.about}` : pv.about })),
+        locked || max ? el('span', { class: 'skmax', textContent: max ? 'MAX' : '🔒' }) : btn('+1', () => S.send({ t: 'skup', id: pv.id }), free ? 'primary' : '')));
+    }
+    const spent = S.skills.reduce((a, x) => a + ((x.lv || 1) - 1), 0) + S.passives.reduce((a, pv) => a + (sk[pv.id] || 0), 0);
+    if (spent) body.append(el('div', { class: 'btns' }, btn(`↩️ คืนแต้มทั้งหมด${lvl >= 10 ? ` (${S.skillReset} gold)` : ' (ฟรีก่อน Lv 10)'}`, () => {
+      if (confirm('คืนแต้มสกิลทั้งหมดแล้วเลือกใหม่?')) S.send({ t: 'skreset' });
+    })));
   },
   online(body, d, title) {
     title('👥 ผู้เล่นออนไลน์');
