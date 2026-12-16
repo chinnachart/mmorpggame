@@ -330,3 +330,6 @@ body.duel-on #tip { display: none; }
 .grow .gg.SR { background: rgba(205,150,255,.35); } .grow .gg.SSR { background: rgba(255,214,110,.4); color: #fff3c0; }
 .grow small { display: block; opacity: .85; }
 @media (max-width: 700px) { #btnRotate { top: calc(68px + env(safe-area-inset-top)); right: calc(68px + env(safe-area-inset-right)); width: 28px; height: 28px; } }
+
+/* app icon on the login card */
+#login .appicon { display: block; width: 72px; height: 72px; margin: 0 auto 8px; border-radius: 18px; box-shadow: 0 0 0 2px rgba(255,255,255,.14), 0 6px 16px rgba(0,0,0,.45); }

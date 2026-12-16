@@ -8,7 +8,9 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <link rel="manifest" href="manifest.webmanifest">
-<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="icon" href="favicon.png" type="image/png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<meta name="apple-mobile-web-app-title" content="Lumina Tales">
 <title>Lumina Tales Online</title>
 <link rel="stylesheet" href="style.css">
 </head>
@@ -18,8 +20,9 @@
 <!-- Login / character creation -->
 <div id="login" class="overlay">
   <div class="card">
+    <img class="appicon" src="icon-192.png" alt="" width="72" height="72">
     <h1>Lumina Tales <span>Online</span></h1>
-    <p class="sub">Phases 0–4 · Full world</p>
+    <p class="sub">Open Beta · EXP ×2</p>
     <canvas id="preview" width="160" height="150"></canvas>
     <label>Name <input id="name" maxlength="14" autocomplete="username" placeholder="3-14 letters"></label>
     <label>Password <input id="pass" type="password" maxlength="64" autocomplete="current-password" placeholder="at least 4 characters"></label>
