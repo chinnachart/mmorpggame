@@ -538,3 +538,6 @@ body.hudMin #sideBtns, body.hudMin #minimap, body.hudMin #miniFrame, body.hudMin
 body.hudMin #mapName, body.hudMin #help, body.hudMin #chat:not(.open), body.hudMin #party { display: none !important; }
 body.hudMin #btnHud { animation: autoPulse 1.6s infinite; }
 #sLine { right: auto; max-width: calc(100vw - 24px); }
+/* bug report / idea window: the two type buttons sit side by side */
+.fbkind { display: flex; flex-wrap: nowrap; gap: 8px; }
+.fbkind button { flex: 1 1 0; width: auto; min-width: 0; }

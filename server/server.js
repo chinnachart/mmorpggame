@@ -2779,7 +2779,31 @@ function editChar(key, online, offline) {
   if (!r || !r.err) db.saveCharacter(key, c);
   return r;
 }
+// Players send bug reports and ideas; staff read them in /admin (Feedback tab)
+const fbLast = new Map();
+function feedback(p, msg) {
+  const kind = msg.k === 'idea' ? 'idea' : 'bug';
+  const text = String(msg.text || '').replace(/[\u0000-\u0008\u000b-\u001f]/g, '').trim().slice(0, 600);
+  const no = (m) => send(p, { t: 'feedback', err: m });
+  if (text.length < 5) return no('เขียนรายละเอียดอีกนิดนะ (อย่างน้อย 5 ตัวอักษร)');
+  if (Date.now() - (fbLast.get(p.key) || 0) < 30000) return no('ส่งได้ทุก 30 วินาที รอแป๊บนะ');
+  if (audit.fbToday(p.key) >= 15) return no('วันนี้ส่งครบ 15 เรื่องแล้ว ขอบคุณมาก! พรุ่งนี้ส่งต่อได้');
+  fbLast.set(p.key, Date.now());
+  const c = msg.c && typeof msg.c === 'object' ? msg.c : {};
+  const info = { lvl: p.lvl, rb: p.rb || 0, job: pJob(p), map: p.map, mapName: maps[p.map]?.name || p.map, x: Math.round(p.x), y: Math.round(p.y), build: BUILD,
+    dev: String(c.dev || '').slice(0, 160), scr: String(c.scr || '').slice(0, 20), ping: Number(c.ping) || 0 };
+  const id = audit.fbAdd(kind, p.key, p.name, text, info);
+  send(p, { t: 'feedback', ok: id, mine: audit.fbMine(p.key) });
+  sysMsg(p, kind === 'bug' ? `🐞 ส่งแจ้งบัค #${id} ถึงทีมงานแล้ว ขอบคุณมาก!` : `💡 ส่งไอเดีย #${id} ถึงทีมงานแล้ว ขอบคุณมาก!`);
+  for (const o of players.values()) if (o !== p && (isGm(o) || MOD_NAMES.has(o.key))) sysMsg(o, `${kind === 'bug' ? '🐞' : '💡'} #${id} จาก ${p.name}: ${text.slice(0, 80)}${text.length > 80 ? '…' : ''} (อ่านที่ /admin)`);
+}
+
 const adminOps = {
+  feedbackDone: (r) => {
+    if (!r) return;
+    const o = findPlayer(r.actor);
+    if (o) sysMsg(o, `✅ ทีมงานตอบเรื่อง #${r.id}${r.note ? ': ' + r.note : ' แล้ว'} ขอบคุณที่ช่วยกันนะ!`);
+  },
   overview: () => ({
     build: BUILD, uptime: Math.round((Date.now() - BOOT) / 1000), online: players.size, ...db.counts(), errors: recentErrors.map(({ key, ...r }) => r).slice(0, 10),
     players: [...players.values()].map((o) => ({ key: o.key, name: o.name, lvl: o.lvl, job: pJob(o), map: maps[o.map]?.name || o.map, gold: o.gold, device: o.iph || '' })),
@@ -3084,6 +3108,7 @@ function handle(conn, msg) {
     case 'online': sendOnline(p); break;
     case 'ref': if (msg.a === 'enter') refEnter(p, msg.code); else if (msg.a === 'claim') refClaim(p); else sendRef(p); break;
     case 'world': sendWorld(p); break;
+    case 'feedback': if (msg.a === 'list') send(p, { t: 'feedback', mine: audit.fbMine(p.key) }); else feedback(p, msg); break;
     case 'goto': if (typeof msg.map === 'string') startGo(p, msg.map, !!msg.hunt); break;
     case 'gacha': gacha(p, msg.n === 10 ? 10 : 1); break;
     case 'mclaim': missionClaim(p, msg.k); break;

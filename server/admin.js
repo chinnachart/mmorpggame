@@ -31,6 +31,12 @@ export function createAudit(raw, { max = Number(process.env.AUDIT_MAX) || 40000,
     );
     CREATE TABLE IF NOT EXISTS econ (day TEXT NOT NULL, src TEXT NOT NULL, amount INTEGER NOT NULL, n INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (day, src));
     CREATE TABLE IF NOT EXISTS meta (k TEXT PRIMARY KEY, v TEXT NOT NULL);
+    CREATE TABLE IF NOT EXISTS feedback (
+      id INTEGER PRIMARY KEY AUTOINCREMENT, ts INTEGER NOT NULL, kind TEXT NOT NULL, actor TEXT NOT NULL, name TEXT NOT NULL,
+      text TEXT NOT NULL, info TEXT NOT NULL DEFAULT '{}',
+      status TEXT NOT NULL DEFAULT 'open', by TEXT NOT NULL DEFAULT '', note TEXT NOT NULL DEFAULT '', closed INTEGER NOT NULL DEFAULT 0
+    );
+    CREATE INDEX IF NOT EXISTS feedback_status ON feedback(status, id);
   `);
   const q = {
     last: raw.prepare('SELECT hash FROM audit ORDER BY id DESC LIMIT 1'),
@@ -49,6 +55,13 @@ export function createAudit(raw, { max = Number(process.env.AUDIT_MAX) || 40000,
     lastDevice: raw.prepare("SELECT json_extract(data, '$.device') AS d FROM audit WHERE kind = 'login' AND actor = ? ORDER BY id DESC LIMIT 1"),
     sameDevice: raw.prepare("SELECT DISTINCT actor FROM audit WHERE kind IN ('login', 'register') AND json_extract(data, '$.device') = ? LIMIT 30"),
     closeAlert: raw.prepare("UPDATE alerts SET status = 'closed', by = ?, note = ?, closed = ? WHERE id = ? AND status = 'open'"),
+    fbAdd: raw.prepare('INSERT INTO feedback (ts, kind, actor, name, text, info) VALUES (?, ?, ?, ?, ?, ?)'),
+    fbList: raw.prepare('SELECT * FROM feedback WHERE status = ? AND (? = \'\' OR kind = ?) ORDER BY id DESC LIMIT 200'),
+    fbOpen: raw.prepare("SELECT COUNT(*) AS n FROM feedback WHERE status = 'open'"),
+    fbToday: raw.prepare('SELECT COUNT(*) AS n FROM feedback WHERE actor = ? AND ts > ?'),
+    fbMine: raw.prepare('SELECT id, ts, kind, text, status, note FROM feedback WHERE actor = ? ORDER BY id DESC LIMIT 10'),
+    fbGet: raw.prepare('SELECT * FROM feedback WHERE id = ?'),
+    fbClose: raw.prepare("UPDATE feedback SET status = 'closed', by = ?, note = ?, closed = ? WHERE id = ? AND status = 'open'"),
   };
   let salt = q.meta.get('salt')?.v;
   if (!salt) { salt = crypto.randomBytes(16).toString('hex'); q.setMeta.run('salt', salt); }
@@ -119,6 +132,14 @@ export function createAudit(raw, { max = Number(process.env.AUDIT_MAX) || 40000,
     lastDevice: (key) => q.lastDevice.get(key)?.d || '',
     sameDevice: (dev) => q.sameDevice.all(dev).map((r) => r.actor),
     closeAlert: (id, by, note) => q.closeAlert.run(by, String(note || '').slice(0, 300), Date.now(), Number(id)).changes > 0,
+    // player bug reports and ideas, read by staff in /admin
+    fbAdd: (kind, actor, name, text, info) => Number(q.fbAdd.run(Date.now(), kind, actor, name, text, JSON.stringify(info || {})).lastInsertRowid),
+    fbList: (status = 'open', kind = '') => q.fbList.all(status === 'closed' ? 'closed' : 'open', String(kind || ''), String(kind || '')).map((r) => ({ ...r, info: JSON.parse(r.info || '{}') })),
+    fbOpen: () => q.fbOpen.get().n,
+    fbToday: (actor) => q.fbToday.get(actor, Date.now() - 86400000).n,
+    fbMine: (actor) => q.fbMine.all(actor),
+    fbGet: (id) => q.fbGet.get(Number(id)),
+    fbClose: (id, by, note) => q.fbClose.run(by, String(note || '').slice(0, 300), Date.now(), Number(id)).changes > 0,
   };
   return api;
 }
@@ -173,11 +194,11 @@ export function createWatch(audit, T = {}) {
 
 // ---------------------------------------------------------------- admin HTTP API
 const ROLE_OF = { // which role an action needs
-  overview: 'mod', players: 'mod', player: 'mod', logs: 'mod', alerts: 'mod', alertClose: 'mod', verify: 'mod', items: 'mod',
+  overview: 'mod', feedback: 'mod', feedbackClose: 'mod', players: 'mod', player: 'mod', logs: 'mod', alerts: 'mod', alertClose: 'mod', verify: 'mod', items: 'mod',
   kick: 'mod', mute: 'mod', unmute: 'mod', ban: 'mod', unban: 'mod', unstuck: 'mod', announce: 'mod',
   giveItem: 'admin', takeItem: 'admin', gold: 'admin', setPass: 'admin', event: 'admin', worldBoss: 'admin', rates: 'admin', giveAll: 'admin',
 };
-const WRITES = new Set(['kick', 'mute', 'unmute', 'ban', 'unban', 'unstuck', 'announce', 'giveItem', 'takeItem', 'gold', 'setPass', 'event', 'worldBoss', 'rates', 'giveAll', 'alertClose']);
+const WRITES = new Set(['kick', 'mute', 'unmute', 'ban', 'unban', 'unstuck', 'announce', 'giveItem', 'takeItem', 'gold', 'setPass', 'event', 'worldBoss', 'rates', 'giveAll', 'alertClose', 'feedbackClose']);
 
 export function createAdmin(ctx) {
   const { audit, db } = ctx;
@@ -214,12 +235,14 @@ export function createAdmin(ctx) {
     const who = String(b.name || '').trim().toLowerCase();
     let out;
     switch (name) {
-      case 'overview': out = { ...ctx.ops.overview(), alerts: audit.openAlerts(), audit: audit.stats(), econ: audit.econDays(7), me: { name: s.name, role: s.role } }; break;
+      case 'overview': out = { ...ctx.ops.overview(), alerts: audit.openAlerts(), feedback: audit.fbOpen(), audit: audit.stats(), econ: audit.econDays(7), me: { name: s.name, role: s.role } }; break;
       case 'players': out = { list: ctx.ops.search(String(b.q || '').trim().toLowerCase()) }; break;
       case 'player': { const d = ctx.ops.detail(who); if (!d) return [404, { err: 'ไม่พบบัญชีนี้' }]; out = { ...d, logs: audit.query({ who, limit: 60 }), alerts: audit.alertsFor(who) }; break; }
       case 'logs': out = { rows: audit.query(b) }; break;
       case 'alerts': out = { list: audit.alerts(b.status) }; break;
       case 'alertClose': out = { ok: audit.closeAlert(b.id, s.key, b.note) }; break;
+      case 'feedback': out = { list: audit.fbList(b.status, b.kind), open: audit.fbOpen() }; break;
+      case 'feedbackClose': { out = { ok: audit.fbClose(b.id, s.key, b.note) }; if (out.ok) ctx.ops.feedbackDone?.(audit.fbGet(b.id)); break; }
       case 'verify': out = audit.verify(); break;
       case 'items': out = { items: ctx.ops.items() }; break;
       default: {

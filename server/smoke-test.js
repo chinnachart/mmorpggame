@@ -1795,6 +1795,28 @@ try {
     const ov = await adm('overview');
     check(ov.online >= 2 && ov.accounts > 5 && ov.players.some((x) => x.key === 'bob') && ov.audit.n > 50 && ov.econ.some((e) => e.src === 'mob' && e.amount > 0) && ov.me.role === 'admin', 'overview: online players, account count, economy by source');
     check(ov.econ.some((e) => e.amount < 0), 'economy ledger records gold leaving the game (sinks)');
+    // player bug reports and ideas
+    {
+      const fb = await bot('Fbtest', 'archer', 'fbpass12');
+      let got = []; fb.ws.on('message', (raw) => { const m = JSON.parse(raw); if (m.t === 'feedback') got.push(m); });
+      fb.send({ t: 'feedback', k: 'bug', text: 'hi' }); await waitFor(() => got.length, 3000);
+      check(got[0]?.err && !got[0].ok, 'feedback: too-short report is refused');
+      got = []; fb.send({ t: 'feedback', k: 'bug', text: 'ขายของแล้วเงินไม่เพิ่ม <b>test</b>', c: { dev: 'TestUA', scr: '390x844', ping: 77 } }); await waitFor(() => got.length, 3000);
+      const id = got[0]?.ok;
+      check(id > 0 && got[0].mine?.[0]?.id === id && fb.chats.some((c) => c.sys && c.text.includes('#' + id)), 'feedback: player sends a bug report and sees it in their list');
+      got = []; fb.send({ t: 'feedback', k: 'idea', text: 'อยากให้มีระบบตกปลา' }); await waitFor(() => got.length, 3000);
+      check(got[0]?.err && !got[0].ok, 'feedback: 30 s cooldown between reports');
+      const list = await mod('feedback', { status: 'open' });
+      const row = list.list?.find((r) => r.id === id);
+      check(row && row.kind === 'bug' && row.name === 'Fbtest' && row.info.scr === '390x844' && row.info.dev === 'TestUA' && row.info.lvl >= 1 && list.open >= 1, 'feedback: staff see the report with level, map and device');
+      check((await mod('feedback', { status: 'open', kind: 'idea' })).list.every((r) => r.kind === 'idea'), 'feedback: staff can filter bugs or ideas');
+      check((await api('feedback', {})).code === 401, 'feedback: list needs a staff session');
+      const n0 = fb.chats.length;
+      check((await mod('feedbackClose', { id, note: 'แก้แล้ว' })).ok, 'feedback: staff answer and close a report');
+      check(await waitFor(() => fb.chats.slice(n0).some((c) => c.sys && c.text.includes('แก้แล้ว')), 3000), 'feedback: the player sees the staff answer in game');
+      check((await mod('feedback', { status: 'closed' })).list.some((r) => r.id === id && r.note === 'แก้แล้ว' && r.by === 'modsy'), 'feedback: closed report keeps the answer and who answered');
+      fb.ws.close();
+    }
     // roles
     const deny = await mod('giveItem', { name: 'bob', id: 'hp_potion', n: 1 });
     check(deny.code === 403 && (await mod('gold', { name: 'bob', amount: 5 })).code === 403 && (await mod('setPass', { name: 'bob', pass: 'hacked123' })).code === 403 && (await mod('rates', { exp: 5, minutes: 10 })).code === 403, 'mod cannot give items, change gold, reset passwords or start boosts');

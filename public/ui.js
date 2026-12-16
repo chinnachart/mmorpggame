@@ -820,6 +820,7 @@ const RENDER = {
       btn('🗺️ แผนที่โลก', () => { S.send({ t: 'world' }); openWin('world', { pending: true }); }),
       btn('👥 คนออนไลน์', () => { S.send({ t: 'online' }); openWin('online', { pending: true }); }),
       window.__guest?.() ? btn('🔑 บัญชี Guest ของฉัน', go('guest')) : '',
+      btn('🐞 แจ้งบัค / 💡 เสนอไอเดีย', () => { S.send({ t: 'feedback', a: 'list' }); openWin('feedback', {}); }, 'primary'),
       btn('🤝 ชวนเพื่อน รับเพชร', () => { S.send({ t: 'ref' }); openWin('ref', { pending: true }); }, 'primary'),
       btn('💎 กาชา Astral Kin', go('gacha')),
       btn('🎒 กระเป๋า', () => { closeWin(); toggleBag(); }), btn('🐾 คิน', () => { closeWin(); toggleKin(); }),
@@ -829,6 +830,40 @@ const RENDER = {
       btn('📖 คู่มือเกม', go('guide')), btn('⌨️ ตั้งค่าปุ่ม', go('keys')), btn('🔊 เสียง', go('sound')), btn('💡 เริ่มคำแนะนำใหม่', () => { closeWin(); S.hooks.restartTips?.(); }),
       btn('❓ วิธีเล่น', go('help')),
       btn('🚪 ออกจากระบบ · Log out', () => { if (confirm('ออกจากระบบ? · Log out?')) { try { window.google?.accounts?.id?.disableAutoSelect(); } catch {} location.replace('/play?nointro'); } })));
+  },
+  feedback(body, d, title) {
+    title('🐞 แจ้งบัค / 💡 เสนอไอเดีย');
+    const fb = S.fb || (S.fb = { k: 'bug', text: '' });
+    if (d.ok && fb.sent !== d.ok) { fb.sent = d.ok; fb.text = ''; }
+    const tabs = el('div', { class: 'btns fbkind' });
+    const drawTabs = () => tabs.replaceChildren(
+      btn('🐞 แจ้งบัค', () => { fb.k = 'bug'; drawTabs(); hint(); }, fb.k === 'bug' ? 'primary' : ''),
+      btn('💡 เสนอไอเดีย', () => { fb.k = 'idea'; drawTabs(); hint(); }, fb.k === 'idea' ? 'primary' : ''));
+    const ta = el('textarea', { id: 'fbText', maxLength: 600, rows: 5, style: 'width:100%;box-sizing:border-box;font:inherit;padding:8px;border-radius:8px' });
+    ta.value = fb.text;
+    const count = el('small', { class: 'muted' });
+    const upd = () => { fb.text = ta.value; count.textContent = `${ta.value.length}/600`; };
+    ta.oninput = upd; upd();
+    const hint = () => { ta.placeholder = fb.k === 'bug'
+      ? 'เกิดอะไรขึ้น? ทำอะไรอยู่ตอนนั้น? เช่น "กดขายของในร้าน Smith Garo แล้วเงินไม่เพิ่ม"'
+      : 'อยากให้เกมมีอะไรเพิ่ม? เช่น "อยากให้มีระบบตกปลา"'; };
+    hint(); drawTabs();
+    const err = el('p', { id: 'fbErr', class: 'bad' });
+    const ok = d.ok ? el('p', { class: 'good', textContent: `✅ ส่งเรื่อง #${d.ok} แล้ว ทีมงานจะอ่านทุกเรื่อง ขอบคุณมาก!` }) : '';
+    const send = btn('📨 ส่งถึงทีมงาน', () => {
+      err.textContent = '';
+      if (ta.value.trim().length < 5) { err.textContent = 'เขียนรายละเอียดอีกนิดนะ'; return; }
+      S.send({ t: 'feedback', k: fb.k, text: ta.value, c: { dev: navigator.userAgent, scr: `${innerWidth}x${innerHeight}`, ping: parseInt(($('sPing')?.textContent || '').replace(/\D/g, '')) || 0 } });
+    }, 'primary');
+    body.append(el('p', { class: 'muted', textContent: 'ทีมงานอ่านทุกเรื่อง · ระบบแนบเลเวล แผนที่ ตำแหน่ง และรุ่นเครื่องให้อัตโนมัติ' }),
+      tabs, ta, el('div', { class: 'row', style: 'justify-content:space-between' }, count), err, ok, el('div', { class: 'btns' }, send));
+    const mine = d.mine || [];
+    body.append(el('h4', { textContent: `📮 เรื่องที่คุณส่ง (${mine.length})` }));
+    if (!mine.length) body.append(el('p', { class: 'muted', textContent: 'ยังไม่มี' }));
+    for (const r of mine) body.append(el('div', { class: 'onrow' },
+      el('b', { textContent: `${r.kind === 'idea' ? '💡' : '🐞'} #${r.id}` }),
+      el('small', { textContent: r.text.length > 70 ? r.text.slice(0, 70) + '…' : r.text }),
+      el('small', { class: 'where', textContent: r.status === 'closed' ? `✅ ตอบแล้ว${r.note ? ': ' + r.note : ''}` : '⏳ รอทีมงานอ่าน' })));
   },
   help(body, d, title) {
     title('❓ วิธีเล่น');

@@ -369,6 +369,10 @@ function onMsg(m) {
     case 'bank': closeDialog(); openWin('bank', m); break;
     case 'bosses': if (winKind() === 'bosses') openWin('bosses', m); break;
     case 'online': if (winKind() === 'online') openWin('online', m); break;
+    case 'feedback':
+      if (m.err) { const e = $('fbErr'); if (e) e.textContent = m.err; break; }
+      if (winKind() === 'feedback') openWin('feedback', m);
+      break;
     case 'ref': if (!m.quiet || winKind() === 'ref') openWin('ref', m); break;
     case 'world': if (winKind() === 'world') openWin('world', m); break;
     case 'vsetup': closeWindows(); openWin('vsetup'); break;

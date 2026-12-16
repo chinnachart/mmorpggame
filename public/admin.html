@@ -129,7 +129,7 @@ $('loginForm').onsubmit = async (e) => {
 $('logout').onclick = async () => { try { await api('logout'); } catch { /* already out */ } token = ''; sessionStorage.removeItem('lt.admin'); showLogin(); };
 $('refresh').onclick = () => show(tab);
 
-const TABS = [['overview', '📊 ภาพรวม'], ['players', '👥 ผู้เล่น'], ['events', '🎉 กิจกรรม'], ['logs', '📜 Log'], ['alerts', '🚨 แจ้งเตือน']];
+const TABS = [['overview', '📊 ภาพรวม'], ['players', '👥 ผู้เล่น'], ['events', '🎉 กิจกรรม'], ['logs', '📜 Log'], ['alerts', '🚨 แจ้งเตือน'], ['feedback', '🐞 แจ้งบัค/ไอเดีย']];
 async function start() {
   try {
     const o = await api('overview'); me = o.me;
@@ -140,9 +140,9 @@ async function start() {
   } catch { showLogin(); }
 }
 function drawNav(alerts) {
-  $('nav').replaceChildren(...TABS.map(([id, label]) => el('button', { class: tab === id ? 'on' : '', onclick: () => show(id) }, label, id === 'alerts' && alerts ? el('span', { class: 'badge', text: alerts }) : null)));
+  $('nav').replaceChildren(...TABS.map(([id, label]) => el('button', { class: tab === id ? 'on' : '', onclick: () => show(id) }, label, id === 'alerts' && alerts ? el('span', { class: 'badge', text: alerts }) : id === 'feedback' && navFb ? el('span', { class: 'badge', text: navFb }) : null)));
 }
-let navAlerts = 0;
+let navAlerts = 0, navFb = 0;
 async function show(id, pre) {
   tab = id; drawNav(navAlerts);
   const v = $('view');
@@ -196,7 +196,7 @@ const openPlayer = (k) => { curPlayer = k; show('players'); };
 // ---- views
 const VIEWS = {
   async overview(v, pre) {
-    const o = pre || await api('overview'); navAlerts = o.alerts;
+    const o = pre || await api('overview'); navAlerts = o.alerts; navFb = o.feedback || 0;
     const today = new Date().toISOString().slice(0, 10);
     const days = [...new Set(o.econ.map((e) => e.day))];
     const econDay = (day) => { const rows = o.econ.filter((e) => e.day === day); return { rows, inn: rows.filter((e) => e.amount > 0).reduce((a, e) => a + e.amount, 0), out: rows.filter((e) => e.amount < 0).reduce((a, e) => a + e.amount, 0) }; };
@@ -282,7 +282,7 @@ const VIEWS = {
   },
 
   async events(v) {
-    const o = await api('overview'); navAlerts = o.alerts;
+    const o = await api('overview'); navAlerts = o.alerts; navFb = o.feedback || 0;
     const text = el('input', { placeholder: 'ข้อความประกาศถึงทุกคนในเกม', style: 'flex:1', maxlength: 200 });
     const rx = (val) => el('select', {}, [1, 1.5, 2, 3, 5].map((n) => el('option', { value: n, text: '×' + n, selected: n === val })));
     const exp = rx(2), gold = rx(1), drop = rx(1), mins = el('input', { type: 'number', value: 60, style: 'width:90px' });
@@ -346,6 +346,31 @@ const VIEWS = {
     status.onchange = load;
     v.replaceChildren(el('div', { class: 'card' }, el('h2', { text: '🚨 แจ้งเตือนความผิดปกติ' }), el('div', { class: 'row' }, status),
       el('p', { class: 'note', text: 'ระบบแค่ชี้ให้ไปดู ไม่ได้ตัดสินว่าใครโกงและไม่ลงโทษใครเอง กดดูผู้เล่นเพื่อเปิดประวัติย้อนหลังก่อนตัดสินใจ' }), out));
+    await load();
+  },
+  async feedback(v) {
+    const status = el('select', {}, el('option', { value: 'open', text: 'ยังไม่อ่าน' }), el('option', { value: 'closed', text: 'ตอบแล้ว' }));
+    const kind = el('select', {}, el('option', { value: '', text: 'ทั้งหมด' }), el('option', { value: 'bug', text: '🐞 บัค' }), el('option', { value: 'idea', text: '💡 ไอเดีย' }));
+    const out = el('div');
+    const load = async () => {
+      const d = await api('feedback', { status: status.value, kind: kind.value });
+      navFb = d.open;
+      out.replaceChildren(...(d.list.length ? d.list.map((x) => {
+        const i = x.info || {};
+        const note = el('input', { placeholder: 'ตอบผู้เล่น เช่น "แก้แล้วในแพตช์หน้า" (ผู้เล่นจะเห็นข้อความนี้)', style: 'flex:1' });
+        return el('div', { class: 'alert ' + (x.kind === 'bug' ? 's2' : 's1') },
+          el('div', {}, el('span', { class: 'tag ' + (x.kind === 'bug' ? 'bad' : 'ok'), text: x.kind === 'bug' ? '🐞 บัค' : '💡 ไอเดีย' }), ' ', el('b', { text: `#${x.id} ` }), el('span', { style: 'white-space:pre-wrap', text: x.text })),
+          el('div', { class: 'small dim', text: `${when(x.ts)} · ${x.name} · Lv ${i.lvl}${i.rb ? ' ⟳' + i.rb : ''} ${i.job || ''} · ${i.mapName || i.map || ''} (${i.x},${i.y}) · จอ ${i.scr || '?'} · ping ${i.ping || '?'}ms · build ${i.build || '?'}` }),
+          el('div', { class: 'small dim', text: i.dev || '' }),
+          x.status === 'closed' ? el('div', { class: 'small', text: `✅ ตอบโดย ${x.by}: ${x.note || '-'}` }) : null,
+          el('div', { class: 'row' }, el('button', { text: '👤 ดู ' + x.name, onclick: () => openPlayer(x.actor) }),
+            x.status === 'open' ? [note, el('button', { class: 'pri', text: 'ตอบ/ปิดเรื่อง', onclick: async () => { try { await api('feedbackClose', { id: x.id, note: note.value }); toast('ปิดเรื่องแล้ว'); load(); } catch (e) { toast(e.message, true); } } })] : null));
+      }) : [el('p', { class: 'dim', text: status.value === 'open' ? 'ไม่มีเรื่องค้างอ่าน 🎉' : 'ยังไม่มีรายการ' })]));
+      drawNav(navAlerts);
+    };
+    status.onchange = load; kind.onchange = load;
+    v.replaceChildren(el('div', { class: 'card' }, el('h2', { text: '🐞 แจ้งบัค / 💡 ไอเดียจากผู้เล่น' }), el('div', { class: 'row' }, status, kind),
+      el('p', { class: 'note', text: 'ผู้เล่นส่งจาก ☰ เมนู → 🐞 แจ้งบัค / 💡 เสนอไอเดีย · ระบบแนบเลเวล แผนที่ ตำแหน่ง และเครื่องให้ · กดตอบ/ปิดเรื่องแล้ว ผู้เล่นที่ออนไลน์จะเห็นคำตอบทันที และเห็นในรายการของตัวเอง' }), out));
     await load();
   },
 };
