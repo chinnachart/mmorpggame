@@ -157,6 +157,35 @@ function setupSkills() {
     b.title = `${sk.name} (${i + 1}) · ${sk.mp} MP · unlocks at Lv ${sk.lvl}${sk.tier ? ` as ${S.jobNames[sk.tier - 1]}` : ''}`;
   });
 }
+// Auto settings (used by auto-hunt and auto quest): which skills to cast and when to drink potions
+function autoCfgBox() {
+  const cfg = { off: [], hp: 35, mp: 20, ...((S.me && S.me.ac) || {}) };
+  cfg.off = [...cfg.off];
+  const save = () => { S.send({ t: 'autoCfg', ...cfg }); if (S.me) S.me.ac = { ...cfg, off: [...cfg.off] }; };
+  const box = el('details', { class: 'autocfg', open: true });
+  box.append(el('summary', { textContent: '⚙️ ตั้งค่าออโต้ · เลือกสกิลและการกินยา' }));
+  box.append(el('p', { class: 'muted', textContent: 'แตะสกิลเพื่อเปิด/ปิด ออโต้จะใช้สกิลที่เปิดไว้ตามลำดับ (ฮีลเมื่อ HP ต่ำกว่า 60% · บัฟเมื่อหมดเวลา · สกิลโจมตีเมื่อเป้าหมายอยู่ในระยะ)' }));
+  const grid = el('div', { class: 'acgrid' });
+  const lvl = S.me ? S.me.lvl : 1, tier = (S.me && S.me.tier) || 1;
+  S.skills.forEach((sk) => {
+    const needJob = (sk.tier || 1) > tier, locked = sk.lvl > lvl || needJob;
+    const b = el('button', { class: 'acsk' + (cfg.off.includes(sk.id) ? '' : ' on') + (locked ? ' locked' : '') });
+    const paint = () => { const on = !cfg.off.includes(sk.id); b.classList.toggle('on', on); b.querySelector('.st').textContent = needJob ? 'ต้องเปลี่ยนอาชีพ' : locked ? `Lv ${sk.lvl}` : on ? 'ใช้' : 'ไม่ใช้'; };
+    b.append(el('span', { class: 'ic', textContent: SKILL_ICON[sk.id] || '⭐' }), el('span', { class: 'nm', textContent: sk.name }), el('span', { class: 'st' }));
+    b.onclick = () => { const i = cfg.off.indexOf(sk.id); if (i >= 0) cfg.off.splice(i, 1); else cfg.off.push(sk.id); paint(); save(); };
+    paint(); grid.append(b);
+  });
+  box.append(grid);
+  const slider = (k, label) => {
+    const out = el('b'), inp = el('input', { type: 'range', min: 0, max: 90, step: 5, value: cfg[k] });
+    const show = () => { out.textContent = Number(inp.value) ? `ต่ำกว่า ${inp.value}%` : 'ไม่กิน'; };
+    inp.oninput = show; inp.onchange = () => { cfg[k] = Number(inp.value); save(); };
+    show();
+    return el('label', { class: 'acrow' }, el('span', { textContent: label }), inp, out);
+  };
+  box.append(slider('hp', '❤️ กินยา HP เมื่อ'), slider('mp', '💧 กินยา MP เมื่อ'));
+  return box;
+}
 export function setMap(map, myName) { S.map = map; S.myName = myName; S.hooks.cancelPlace?.(); }
 
 const hide = (id) => $(id).classList.add('hidden');
@@ -739,6 +768,7 @@ const RENDER = {
   },
   hunt(body, d, title) {
     title('🎯 ออโต้ล่ามอนสเตอร์');
+    body.append(autoCfgBox());
     const types = (S.map && S.map.hunt) || [];
     if (!types.length) { body.append(el('p', { textContent: 'แผนที่นี้ไม่มีมอนสเตอร์ ออกไปที่ทุ่งหรือดันเจี้ยนก่อน แล้วค่อยเปิดหน้าต่างนี้' })); return; }
     body.append(el('p', { class: 'muted', textContent: 'เลือกมอนสเตอร์ที่อยากให้ตีอัตโนมัติในแผนที่นี้ ตัวละครจะเดินหาและตีเฉพาะตัวนั้น สู้กลับเมื่อโดนตี และดื่มยาเมื่อ HP ต่ำ · แตะพื้นหรือกด 🎯 อีกครั้งเพื่อหยุด' }));

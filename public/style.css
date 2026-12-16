@@ -334,3 +334,13 @@ body.duel-on #tip { display: none; }
 /* app icon on the login card */
 #login .appicon { display: block; width: 72px; height: 72px; margin: 0 auto 8px; border-radius: 18px; box-shadow: 0 0 0 2px rgba(255,255,255,.14), 0 6px 16px rgba(0,0,0,.45); }
 #sPing { font-size: 10px; opacity: .85; } #sPing.ok { color: #8ef0a6; } #sPing.mid { color: #ffd65e; } #sPing.bad { color: #ff8a8a; }
+/* auto settings */
+#gwBody .autocfg { background: rgba(255,255,255,.05); border-radius: 10px; padding: 6px 10px; margin-bottom: 10px; }
+#gwBody .autocfg summary { cursor: pointer; font-weight: 700; padding: 4px 0; }
+#gwBody .acgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 6px; margin: 6px 0 8px; }
+#gwBody .acsk { display: flex; flex-direction: column; align-items: center; gap: 1px; padding: 6px 4px; border-radius: 10px; border: 2px solid rgba(255,255,255,.12); background: rgba(0,0,0,.25); color: inherit; opacity: .55; }
+#gwBody .acsk.on { opacity: 1; border-color: #8ef0a6; background: rgba(80,200,120,.18); }
+#gwBody .acsk.locked { filter: grayscale(1); }
+#gwBody .acsk .ic { font-size: 22px; } #gwBody .acsk .nm { font-size: 11px; text-align: center; line-height: 1.2; } #gwBody .acsk .st { font-size: 10px; opacity: .8; }
+#gwBody .acrow { display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 8px; margin: 4px 0; font-size: 13px; }
+#gwBody .acrow b { min-width: 74px; text-align: right; font-size: 12px; }

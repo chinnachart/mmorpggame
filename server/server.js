@@ -289,7 +289,7 @@ function charRecord(p) {
       dia: p.dia || 0, diaLv: p.diaLv, pity: p.pity || 0, cp: p.cp || 0,
       branch: p.branch, bagX: p.bagX, kins: p.kins, dex: p.dex, dexR: p.dexR, dm: p.dm,
       tier: p.tier, life: p.life, quests: p.quests, qdone: p.qdone, guild: p.guild, isle: p.isle,
-      daily: p.daily, muteUntil: p.muteUntil, stp: p.stp, eqp: p.eqp, look: p.look, runes: p.runes, as: p.as, rb: p.rb, peak: p.peak, bank: p.bank, dg: p.dg, soul: p.soul,
+      daily: p.daily, muteUntil: p.muteUntil, stp: p.stp, eqp: p.eqp, look: p.look, runes: p.runes, as: p.as, rb: p.rb, peak: p.peak, bank: p.bank, dg: p.dg, soul: p.soul, autoCfg: p.autoCfg,
     },
   };
 }
@@ -1877,6 +1877,32 @@ function autoGatherNode(p, code) {
   }
   if (best) startGatherAt(p, best[0], best[1]);
 }
+// Auto settings the player picks: which skills auto may cast (by id, so a job change keeps them)
+// and the HP / MP percentages at which it drinks a potion (0 = never).
+const AUTO_DEF = { off: [], hp: 35, mp: 20 };
+function autoCfgOf(c) {
+  c = c && typeof c === 'object' ? c : {};
+  const pctOf = (v, d) => (Number.isFinite(Number(v)) ? Math.max(0, Math.min(90, Math.round(Number(v) / 5) * 5)) : d);
+  return { off: Array.isArray(c.off) ? [...new Set(c.off.filter((k) => typeof k === 'string' && k.length < 40))].slice(0, 40) : [], hp: pctOf(c.hp, AUTO_DEF.hp), mp: pctOf(c.mp, AUTO_DEF.mp) };
+}
+// one skill per auto step: heals and buffs when they help, attacks when the target is in reach
+function autoSkill(p, m, s) {
+  const cfg = p.autoCfg || AUTO_DEF, list = pSkills(p);
+  for (let i = 0; i < list.length; i++) {
+    const sk = list[i];
+    if (cfg.off.includes(sk.id) || !skillUnlocked(p, sk) || p.skillCds[i] > 0 || p.mp < sk.mp) continue;
+    const near = (r) => [...players.values()].filter((o) => o.map === p.map && !o.link && dist(o, p) <= r);
+    let go = false;
+    if (sk.kind === 'heal') go = near(sk.radius).some((o) => !o.dead && o.hp < stats(o).maxHp * 0.6);
+    else if (sk.kind === 'revive') go = near(sk.radius).some((o) => o.dead);
+    else if (sk.kind === 'buff') go = !(p.buffs[sk.id] && p.buffs[sk.id].until > clock());
+    else if (sk.kind === 'pbuff') go = near(sk.radius).some((o) => !o.dead && !(o.buffs[sk.id] && o.buffs[sk.id].until > clock()));
+    else if (sk.kind === 'aoeSelf') go = [...mobs.values()].some((o) => o.map === p.map && dist(o, p) <= sk.radius);
+    else go = !!m && dist(p, m) <= s.range + 0.3;
+    if (go) { useSkill(p, i); return true; }
+  }
+  return false;
+}
 function tickAuto(p, dt) {
   const a = p.auto;
   if (!a || p.dead || p.link) return;
@@ -1885,21 +1911,17 @@ function tickAuto(p, dt) {
   if (a.t > 0) return;
   a.t = 0.4;
   const s = stats(p);
-  // drink a potion when low
-  if (p.hp < s.maxHp * 0.35 && p.potCd <= 0) {
-    const pot = ['hi_hp_potion', 'hp_potion'].map((id) => p.inv.findIndex((x) => x.id === id)).find((i) => i >= 0);
-    if (pot !== undefined) useItem(p, pot);
-  }
+  // drink a potion when low (the player sets the percentages; 0 turns it off)
+  const cfg = p.autoCfg || AUTO_DEF;
+  const drink = (ids) => { const i = ids.map((id) => p.inv.findIndex((x) => x.id === id)).find((k) => k >= 0); if (i !== undefined) useItem(p, i); };
+  if (cfg.hp && p.hp < s.maxHp * cfg.hp / 100 && p.potCd <= 0) drink(['hi_hp_potion', 'hp_potion']);
+  else if (cfg.mp && p.mp < s.maxMp * cfg.mp / 100 && p.potCd <= 0) drink(['hi_mp_potion', 'mp_potion']);
   // fight back against anything attacking us
   if (!p.target) {
     for (const m of mobs.values()) if (m.map === p.map && m.target === p.id && dist(p, m) < 6) { p.target = m.id; p.repath = 0; return; }
   } else {
     const m = mobs.get(p.target);
-    if (m && m.map === p.map) {
-      const sk = pSkills(p).findIndex((k, i) => i === 0 && p.skillCds[0] <= 0 && p.mp >= k.mp);
-      if (sk === 0 && dist(p, m) <= s.range + 0.3) useSkill(p, 0);
-      return;
-    }
+    if (m && m.map === p.map) { autoSkill(p, m, s); return; }
   }
   if (a.hunt) return autoHuntHere(p, a);
   if (!a.q) {
@@ -2804,6 +2826,7 @@ function handle(conn, msg) {
     case 'sell': if (!p.trade) sell(p, idx(msg.i), msg.n); break;
     case 'craft': if (!p.trade) craft(p, idx(msg.r), msg.n); break;
     case 'gather': autoStop(p); startGatherAt(p, msg.x, msg.y); break;
+    case 'autoCfg': p.autoCfg = autoCfgOf(msg); markSave(p); return;
     case 'auto':
       if (typeof msg.hunt === 'string') startHunt(p, msg.hunt);
       else if (msg.q === null || msg.q === false) autoStop(p, p.auto?.hunt ? '🎯 Auto-hunt off.' : '🧭 Auto quest off.');
@@ -3033,6 +3056,7 @@ function login(conn, msg) {
   p.inv.cap = bagCap(p);
   if (BASE_EXP !== 1) setTimeout(() => { if (players.has(p.id)) sysMsg(p, `🎉 Open Beta: EXP ×${BASE_EXP} ตลอดช่วงเบต้า!`); }, 2500);
   p.rb = Math.max(0, Math.min(REBIRTH.max, Math.floor(x.rb) || 0)); p.peak = Math.max(0, Math.floor(x.peak) || 0);
+  p.autoCfg = autoCfgOf(x.autoCfg);
   p.soul = Object.fromEntries(Object.entries(SOUL_PERKS).map(([k, perk]) => [k, Math.max(0, Math.min(perk.max, Math.floor(x.soul?.[k]) || 0))]));
   p.dg = x.dg && typeof x.dg.d === 'string' && x.dg.n && typeof x.dg.n === 'object' ? { d: x.dg.d, n: Object.fromEntries(Object.keys(DUNGEONS).map((k) => [k, Math.max(0, Math.floor(x.dg.n[k]) || 0)])) } : null;
   p.bank = (Array.isArray(x.bank) ? x.bank : []).map((s) => cleanSlot(fixId(s.id), s.n, s.p)).filter((s) => ITEMS[s.id] && s.n > 0).slice(0, BANK_SLOTS); p.bank.cap = BANK_SLOTS;
@@ -3450,7 +3474,7 @@ function tickInner() {
         ...base,
         me: {
           hp: p.hp, mh: s.maxHp, mp: p.mp, mm: s.maxMp, lvl: p.lvl, exp: p.exp, need: expToNext(p.lvl), gold: p.gold, tier: p.tier,
-          rb: p.rb || 0, elv: effLvl(p), soul: p.soul || {}, sof: soulFree(p), rbn: rebirthLvl(p.rb), cu: catchUp(p), stp: p.stp, sfree: statFree(p), crit: Math.round(s.crit * 100), aspd: r1(s.aspd * BASIC_SPEED), tg: p.target, auto: p.auto ? (p.auto.hunt ? 'hunt:' + p.auto.hunt : p.auto.q || 'train') : null, look: p.look, cds: p.skillCds.map(r1), pcd: r1(p.potCd), dead: p.dead ? 1 : 0, atk: s.atk, def: s.def, buffs,
+          rb: p.rb || 0, ac: p.autoCfg, elv: effLvl(p), soul: p.soul || {}, sof: soulFree(p), rbn: rebirthLvl(p.rb), cu: catchUp(p), stp: p.stp, sfree: statFree(p), crit: Math.round(s.crit * 100), aspd: r1(s.aspd * BASIC_SPEED), tg: p.target, auto: p.auto ? (p.auto.hunt ? 'hunt:' + p.auto.hunt : p.auto.q || 'train') : null, look: p.look, cds: p.skillCds.map(r1), pcd: r1(p.potCd), dead: p.dead ? 1 : 0, atk: s.atk, def: s.def, buffs,
           kin: p.kin ? { type: p.kin.type, lvl: p.kin.lvl, exp: p.kin.exp, need: kinExpToNext(p.kin.lvl), out: p.kin.out, evo: p.kin.evo, ai: p.kin.ai, sh: p.kin.sh ? 1 : 0, ...(p.kin.st ? { st: p.kin.st } : {}) } : null,
           el: playerEl(p), dia: p.dia || 0, cp: cpOf(p),
           life: p.life, guild: p.guild, link: p.link ? players.get(p.link)?.name : null, linked: p.linkedBy ? players.get(p.linkedBy)?.name : null,

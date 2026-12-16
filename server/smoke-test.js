@@ -91,7 +91,7 @@ fs.writeFileSync(path.join(DATA_DIR, 'players.json'), JSON.stringify({
   raw.close();
 }
 const srv = spawn(process.execPath, ['--disable-warning=ExperimentalWarning', 'server/server.js'], {
-  env: { ...process.env, PORT, DATA_DIR, GM_NAMES: 'gmo,smithy,duela,kira,betty,relica,gemma', MOD_NAMES: 'modsy', RELIC_RATE: '1000', EXP_RATE: '1' }, stdio: ['ignore', 'pipe', 'inherit'],
+  env: { ...process.env, PORT, DATA_DIR, GM_NAMES: 'gmo,smithy,duela,kira,betty,relica,gemma,autor', MOD_NAMES: 'modsy', RELIC_RATE: '1000', EXP_RATE: '1' }, stdio: ['ignore', 'pipe', 'inherit'],
 });
 
 // ------------------------------------------------------------------ bot helpers
@@ -303,13 +303,14 @@ try {
   check(count(a, 'jelly_gel') === gel - N && count(b, 'jelly_gel') === bGel + N, 'items moved to Bob');
   await sleep(200);
   check(a.snap.me.gold === aGold + 5 - extra && b.snap.me.gold === bGold - 5 + extra, 'gold moved to Alice');
+  b.last.invite = null; b.last.trade = null; // the earlier trade's messages must not answer for this one
   a.send({ t: 'tinvite', id: b.id });
-  await wait(() => b.last.invite && b.last.invite.kind === 'trade' && !b.last.trade.mine);
+  await wait(() => b.last.invite && b.last.invite.kind === 'trade', 3000);
   b.send({ t: 'answer', yes: true });
-  await sleep(300);
+  await wait(() => b.last.trade && !b.last.trade.closed, 3000);
   b.send({ t: 'toffer', items: [], gold: 999999 });
-  await sleep(300);
-  check(b.last.trade.mine.gold === b.snap.me.gold, 'cannot offer more gold than you have');
+  await wait(() => b.last.trade && b.last.trade.mine && b.last.trade.mine.gold > 0, 3000);
+  check(b.last.trade?.mine?.gold === b.snap.me.gold, `cannot offer more gold than you have (${b.last.trade?.mine?.gold} of ${b.snap.me.gold})`);
   b.send({ t: 'tcancel' });
   check(await wait(() => a.last.trade.closed), 'trade can be cancelled');
 
@@ -1453,6 +1454,29 @@ try {
       const end = meOf(g);
       check(Math.hypot(end.x - ex, end.y - ey) < 0.3 && off < 0.35, `open ground is crossed in a straight line (largest sidestep ${off.toFixed(2)} tiles)`);
     }
+  }
+
+  section('auto settings: chosen skills and potion levels');
+  {
+    let k = await bot('Autor', 'mage', 'autorpass');
+    await gm(k, '/level 30');
+    const sk = k.welcome.skills, keep = sk.filter((x) => x.lvl <= 30 && !x.tier && !['heal', 'revive', 'buff', 'pbuff'].includes(x.kind)).at(-1);
+    check(!!keep, `a Lv 30 mage has an attack skill to keep (${keep && keep.id})`);
+    const off = sk.map((x) => x.id).filter((id) => id !== keep.id);
+    k.send({ t: 'autoCfg', off, hp: 50, mp: 0 });
+    await wait(() => k.snap.me.ac && k.snap.me.ac.hp === 50, 3000);
+    check(k.snap.me.ac.off.length === off.length && k.snap.me.ac.mp === 0, 'the server keeps the chosen skills and potion levels');
+    await gm(k, '/tp meadow 20.5 20.5'); await wait(() => k.map.id === 'meadow', 4000);
+    k.skillFx = [];
+    k.send({ t: 'auto', hunt: '*' });
+    await wait(() => (k.skillFx || []).some((f) => f.id === k.id), 25000);
+    k.send({ t: 'auto', q: null });
+    const used = [...new Set((k.skillFx || []).filter((f) => f.id === k.id).map((f) => f.s))];
+    check(used.length > 0 && used.every((id) => id === keep.id), `auto-hunt casts only the skills left on (${used.join(',') || 'none'})`);
+    k.ws.close(); await sleep(600);
+    k = await bot('Autor', 'mage', 'autorpass');
+    await wait(() => k.snap && k.snap.me.ac, 3000);
+    check(k.snap.me.ac.hp === 50 && k.snap.me.ac.off.includes(off[0]), 'auto settings are saved with the character');
   }
 
   // ------------------------------------------------------------ admin panel, audit log, alerts
