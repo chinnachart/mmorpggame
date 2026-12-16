@@ -33,3 +33,8 @@ Result: 230 checks passed, 0 failed. It covers:
   - The stat window showed one word per line. The explanation now sits under each stat.
   - The sell list was squeezed. The buttons now drop to their own line.
   - The chat ran under the skill buttons.
+
+## 00:20 round (Bangkok)
+- Live site: logged in as `test` on iPhone portrait, iPhone landscape and a 1280x720 desktop. No page errors. Landscape HUD has no overlaps.
+- Full smoke, rerun after the two test timing fixes: ALL 986 PASSED.
+- Story bot: 230/230 (earlier this evening).
