@@ -218,7 +218,7 @@ try {
   check(lastDialog(b).opts.some((o) => o.k === 'qt:c1_1'), 'the first quest is ready as soon as Elder Tomo has explained it');
   const pots = count(b, 'hp_potion');
   await opt(b, 'n2', 'qt:c1_1');
-  await wait(() => count(b, 'hp_potion') === pots + 3);
+  await wait(() => count(b, 'hp_potion') === pots + 3 && b.last.quests.done === 1);
   check(count(b, 'hp_potion') === pots + 3 && b.last.quests.done === 1, 'quest reward received');
   check(lastDialog(b).opts.length === 0 && /not as gentle/.test(lastDialog(b).text), 'quest completion text shown');
   await talk(b, 'n2');

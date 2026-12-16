@@ -1885,6 +1885,8 @@ function autoCfgOf(c) {
   const pctOf = (v, d) => (Number.isFinite(Number(v)) ? Math.max(0, Math.min(90, Math.round(Number(v) / 5) * 5)) : d);
   return { off: Array.isArray(c.off) ? [...new Set(c.off.filter((k) => typeof k === 'string' && k.length < 40))].slice(0, 40) : [], hp: pctOf(c.hp, AUTO_DEF.hp), mp: pctOf(c.mp, AUTO_DEF.mp) };
 }
+// a boss other than the one we are fighting inside a splash: auto must not wake it up
+const bossNear = (p, c, r, m) => [...mobs.values()].some((o) => o.map === p.map && o !== m && MOBS[o.type].boss && Math.hypot(o.x - c.x, o.y - c.y) <= r + 0.5);
 // one skill per auto step: heals and buffs when they help, attacks when the target is in reach
 function autoSkill(p, m, s) {
   const cfg = p.autoCfg || AUTO_DEF, list = pSkills(p);
@@ -1897,8 +1899,8 @@ function autoSkill(p, m, s) {
     else if (sk.kind === 'revive') go = near(sk.radius).some((o) => o.dead);
     else if (sk.kind === 'buff') go = !(p.buffs[sk.id] && p.buffs[sk.id].until > clock());
     else if (sk.kind === 'pbuff') go = near(sk.radius).some((o) => !o.dead && !(o.buffs[sk.id] && o.buffs[sk.id].until > clock()));
-    else if (sk.kind === 'aoeSelf') go = [...mobs.values()].some((o) => o.map === p.map && dist(o, p) <= sk.radius);
-    else go = !!m && dist(p, m) <= s.range + 0.3;
+    else if (sk.kind === 'aoeSelf') go = [...mobs.values()].some((o) => o.map === p.map && dist(o, p) <= sk.radius) && !bossNear(p, p, sk.radius, m);
+    else go = !!m && dist(p, m) <= s.range + 0.3 && !(['aoe', 'chain'].includes(sk.kind) && bossNear(p, m, sk.kind === 'chain' ? 4 : sk.radius, m));
     if (go) { useSkill(p, i); return true; }
   }
   return false;
@@ -3510,7 +3512,13 @@ const server = http.createServer((req, res) => {
   fs.readFile(file, (err, data) => {
     if (err) { res.writeHead(404); return res.end('Not found'); }
     const ext = path.extname(file);
-    if (ext === '.html') data = Buffer.from(data.toString('utf8').replaceAll('__BUILD__', BUILD));
+    if (ext === '.html') {
+      // link previews need full addresses: point them at whatever host served the page (new region, custom domain)
+      const host = String(req.headers['x-forwarded-host'] || req.headers.host || '').split(',')[0].trim();
+      let html = data.toString('utf8').replaceAll('__BUILD__', BUILD);
+      if (/^[a-z0-9.-]+(:\d+)?$/i.test(host) && !/^(localhost|127\.)/.test(host)) html = html.replaceAll('https://lumina-tales-online.onrender.com', 'https://' + host);
+      data = Buffer.from(html);
+    }
     // no-store: phones must never run an old copy of the game against a newer server
     res.writeHead(200, { 'Content-Type': MIME[ext] || 'application/octet-stream', 'Cache-Control': ['.html', '.js', '.css'].includes(ext) ? 'no-store' : 'no-cache' });
     res.end(data);

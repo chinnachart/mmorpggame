@@ -8,6 +8,7 @@ services:
   - type: web
     name: lumina-tales-online
     runtime: docker
+    region: singapore # closest to players in Thailand
     plan: free
     healthCheckPath: /
     envVars:
