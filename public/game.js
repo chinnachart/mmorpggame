@@ -29,6 +29,7 @@ function faceOf(e) {
 let viewTurn = Number(localStorage.getItem('lto_view')) || 0;
 function turnView(by) {
   viewTurn = (viewTurn + by + 4) % 4;
+  recenter();
   try { localStorage.setItem('lto_view', viewTurn); } catch { /* private mode */ }
   if (!map) return;
   setView(viewTurn, map.w, map.h);
@@ -176,7 +177,7 @@ function onMsg(m) {
       setTimeout(() => $('help').classList.add('hidden'), 12000);
       break;
     case 'map':
-      map = m.map; setView(viewTurn, map.w, map.h); ground = prerenderGround(map); mini = prerenderMini(map);
+      map = m.map; recenter(); setView(viewTurn, map.w, map.h); ground = prerenderGround(map); mini = prerenderMini(map);
       players.clear(); mobs.clear(); effects = []; clickMark = null; cast = null; $('castBar').classList.add('hidden');
       vendors = map.vendors || []; dep = new Set(map.dep || []);
       buildStatics();
@@ -645,6 +646,7 @@ function resetPageZoom() {
 document.addEventListener('focusout', () => setTimeout(resetPageZoom, 120));
 window.visualViewport?.addEventListener('resize', () => setTimeout(resetPageZoom, 200));
 $('btnRotate').onclick = () => turnView(1);
+$('btnRecenter').onclick = recenter;
 $('btnZoomIn').onclick = () => (zoom = Math.min(2, zoom * 1.15));
 $('btnZoomOut').onclick = () => (zoom = Math.max(0.5, zoom / 1.15));
 
@@ -682,6 +684,7 @@ const RUN = {
   mp: () => { sfx('potion'); sendMsg({ t: 'use', id: bestPotion('mp') }); },
   bag: () => toggleBag(), kin: () => toggleKin(),
   rotate: () => turnView(1),
+  recenter: () => recenter(),
   quest: () => $('btnQuest').click(), menu: () => $('btnMenu').click(), auto: () => $('btnAuto').click(), hunt: () => $('btnHunt').click(),
 };
 window.addEventListener('keydown', (e) => {
@@ -707,12 +710,28 @@ window.addEventListener('blur', () => { if (held.size) { held.clear(); sendStep(
 
 // ------------------------------------------------------------------ input (mouse + touch + pinch)
 const camera = { x: 0, y: 0 };
+// right-drag (or middle-drag) moves the view away from the player; 🎯 or C brings it back
+const camOff = { x: 0, y: 0 };
+function setCamOff(x, y) {
+  const lim = 900;
+  camOff.x = Math.max(-lim, Math.min(lim, x)); camOff.y = Math.max(-lim, Math.min(lim, y));
+  $('btnRecenter').classList.toggle('hidden', Math.hypot(camOff.x, camOff.y) < 4);
+}
+function recenter() { setCamOff(0, 0); }
+canvas.addEventListener('contextmenu', (e) => e.preventDefault());
 function screenToIso(sx, sy) { return { x: (sx - W / 2) / zoom + camera.x, y: (sy - H / 2) / zoom + camera.y }; }
 
 const pointers = new Map();
 let gesture = null;
 canvas.addEventListener('pointerdown', (e) => {
   canvas.setPointerCapture(e.pointerId);
+  if (e.pointerType === 'mouse' && (e.button === 2 || e.button === 1)) {
+    e.preventDefault();
+    gesture = { pan: true, id: e.pointerId, lx: e.clientX, ly: e.clientY };
+    canvas.classList.add('panning');
+    return;
+  }
+  if (gesture && gesture.pan) return;
   pointers.set(e.pointerId, { x: e.clientX, y: e.clientY, sx: e.clientX, sy: e.clientY });
   if (pointers.size === 2) {
     const [a, b] = [...pointers.values()];
@@ -720,6 +739,11 @@ canvas.addEventListener('pointerdown', (e) => {
   } else if (pointers.size === 1) gesture = { pinch: false };
 });
 canvas.addEventListener('pointermove', (e) => {
+  if (gesture && gesture.pan && e.pointerId === gesture.id) {
+    setCamOff(camOff.x - (e.clientX - gesture.lx) / zoom, camOff.y - (e.clientY - gesture.ly) / zoom);
+    gesture.lx = e.clientX; gesture.ly = e.clientY;
+    return;
+  }
   const p = pointers.get(e.pointerId);
   if (!p) return;
   p.x = e.clientX; p.y = e.clientY;
@@ -729,6 +753,10 @@ canvas.addEventListener('pointermove', (e) => {
   }
 });
 const endPointer = (e) => {
+  if (gesture && gesture.pan) {
+    if (e.pointerId === gesture.id) { gesture = null; canvas.classList.remove('panning'); }
+    return;
+  }
   const p = pointers.get(e.pointerId);
   pointers.delete(e.pointerId);
   if (!p || !gesture) return;
@@ -736,7 +764,7 @@ const endPointer = (e) => {
   if (pointers.size === 0) gesture = null;
 };
 canvas.addEventListener('pointerup', endPointer);
-canvas.addEventListener('pointercancel', (e) => { pointers.delete(e.pointerId); if (!pointers.size) gesture = null; });
+canvas.addEventListener('pointercancel', (e) => { pointers.delete(e.pointerId); if (!pointers.size) gesture = null; canvas.classList.remove('panning'); });
 canvas.addEventListener('wheel', (e) => { e.preventDefault(); zoom = Math.max(0.5, Math.min(2, zoom * (e.deltaY < 0 ? 1.1 : 0.9))); }, { passive: false });
 
 function pick(ip, list, h, scaleOf = () => 1, only = () => true) {
@@ -852,7 +880,7 @@ function render(dt, t, now) {
     if (!v) pendingVendor = null;
     else if (Math.hypot(v.x - mine.x, v.y - mine.y) < 3) { sendMsg({ t: 'vopen', owner: v.id }); pendingVendor = null; }
   }
-  if (mine) { const c = iso(mine.dx, mine.dy); camera.x += (c.x - camera.x) * Math.min(1, dt * 8); camera.y += (c.y - 20 - camera.y) * Math.min(1, dt * 8); }
+  if (mine) { const c = iso(mine.dx, mine.dy); camera.x += (c.x + camOff.x - camera.x) * Math.min(1, dt * 8); camera.y += (c.y - 20 + camOff.y - camera.y) * Math.min(1, dt * 8); }
 
   shakeT = Math.max(0, shakeT - dt);
   const shx = shakeT > 0 ? (Math.random() - 0.5) * 9 * shakeT / 0.25 : 0, shy = shakeT > 0 ? (Math.random() - 0.5) * 6 * shakeT / 0.25 : 0;

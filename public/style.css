@@ -344,3 +344,8 @@ body.duel-on #tip { display: none; }
 #gwBody .acsk .ic { font-size: 22px; } #gwBody .acsk .nm { font-size: 11px; text-align: center; line-height: 1.2; } #gwBody .acsk .st { font-size: 10px; opacity: .8; }
 #gwBody .acrow { display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 8px; margin: 4px 0; font-size: 13px; }
 #gwBody .acrow b { min-width: 74px; text-align: right; font-size: 12px; }
+
+/* view moved with right-drag: a button brings it back to the player */
+#btnRecenter { position: absolute; left: 50%; bottom: calc(150px + env(safe-area-inset-bottom)); transform: translateX(-50%); z-index: 4;
+  padding: 6px 12px; border-radius: 16px; background: rgba(43,39,64,.92); border: 1px solid #ffd66e; color: #fff; font-size: 13px; }
+canvas.panning { cursor: grabbing; }
