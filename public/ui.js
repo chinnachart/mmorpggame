@@ -870,7 +870,7 @@ const RENDER = {
     body.append(el('p', { textContent: `Completed quests: ${q.done}`, style: 'opacity:.7;font-size:12px' }));
     const dl = q.daily;
     if (dl && dl.list) {
-      const rw = (r) => `+${r.gold}g ${r.items.map(([id, n]) => `${S.items[id]?.icon || ''}×${n}`).join(' ')}`;
+      const rw = (r) => `+${r.gold}g${r.dia ? ` 💎${r.dia}` : ''} ${r.items.map(([id, n]) => `${S.items[id]?.icon || ''}×${n}`).join(' ')}`;
       body.append(el('h4', { textContent: '📅 ภารกิจรายวัน · Daily missions' }));
       dl.list.forEach((e, i) => {
         const done = e.c >= e.n;

@@ -913,10 +913,14 @@ try {
     const gold = bt.snap.me.gold; bt.send({ t: 'mclaim', k: 0 }); await sleep(400);
     check(bt.snap.me.gold <= gold + 50 && !bt.last.quests.daily.list[0].got, 'an unfinished mission cannot be claimed');
     await gm(bt, '/mission');
+    check(bt.last.quests.daily.list.every((e) => e.dia === 5) && bt.last.quests.daily.bonusReward.dia === 15, 'the quest window shows the diamond rewards');
+    const dia0 = bt.snap.me.dia;
     for (const k of [0, 1, 2]) { bt.send({ t: 'mclaim', k }); await sleep(250); }
     check(await wait(() => bt.last.quests.daily.list.every((e) => e.got)), 'claimed all three missions');
-    const g1 = bt.snap.me.gold; bt.send({ t: 'mclaim', k: 'bonus' });
+    check(await wait(() => bt.snap.me.dia >= dia0 + 15), `each daily mission gives 5 diamonds (${dia0} → ${bt.snap.me.dia})`);
+    const g1 = bt.snap.me.gold, dia1 = bt.snap.me.dia; bt.send({ t: 'mclaim', k: 'bonus' });
     check(await wait(() => bt.last.quests.daily.bonus === 1) && bt.snap.me.gold >= g1 + 500, 'claimed the bonus for all three');
+    check(await wait(() => bt.snap.me.dia >= dia1 + 15), 'the bonus gives 15 diamonds');
     bt.send({ t: 'mclaim', k: 'bonus' }); bt.send({ t: 'mclaim', k: 0 }); await sleep(400);
     check(bt.snap.me.gold < g1 + 1100, 'rewards cannot be claimed twice'); }
   check(bt.welcome.wb && bt.welcome.wb.alive === 0 && bt.welcome.wb.at > Date.now(), 'world boss timer is announced');

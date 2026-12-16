@@ -567,7 +567,7 @@ export const GACHA = {
   refund: { R: 20, SR: 60, SSR: 200 }, // a duplicate of a 5-star Kin turns back into diamonds
 };
 export const DIAMONDS = {
-  start: 100, daily: 5, perTen: 20, rebirth: 100, mission: 3, missionBonus: 10, worldBoss: 15, dex: 15,
+  start: 100, daily: 5, perTen: 20, rebirth: 100, mission: 5, missionBonus: 15, worldBoss: 15, dex: 15,
   dungeon: { boss: 12, gold: 6, rune: 6 }, mobChance: 0.003, mobMinLvl: 20, gap: 25, // a monster more than 25 levels below you gives none
   boss: (lvl) => 2 + Math.floor(lvl / 20),
 };

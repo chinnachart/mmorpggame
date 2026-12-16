@@ -29,6 +29,21 @@ const POTION_CD = 1.5;
 const NPC_RANGE = 3.5;
 const INSTANCE_TTL = 60; // seconds an empty instance / isle is kept
 
+// The old Oregon service only sends visitors to the Singapore server. It must never open the
+// game or touch the cloud backup: a second game server there would take the backup over.
+const MOVED = { 'lumina-tales-online.onrender.com': 'https://lumina-tales-sg.onrender.com' };
+const REDIRECT_TO = String(process.env.REDIRECT_TO || MOVED[process.env.RENDER_EXTERNAL_HOSTNAME] || '').replace(/\/+$/, '');
+if (REDIRECT_TO) {
+  const srv = http.createServer((req, res) => {
+    if (req.url === '/health') { res.writeHead(200, { 'content-type': 'text/plain' }); return res.end('ok'); }
+    res.writeHead(301, { location: REDIRECT_TO + (req.url || '/'), 'cache-control': 'public, max-age=3600' });
+    res.end();
+  });
+  srv.on('upgrade', (req, sock) => { sock.end('HTTP/1.1 301 Moved Permanently\r\nLocation: ' + REDIRECT_TO + '/play\r\nConnection: close\r\n\r\n'); });
+  srv.listen(PORT, () => console.log(`redirect mode: every visit goes to ${REDIRECT_TO}`));
+  await new Promise(() => {}); // nothing below runs on this server
+}
+
 // DATABASE_URL (PostgreSQL, e.g. Neon) = keep a cloud backup so data survives redeploys on hosts without a disk
 const cloud = process.env.DATABASE_URL ? createCloud(process.env.DATABASE_URL, DATA_DIR) : null;
 let db = null; // opened in dbReady below; logins wait for it
@@ -1536,7 +1551,7 @@ function sendQuests(p) {
   });
   const dm = missionsFor(p);
   const daily = {
-    list: dm.list.map((e) => ({ ...MISSIONS[e.id], id: e.id, c: e.c, got: e.got })), bonus: dm.bonus, bonusReward: MISSION_BONUS,
+    list: dm.list.map((e) => ({ ...MISSIONS[e.id], dia: DIAMONDS.mission, id: e.id, c: e.c, got: e.got })), bonus: dm.bonus, bonusReward: { ...MISSION_BONUS, dia: DIAMONDS.missionBonus },
   };
   send(p, { t: 'quests', list, done: p.qdone.length, marks: questMarks(p), daily });
 }
