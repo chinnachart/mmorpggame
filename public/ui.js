@@ -1014,6 +1014,25 @@ const RENDER = {
     const pend = (S.statPend ||= {});
     const pendN = Object.values(pend).reduce((x, y) => x + y, 0), left = Math.max(0, me.sfree - pendN);
     body.append(el('h4', { textContent: `💪 Status — เหลือ ${left} แต้ม${pendN ? ` (เลือกไว้ ${pendN} รอยืนยัน)` : ''} · ได้ 3 แต้มต่อเลเวล` }));
+    // a suggested build for the job, and one tap to spread the free points along it (still confirmed below)
+    const REC = { swordsman: { str: 0.5, vit: 0.3, agi: 0.2 }, archer: { str: 0.45, agi: 0.3, vit: 0.15, dex: 0.1 },
+      mage: { int: 0.6, dex: 0.2, vit: 0.2 }, cleric: { int: 0.4, vit: 0.4, dex: 0.2 } }[S.job];
+    if (REC) {
+      const recText = Object.entries(REC).map(([k, v]) => `${k.toUpperCase()} ${Math.round(v * 100)}%`).join(' · ');
+      const spread = () => {
+        const add = {}; let given = 0;
+        for (const [k, v] of Object.entries(REC)) { add[k] = Math.floor(left * v); given += add[k]; }
+        add[Object.keys(REC)[0]] += left - given; // what rounding left over goes to the main stat
+        for (const [k, n] of Object.entries(add)) if (n > 0) pend[k] = (pend[k] || 0) + n;
+        renderWin();
+      };
+      const rec = el('div', { class: 'srec' }, el('span', { textContent: `💡 แนะนำ${jobTitle() ? ' ' + jobTitle() : ''}: ${recText}` }));
+      if (left > 0) rec.append(el('button', { class: 'plus', textContent: `✨ แจก ${left} แต้มตามนี้`, onclick: spread }));
+      body.append(rec);
+      // fighters hit with STR; DEX only adds crit for them, which is easy to get wrong
+      if (!MAGIC_JOB() && (me.stp.dex || 0) > (me.stp.str || 0) && (me.stp.dex || 0) >= 10)
+        body.append(el('p', { class: 'bad', textContent: '⚠️ สายนี้ตีแรงขึ้นจาก STR · DEX เพิ่มแค่โอกาสคริติคอล ลอง ↺ รีเซ็ตแต้มแล้วลง STR' }));
+    }
     const box = el('div', { class: 'stats' });
     for (const [k, label, desc] of STATS) {
       const step = (n, text, cls) => el('button', { class: cls, textContent: text, disabled: n > 0 ? left < 1 : !pend[k],

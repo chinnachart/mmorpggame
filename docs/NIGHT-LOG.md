@@ -99,3 +99,14 @@ What it showed:
 Tests: smoke 986/986, story 230/230, phone UI audit 0 problems on 5 devices (only the 2 known sticky "ปิด" cases).
 
 Also fixed: `tools/dump-monsters.mjs` wrote monster HP and ATK already doubled by the ×2 monster power into `docs/monsters.xlsx`. Editing that sheet and importing it would have made monsters 4× as strong. The sheet now holds base values again (regenerated).
+
+## 03:20 round (started 03:47) — suggested stat build
+
+Live site: no errors, CPU 2%, ping 65 ms. `test` logs in on iPhone portrait, landscape and desktop with no page errors.
+
+Added (usability, from last round's bot finding that a DEX Archer hits very weakly):
+- The character window now shows a **suggested build** for your job, e.g. "💡 แนะนำ Archer: STR 45% · AGI 30% · VIT 15% · DEX 10%".
+- A **"✨ แจก N แต้มตามนี้"** button spreads your free points along that build. It only fills in the pending points; you still press "✅ ยืนยัน" (or "ยกเลิก").
+- Fighters (Swordsman, Archer) whose DEX is above STR (10+ points) see a warning: STR is what makes them hit harder; DEX only adds crit.
+- Checked on iPhone SE and Galaxy S9+ against a local server: Archer 67 points → STR 31, AGI 20, VIT 10, DEX 6; Mage 87 points → INT 53, DEX 17, VIT 17. The server got exactly those numbers. Screens: docs/screens/ui-stat-suggest.jpg.
+Tests: smoke 986/986, story 230/230, phone UI audit 0 problems on 5 devices (only the 2 known sticky "ปิด" cases; the character window with the new box was checked on all 5).

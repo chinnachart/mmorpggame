@@ -631,3 +631,7 @@ body.is-dead #tip, body.is-dead #advice { display: none; }
   /* duel bar takes the tip's place (tips hide during a duel), clear of the side buttons */
   #duelBar { left: calc(8px + env(safe-area-inset-left)); top: calc(130px + env(safe-area-inset-top)); transform: none; width: min(230px, calc(100vw - 360px)); }
 }
+/* suggested stat build in the character window */
+.srec { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin: 4px 0 8px; padding: 6px 10px; border-radius: 10px; background: rgba(255, 214, 120, .1); border: 1px solid rgba(255, 214, 120, .3); font-size: 13px; }
+.srec span { flex: 1 1 180px; min-width: 0; overflow-wrap: anywhere; }
+.srec button { flex: none; white-space: nowrap; }
