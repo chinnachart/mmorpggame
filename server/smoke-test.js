@@ -225,7 +225,7 @@ try {
   await opt(b, 'n2', 'qt:c1_1');
   await wait(() => count(b, 'hp_potion') === pots + 3 && b.last.quests.done === 1);
   check(count(b, 'hp_potion') === pots + 3 && b.last.quests.done === 1, 'quest reward received');
-  check(lastDialog(b).opts.length === 0 && /not as gentle/.test(lastDialog(b).text), 'quest completion text shown');
+  check(lastDialog(b).opts.length === 0 && /ไม่ได้อ่อนโยน/.test(lastDialog(b).text), 'quest completion text shown');
   await talk(b, 'n2');
   check(lastDialog(b).opts.some((o) => o.k === 'qa:c1_2'), 'next quest in the chain unlocked');
   await opt(b, 'n2', 'qa:c1_2'); await opt(b, 'n2', 'qy:c1_2');
@@ -282,7 +282,7 @@ try {
   check(kills >= 5, `Alice killed ${kills} Jellopops`);
   check(a.snap.me.gold > aGold0 && count(a, 'jelly_gel') > 0, `gained gold and looted Jelly Gel ×${count(a, 'jelly_gel')}`);
   // Bob can be knocked out by the monster he just hit and lose a little EXP, so go by the share notice too
-  check(b.snap.me.exp > bExp0 || b.snap.me.lvl > 1 || said(b, /^Party: \+\d+ EXP/), 'party member shares the EXP' + (said(b, /You were defeated/) ? ' (Bob was knocked out afterwards)' : ''));
+  check(b.snap.me.exp > bExp0 || b.snap.me.lvl > 1 || said(b, /^ปาร์ตี้: \+\d+ EXP/), 'party member shares the EXP' + (said(b, /^คุณถูก .* ล้ม/) ? ' (Bob was knocked out afterwards)' : ''));
   check(quest(b, 'c1_2') && !/^0\//.test(quest(b, 'c1_2').progress), `party kills count for Bob's quest (${quest(b, 'c1_2') && quest(b, 'c1_2').progress})`);
   check(b.snap.m.some((m) => m.k === 'lantern_wisp'), 'event monsters (Lantern Wisps) spawn while the festival runs');
 
@@ -329,7 +329,7 @@ try {
   check(await wait(() => b.last.dep && b.last.dep.list.includes(node[1] * b.map.w + node[0])), 'vein is depleted after mining');
   b.send({ t: 'gather', x: node[0], y: node[1] });
   await sleep(400);
-  check(said(b, /depleted/), 'cannot mine a depleted vein');
+  check(said(b, /หมดแล้ว/), 'cannot mine a depleted vein');
   b.send({ t: 'gather', x: 26, y: 9 }); // pond
   check(await wait(() => b.last.cast && b.last.cast.label === 'Fishing…', 10000), 'fishing at the pond starts');
   if (!(b.last.cast && b.last.cast.label === 'Fishing…')) console.log('debug', JSON.stringify(meOf(b)), b.chats.slice(-4).map((c) => c.text));
@@ -349,7 +349,7 @@ try {
   check(g.welcome.gm === true, 'GM flag from GM_NAMES');
   b.send({ t: 'chat', text: '/gold 99999' });
   await sleep(800);
-  check(said(b, /Unknown command/), 'normal players cannot use GM commands');
+  check(said(b, /ไม่รู้จักคำสั่ง/), 'normal players cannot use GM commands');
   await gm(g, '/gold 50000');
   check(g.snap.me.gold >= 50000, '/gold works');
   await gm(g, '/give sunpetal 5');
@@ -368,12 +368,12 @@ try {
   check(g.snap.me.life.craft.e > 0, 'Crafting skill gains experience');
   g.send({ t: 'craft', r: RECIPES.findIndex((r) => r.out === 'crystal_doll'), n: 1 });
   await sleep(400);
-  check(said(g, /Crafting level/), 'high-level recipe is locked');
+  check(said(g, /Crafting Lv/), 'high-level recipe is locked');
 
   section('guilds');
   b.send({ t: 'chat', text: '/guild create Starlight' });
   await sleep(800);
-  check(said(b, /costs 500/), 'guild needs 500 gold');
+  check(said(b, /ต้องใช้ 500 gold/), 'guild needs 500 gold');
   g.send({ t: 'chat', text: '/guild create Starlight' });
   check(await wait(() => g.snap.me.guild === 'Starlight'), 'GM founded guild «Starlight»');
   await goMap(g, 31.5, 15.5, 'meadow');
@@ -417,7 +417,7 @@ try {
   await gm(g, '/give kin_treat 40');
   g.send({ t: 'use', id: 'kin_treat' });
   await sleep(300);
-  check(said(g, /need a Kin/), 'treat needs a Kin');
+  check(said(g, /ต้องมี Kin/), 'treat needs a Kin');
   await gm(g, '/give kin_egg 1');
   g.send({ t: 'use', id: 'kin_egg' });
   await wait(() => g.snap.me.kin);
@@ -433,7 +433,7 @@ try {
   check(g.snap.me.mh > hpBefore && g.snap.me.buffs.some((x) => x.id === 'doll'), `Doll Form boosts max HP ${hpBefore} → ${g.snap.me.mh}`);
   g.send({ t: 'skill', i: 0 });
   await sleep(300);
-  check(said(g, /Doll Form/), 'skills are disabled in Doll Form');
+  check(said(g, /ร่าง Doll/), 'skills are disabled in Doll Form');
   g.send({ t: 'undoll' });
   check(await wait(() => !meOf(g).dl), 'Doll Form can be ended');
 
@@ -453,17 +453,17 @@ try {
   g.send({ t: 'place', i: slot(g, 'wood_chair'), x: 10, y: 6 });
   check(await wait(() => g.map.obj[6][10] === 20), 'placed a chair');
   g.send({ t: 'place', i: slot(g, 'sky_seed'), x: 10, y: 8 });
-  await wait(() => said(g, /garden soil/), 3000); // a fixed pause was too short when the machine is busy
-  check(said(g, /garden soil/) && count(g, 'sky_seed') === 2, 'seeds only go in the garden soil');
+  await wait(() => said(g, /แปลงดิน/), 3000); // a fixed pause was too short when the machine is busy
+  check(said(g, /แปลงดิน/) && count(g, 'sky_seed') === 2, 'seeds only go in the garden soil');
   g.send({ t: 'place', i: slot(g, 'sky_seed'), x: 5, y: 12 });
   check(await wait(() => g.map.obj[12][5] === O.SPROUT), 'planted a Sky Seed');
   check(await wait(() => count(g, 'sky_seed') === 1), 'seed used');
   g.send({ t: 'place', i: slot(g, 'wood_chair'), x: 10, y: 6 });
   await sleep(300);
-  check(said(g, /cannot place/) || count(g, 'wood_chair') === 0, 'cannot place on an occupied tile');
+  check(said(g, /วางตรงนั้นไม่ได้/) || count(g, 'wood_chair') === 0, 'cannot place on an occupied tile');
   await walk(a, 22.5, 15.5).catch(() => {});
   a.send({ t: 'chat', text: '/isle gmo' });
-  check(await wait(() => a.map.id === 'isle:gmo' || said(a, /Airships/)), 'visitors can fly to another player\'s isle');
+  check(await wait(() => a.map.id === 'isle:gmo' || said(a, /เรือเหาะ/)), 'visitors can fly to another player\'s isle');
   if (a.map.id === 'isle:gmo') {
     check(a.map.obj[6][10] === 20, 'visitor sees the furniture');
     a.send({ t: 'pickup', x: 10, y: 6 });
@@ -574,8 +574,8 @@ try {
   await wait(() => k2.map.id === 'cave');
   await gm(k2, '/heal');
   await goMap(k2, 35.5, 16.5, 'ruins#', 6000);
-  if (!said(k2, /level 16/)) console.log('debug lock', k2.map.id, JSON.stringify(meOf(k2)), k2.chats.slice(-5).map((c) => c.text));
-  check(k2.map.id === 'cave' && said(k2, /level 16/), 'level lock keeps low levels out of the dungeon');
+  if (!said(k2, /Lv 16/)) console.log('debug lock', k2.map.id, JSON.stringify(meOf(k2)), k2.chats.slice(-5).map((c) => c.text));
+  check(k2.map.id === 'cave' && said(k2, /Lv 16/), 'level lock keeps low levels out of the dungeon');
   await goMap(g2, 35.5, 16.5, 'ruins#');
   check(g2.map.id.startsWith('ruins#') && g2.map.instance, `entered instance ${g2.map.id}`);
   await sleep(300);
@@ -694,7 +694,7 @@ try {
   sm.last.enhanced = null;
   sm.send({ t: 'enhance', eq: 'weapon' });
   await sleep(500);
-  check(!sm.last.enhanced && said(sm, /already \+10/), '+10 is the maximum');
+  check(!sm.last.enhanced && said(sm, /ถึง \+10 แล้ว/), '+10 is the maximum');
   check(meOf(sm).wp === 10, '+10 visible to others');
 
   section('enhanced items through trade, stall and save');
@@ -754,7 +754,7 @@ try {
   const wn = du.last.duel.win;
   check(wn === 'Smithy', `the +10 fighter wins (${wn})`);
   check(!du.snap.me.dead && du.snap.me.hp >= Math.ceil(du.snap.me.mh * 0.1) - 1, `loser survives with ~10% HP (${du.snap.me.hp}/${du.snap.me.mh})`);
-  check(await wait(() => said(du, /won the duel/) && said(sm, /won the duel/), 3000), 'winner announced');
+  check(await wait(() => said(du, /ชนะการดวล/) && said(sm, /ชนะการดวล/), 3000), 'winner announced');
   await sleep(300);
   check(!meOf(sm).du && sm.snap.me.tg !== du.id, 'duel state cleared');
   // forfeit and walk-away
@@ -778,7 +778,7 @@ try {
   du2.send({ t: 'chat', text: '/r hi back' });
   check(await wait(() => sm.chats.some((c) => c.ch === 'w' && c.text === 'hi back')), '/r replies to the last whisper');
   sm.send({ t: 'chat', text: '/w smithy me' });
-  check(await wait(() => said(sm, /yourself/)), 'cannot whisper yourself');
+  check(await wait(() => said(sm, /หาตัวเองไม่ได้/)), 'cannot whisper yourself');
 
   section('auto-hunt a chosen monster');
   await gm(sm, '/tp meadow 13.5 18.5');
@@ -792,7 +792,7 @@ try {
   check(tgs.has('hopkin') && [...tgs].every((k) => k === 'hopkin' || MOBS[k].aggro), `only hunts the chosen type, fights back when attacked (${[...tgs].join(', ')})`);
   sm.send({ t: 'auto', hunt: 'drake' });
   await sleep(400);
-  check(said(sm, /does not live on this map/), 'cannot hunt a monster from another map');
+  check(said(sm, /ไม่ได้อยู่ในแมพนี้/), 'cannot hunt a monster from another map');
   sm.send({ t: 'move', x: meOf(sm).x + 1, y: meOf(sm).y });
   check(await wait(() => !sm.snap.me.auto, 3000), 'manual move stops auto-hunt');
   sm.send({ t: 'auto', hunt: '*' });
@@ -801,7 +801,7 @@ try {
   check(await wait(() => !sm.snap.me.auto, 3000), 'leaving the map stops auto-hunt');
   sm.send({ t: 'auto', hunt: '*' });
   await sleep(300);
-  check(said(sm, /no monsters here/), 'no auto-hunt in town');
+  check(said(sm, /ไม่มีมอนสเตอร์/), 'no auto-hunt in town');
 
   section('upgrade stones drop from monsters');
   await gm(sm, '/tp meadow 13.5 18.5');
@@ -972,7 +972,7 @@ try {
   const t1 = await bot('Troll', 'mage');
   await gm(g2, '/ban troll 1');
   const banned = await bot('Troll', 'mage').then(() => 'ok', (e) => e.message);
-  check(/banned/.test(banned), 'banned accounts cannot log in');
+  check(/แบน/.test(banned), 'banned accounts cannot log in');
   t1.ws.close();
   b.ws.close(); a.ws.close(); g2.ws.close();
   await sleep(500);
@@ -1053,7 +1053,7 @@ try {
     await gm(g4, '/give relic_pearl 1'); await gm(g4, '/give relic_heart 1');
     const mm0 = g4.snap.me.mm, nr = g4.chats.length;
     g4.send({ t: 'sell', i: slot(g4, 'relic_pearl'), n: 1 });
-    check(await wait(() => g4.chats.slice(nr).some((c) => /cannot be sold/.test(c.text)), 3000) && count(g4, 'relic_pearl') === 1, 'a relic cannot be sold to a shop');
+    check(await wait(() => g4.chats.slice(nr).some((c) => /ขายไม่ได้/.test(c.text)), 3000) && count(g4, 'relic_pearl') === 1, 'a relic cannot be sold to a shop');
     g4.send({ t: 'equip', i: slot(g4, 'relic_pearl') });
     check(await wait(() => g4.eq.relic === 'relic_pearl' && Math.abs(g4.snap.me.mm - mm0 * 1.2) <= 2, 3000), `Tidecaller Pearl adds 20% max MP (${mm0} -> ${g4.snap.me.mm})`);
     g4.send({ t: 'equip', i: slot(g4, 'relic_heart') });
@@ -1824,7 +1824,7 @@ try {
     await mod('unmute', { name: 'bob' });
     check((await mod('ban', { name: 'gmo', hours: 1 })).code === 400, 'an admin account cannot be banned from the panel');
     await mod('ban', { name: 'alice', hours: 2 });
-    check(/banned/.test(await bot('Alice', 'archer').then(() => 'ok', (e) => e.message)), 'panel ban blocks login');
+    check(/แบน/.test(await bot('Alice', 'archer').then(() => 'ok', (e) => e.message)), 'panel ban blocks login');
     await mod('unban', { name: 'alice' });
     await adm('setPass', { name: 'alice', pass: 'newpass99' });
     const oldP = await bot('Alice', 'archer').then(() => 'ok', (e) => e.message);

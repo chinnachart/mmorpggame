@@ -238,7 +238,7 @@ function connect() {
   ws.onclose = () => {
     $('play').disabled = false;
     if (myId) $('conn').classList.remove('hidden');
-    else if (!$('loginErr').textContent) $('loginErr').textContent = 'Could not connect to the server.';
+    else if (!$('loginErr').textContent) $('loginErr').textContent = 'เชื่อมต่อเซิร์ฟเวอร์ไม่ได้';
   };
 }
 // Errors are shown on screen (so a screenshot tells what broke) and sent to the server's /diag list.
@@ -259,7 +259,7 @@ const sendMsg = (m) => ws && ws.readyState === 1 && ws.send(JSON.stringify(m));
 initUI(sendMsg, {
   startPlace(i, it) {
     placing = { i, id: S_id(i), it };
-    setBanner(`${it.icon} Tap a tile to ${it.type === 'seed' ? 'plant' : 'place'} ${it.name}`, 'Cancel', cancelPlace, 'place');
+    setBanner(`${it.icon} แตะช่องเพื่อ${it.type === 'seed' ? 'ปลูก' : 'วาง'} ${it.name}`, 'ยกเลิก', cancelPlace, 'place');
   },
   cancelPlace,
   myRace: () => myRace,
@@ -333,10 +333,10 @@ function onMsg(m) {
       players.clear(); mobs.clear(); effects = []; clickMark = null; cast = null; $('castBar').classList.add('hidden');
       vendors = map.vendors || []; dep = new Set(map.dep || []);
       buildStatics();
-      $('mapName').textContent = map.name + (map.safe ? ' · Safe zone' : '') + (map.instance ? ' · Instance' : '');
+      $('mapName').textContent = map.name + (map.safe ? ' · เขตปลอดภัย' : '') + (map.instance ? ' · ด่านส่วนตัว' : '');
       closeDialog(); closeWindows();
       setMap(map, $('name').value.trim());
-      addChat(null, `Entered ${map.name}.`, true);
+      addChat(null, `เข้าสู่ ${map.name}`, true);
       sfx('portal'); setMusicMood(map.id, { isle: map.isle });
       break;
     case 's': onSnap(m); break;
@@ -344,9 +344,9 @@ function onMsg(m) {
       addChat(m.from, m.text, m.sys, m.ch, m.peer);
       if (m.ch === 'w' && m.peer && !m.from.startsWith('→')) sfx('whisper');
       if (m.sys) {
-        if (m.text.startsWith('🎉 Quest complete')) sfx('quest');
+        if (m.text.startsWith('🎉 ทำเควสสำเร็จ')) sfx('quest');
         else if (m.text.startsWith('🏆')) sfx('boss');
-        else if (m.text.startsWith('You were defeated')) sfx('death');
+        else if (m.text.startsWith('คุณถูก ')) sfx('death');
       }
       if (m.id && map && m.map === map.id && !m.ch) bubbles.set(m.id, { text: m.text, until: performance.now() + 5000 });
       break;
@@ -379,7 +379,7 @@ function onMsg(m) {
     case 'daily': setTimeout(() => openWin('daily', m), 800); break;
     case 'job':
       myJobNames = m.names; setJob(m);
-      if (!m.quiet) addChat(null, `🎖️ You are now a ${m.name}! New skills are on your hotbar.`, true);
+      if (!m.quiet) addChat(null, `🎖️ คุณเปลี่ยนอาชีพเป็น ${m.name} แล้ว! สกิลใหม่อยู่ที่แถบสกิล`, true);
       break;
     case 'cast':
       if (m.dur > 0) { cast = { t0: performance.now(), dur: m.dur * 1000 }; $('castLabel').textContent = m.label; $('castBar').classList.remove('hidden'); } else { cast = null; $('castBar').classList.add('hidden'); }
@@ -563,7 +563,7 @@ function onFx(f) {
     const p = players.get(f.id);
     if (f.id === myId) sfx('hatch');
     if (p) effects.push({ k: 'ring', x: p.dx - 0.6, y: p.dy + 0.6, t0: now, life: 900, color: '255,200,240' });
-    if (p && f.k === 'klvl') effects.push({ k: 'text', x: p.dx - 0.6, y: p.dy + 0.6, text: 'Kin Lv UP!', color: '#ffc8f0', t0: now, life: 1400 });
+    if (p && f.k === 'klvl') effects.push({ k: 'text', x: p.dx - 0.6, y: p.dy + 0.6, text: 'คินเลเวลอัป!', color: '#ffc8f0', t0: now, life: 1400 });
   } else if (f.k === 'heal') {
     const mine = players.get(myId);
     if (mine && Math.hypot(mine.x - f.x, mine.y - f.y) < 3) sfx('heal');
@@ -653,7 +653,7 @@ function onFx(f) {
     if (p) effects.push({ k: 'proj', from: { x: p.dx, y: p.dy }, to: { x: f.x, y: f.y }, job: 'mage', t0: now, life: 220 });
     effects.push({ k: 'ring', x: f.x, y: f.y, t0: now + 200, life: 700, color: f.ok ? '120,220,255' : '200,200,210', big: f.ok ? 1 : 0 });
     if (f.ok) effects.push({ k: 'sparkle', x: f.x, y: f.y, t0: now + 250, life: 900 });
-    effects.push({ k: 'text', x: f.x, y: f.y, text: f.ok ? '🔷 Captured!' : '💨 Broke free', color: f.ok ? '#8fe8ff' : '#ccd', t0: now + 250, life: 1300 });
+    effects.push({ k: 'text', x: f.x, y: f.y, text: f.ok ? '🔷 จับได้!' : '💨 หลุดไปแล้ว', color: f.ok ? '#8fe8ff' : '#ccd', t0: now + 250, life: 1300 });
     if (f.id === myId) sfx(f.ok ? 'quest' : 'fail');
   } else if (f.k === 'puff2') {
     effects.push({ k: 'puff', x: f.x, y: f.y, t0: now, life: 600 });
@@ -671,7 +671,7 @@ function onFx(f) {
     if (f.id === myId) sfx('lvl');
     if (p) {
       effects.push({ k: 'ring', x: p.dx, y: p.dy, t0: now, life: 1200, color: '255,220,100' });
-      effects.push({ k: 'text', x: p.dx, y: p.dy, text: 'LEVEL UP!', color: '#ffe066', big: 1, t0: now, life: 1600 });
+      effects.push({ k: 'text', x: p.dx, y: p.dy, text: 'เลเวลอัป!', color: '#ffe066', big: 1, t0: now, life: 1600 });
     }
   } else if (f.k === 'die') {
     const m = mobs.get(f.id);
@@ -694,7 +694,7 @@ function updateHud() {
   $('bMp').style.width = (100 * me.mp / me.mm) + '%'; $('tMp').textContent = `MP ${me.mp}/${me.mm}`;
   $('bXp').style.width = (100 * me.exp / me.need) + '%';
   const short = (n) => n >= 1e9 ? +(n / 1e9).toFixed(2) + 'B' : n >= 1e6 ? +(n / 1e6).toFixed(2) + 'M' : n >= 1e5 ? Math.floor(n / 1e3) + 'K' : String(n);
-  $('sGold').textContent = `💰 ${short(me.gold)}`; $('sGold').title = `${me.gold.toLocaleString()} gold`;
+  $('sGold').textContent = `💰 ${short(me.gold)}`; $('sGold').title = `${me.gold.toLocaleString()} ทอง`;
   $('sDia').textContent = `💎 ${short(me.dia || 0)}`; $('sDia').title = `${(me.dia || 0).toLocaleString()} เพชร · diamonds`;
   showPower(me);
   $('sPts').classList.toggle('hidden', !me.sfree);
@@ -729,13 +729,13 @@ $('tgSeal').onclick = (e) => { e.stopPropagation(); sendMsg({ t: 'use', id: 'sea
 // chat tabs: all · party · guild · whisper. Typing in a tab sends to that channel.
 let chatTab = 'all', whisperPeer = '';
 const unread = { p: 0, g: 0, w: 0 };
-const TAB_HINT = { all: 'Say something… (Enter)', p: 'Party chat…', g: 'Guild chat…', w: 'Whisper…' };
+const TAB_HINT = { all: 'พิมพ์ข้อความ… (Enter)', p: 'แชทปาร์ตี้…', g: 'แชทกิลด์…', w: 'กระซิบ…' };
 function setChatTab(tab) {
   chatTab = tab;
   if (unread[tab] !== undefined) unread[tab] = 0;
   $('chatLog').className = 'f-' + tab;
   for (const b of document.querySelectorAll('#chatTabs button')) b.classList.toggle('on', b.dataset.tab === tab);
-  $('chatInput').placeholder = tab === 'w' ? (whisperPeer ? `Whisper to ${whisperPeer}…` : 'Tap a player → 💬 to whisper') : TAB_HINT[tab];
+  $('chatInput').placeholder = tab === 'w' ? (whisperPeer ? `กระซิบถึง ${whisperPeer}…` : 'แตะผู้เล่น → 💬 เพื่อกระซิบ') : TAB_HINT[tab];
   renderUnread();
   $('chatLog').scrollTop = $('chatLog').scrollHeight;
 }
@@ -793,7 +793,7 @@ function updateDuelBar(now) {
   const left = duel.start - now;
   const foe = players.get(duel.id);
   const pct = foe ? Math.round((100 * foe.hp) / foe.mh) : 0;
-  $('duelText').textContent = left > 0 ? `⚔️ Duel vs ${duel.name} — ${Math.ceil(left / 1000)}…` : `⚔️ ${duel.name} ${pct}% · ${Math.max(0, Math.ceil((duel.end - now) / 1000))}s`;
+  $('duelText').textContent = left > 0 ? `⚔️ ดวลกับ ${duel.name} — ${Math.ceil(left / 1000)}…` : `⚔️ ${duel.name} ${pct}% · ${Math.max(0, Math.ceil((duel.end - now) / 1000))}s`;
   $('duelHp').style.width = (left > 0 ? 100 : pct) + '%';
 }
 $('duelGiveUp').onclick = () => sendMsg({ t: 'forfeit' });
@@ -1044,10 +1044,10 @@ function walkTo(x, y) {
 function furnMenu(x, y, sx, sy) {
   const box = $('pmenu');
   box.innerHTML = '';
-  const name = Object.values(items).find((it) => it.obj === map.obj[y][x])?.name || 'Furniture';
+  const name = Object.values(items).find((it) => it.obj === map.obj[y][x])?.name || 'เฟอร์นิเจอร์';
   box.append(el('b', { textContent: name }),
-    el('button', { textContent: '📦 Pick up', onclick: () => { sendMsg({ t: 'pickup', x, y }); box.classList.add('hidden'); } }),
-    el('button', { textContent: '✕ Close', onclick: () => box.classList.add('hidden') }));
+    el('button', { textContent: '📦 เก็บขึ้นมา', onclick: () => { sendMsg({ t: 'pickup', x, y }); box.classList.add('hidden'); } }),
+    el('button', { textContent: '✕ ปิด', onclick: () => box.classList.add('hidden') }));
   box.style.left = Math.min(window.innerWidth - 210, sx + 10) + 'px'; box.style.top = Math.max(6, sy - 40) + 'px';
   box.classList.remove('hidden');
 }
@@ -1540,5 +1540,15 @@ function keepNotesClear() {
   }
 }
 setInterval(keepNotesClear, 700);
+// 👁 at the top-left hides the menus (side buttons, minimap, tracker, chat) for a clear view; tap again to bring them back
+function setHudMin(on) {
+  document.body.classList.toggle('hudMin', on);
+  $('btnHud').textContent = on ? '☰' : '👁';
+  $('btnHud').title = on ? 'แสดงเมนูกลับมา' : 'ซ่อนเมนู';
+  try { localStorage.setItem('lt.hudMin', on ? '1' : '0'); } catch {}
+  setTimeout(layoutHud, 0);
+}
+$('btnHud').onclick = (e) => { e.stopPropagation(); setHudMin(!document.body.classList.contains('hudMin')); };
+try { if (localStorage.getItem('lt.hudMin') === '1') setHudMin(true); } catch {}
 window.addEventListener('resize', layoutHud);
 setInterval(() => { layoutHud(); drawFace(); }, 500);

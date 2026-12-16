@@ -59,8 +59,8 @@
       <div class="pick-title">เส้นทางอาชีพ · Job path</div>
       <div id="jobPath"></div>
       <div id="gBox" class="hidden"><div id="gBtn"></div><p id="gNote"></p><div class="orline"><span>หรือใช้ชื่อ + รหัสผ่าน · or name + password</span></div></div>
-      <label>ชื่อ · Name <input id="name" maxlength="14" autocomplete="username" placeholder="3-14 letters"></label>
-      <label>รหัสผ่าน · Password <input id="pass" type="password" maxlength="64" autocomplete="current-password" placeholder="at least 4 characters"></label>
+      <label>ชื่อ · Name <input id="name" maxlength="14" autocomplete="username" placeholder="3-14 ตัวอักษร"></label>
+      <label>รหัสผ่าน · Password <input id="pass" type="password" maxlength="64" autocomplete="current-password" placeholder="อย่างน้อย 4 ตัวอักษร"></label>
       <button id="play" class="primary">เข้าสู่โลก · Enter World</button>
       <button id="guestBtn" class="guest">⚡ เล่นทันที ไม่ต้องสมัคร · Play as guest</button>
       <p id="loginErr" class="err"></p>
@@ -72,13 +72,13 @@
 <div id="hud" class="hidden">
   <div id="status" class="panel">
     <canvas id="sFace" width="96" height="96"></canvas>
-    <canvas id="sKin" width="64" height="64" class="hidden" title="Kin"></canvas>
+    <canvas id="sKin" width="64" height="64" class="hidden" title="คิน"></canvas>
     <div class="row"><b id="sName"></b> <span id="sLvl"></span></div>
     <div class="bar hp"><i id="bHp"></i><span id="tHp"></span></div>
     <div class="bar mp"><i id="bMp"></i><span id="tMp"></span></div>
     <div class="bar xp"><i id="bXp"></i><span id="tXp"></span></div>
-    <div class="row small"><span id="sGold"></span> <span id="sDia" title="เพชร · Diamonds"></span> <button id="sPts" class="pts hidden" title="Status points">💪+0</button> <button id="sSp" class="pts hidden" title="แต้มสกิล · Skill points">📘+0</button></div>
-    <div id="sLine"><span id="sStats"></span> <span id="sPing"></span></div>
+    <div class="row small"><span id="sGold"></span> <span id="sDia" title="เพชร · Diamonds"></span> <button id="sPts" class="pts hidden" title="แต้มสเตตัส">💪+0</button> <button id="sSp" class="pts hidden" title="แต้มสกิล · Skill points">📘+0</button></div>
+    <div id="sLine"><button id="btnHud" type="button" title="ซ่อน/แสดงเมนู">👁</button><span id="sStats"></span> <span id="sPing"></span></div>
   </div>
   <div id="mapName" class="panel"></div>
   <div id="miniFrame"></div>
@@ -90,32 +90,32 @@
   <div id="chat">
     <div id="chatTabs"><button data-tab="all" class="on">ทั้งหมด<i></i></button><button data-tab="p">ปาร์ตี้<i></i></button><button data-tab="g">กิลด์<i></i></button><button data-tab="w">กระซิบ<i></i></button></div>
     <div id="chatLog" class="f-all"></div>
-    <form id="chatForm"><input id="chatInput" maxlength="120" placeholder="Say something… (Enter)" autocomplete="off"></form>
+    <form id="chatForm"><input id="chatInput" maxlength="120" placeholder="พิมพ์ข้อความ… (Enter)" autocomplete="off"></form>
   </div>
 
   <div id="buffs"></div>
   <div id="party" class="panel hidden"></div>
   <div id="tracker" class="hidden"></div>
   <div id="sideBtns">
-    <button id="btnMenu" class="act small" title="Menu (M)">☰</button>
-    <button id="btnBag" class="act small" title="Bag (I)">🎒</button>
-    <button id="btnKin" class="act small" title="Kin (K)">🐾</button>
-    <button id="btnQuest" class="act small" title="Quests (Q)">📜</button>
-    <button id="btnAuto" class="act small" title="Auto quest (F)">🧭</button>
-    <button id="btnHunt" class="act small" title="Auto-hunt a monster (G)">🎯</button>
-    <button id="btnChat" class="act small" title="Chat">💬</button>
-    <button id="btnZoomIn" class="act small" title="Zoom in">＋</button>
-    <button id="btnZoomOut" class="act small" title="Zoom out">－</button>
+    <button id="btnMenu" class="act small" title="เมนู (M)">☰</button>
+    <button id="btnBag" class="act small" title="กระเป๋า (I)">🎒</button>
+    <button id="btnKin" class="act small" title="คิน (K)">🐾</button>
+    <button id="btnQuest" class="act small" title="เควส (Q)">📜</button>
+    <button id="btnAuto" class="act small" title="ทำเควสอัตโนมัติ (F)">🧭</button>
+    <button id="btnHunt" class="act small" title="ล่ามอนอัตโนมัติ (G)">🎯</button>
+    <button id="btnChat" class="act small" title="แชท">💬</button>
+    <button id="btnZoomIn" class="act small" title="ซูมเข้า">＋</button>
+    <button id="btnZoomOut" class="act small" title="ซูมออก">－</button>
   </div>
 
   <div id="actions">
-    <button id="btnHp" class="act" title="Honey Potion (H)">🍯<small id="hpCount">0</small><div class="cd"></div></button>
-    <button id="btnMp" class="act" title="Moon Tea (J)">🍵<small id="mpCount">0</small><div class="cd"></div></button>
+    <button id="btnHp" class="act" title="ยาฟื้น HP · Honey Potion (H)">🍯<small id="hpCount">0</small><div class="cd"></div></button>
+    <button id="btnMp" class="act" title="ยาฟื้น MP · Moon Tea (J)">🍵<small id="mpCount">0</small><div class="cd"></div></button>
     <button id="btnSkill5" class="act skill" data-i="5"><span class="ic"></span><small></small><div class="cd"></div><b class="key">6</b></button>
     <button id="btnSkill4" class="act skill" data-i="4"><span class="ic"></span><small></small><div class="cd"></div><b class="key">5</b></button>
     <button id="btnSkill3" class="act skill" data-i="3"><span class="ic"></span><small></small><div class="cd"></div><b class="key">4</b></button>
     <button id="btnSkill2" class="act skill" data-i="2"><span class="ic"></span><small></small><div class="cd"></div><b class="key">3</b></button>
-    <button id="btnTarget" class="act" title="Target nearest (Tab)">🎯<small>Target</small></button>
+    <button id="btnTarget" class="act" title="เล็งมอนที่ใกล้ที่สุด (Tab)">🎯<small>เล็ง</small></button>
     <button id="btnSkill1" class="act skill" data-i="1"><span class="ic"></span><small></small><div class="cd"></div><b class="key">2</b></button>
     <button id="btnSkill0" class="act skill big" data-i="0"><span class="ic"></span><small></small><div class="cd"></div><b class="key">1</b></button>
   </div>
@@ -125,13 +125,13 @@
   <div id="tip" class="panel hidden"><span id="tipText"></span><div class="row"><button id="tipSkip">ถัดไป ›</button><button id="tipOff">ปิดคำแนะนำ</button></div></div>
 
   <div id="bag" class="panel window hidden">
-    <div class="wtitle">🎒 Bag <span id="bagGold"></span><button class="x" data-close="bag">✕</button></div>
+    <div class="wtitle">🎒 กระเป๋า <span id="bagGold"></span><button class="x" data-close="bag">✕</button></div>
     <div class="equip">
-      <div class="eslot" data-slot="weapon"><i>Weapon</i></div>
-      <div class="eslot" data-slot="armor"><i>Armor</i></div>
-      <div class="eslot" data-slot="acc"><i>Accessory</i></div>
-      <div class="eslot" data-slot="cos"><i>Cosmetic</i></div>
-      <div class="eslot" data-slot="relic"><i>Relic</i></div>
+      <div class="eslot" data-slot="weapon"><i>อาวุธ</i></div>
+      <div class="eslot" data-slot="armor"><i>ชุดเกราะ</i></div>
+      <div class="eslot" data-slot="acc"><i>เครื่องประดับ</i></div>
+      <div class="eslot" data-slot="cos"><i>ชุดแฟชั่น</i></div>
+      <div class="eslot" data-slot="relic"><i>เรลิก</i></div>
       <div id="charStats"></div>
     </div>
     <div id="bagGrid" class="grid"></div>
@@ -141,12 +141,12 @@
   <div id="shop" class="panel window hidden">
     <div class="wtitle"><span id="shopName"></span> <span id="shopGold"></span><button class="x" data-close="shop">✕</button></div>
     <p id="shopText" class="shoptext"></p>
-    <div class="tabs"><button id="tabBuy" class="on">Buy</button><button id="tabSell">Sell</button><button id="tabEnh" class="hidden">🔨 ตีบวก</button></div>
+    <div class="tabs"><button id="tabBuy" class="on">ซื้อ</button><button id="tabSell">ขาย</button><button id="tabEnh" class="hidden">🔨 ตีบวก</button></div>
     <div id="shopList" class="list"></div>
   </div>
 
   <div id="kinPanel" class="panel window hidden">
-    <div class="wtitle">🐾 Kin <button class="x" data-close="kinPanel">✕</button></div>
+    <div class="wtitle">🐾 คิน · Kin <button class="x" data-close="kinPanel">✕</button></div>
     <div id="kinBody"></div>
   </div>
 
@@ -161,19 +161,19 @@
     <p id="dlgQuest" class="qname"></p>
     <p id="dlgText"></p>
     <div id="dlgOpts"></div>
-    <button id="dlgClose">Close</button>
+    <button id="dlgClose">ปิด</button>
   </div>
   <div id="pmenu" class="panel hidden"></div>
   <div id="duelBar" class="panel hidden"><b id="duelText"></b><div class="bar hp"><i id="duelHp"></i></div><button id="duelGiveUp">ยอมแพ้</button></div>
-  <div id="inviteBox" class="panel hidden"><p id="inviteText"></p><button id="inviteYes" class="primary">Accept</button><button id="inviteNo">Decline</button></div>
+  <div id="inviteBox" class="panel hidden"><p id="inviteText"></p><button id="inviteYes" class="primary">ตกลง</button><button id="inviteNo">ปฏิเสธ</button></div>
 
   <div id="deadBox" class="panel hidden">
-    <p>You have fallen…</p>
-    <button id="btnRespawn" class="primary">Return to Village</button>
+    <p>คุณพ่ายแพ้…</p>
+    <button id="btnRespawn" class="primary">กลับหมู่บ้าน</button>
   </div>
-  <div id="help" class="panel">Tap ground to walk · tap monsters to attack · tap NPCs/players to interact · tap ore, herbs or water to gather · ☰ menu</div>
+  <div id="help" class="panel">แตะพื้นเพื่อเดิน · แตะมอนสเตอร์เพื่อโจมตี · แตะ NPC/ผู้เล่นเพื่อคุย · แตะแร่ สมุนไพร หรือน้ำเพื่อเก็บ · ☰ เมนู</div>
 </div>
-<div id="conn" class="hidden">Disconnected – <a href="">reload</a></div>
+<div id="conn" class="hidden">หลุดการเชื่อมต่อ – <a href="">โหลดใหม่</a></div>
 <script type="module" src="game.js"></script>
 </body>
 </html>

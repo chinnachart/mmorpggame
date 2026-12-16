@@ -532,3 +532,9 @@ canvas.panning { cursor: grabbing; }
   background: radial-gradient(circle at 50% 40%, #fff6dc, #d8b878); border: 2px solid #e8b45a; box-shadow: 0 0 0 1px #5a3414, 0 2px 4px rgba(0,0,0,.5); pointer-events: auto; }
 #sKin.away { filter: grayscale(.85) brightness(.8); }
 #sKin.sup { border-color: #ffe27a; box-shadow: 0 0 0 1px #5a3414, 0 0 10px 2px rgba(255,220,110,.85); }
+/* hide-menus toggle */
+#btnHud { flex: none; width: 22px; height: 18px; padding: 0; margin: -1px 2px -1px -6px; border-radius: 9px; border: 1px solid #c88f3c; background: linear-gradient(#ffe39a, #e9a13a); color: #3b2412; font-size: 11px; line-height: 16px; cursor: pointer; }
+body.hudMin #sideBtns, body.hudMin #minimap, body.hudMin #miniFrame, body.hudMin #btnRotate, body.hudMin #tracker,
+body.hudMin #mapName, body.hudMin #help, body.hudMin #chat:not(.open), body.hudMin #party { display: none !important; }
+body.hudMin #btnHud { animation: autoPulse 1.6s infinite; }
+#sLine { right: auto; max-width: calc(100vw - 24px); }

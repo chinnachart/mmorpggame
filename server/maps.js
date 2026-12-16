@@ -57,15 +57,15 @@ function makeTown() {
       // three villagers do everything: each has several roles and the talk menu lists them
       { id: 'n1', name: 'Elder Tomo', kind: 'shop', roles: ['shop', 'healer', 'isle', 'event', 'travel'], shop: 'general', shop2: 'furniture', fest: 'lantern', x: 12.5, y: 13.5,
         look: { job: 'mage', hair: '#d8d8d8', body: '#6b4fa0' },
-        text: 'Welcome, traveller! I heal the weary, sell potions and Kin Eggs, and my airship flies to your own Sky Isle.' },
+        text: 'ยินดีต้อนรับ นักเดินทาง! ข้ารักษาผู้เหนื่อยล้า ขายยาและไข่ Kin และเรือเหาะของข้าบินไปเกาะลอยฟ้าของเจ้าได้' },
       { id: 'n3', name: 'Smith Garo', kind: 'shop', roles: ['shop', 'craft', 'rune'], shop: 'smith', x: 12.5, y: 19.5, look: { job: 'swordsman', hair: '#c2602a', body: '#5a4a3a' },
-        text: 'Hah! Weapons, armor, crafting, enhancing and runes — everything made of metal or stone goes through me. I buy your loot too.' },
+        text: 'ฮ่า! อาวุธ ชุดเกราะ คราฟต์ ตีบวก และรูน — อะไรที่ทำจากโลหะหรือหินต้องผ่านมือข้า ข้ารับซื้อของดรอปด้วย' },
       { id: 'n8', name: 'Keeper Nori', kind: 'bank', roles: ['bank'], x: 12.5, y: 16.5, look: { job: 'cleric', hair: '#3a5a8a', body: '#2f6f6a' },
         text: 'ฝากของไว้กับฉันได้ คลังของคุณปลอดภัยเสมอ · I keep your things safe in storage.' },
       { id: 'n9', name: 'Notice Board', kind: 'sign', roles: ['guide'], x: 19.5, y: 19.5,
         text: '📋 ป้ายบทเรียนนักผจญภัย · Adventurer Notice Board — ทำบทเรียนทีละข้อเพื่อรู้จักระบบหลักของเกม พร้อมรับของรางวัล' },
       { id: 'n6', name: 'Master Kael', kind: 'job', roles: ['job'], x: 16.5, y: 11.5, look: { job: 'swordsman', hair: '#f0f0f0', body: '#7a2a3a' },
-        text: 'Strength is not just levels. Prove yourself and I will guide you to the next path of your job.' },
+        text: 'ความแข็งแกร่งไม่ใช่แค่เลเวล พิสูจน์ตัวเองให้ข้าเห็น แล้วข้าจะนำเจ้าสู่เส้นทางอาชีพขั้นต่อไป' },
     ],
     spawns: [],
   };
@@ -252,7 +252,7 @@ function makeHighlands() {
     portals: [...portal2(21, 43, 1, 0, 'town', 15.5, 1.5, 1, 0), ...portal2(43, 20, 0, 1, ZONES[0].id, 23.5, 45.5, 1, 0, { minLvl: ZONES[0].minLvl })],
     npcs: [
       { id: 'h1', name: 'Skykeeper Ren', kind: 'shop', shop: 'sky', x: 19.5, y: 34.5, look: { job: 'archer', hair: '#e8f0ff', body: '#4a5ab0' },
-        text: 'Few climb this high. Stars fall here every night — and something feeds on them.' },
+        text: 'มีไม่กี่คนที่ปีนมาถึงที่นี่ ดาวตกลงมาทุกคืน — และมีบางอย่างกินมันอยู่' },
     ],
     spawns: [
       { type: 'star_sprite', count: 8, area: [4, 28, 14, 12] },
@@ -301,7 +301,7 @@ function makeZone(z, idx) {
     npcs: [
       { id: 'z' + (idx + 1), name: ['Scout Ifa', 'Trapper Halle', 'Warden Moss', 'Rider Quill', 'Seeker Vane', 'Oracle Sena'][idx], kind: 'shop', roles: ['shop', 'travel'], shop: 'camp', x: 20.5, y: 42.5,
         look: { job: ['archer', 'archer', 'swordsman', 'archer', 'mage', 'cleric'][idx], hair: '#e8e0d0', body: ['#b0522a', '#4a8ab0', '#3a5a3a', '#b09a2a', '#4a3a70', '#c8b070'][idx] },
-        text: `${z.name}: monsters here are level ${z.lvl[0]}–${z.lvl[1]}. ${z.boss[1]} waits in the north-east.` },
+        text: `${z.name}: มอนสเตอร์ที่นี่ Lv ${z.lvl[0]}–${z.lvl[1]} · ${z.boss[1]} รออยู่ทางตะวันออกเฉียงเหนือ` },
     ],
     spawns: [
       { type: m1, count: 7, area: [3, 28, 17, 9] },

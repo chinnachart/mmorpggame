@@ -366,7 +366,7 @@ function takeFromSlot(p, i, n = 1) {
 }
 function giveOrDrop(p, id, n, src = 'other') {
   const got = addItem(p, id, n, 0, src);
-  if (got < n) sysMsg(p, `Your bag is full! ${n - got} × ${ITEMS[id].name} was lost.`);
+  if (got < n) sysMsg(p, `กระเป๋าเต็ม! ${ITEMS[id].name} ×${n - got} หล่นหายไป`);
   return got;
 }
 function markInv(p) { p.invDirty = true; p.qDirty = true; markSave(p); }
@@ -715,7 +715,7 @@ function enterMap(p, mapId, x, y) {
   }
   p.lastSafe = { x: p.x, y: p.y };
   p.path = []; p.target = null; p.npc = null; p.shop = null; p.craftAt = null; p.act = null; stopGather(p);
-  if (p.trade) cancelTrade(p, 'Trade cancelled.');
+  if (p.trade) cancelTrade(p, 'ยกเลิกการแลกเปลี่ยนแล้ว');
   if (p.kin) { p.kin.x = p.x - 0.6; p.kin.y = p.y + 0.6; p.kin.target = null; }
   send(p, { t: 'map', map: mapPayload(map) });
   // a Soul Linked partner travels inside the host
@@ -725,7 +725,7 @@ function enterMap(p, mapId, x, y) {
   }
   for (const [id, st] of Object.entries(p.quests)) {
     const v = QUESTS[id]?.obj.visit;
-    if (v && !st.c && (v === mapId || (v === 'isle' && map.isle))) { st.c = 1; p.qDirty = true; sysMsg(p, `Quest updated: ${QUESTS[id].name}`); }
+    if (v && !st.c && (v === mapId || (v === 'isle' && map.isle))) { st.c = 1; p.qDirty = true; sysMsg(p, `อัปเดตเควส: ${QUESTS[id].name}`); }
   }
   if (prev !== mapId) markSave(p);
 }
@@ -743,13 +743,13 @@ function gainExp(p, amount) {
     if (p.refBy && p.lvl >= 20 && !p.ref20 && !p.rb) { p.ref20 = 1; addDia(p, REFERRAL.newbie20.dia, 'เพื่อนชวนมา: ถึง Lv 20'); }
     if (RUNE_SLOT_LVL.includes(p.lvl)) sysMsg(p, `🔮 ช่องรูนช่องที่ ${RUNE_SLOT_LVL.indexOf(p.lvl) + 1} เปิดแล้ว! เปิด ☰ → 🔮 รูน · A rune slot opened.`);
     fx(p.map, { k: 'lvl', id: p.id });
-    broadcast({ t: 'chat', sys: true, text: `✨ ${p.name} reached level ${p.lvl}!` });
-    sysMsg(p, `💪 You have ${statFree(p)} status points to spend — open 🧝 Character.`);
-    for (const sk of pSkills(p)) if (sk.lvl === p.lvl && skillUnlocked(p, sk)) sysMsg(p, `New skill unlocked: ${sk.name}!`);
+    broadcast({ t: 'chat', sys: true, text: `✨ ${p.name} เลเวลอัปเป็น Lv ${p.lvl}!` });
+    sysMsg(p, `💪 มีแต้มสเตตัส ${statFree(p)} แต้ม — เปิด 🧝 ตัวละคร เพื่ออัป`);
+    for (const sk of pSkills(p)) if (sk.lvl === p.lvl && skillUnlocked(p, sk)) sysMsg(p, `ปลดล็อกสกิลใหม่: ${sk.name}!`);
     const nextTier = (p.tier || 1) + 1;
     const nextName = nextTier === 2 ? `${jobName(p.job, 2, 'a')} / ${jobName(p.job, 2, 'b')}` : pJob(p, nextTier);
     if (nextTier <= 3 && p.lvl === (nextTier === 2 ? 20 : 40)) sysMsg(p, `🎓 เปลี่ยนอาชีพได้แล้ว! ไปหา Master Kael ที่ Brightwell Village เพื่อเริ่มบททดสอบเป็น ${nextName} · Visit Master Kael to begin the trial for ${nextName}.`);
-    for (const [id, q] of Object.entries(QUESTS)) if (q.lvl === p.lvl && questState(p, id) === 'available') sysMsg(p, `New quest available: ${q.name}`);
+    for (const [id, q] of Object.entries(QUESTS)) if (q.lvl === p.lvl && questState(p, id) === 'available') sysMsg(p, `มีเควสใหม่: ${q.name}`);
     p.qDirty = true;
     markSave(p);
   }
@@ -763,15 +763,15 @@ function gainKinExp(p, amount) {
     fx(p.map, { k: 'klvl', id: p.id });
     if (k.lvl >= KIN_EVOLVE && !k.evo) {
       k.evo = true;
-      broadcast({ t: 'chat', sys: true, text: `🌟 ${p.name}'s ${KINS[k.type].name} evolved into a Grand ${KINS[k.type].name}!` });
-    } else sysMsg(p, `Your ${KINS[k.type].name} grew to level ${k.lvl}!`);
+      broadcast({ t: 'chat', sys: true, text: `🌟 ${KINS[k.type].name} ของ ${p.name} วิวัฒนาการเป็น Grand ${KINS[k.type].name}!` });
+    } else sysMsg(p, `${KINS[k.type].name} ของคุณโตขึ้นเป็น Lv ${k.lvl}!`);
   }
   markSave(p);
 }
 function gainLife(p, skill, amount) {
   const l = p.life[skill];
   l.e += amount;
-  while (l.e >= lifeExpToNext(l.l)) { l.e -= lifeExpToNext(l.l); l.l++; sysMsg(p, `🌟 ${LIFE[skill]} reached level ${l.l}!`); }
+  while (l.e >= lifeExpToNext(l.l)) { l.e -= lifeExpToNext(l.l); l.l++; sysMsg(p, `🌟 ${LIFE[skill]} เลเวลอัปเป็น Lv ${l.l}!`); }
   markSave(p);
 }
 
@@ -854,19 +854,19 @@ function killMob(p, m) {
     if (!ITEMS[id]) continue;
     if (autoSellable(p, id)) { soldN++; soldGold += ITEMS[id].sell; continue; }
     if (addItem(p, id, 1, 0, 'mob')) loot.push(`${ITEMS[id].icon} ${ITEMS[id].name}`);
-    else sysMsg(p, `Your bag is full! ${ITEMS[id].name} was lost.`);
+    else sysMsg(p, `กระเป๋าเต็ม! ${ITEMS[id].name} หล่นหายไป`);
   }
   // upgrade stones: ~6% from normal monsters (more from stronger ones), 2–4 guaranteed from bosses
   const stones = def.boss ? randi(2, 4) : Math.random() < Math.min(0.14, 0.05 + def.lvl * 0.003) ? 1 : 0;
   if (stones) {
     if (addItem(p, 'upgrade_stone', stones, 0, 'mob')) loot.push(`💠 Upgrade Stone ×${stones}`);
-    else sysMsg(p, 'Your bag is full! Upgrade Stone was lost.');
+    else sysMsg(p, 'กระเป๋าเต็ม! Upgrade Stone หล่นหายไป');
   }
   // runes: a small chance from any monster, always from bosses; stronger monsters can drop level II
   if (!def.trial && (def.boss || Math.random() < Math.min(0.05, 0.015 + def.lvl * 0.001) * rate('drop'))) {
     const kinds = Object.keys(RUNE_KINDS), id = `rune_${kinds[randi(0, kinds.length - 1)]}_${runeLvlFor(def)}`;
     if (addItem(p, id, 1, 0, 'mob')) loot.push(`${ITEMS[id].icon} ${ITEMS[id].name}`);
-    else sysMsg(p, `Your bag is full! ${ITEMS[id].name} was lost.`);
+    else sysMsg(p, `กระเป๋าเต็ม! ${ITEMS[id].name} หล่นหายไป`);
   }
   if (pvk.kHeal && !p.dead) { const ks = stats(p); p.hp = Math.min(ks.maxHp, p.hp + Math.round(ks.maxHp * pvk.kHeal)); p.mp = Math.min(ks.maxMp, p.mp + Math.round(ks.maxMp * pvk.kHeal)); }
   if (pvk.combo) { const t = clock(); p.spree = p.spree && t - p.spree.t <= 5 ? { n: Math.min(5, p.spree.n + 1), t } : { n: 1, t }; }
@@ -874,8 +874,8 @@ function killMob(p, m) {
   // EXP is shared by party members nearby (+10% per extra member)
   const near = partyMembers(p).filter((o) => o.map === m.map && !o.dead && (o === p || dist(o, m) < 15));
   const share = Math.ceil((def.exp * rich * rate('exp') * (1 + 0.1 * (near.length - 1))) / near.length);
-  sysMsg(p, `Defeated ${m.sh ? '🌟 Star-touched ' : ''}${def.name}: +${share} EXP, ${loot.join(', ')}`);
-  if (def.boss) broadcast({ t: 'chat', sys: true, text: `🏆 ${p.name} defeated the ${def.name}!` });
+  sysMsg(p, `ล้ม ${m.sh ? '🌟 Star-touched ' : ''}${def.name}: +${share} EXP, ${loot.join(', ')}`);
+  if (def.boss) broadcast({ t: 'chat', sys: true, text: `🏆 ${p.name} ล้มบอส ${def.name} ได้แล้ว!` });
   if (def.trial) p.trialMob = null;
   if (def.world) worldBossFell(m, near);
   for (const o of near) {
@@ -889,14 +889,14 @@ function killMob(p, m) {
     dexMark(o, m.type, 1);
     mission(o, 'hunt');
     if (def.boss) mission(o, 'boss');
-    if (o !== p) sysMsg(o, `Party: +${share} EXP`);
+    if (o !== p) sysMsg(o, `ปาร์ตี้: +${share} EXP`);
     const l = o.linkedBy && players.get(o.linkedBy);
     if (l) gainExp(l, Math.ceil(share * 0.5));
     for (const [id, st] of Object.entries(o.quests)) {
       const q = QUESTS[id];
       if (q.obj.kill === m.type && st.c < q.obj.n) {
         st.c++; o.qDirty = true;
-        if (st.c >= q.obj.n) sysMsg(o, `✅ Quest ready to hand in: ${q.name}`);
+        if (st.c >= q.obj.n) sysMsg(o, `✅ เควสพร้อมส่ง: ${q.name}`);
       }
     }
   }
@@ -934,7 +934,7 @@ const boxed = (k) => ({ type: k.type, lvl: k.lvl, exp: k.exp, evo: !!k.evo, sh: 
 function questEvent(p, kind) {
   for (const [id, st] of Object.entries(p.quests)) {
     const q = QUESTS[id];
-    if (q && q.obj[kind] && !st.c) { st.c = 1; p.qDirty = true; markSave(p); sysMsg(p, `✅ Quest ready to hand in: ${q.name}`); }
+    if (q && q.obj[kind] && !st.c) { st.c = 1; p.qDirty = true; markSave(p); sysMsg(p, `✅ เควสพร้อมส่ง: ${q.name}`); }
   }
 }
 function giveKin(p, kin) {
@@ -987,7 +987,7 @@ function capture(p, i) {
   mission(p, 'capture');
   gainExp(p, Math.ceil(def.exp * 0.5));
   sysMsg(p, `🔷✨ จับ ${m.sh ? '🌟 ' : ''}${def.name} สำเร็จ! ${first ? 'บันทึกลง Kin Dex แล้ว · ' : ''}${p.kin === kin ? 'มันกลายเป็น Kin ของคุณ' : 'เก็บเข้ากล่อง Kin แล้ว (เปิด 🐾 เพื่อสลับตัว)'} · Captured!`);
-  if (def.boss || m.sh) broadcast({ t: 'chat', sys: true, text: `🔷 ${p.name} captured ${m.sh ? 'a 🌟 Star-touched ' : 'the mighty '}${def.name}!` });
+  if (def.boss || m.sh) broadcast({ t: 'chat', sys: true, text: `🔷 ${p.name} จับ ${m.sh ? '🌟 Star-touched ' : ''}${def.name} ได้แล้ว!` });
   mobGone(m);
 }
 function dexClaim(p, g) {
@@ -995,12 +995,12 @@ function dexClaim(p, g) {
   if (!grp || p.dexR.includes(g)) return;
   if (!grp.types.every((t) => p.dex[t] === 2)) return sysMsg(p, 'ยังจับไม่ครบ · Catch every kind in this region first.');
   const test = invCopy(p.inv);
-  for (const [id, n] of grp.items) if (invAdd(test, id, n) < n) return sysMsg(p, 'Make some room in your bag first.');
+  for (const [id, n] of grp.items) if (invAdd(test, id, n) < n) return sysMsg(p, 'เคลียร์ที่ในกระเป๋าก่อนนะ');
   p.dexR.push(g); addGold(p, grp.gold, 'dex'); addDia(p, DIAMONDS.dex, 'Kin Dex');
   for (const [id, n] of grp.items) addItem(p, id, n, 0, 'dex');
   p.kDirty = true; markSave(p);
   sysMsg(p, `📘 Kin Dex: ${grp.name} ครบแล้ว! +${grp.gold} gold และของรางวัล · region complete!`);
-  broadcast({ t: 'chat', sys: true, text: `📘 ${p.name} completed the Kin Dex of ${grp.name}!` });
+  broadcast({ t: 'chat', sys: true, text: `📘 ${p.name} สะสม Kin Dex หมวด ${grp.name} ครบแล้ว!` });
 }
 
 // ---------------------------------------------------------------- daily missions
@@ -1034,7 +1034,7 @@ function missionClaim(p, k) {
     r = MISSIONS[e.id]; mark = () => { e.got = 1; };
   }
   const test = invCopy(p.inv);
-  for (const [id, n] of r.items) if (invAdd(test, id, n) < n) return sysMsg(p, 'Make some room in your bag first.');
+  for (const [id, n] of r.items) if (invAdd(test, id, n) < n) return sysMsg(p, 'เคลียร์ที่ในกระเป๋าก่อนนะ');
   mark();
   addGold(p, r.gold, 'mission');
   for (const [id, n] of r.items) addItem(p, id, n, 0, 'mission');
@@ -1125,7 +1125,7 @@ function switchBranch(p, npc) {
   const s = stats(p); p.hp = Math.min(p.hp, s.maxHp);
   fx(p.map, { k: 'lvl', id: p.id });
   sysMsg(p, `🔁 คุณเปลี่ยนสายเป็น ${pJob(p)} แล้ว · You now walk the path of the ${pJob(p)}.`);
-  send(p, { t: 'dialog', npc: npc.name, nid: npc.id, text: `A new path, ${pJob(p)}. Walk it well.`, opts: [] });
+  send(p, { t: 'dialog', npc: npc.name, nid: npc.id, text: `เส้นทางใหม่ของเจ้า ${pJob(p)} จงก้าวเดินให้ดี`, opts: [] });
 }
 
 // ---------------------------------------------------------------- bag: expansion and selling spare gear
@@ -1203,7 +1203,7 @@ function rebirth(p, npc) {
   sysMsg(p, `✨ ได้แต้มวิญญาณ 1 แต้ม — ใช้ได้ในหน้า 🧝 Character · EXP ×${catchUp(p)} จนกว่าจะกลับถึง Lv ${p.peak}`);
   sysMsg(p, `🌟 จุติครั้งที่ ${p.rb} สำเร็จ! กลับไปเริ่มที่ Lv 1 พร้อมพลังทุกอย่าง +${pct}% ถาวร อุปกรณ์ สกิล และช่องรูนยังใช้ได้เหมือนเดิม · Reborn! All powers +${pct}% for good.`);
   broadcast({ t: 'chat', sys: true, text: `🌟 ${p.name} จุติเป็นครั้งที่ ${p.rb}! · ${p.name} has been reborn (${p.rb})!` });
-  send(p, { t: 'dialog', npc: npc.name, nid: npc.id, text: `A new life begins, ${p.name}. Your strength is now ${100 + pct}% of what it would be.`, opts: [] });
+  send(p, { t: 'dialog', npc: npc.name, nid: npc.id, text: `ชีวิตใหม่เริ่มต้นแล้ว ${p.name} พลังของเจ้าตอนนี้คือ ${100 + pct}% ของปกติ`, opts: [] });
 }
 // ---------------------------------------------------------------- what bosses drop, with the chances as they are right now
 function bossInfo(p) {
@@ -1251,13 +1251,13 @@ function runeAct(p, msg) {
     if (p.runes.some((id, i) => i !== slot && id && ITEMS[id].rune.k === r.k)) return sysMsg(p, 'ใส่รูนชนิดเดียวกันซ้ำไม่ได้ · You already use a rune of that kind.');
     const old = p.runes[slot], id = sl.id;
     takeFromSlot(p, p.inv.indexOf(sl), 1);
-    if (old && !invAdd(p.inv, old, 1)) { invAdd(p.inv, id, 1); return sysMsg(p, 'Your bag is full.'); }
+    if (old && !invAdd(p.inv, old, 1)) { invAdd(p.inv, id, 1); return sysMsg(p, 'กระเป๋าเต็ม'); }
     p.runes[slot] = id;
     sysMsg(p, `🔮 ใส่ ${ITEMS[id].name} แล้ว · Rune set.`);
   } else if (msg.a === 'off') {
     const old = p.runes[slot];
     if (!old) return;
-    if (!invAdd(p.inv, old, 1)) return sysMsg(p, 'Your bag is full.');
+    if (!invAdd(p.inv, old, 1)) return sysMsg(p, 'กระเป๋าเต็ม');
     p.runes[slot] = null;
   } else if (msg.a === 'fuse') {
     const id = String(msg.id || ''), r = ITEMS[id]?.rune;
@@ -1265,7 +1265,7 @@ function runeAct(p, msg) {
     if (r.lv >= RUNE_MAX) return sysMsg(p, 'รูนนี้ระดับสูงสุดแล้ว · This rune is already at the highest level.');
     const cost = runeFuseCost(r.lv), next = `rune_${r.k}_${r.lv + 1}`;
     if (countItem(p, id) < RUNE_FUSE) return sysMsg(p, `ต้องมี ${ITEMS[id].name} ${RUNE_FUSE} ชิ้น · You need ${RUNE_FUSE} of them.`);
-    if (p.gold < cost) return sysMsg(p, `You need ${cost} gold.`);
+    if (p.gold < cost) return sysMsg(p, `ต้องใช้ ${cost} gold`);
     takeItem(p, id, RUNE_FUSE);
     addItem(p, next, 1, 0, null);
     addGold(p, -cost, 'rune', next);
@@ -1305,7 +1305,7 @@ function hurtPlayer(p, dmg, srcName) {
   if (l) {
     const share = Math.round(dmg * 0.25);
     dmg -= share; l.hp -= share;
-    if (l.hp < 1) { l.hp = 1; breakLink(l, 'Your soul was pushed out — the link broke!'); }
+    if (l.hp < 1) { l.hp = 1; breakLink(l, 'วิญญาณของคุณถูกดีดออก — Soul Link ขาดแล้ว!'); }
   }
   const art = superArt(p);
   if (art?.absorb) dmg = Math.max(1, Math.round(dmg * (1 - art.absorb))); // Super Art Guardian: the Kin takes part of the blow
@@ -1315,7 +1315,7 @@ function hurtPlayer(p, dmg, srcName) {
     p.phoenixT = clock() + art.every;
     p.hp = Math.round(stats(p).maxHp * art.revive);
     fx(p.map, { k: 'heal', x: r1(p.x), y: r1(p.y), v: p.hp });
-    fx(p.map, { k: 'word', x: r1(p.x), y: r1(p.y), text: '🔥 Phoenix!', col: '#ffb45a' });
+    fx(p.map, { k: 'word', x: r1(p.x), y: r1(p.y), text: '🔥 ฟีนิกซ์ชุบชีวิต!', col: '#ffb45a' });
     sysMsg(p, `🔥 Super Kin ฟีนิกซ์ชุบชีวิตคุณ! ใช้ได้อีกครั้งใน ${Math.round(art.every / 60)} นาที · Phoenix revived you.`);
   }
   const guard = relicFx(p.eq).guard;
@@ -1327,10 +1327,10 @@ function hurtPlayer(p, dmg, srcName) {
   }
   if (p.hp <= 0) {
     p.hp = 0; p.dead = true; p.path = []; p.target = null; p.act = null; stopGather(p);
-    if (p.linkedBy) breakLink(players.get(p.linkedBy), 'Your host fell — the Soul Link broke.');
-    if (p.duel) endDuel(p, null, `${p.name} was defeated by ${srcName}`);
+    if (p.linkedBy) breakLink(players.get(p.linkedBy), 'ร่างที่คุณสิงล้มลง — Soul Link ขาดแล้ว');
+    if (p.duel) endDuel(p, null, `${p.name} ถูก ${srcName} ล้ม`);
     p.exp = Math.max(0, p.exp - Math.floor(expToNext(p.lvl) * 0.05));
-    sysMsg(p, `You were defeated by ${srcName}. You lost a little EXP.`);
+    sysMsg(p, `คุณถูก ${srcName} ล้ม เสีย EXP ไปเล็กน้อย`);
     for (const m of mobs.values()) if (m.target === p.id) m.target = null;
     markSave(p);
   }
@@ -1339,7 +1339,7 @@ function hurtPlayer(p, dmg, srcName) {
 function useSkill(p, i) {
   const sk = pSkills(p)[i];
   if (!sk || p.dead || p.link || !skillUnlocked(p, sk) || p.skillCds[i] > 0 || p.mp < sk.mp) return;
-  if (dollOf(p)) return sysMsg(p, 'You cannot use skills in Doll Form.');
+  if (dollOf(p)) return sysMsg(p, 'ใช้สกิลไม่ได้ขณะอยู่ในร่าง Doll');
   const s = stats(p);
   const t = clock();
   const pay = () => {
@@ -1361,13 +1361,13 @@ function useSkill(p, i) {
   }
   if (sk.kind === 'revive') {
     const fallen = near(sk.radius).filter((o) => o.dead);
-    if (!fallen.length) return sysMsg(p, 'No fallen allies nearby.');
+    if (!fallen.length) return sysMsg(p, 'ไม่มีเพื่อนที่ล้มอยู่ใกล้ๆ');
     pay();
     for (const o of fallen) {
       const os = stats(o);
       o.dead = false; o.hp = Math.round(os.maxHp * 0.5); o.mp = Math.round(os.maxMp * 0.3);
       fx(p.map, { k: 'heal', x: r1(o.x), y: r1(o.y), v: o.hp });
-      sysMsg(o, `${p.name} revived you!`);
+      sysMsg(o, `${p.name} ชุบชีวิตคุณแล้ว!`);
     }
     fx(p.map, { k: 'skill', s: sk.id, id: p.id });
     return;
@@ -1377,7 +1377,7 @@ function useSkill(p, i) {
     const targets = sk.kind === 'buff' ? [p] : near(sk.radius).filter((o) => !o.dead);
     for (const o of targets) {
       o.buffs[sk.id] = { mod: sk.buff, until: t + sk.dur, name: sk.name };
-      if (o !== p) sysMsg(o, `${p.name} cast ${sk.name} on you!`);
+      if (o !== p) sysMsg(o, `${p.name} ร่าย ${sk.name} ให้คุณ!`);
     }
     fx(p.map, { k: 'skill', s: sk.id, id: p.id });
     return;
@@ -1398,7 +1398,7 @@ function useSkill(p, i) {
   }
   const foe = p.target && p.target[0] === 'p' ? duelFoe(p) : null;
   if (foe) {
-    if (dist(p, foe) > s.range + 0.4) return sysMsg(p, 'Target is out of range.');
+    if (dist(p, foe) > s.range + 0.4) return sysMsg(p, 'เป้าหมายอยู่ไกลเกินไป');
     pay();
     p.atkCd = Math.max(p.atkCd, 0.4);
     fx(p.map, { k: 'skill', s: sk.id, id: p.id, tx: r1(foe.x), ty: r1(foe.y) });
@@ -1459,7 +1459,7 @@ function useItem(p, i) {
   if (!slot || p.dead || p.link) return;
   const it = ITEMS[slot.id];
   if (it.type === 'equip') return equip(p, i);
-  if (it.type === 'furn' || it.type === 'seed') return sysMsg(p, 'Place this on your Sky Isle (ask Elder Tomo in Brightwell).');
+  if (it.type === 'furn' || it.type === 'seed') return sysMsg(p, 'ของชิ้นนี้ใช้วางบน Sky Isle (คุยกับ Elder Tomo ใน Brightwell)');
   if (it.type !== 'use') return;
   const s = stats(p);
   const u = it.use;
@@ -1471,13 +1471,13 @@ function useItem(p, i) {
     takeFromSlot(p, i);
     giveKin(p, newKin(type, p));
     fx(p.map, { k: 'hatch', id: p.id });
-    broadcast({ t: 'chat', sys: true, text: `🥚 ${p.name}'s egg hatched into a ${KINS[type].name}!` });
+    broadcast({ t: 'chat', sys: true, text: `🥚 ไข่ของ ${p.name} ฟักออกมาเป็น ${KINS[type].name}!` });
     markSave(p);
     return;
   }
   if (u.kinExp) {
-    if (!p.kin) return sysMsg(p, 'You need a Kin to give this treat to.');
-    if (!p.kin.out) return sysMsg(p, 'Summon your Kin first.');
+    if (!p.kin) return sysMsg(p, 'ต้องมี Kin ก่อนถึงจะให้ขนมได้');
+    if (!p.kin.out) return sysMsg(p, 'เรียก Kin ออกมาก่อน');
     takeFromSlot(p, i);
     gainKinExp(p, kinExpToNext(p.kin.lvl) * u.kinExp);
     fx(p.map, { k: 'hatch', id: p.id });
@@ -1504,12 +1504,12 @@ function useItem(p, i) {
     p.doll = { type: u.doll, until: clock() + DOLL_TIME };
     p.target = null;
     fx(p.map, { k: 'puff2', x: r1(p.x), y: r1(p.y) });
-    sysMsg(p, `You took the form of a ${MOBS[u.doll].name}! (type /undoll or tap the buff to end it)`);
+    sysMsg(p, `คุณแปลงร่างเป็น ${MOBS[u.doll].name}! (พิมพ์ /undoll หรือแตะไอคอนบัฟเพื่อคืนร่าง)`);
     return;
   }
   if (u.vendor) {
-    if (p.map !== 'town') return sysMsg(p, 'Set up your Shop Puppet in Brightwell Village.');
-    if (vendors.has(p.key)) return sysMsg(p, 'You already have a stall. Close it first.');
+    if (p.map !== 'town') return sysMsg(p, 'ตั้ง Shop Puppet ได้ใน Brightwell Village');
+    if (vendors.has(p.key)) return sysMsg(p, 'คุณมีแผงร้านอยู่แล้ว ปิดร้านก่อน');
     const err = vendorSpotError(p);
     if (err) return sysMsg(p, err);
     send(p, { t: 'vsetup' });
@@ -1593,8 +1593,8 @@ function equip(p, i) {
   const slot = p.inv[i];
   const it = slot && ITEMS[slot.id];
   if (!it || it.type !== 'equip') return;
-  if (effLvl(p) < it.lvl) return sysMsg(p, `You need level ${it.lvl} to equip ${it.name}.`);
-  if (it.wtype && it.wtype !== JOBS[p.job].weapon) return sysMsg(p, `A ${pJob(p)} cannot use ${it.name}.`);
+  if (effLvl(p) < it.lvl) return sysMsg(p, `ต้อง Lv ${it.lvl} ถึงจะใส่ ${it.name} ได้`);
+  if (it.wtype && it.wtype !== JOBS[p.job].weapon) return sysMsg(p, `${pJob(p)} ใช้ ${it.name} ไม่ได้`);
   const old = p.eq[it.slot], oldP = p.eqp[it.slot] || 0;
   p.inv.splice(i, 1);
   if (old) p.inv.splice(i, 0, oldP ? { id: old, n: 1, p: oldP } : { id: old, n: 1 });
@@ -1606,7 +1606,7 @@ function equip(p, i) {
 function unequip(p, slotName) {
   const id = p.eq[slotName];
   if (!id) return;
-  if (p.inv.length >= bagCap(p)) return sysMsg(p, 'Your bag is full.');
+  if (p.inv.length >= bagCap(p)) return sysMsg(p, 'กระเป๋าเต็ม');
   const pl = p.eqp[slotName] || 0;
   p.eq[slotName] = null; p.eqp[slotName] = 0;
   p.inv.push(pl ? { id, n: 1, p: pl } : { id, n: 1 });
@@ -1630,18 +1630,18 @@ function buy(p, id, n) {
   if (!npc || !SHOPS[shopOf(p, npc)].includes(id)) return;
   n = Math.max(1, Math.min(99, Math.floor(Number(n) || 1)));
   const it = ITEMS[id], cost = it.price * n;
-  if (p.gold < cost) return sysMsg(p, 'Not enough gold.');
+  if (p.gold < cost) return sysMsg(p, 'gold ไม่พอ');
   const got = addItem(p, id, n, 0, null);
-  if (!got) return sysMsg(p, 'Your bag is full.');
+  if (!got) return sysMsg(p, 'กระเป๋าเต็ม');
   addGold(p, -it.price * got, 'npc_buy', id, { n: got });
-  sysMsg(p, `Bought ${got} × ${it.name} for ${it.price * got} gold.`);
+  sysMsg(p, `ซื้อ ${it.name} ×${got} ราคา ${it.price * got} gold`);
   markSave(p);
 }
 // Smith Garo enhances weapons and armor with Upgrade Stones + gold.
 // From +7 a failure drops the item one level; an item is never destroyed.
 function enhance(p, msg) {
   const npc = shopNpc(p);
-  if (!npc || shopOf(p, npc) !== 'smith' || p.trade || p.dead) return sysMsg(p, 'Talk to Smith Garo to enhance gear.');
+  if (!npc || shopOf(p, npc) !== 'smith' || p.trade || p.dead) return sysMsg(p, 'คุยกับ Smith Garo เพื่อตีบวกอุปกรณ์');
   let it, plus, setPlus;
   if (typeof msg.eq === 'string') {
     const slot = msg.eq;
@@ -1654,11 +1654,11 @@ function enhance(p, msg) {
     it = ITEMS[s.id]; plus = plusOf(s);
     setPlus = (v) => { if (v) s.p = v; else delete s.p; };
   }
-  if (!it || it.type !== 'equip' || it.slot === 'cos' || it.slot === 'relic') return sysMsg(p, 'Only weapons, armor and accessories can be enhanced.');
-  if (plus >= ENH_MAX) return sysMsg(p, `${it.name} is already +${ENH_MAX}!`);
+  if (!it || it.type !== 'equip' || it.slot === 'cos' || it.slot === 'relic') return sysMsg(p, 'ตีบวกได้เฉพาะอาวุธ ชุดเกราะ และเครื่องประดับ');
+  if (plus >= ENH_MAX) return sysMsg(p, `${it.name} ตีบวกถึง +${ENH_MAX} แล้ว!`);
   const stones = enhStones(plus), gold = enhGold(it, plus);
-  if (countItem(p, 'upgrade_stone') < stones) return sysMsg(p, `You need ${stones} 💠 Upgrade Stone${stones > 1 ? 's' : ''} (monsters drop them).`);
-  if (p.gold < gold) return sysMsg(p, `You need ${gold} gold.`);
+  if (countItem(p, 'upgrade_stone') < stones) return sysMsg(p, `ต้องใช้ 💠 Upgrade Stone ${stones} ก้อน (ดรอปจากมอนสเตอร์)`);
+  if (p.gold < gold) return sysMsg(p, `ต้องใช้ ${gold} gold`);
   takeItem(p, 'upgrade_stone', stones);
   addGold(p, -gold, 'enhance');
   const ok = Math.random() < ENH_RATE[plus];
@@ -1672,8 +1672,8 @@ function enhance(p, msg) {
   mission(p, 'enhance');
   questEvent(p, 'enhance');
   send(p, { t: 'enhanced', ok, name: it.name, from: plus, to: res });
-  sysMsg(p, ok ? `🔨✨ Success! ${it.name} is now +${res}.` : saved ? `🔨🪬 พลาด… แต่ Blessed Stone แตกแทน ${it.name} ยังเป็น +${res} · Failed, but the Blessed Stone took the blow.` : plus >= ENH_SAFE ? `🔨💥 Failed… ${it.name} dropped to +${res}.` : `🔨💨 Failed… ${it.name} stays +${res}.`);
-  if (ok && res >= 7) broadcast({ t: 'chat', sys: true, text: `🌟 ${p.name} enhanced ${it.name} to +${res}!` });
+  sysMsg(p, ok ? `🔨✨ สำเร็จ! ${it.name} เป็น +${res} แล้ว` : saved ? `🔨🪬 พลาด… แต่ Blessed Stone แตกแทน ${it.name} ยังเป็น +${res} · Failed, but the Blessed Stone took the blow.` : plus >= ENH_SAFE ? `🔨💥 ล้มเหลว… ${it.name} ลดลงเหลือ +${res}` : `🔨💨 ล้มเหลว… ${it.name} ยังคงเป็น +${res}`);
+  if (ok && res >= 7) broadcast({ t: 'chat', sys: true, text: `🌟 ${p.name} ตีบวก ${it.name} สำเร็จเป็น +${res}!` });
 }
 
 function sell(p, i, n) {
@@ -1683,10 +1683,10 @@ function sell(p, i, n) {
   if (!slot) return;
   const it = ITEMS[slot.id];
   n = Math.max(1, Math.min(slot.n, Math.floor(Number(n) || 1)));
-  if (!it.sell) return sysMsg(p, `${it.name} cannot be sold.`);
+  if (!it.sell) return sysMsg(p, `${it.name} ขายไม่ได้`);
   takeFromSlot(p, i, n);
   addGold(p, it.sell * n, 'npc_sell', slot.id, { n });
-  sysMsg(p, `Sold ${n} × ${it.name} for ${it.sell * n} gold.`);
+  sysMsg(p, `ขาย ${it.name} ×${n} ได้ ${it.sell * n} gold`);
   markSave(p);
 }
 
@@ -1746,9 +1746,9 @@ function talkNpc(p, npc, quiet = false) {
   if (does(npc, 'travel') && effLvl(p) >= 20) opts.push({ k: 'dg', label: '🏰 ดันเจี้ยน (ล่าบอส / หาเงิน / หารูน) · Dungeons' });
   if (does(npc, 'job')) {
     const next = (p.tier || 1) + 1;
-    if (next === 2) text += ` Your path: ${pJob(p)} → ${jobName(p.job, 2, 'a')} or ${jobName(p.job, 2, 'b')} (Lv 20, three trials).`;
-    else if (next === 3) text += ` Your path: ${pJob(p)} → ${pJob(p, 3)} (Lv 40).`;
-    else text = `You have walked every path, ${pJob(p, 3)}. There is nothing more I can teach you.`;
+    if (next === 2) text += ` เส้นทางของเจ้า: ${pJob(p)} → ${jobName(p.job, 2, 'a')} หรือ ${jobName(p.job, 2, 'b')} (Lv 20 ผ่านบททดสอบ 3 ด่าน)`;
+    else if (next === 3) text += ` เส้นทางของเจ้า: ${pJob(p)} → ${pJob(p, 3)} (Lv 40)`;
+    else text = `เจ้าเดินมาครบทุกเส้นทางแล้ว ${pJob(p, 3)} ข้าไม่มีอะไรจะสอนเจ้าอีกแล้ว`;
     if (questState(p, 'adv2') === 'ready') text = 'You have beaten my Phantom. Now choose the path you will walk — เลือกสายอาชีพของคุณ:';
     else if (p.quests.adv2) opts.push({ k: 'trial', label: '⚔️ เริ่มการทดสอบ: สู้กับร่างเงาของ Kael · Begin the duel' });
     if ((p.rb || 0) < REBIRTH.max) opts.push({ k: 'rb', label: `🌟 จุติ (ครั้งที่ ${(p.rb || 0) + 1}/${REBIRTH.max}) — ต้อง Lv ${rebirthLvl(p.rb)} · Rebirth` });
@@ -1828,18 +1828,18 @@ function npcOption(p, nid, k) {
   if (k === 'rune' && does(npc, 'rune')) return send(p, { t: 'runes' });
   if (k === 'isle' && does(npc, 'isle')) { const m = getIsle(p.key); if (m) enterMap(p, m.id); return; }
   if (k === 'event' && does(npc, 'event')) {
-    return send(p, { t: 'dialog', npc: npc.name, nid: npc.id, text: `You have ${countItem(p, 'event_token')} 🏮 Lantern Tokens.`,
+    return send(p, { t: 'dialog', npc: npc.name, nid: npc.id, text: `คุณมี 🏮 Lantern Token ${countItem(p, 'event_token')} อัน`,
       opts: EVENTS[npc.fest || npc.event].exchange.map((e, i) => ({ k: 'ex:' + i, label: `${ITEMS[e.id].icon} ${ITEMS[e.id].name} ×${e.n} — ${e.cost} 🏮` })) });
   }
   if (k.startsWith('ex:') && does(npc, 'event')) {
     const e = EVENTS[npc.fest || npc.event].exchange[Number(k.slice(3))];
     if (!e) return;
-    if (countItem(p, 'event_token') < e.cost) return sysMsg(p, 'Not enough Lantern Tokens.');
+    if (countItem(p, 'event_token') < e.cost) return sysMsg(p, 'Lantern Token ไม่พอ');
     const test = invCopy(p.inv);
     invTake(test, 'event_token', e.cost);
-    if (invAdd(test, e.id, e.n) < e.n) return sysMsg(p, 'Your bag is full.');
+    if (invAdd(test, e.id, e.n) < e.n) return sysMsg(p, 'กระเป๋าเต็ม');
     takeItem(p, 'event_token', e.cost); addItem(p, e.id, e.n, 0, 'event');
-    sysMsg(p, `Exchanged ${e.cost} tokens for ${ITEMS[e.id].name} ×${e.n}.`);
+    sysMsg(p, `แลก ${e.cost} Token ได้ ${ITEMS[e.id].name} ×${e.n}`);
     return npcOption(p, nid, 'event');
   }
   if (k === 'trial' && does(npc, 'job')) return startTrial(p, npc);
@@ -1854,14 +1854,14 @@ function npcOption(p, nid, k) {
   const q = QUESTS[id];
   if (!q) return;
   if (kind === 'qa' && q.giver === npc.id && questState(p, id) === 'available') {
-    return send(p, { t: 'dialog', npc: npc.name, nid: npc.id, text: q.text, quest: q.name, opts: [{ k: 'qy:' + id, label: '👍 Accept' }] });
+    return send(p, { t: 'dialog', npc: npc.name, nid: npc.id, text: q.text, quest: q.name, opts: [{ k: 'qy:' + id, label: '👍 รับเควส' }] });
   }
   if (kind === 'qy' && q.giver === npc.id && questState(p, id) === 'available') {
     p.quests[id] = { c: 0 };
     if (q.obj.talk === npc.id) p.quests[id].c = 1;
     if (q.obj.visit && (q.obj.visit === p.map || (q.obj.visit === 'isle' && maps[p.map].isle))) p.quests[id].c = 1;
     p.qDirty = true; markSave(p);
-    sysMsg(p, `📜 Quest accepted: ${q.name}`);
+    sysMsg(p, `📜 รับเควส: ${q.name}`);
     return talkNpc(p, npc, !!p.auto);
   }
   if (kind === 'qt' && q.turnin === npc.id && questState(p, id) === 'ready') {
@@ -1869,7 +1869,7 @@ function npcOption(p, nid, k) {
     const r = q.reward || {};
     const test = invCopy(p.inv);
     if (q.obj.collect) invTake(test, q.obj.collect, q.obj.n);
-    for (const [iid, n] of r.items || []) if (invAdd(test, iid, n) < n) return sysMsg(p, 'Make some room in your bag first.');
+    for (const [iid, n] of r.items || []) if (invAdd(test, iid, n) < n) return sysMsg(p, 'เคลียร์ที่ในกระเป๋าก่อนนะ');
     if (q.obj.collect) takeItem(p, q.obj.collect, q.obj.n);
     delete p.quests[id];
     p.qdone.push(id);
@@ -1880,14 +1880,14 @@ function npcOption(p, nid, k) {
       p.tier = q.tier;
       const s = stats(p); p.hp = s.maxHp; p.mp = s.maxMp;
       fx(p.map, { k: 'lvl', id: p.id });
-      broadcast({ t: 'chat', sys: true, text: `🎖️ ${p.name} became a ${pJob(p)}!` });
+      broadcast({ t: 'chat', sys: true, text: `🎖️ ${p.name} เปลี่ยนอาชีพเป็น ${pJob(p)}!` });
       setBranch(p, p.branch);
     }
     mission(p, 'quest');
     if (r.exp) gainExp(p, r.exp);
-    sysMsg(p, `🎉 Quest complete: ${q.name}${r.exp ? ` (+${r.exp} EXP)` : ''}${r.gold ? ` (+${r.gold} gold)` : ''}`);
-    if (q.ch === 1 && id === 'c1_6') broadcast({ t: 'chat', sys: true, text: `📖 ${p.name} finished Chapter 1: The Glowing Cavern!` });
-    if (q.ch === 2 && id === 'c2_5') broadcast({ t: 'chat', sys: true, text: `📖 ${p.name} finished Chapter 2: Stars over the Highlands!` });
+    sysMsg(p, `🎉 ทำเควสสำเร็จ: ${q.name}${r.exp ? ` (+${r.exp} EXP)` : ''}${r.gold ? ` (+${r.gold} gold)` : ''}`);
+    if (q.ch === 1 && id === 'c1_6') broadcast({ t: 'chat', sys: true, text: `📖 ${p.name} จบบทที่ 1: The Glowing Cavern!` });
+    if (q.ch === 2 && id === 'c2_5') broadcast({ t: 'chat', sys: true, text: `📖 ${p.name} จบบทที่ 2: Stars over the Highlands!` });
     p.qDirty = true; markSave(p);
     return send(p, { t: 'dialog', npc: npc.name, nid: npc.id, text: q.done, opts: [] });
   }
@@ -1946,10 +1946,10 @@ function startAuto(p, id) {
   if (!id) id = pickAutoQuest(p);
   const st = id && questState(p, id);
   if (!id || !QUESTS[id] || st === 'done' || st === 'none') return startTraining(p);
-  if (st === 'locked') return sysMsg(p, `🧭 "${QUESTS[id].name}" needs level ${QUESTS[id].lvl}.`);
+  if (st === 'locked') return sysMsg(p, `🧭 เควส "${QUESTS[id].name}" ต้อง Lv ${QUESTS[id].lvl}`);
   if (QUESTS[id].tut && st !== 'ready' && st !== 'available') return sysMsg(p, '📋 บทเรียนนี้ทำเองตามคำแนะนำนะ (ออโต้ช่วยเก็บเลเวลได้: กด 🧭 อีกครั้ง) · Tutorial steps are done by hand.');
   p.auto = { q: id, t: 0, wait: 0 };
-  sysMsg(p, `🧭 Auto quest: ${QUESTS[id].name}. Tap the ground or a button to take control again.`);
+  sysMsg(p, `🧭 ทำเควสอัตโนมัติ: ${QUESTS[id].name} — แตะพื้นหรือกดปุ่มใดก็ได้เพื่อควบคุมเอง`);
 }
 // nothing to do at this level: hunt fitting monsters until a quest unlocks
 function trainingMob(p) {
@@ -1965,10 +1965,10 @@ function trainingMob(p) {
 }
 function startTraining(p) {
   const mob = trainingMob(p);
-  if (!mob) { if (p.auto) autoStop(p, '🧭 Auto quest finished — nothing left to do right now.'); else sysMsg(p, '🧭 Nothing to do right now.'); return; }
+  if (!mob) { if (p.auto) autoStop(p, '🧭 ทำเควสอัตโนมัติเสร็จแล้ว — ตอนนี้ไม่มีอะไรต้องทำ'); else sysMsg(p, '🧭 ตอนนี้ไม่มีอะไรต้องทำ'); return; }
   const was = p.auto && p.auto.train;
   p.auto = { q: null, train: mob, t: 0, wait: 0 };
-  if (was !== mob) sysMsg(p, `🧭 No quest for your level yet — auto-training on ${MOBS[mob].name} until a new quest unlocks.`);
+  if (was !== mob) sysMsg(p, `🧭 ยังไม่มีเควสสำหรับเลเวลนี้ — เก็บเลเวลกับ ${MOBS[mob].name} อัตโนมัติจนกว่าจะมีเควสใหม่`);
 }
 // how to get the item a collect quest needs
 function itemSource(p, item) {
@@ -1986,16 +1986,16 @@ function mapWith(test) {
 // walk somewhere on another map, or return false when already there
 function autoTravel(p, dest) {
   const r = routeTo(p, dest);
-  if (!r) { autoStop(p, '🧭 Auto quest: cannot find the way.'); return true; }
-  if (r.blocked) { autoStop(p, `🧭 Auto quest stopped: the way needs level ${r.blocked}.`); return true; }
+  if (!r) { autoStop(p, '🧭 ทำเควสอัตโนมัติ: หาทางไปไม่เจอ'); return true; }
+  if (r.blocked) { autoStop(p, `🧭 หยุดทำเควสอัตโนมัติ: เส้นทางนี้ต้อง Lv ${r.blocked}`); return true; }
   if (r.here) return false;
   if (!p.path.length) p.path = findPath(maps[p.map], p.x, p.y, r.pt.x + 0.5, r.pt.y + 0.5, 4000) || [];
-  if (!p.path.length) autoStop(p, '🧭 Auto quest: cannot reach the gate.');
+  if (!p.path.length) autoStop(p, '🧭 ทำเควสอัตโนมัติ: ไปถึงประตูไม่ได้');
   return true;
 }
 function autoNpc(p, nid, then) {
   const home = npcHome(nid);
-  if (!home) { autoStop(p, '🧭 Auto quest: that person is not around right now.'); return; }
+  if (!home) { autoStop(p, '🧭 ทำเควสอัตโนมัติ: ตอนนี้คนนั้นไม่อยู่'); return; }
   if (autoTravel(p, home.map.id)) return;
   const npc = home.npc;
   if (dist(p, npc) <= 2.2) { p.path = []; then(npc); return; }
@@ -2003,7 +2003,7 @@ function autoNpc(p, nid, then) {
 }
 function autoHunt(p, type) {
   const dest = mapWith((id) => spawnsOf(id).some((sp) => sp.type === type && (!sp.event || eventActive(sp.event))));
-  if (!dest) { autoStop(p, '🧭 Auto quest: that monster cannot be found right now.'); return; }
+  if (!dest) { autoStop(p, '🧭 ทำเควสอัตโนมัติ: ตอนนี้หามอนสเตอร์ตัวนั้นไม่เจอ'); return; }
   if (autoTravel(p, dest)) return;
   const cur = p.target && mobs.get(p.target);
   if (cur && cur.map === p.map) return;
@@ -2057,15 +2057,15 @@ function startGo(p, dest, hunt) {
 const huntTypes = (mapId) => [...new Set(spawnsOf(baseMap(mapId)).filter((sp) => !sp.event || eventActive(sp.event)).map((sp) => sp.type))];
 function startHunt(p, type) {
   if (p.dead || p.link) return;
-  if (maps[p.map].safe) return sysMsg(p, '🎯 There are no monsters here. Go out to a field first.');
+  if (maps[p.map].safe) return sysMsg(p, '🎯 ที่นี่ไม่มีมอนสเตอร์ ออกไปที่ทุ่งก่อน');
   const types = huntTypes(p.map);
   if (type === '*') type = null;
-  else if (!types.includes(type)) return sysMsg(p, '🎯 That monster does not live on this map.');
+  else if (!types.includes(type)) return sysMsg(p, '🎯 มอนสเตอร์ตัวนั้นไม่ได้อยู่ในแมพนี้');
   p.auto = { q: null, hunt: type || '*', map: p.map, t: 0, wait: 0 };
-  sysMsg(p, `🎯 Auto-hunt: ${type ? MOBS[type].name : 'every monster'} on this map. Tap the ground or press Stop to take control again.`);
+  sysMsg(p, `🎯 ล่าอัตโนมัติ: ${type ? MOBS[type].name : 'ทุกตัว'} ในแมพนี้ — แตะพื้นหรือกดหยุดเพื่อควบคุมเอง`);
 }
 function autoHuntHere(p, a) {
-  if (p.map !== a.map) return autoStop(p, '🎯 Auto-hunt stopped: you left the map.');
+  if (p.map !== a.map) return autoStop(p, '🎯 หยุดล่าอัตโนมัติ: คุณออกจากแมพแล้ว');
   const cur = p.target && mobs.get(p.target);
   if (cur && cur.map === p.map) return;
   let best = null, bd = Infinity;
@@ -2085,7 +2085,7 @@ function autoHuntHere(p, a) {
 }
 function autoGatherNode(p, code) {
   const dest = mapWith((id) => maps[id] && maps[id].obj.some((row) => row.includes(code)));
-  if (!dest) { autoStop(p, '🧭 Auto quest: nothing to gather.'); return; }
+  if (!dest) { autoStop(p, '🧭 ทำเควสอัตโนมัติ: ไม่มีอะไรให้เก็บ'); return; }
   if (autoTravel(p, dest)) return;
   const map = maps[p.map];
   let best = null, bd = Infinity;
@@ -2155,18 +2155,18 @@ function tickAuto(p, dt) {
   }
   if (!a.q) {
     const nq = pickAutoQuest(p);
-    if (nq) { a.q = nq; a.train = null; sysMsg(p, `🧭 New quest unlocked: ${QUESTS[nq].name}`); return; }
+    if (nq) { a.q = nq; a.train = null; sysMsg(p, `🧭 ปลดล็อกเควสใหม่: ${QUESTS[nq].name}`); return; }
     const mob = trainingMob(p);
-    if (mob && mob !== a.train) { a.train = mob; sysMsg(p, `🧭 Training on ${MOBS[mob].name} now.`); }
-    if (!mob) return autoStop(p, '🧭 Auto quest finished — nothing left to do right now.');
+    if (mob && mob !== a.train) { a.train = mob; sysMsg(p, `🧭 เก็บเลเวลกับ ${MOBS[mob].name}`); }
+    if (!mob) return autoStop(p, '🧭 ทำเควสอัตโนมัติเสร็จแล้ว — ตอนนี้ไม่มีอะไรต้องทำ');
     return autoHunt(p, mob);
   }
   const id = a.q, q = QUESTS[id], st = questState(p, id);
   if (st === 'done') {
     const next = Object.keys(QUESTS).find((k) => QUESTS[k].prev === id && questState(p, k) === 'available');
-    if (next) { a.q = next; sysMsg(p, `🧭 Next quest: ${QUESTS[next].name}`); return; }
+    if (next) { a.q = next; sysMsg(p, `🧭 เควสถัดไป: ${QUESTS[next].name}`); return; }
     const other = pickAutoQuest(p);
-    if (other && other !== id) { a.q = other; sysMsg(p, `🧭 Next quest: ${QUESTS[other].name}`); return; }
+    if (other && other !== id) { a.q = other; sysMsg(p, `🧭 เควสถัดไป: ${QUESTS[other].name}`); return; }
     return startTraining(p);
   }
   if (st === 'locked') return startTraining(p);
@@ -2186,7 +2186,7 @@ function tickAuto(p, dt) {
   if (o.visit) { if (!autoTravel(p, o.visit)) { /* arriving completes it */ } return; }
   if (o.collect) {
     const src = itemSource(p, o.collect);
-    if (!src) return autoStop(p, '🧭 Auto quest: I do not know where to find that item.');
+    if (!src) return autoStop(p, '🧭 ทำเควสอัตโนมัติ: ไม่รู้ว่าจะหาไอเทมนั้นได้ที่ไหน');
     if (src.node) return autoGatherNode(p, src.node);
     if (src.kill) return autoHunt(p, src.kill);
     if (src.fish) { if (!autoTravel(p, 'meadow')) startGatherAt(p, 26, 9); return; }
@@ -2197,22 +2197,22 @@ function tickAuto(p, dt) {
 function craft(p, r, n) {
   const rec = RECIPES[r];
   if (!rec || !p.craftAt || !nearNpc(p, p.craftAt)) return;
-  if (p.life.craft.l < rec.lvl) return sysMsg(p, `You need Crafting level ${rec.lvl}.`);
+  if (p.life.craft.l < rec.lvl) return sysMsg(p, `ต้องมี Crafting Lv ${rec.lvl}`);
   n = Math.max(1, Math.min(20, Math.floor(Number(n) || 1)));
   let made = 0;
   for (let k = 0; k < n; k++) {
     if (Object.entries(rec.ing).some(([id, c]) => countItem(p, id) < c)) break;
     const test = invCopy(p.inv);
     for (const [id, c] of Object.entries(rec.ing)) invTake(test, id, c);
-    if (invAdd(test, rec.out, rec.n) < rec.n) { sysMsg(p, 'Your bag is full.'); break; }
+    if (invAdd(test, rec.out, rec.n) < rec.n) { sysMsg(p, 'กระเป๋าเต็ม'); break; }
     for (const [id, c] of Object.entries(rec.ing)) takeItem(p, id, c);
     addItem(p, rec.out, rec.n, 0, 'craft');
     gainLife(p, 'craft', 6 + rec.lvl * 4);
     made++;
   }
-  if (!made) return sysMsg(p, 'You are missing materials.');
+  if (!made) return sysMsg(p, 'วัตถุดิบไม่พอ');
   fx(p.map, { k: 'craft', id: p.id });
-  sysMsg(p, `🔨 Crafted ${ITEMS[rec.out].name} ×${rec.n * made}.`);
+  sysMsg(p, `🔨 สร้าง ${ITEMS[rec.out].name} ×${rec.n * made} สำเร็จ`);
 }
 
 function stopGather(p) {
@@ -2231,12 +2231,12 @@ function startGatherAt(p, x, y) {
   x = Math.floor(Number(x)); y = Math.floor(Number(y));
   const kind = gatherKind(map, x, y);
   if (!kind || p.dead || p.link) return;
-  if (kind === 'harvest' && map.owner !== p.key) return sysMsg(p, 'Only the owner can harvest this garden.');
+  if (kind === 'harvest' && map.owner !== p.key) return sysMsg(p, 'เฉพาะเจ้าของเท่านั้นที่เก็บเกี่ยวสวนนี้ได้');
   p.target = null; p.npc = null;
   p.act = { kind, x, y, reach: kind === 'fish' ? 3.6 : 1.8 };
   if (Math.hypot(p.x - (x + 0.5), p.y - (y + 0.5)) <= p.act.reach) { p.path = []; return; }
   const path = pathNextTo(map, p, x, y, kind === 'fish' ? 3 : 1);
-  if (!path) { p.act = null; return sysMsg(p, 'You cannot reach that.'); }
+  if (!path) { p.act = null; return sysMsg(p, 'ไปถึงตรงนั้นไม่ได้'); }
   p.path = path;
 }
 function beginGather(p) {
@@ -2246,8 +2246,8 @@ function beginGather(p) {
   const key = a.y * map.w + a.x;
   if (a.kind === 'node') {
     const node = NODES[map.obj[a.y][a.x]];
-    if (map.dep?.has(key)) return sysMsg(p, `This ${node.name} is depleted. It will regrow soon.`);
-    if (p.life[node.skill].l < node.lvl) return sysMsg(p, `You need ${LIFE[node.skill]} level ${node.lvl}.`);
+    if (map.dep?.has(key)) return sysMsg(p, `${node.name} หมดแล้ว อีกสักพักจะงอกใหม่`);
+    if (p.life[node.skill].l < node.lvl) return sysMsg(p, `ต้องมี ${LIFE[node.skill]} Lv ${node.lvl}`);
   }
   const dur = a.kind === 'fish' ? 3 : a.kind === 'harvest' ? 1 : 2;
   p.gather = { ...a, until: clock() + dur, dur };
@@ -2284,7 +2284,7 @@ function finishGather(p) {
     if (lvl >= FISHING.rare[1] && Math.random() < FISHING.rare[2]) got = rollDrops(p, [[FISHING.rare[0], 1, 1, 1]]);
     else if (Math.random() < 0.75) got = rollDrops(p, FISHING.drops);
     gainLife(p, 'fishing', FISHING.exp);
-    if (!got.length) sysMsg(p, '🎣 The fish got away…');
+    if (!got.length) sysMsg(p, '🎣 ปลาหลุดไปแล้ว…');
   } else if (g.kind === 'harvest') {
     map.obj[g.y][g.x] = O.NONE;
     map.isleData.plots = map.isleData.plots.filter((pl) => !(pl.x === g.x && pl.y === g.y));
@@ -2292,7 +2292,7 @@ function finishGather(p) {
     got = rollDrops(p, [['sunpetal', 2, 3, 1], ['mooncap_herb', 1, 3, 0.8], ['sky_seed', 1, 1, 0.5]]);
     gainLife(p, 'herb', 15);
   }
-  if (got.length) sysMsg(p, `Gathered ${got.join(', ')}`);
+  if (got.length) sysMsg(p, `เก็บได้ ${got.join(', ')}`);
   markSave(p);
 }
 // regrow gathering nodes and crops
@@ -2320,17 +2320,17 @@ function placeOnIsle(p, i, x, y) {
   x = Math.floor(Number(x)); y = Math.floor(Number(y));
   if (!(y >= 0 && y < map.h && x >= 0 && x < map.w)) return;
   const g = map.ground[y][x];
-  if (map.obj[y][x] !== O.NONE || g === G.VOID || g === G.WATER) return sysMsg(p, 'You cannot place it there.');
-  if (map.portals.some((o) => o.x === x && o.y === y)) return sysMsg(p, 'Keep the dock clear.');
+  if (map.obj[y][x] !== O.NONE || g === G.VOID || g === G.WATER) return sysMsg(p, 'วางตรงนั้นไม่ได้');
+  if (map.portals.some((o) => o.x === x && o.y === y)) return sysMsg(p, 'อย่าวางขวางท่าเรือ');
   if (it.type === 'seed') {
-    if (g !== G.SOIL) return sysMsg(p, 'Seeds go in the garden soil.');
+    if (g !== G.SOIL) return sysMsg(p, 'เมล็ดพันธุ์ต้องปลูกในแปลงดิน');
     takeFromSlot(p, i);
     map.obj[y][x] = O.SPROUT;
     map.isleData.plots.push({ x, y, until: Date.now() + 5 * 60 * 1000 });
   } else if (it.type === 'furn') {
-    if (g === G.SOIL) return sysMsg(p, 'Keep the garden soil for seeds.');
-    if (map.isleData.furn.length >= 40) return sysMsg(p, 'Your isle is full of furniture.');
-    if (it.obj !== O.RUG && [...players.values()].some((o) => o.map === map.id && Math.floor(o.x) === x && Math.floor(o.y) === y)) return sysMsg(p, 'Someone is standing there.');
+    if (g === G.SOIL) return sysMsg(p, 'แปลงดินเอาไว้ปลูกเมล็ดพันธุ์');
+    if (map.isleData.furn.length >= 40) return sysMsg(p, 'เกาะของคุณมีเฟอร์นิเจอร์เต็มแล้ว');
+    if (it.obj !== O.RUG && [...players.values()].some((o) => o.map === map.id && Math.floor(o.x) === x && Math.floor(o.y) === y)) return sysMsg(p, 'มีคนยืนอยู่ตรงนั้น');
     takeFromSlot(p, i);
     map.obj[y][x] = it.obj;
     map.isleData.furn.push({ o: it.obj, x, y });
@@ -2345,7 +2345,7 @@ function pickupOnIsle(p, x, y) {
   const o = map.obj[y]?.[x];
   const id = Object.keys(ITEMS).find((k) => ITEMS[k].type === 'furn' && ITEMS[k].obj === o);
   if (!id) return;
-  if (!addItem(p, id, 1, 0, null)) return sysMsg(p, 'Your bag is full.');
+  if (!addItem(p, id, 1, 0, null)) return sysMsg(p, 'กระเป๋าเต็ม');
   map.obj[y][x] = O.NONE;
   map.isleData.furn = map.isleData.furn.filter((f) => !(f.x === x && f.y === y));
   toMap(map.id, { t: 'tile', x, y, o: 0 });
@@ -2355,10 +2355,10 @@ function pickupOnIsle(p, x, y) {
 // ---------------------------------------------------------------- Shop Puppet vendors
 function vendorSpotError(p) {
   const map = maps.town;
-  if (vendors.size >= 16) return 'The market is full right now.';
-  if (map.npcs.some((n) => dist(n, p) < 2.5)) return 'Too close to a villager — move a little further away.';
-  if ([...vendors.values()].some((v) => dist(v, p) < 2)) return 'Too close to another stall.';
-  if (map.portals.some((o) => Math.hypot(o.x + 0.5 - p.x, o.y + 0.5 - p.y) < 3)) return 'Do not block the gate.';
+  if (vendors.size >= 16) return 'ตลาดเต็มแล้วตอนนี้';
+  if (map.npcs.some((n) => dist(n, p) < 2.5)) return 'ใกล้ชาวบ้านเกินไป — ขยับออกไปอีกนิด';
+  if ([...vendors.values()].some((v) => dist(v, p) < 2)) return 'ใกล้แผงร้านอื่นเกินไป';
+  if (map.portals.some((o) => Math.hypot(o.x + 0.5 - p.x, o.y + 0.5 - p.y) < 3)) return 'อย่าตั้งขวางประตู';
   return null;
 }
 function createVendor(p, msg) {
@@ -2376,7 +2376,7 @@ function createVendor(p, msg) {
     if (!s || seen.has(i) || s.id === 'shop_puppet' || !(n >= 1 && n <= s.n) || !(price >= 1 && price <= 10000000)) continue;
     seen.add(i); list.push({ i, id: s.id, n, price, p: plusOf(s) });
   }
-  if (!list.length) return sysMsg(p, 'Choose at least one item to sell.');
+  if (!list.length) return sysMsg(p, 'เลือกของที่จะขายอย่างน้อย 1 ชิ้น');
   // take items by id so slot shifts cannot confuse us
   for (const e of list) invTake(p.inv, e.id, e.n, e.p);
   invTake(p.inv, 'shop_puppet', 1);
@@ -2386,7 +2386,7 @@ function createVendor(p, msg) {
   db.saveVendor(v); markSave(p); flushSaves();
   log('vendor_open', p.key, { items: v.items });
   toMap('town', { t: 'vendors', list: vendorList() });
-  sysMsg(p, '🎎 Your Shop Puppet is open for business — even while you are offline!');
+  sysMsg(p, '🎎 Shop Puppet ของคุณเปิดร้านแล้ว — ขายได้แม้ตอนออฟไลน์!');
 }
 function vendorView(p, owner) {
   const v = vendors.get(owner);
@@ -2401,9 +2401,9 @@ function vendorBuy(p, owner, k, n) {
   n = Math.floor(Number(n) || 1);
   if (!e || n < 1 || n > e.n) return;
   const cost = e.price * n;
-  if (p.gold < cost) return sysMsg(p, 'Not enough gold.');
+  if (p.gold < cost) return sysMsg(p, 'gold ไม่พอ');
   const test = invCopy(p.inv);
-  if (invAdd(test, e.id, n, e.p) < n) return sysMsg(p, 'Your bag is full.');
+  if (invAdd(test, e.id, n, e.p) < n) return sysMsg(p, 'กระเป๋าเต็ม');
   addItem(p, e.id, n, e.p, null);
   addGold(p, -cost, 'vendor_buy', e.id, { n, from: v.owner });
   e.n -= n;
@@ -2412,16 +2412,16 @@ function vendorBuy(p, owner, k, n) {
   db.tx(() => { db.saveVendor(v); db.saveCharacter(p.key, charRecord(p)); });
   toSave.delete(p);
   log('vendor_buy', p.key, { from: v.owner, id: e.id, n, cost });
-  sysMsg(p, `Bought ${n} × ${ITEMS[e.id].name} for ${cost} gold.`);
+  sysMsg(p, `ซื้อ ${ITEMS[e.id].name} ×${n} ราคา ${cost} gold`);
   const o = [...players.values()].find((x) => x.key === v.owner);
-  if (o) sysMsg(o, `🎎 Your stall sold ${n} × ${ITEMS[e.id].name} for ${cost} gold!`);
+  if (o) sysMsg(o, `🎎 ร้านของคุณขาย ${ITEMS[e.id].name} ×${n} ได้ ${cost} gold!`);
   vendorView(p, owner);
 }
 function vendorClose(p) {
   const v = vendors.get(p.key);
   if (!v) return;
   const test = invCopy(p.inv);
-  for (const e of [...v.items, { id: 'shop_puppet', n: 1 }]) if (invAdd(test, e.id, e.n, e.p) < e.n) return sysMsg(p, 'Make room in your bag to take back your goods.');
+  for (const e of [...v.items, { id: 'shop_puppet', n: 1 }]) if (invAdd(test, e.id, e.n, e.p) < e.n) return sysMsg(p, 'เคลียร์ที่ในกระเป๋าก่อนเก็บของกลับ');
   for (const e of v.items) addItem(p, e.id, e.n, e.p, null);
   addItem(p, 'shop_puppet', 1, 0, null);
   addGold(p, v.earnings, 'vendor_take');
@@ -2429,7 +2429,7 @@ function vendorClose(p) {
   db.tx(() => { db.deleteVendor(p.key); db.saveCharacter(p.key, charRecord(p)); });
   toSave.delete(p);
   log('vendor_close', p.key, { earnings: v.earnings });
-  sysMsg(p, `🎎 Stall closed. You collected ${v.earnings} gold.`);
+  sysMsg(p, `🎎 ปิดร้านแล้ว ได้รับ ${v.earnings} gold`);
   toMap('town', { t: 'vendors', list: vendorList() });
   send(p, { t: 'vshop', closed: true });
 }
@@ -2451,47 +2451,47 @@ function leaveParty(p, quiet) {
   p.party = null;
   if (!party) return;
   party.members = party.members.filter((id) => id !== p.id);
-  if (!quiet) for (const id of party.members) { const o = players.get(id); if (o) sysMsg(o, `${p.name} left the party.`); }
+  if (!quiet) for (const id of party.members) { const o = players.get(id); if (o) sysMsg(o, `${p.name} ออกจากปาร์ตี้`); }
   if (party.members.length <= 1) {
-    for (const id of party.members) { const o = players.get(id); if (o) { o.party = null; sysMsg(o, 'The party was disbanded.'); } }
+    for (const id of party.members) { const o = players.get(id); if (o) { o.party = null; sysMsg(o, 'ปาร์ตี้ถูกยุบแล้ว'); } }
     parties.delete(party.id);
   } else if (party.leader === p.id) party.leader = party.members[0];
 }
 function invite(p, target, kind) {
   if (!target || target === p) return;
-  if (target.invite && target.invite.until > clock()) return sysMsg(p, `${target.name} is busy.`);
+  if (target.invite && target.invite.until > clock()) return sysMsg(p, `${target.name} ไม่ว่างอยู่`);
   target.invite = { kind, from: p.id, until: clock() + 30 };
   const text = {
-    party: `${p.name} invites you to a party.`,
-    guild: `${p.name} invites you to the guild «${p.guild}».`,
-    trade: `${p.name} wants to trade with you.`,
-    link: `${p.name} wants to Soul Link into you. Their soul will travel inside you, making you stronger.`,
-    duel: `⚔️ ${p.name} challenges you to a duel! (Nobody dies — first one down to 10% HP loses.)`,
+    party: `${p.name} ชวนคุณเข้าปาร์ตี้`,
+    guild: `${p.name} ชวนคุณเข้ากิลด์ «${p.guild}»`,
+    trade: `${p.name} ขอแลกเปลี่ยนของกับคุณ`,
+    link: `${p.name} ขอ Soul Link เข้ามาในตัวคุณ วิญญาณของเขาจะเดินทางไปกับคุณและทำให้คุณแข็งแกร่งขึ้น`,
+    duel: `⚔️ ${p.name} ท้าคุณดวล! (ไม่มีใครตาย — ใครเลือดเหลือ 10% ก่อนแพ้)`,
   }[kind];
   send(target, { t: 'invite', kind, from: p.name, text });
-  sysMsg(p, `Request sent to ${target.name}.`);
+  sysMsg(p, `ส่งคำขอถึง ${target.name} แล้ว`);
 }
 function answerInvite(p, yes) {
   const inv = p.invite;
   p.invite = null;
   if (!inv || inv.until < clock()) return;
   const from = players.get(inv.from);
-  if (!from) return sysMsg(p, 'They are no longer online.');
-  if (!yes) return sysMsg(from, `${p.name} declined.`);
+  if (!from) return sysMsg(p, 'ผู้เล่นคนนั้นออฟไลน์ไปแล้ว');
+  if (!yes) return sysMsg(from, `${p.name} ปฏิเสธ`);
   if (inv.kind === 'party') {
     if (p.party) leaveParty(p);
     let party = from.party && parties.get(from.party);
     if (!party) { party = { id: nextParty++, leader: from.id, members: [from.id] }; parties.set(party.id, party); from.party = party.id; }
-    if (party.members.length >= PARTY_MAX) return sysMsg(p, 'That party is full.');
+    if (party.members.length >= PARTY_MAX) return sysMsg(p, 'ปาร์ตี้นั้นเต็มแล้ว');
     party.members.push(p.id); p.party = party.id;
-    for (const id of party.members) { const o = players.get(id); if (o) sysMsg(o, `🤝 ${p.name} joined the party.`); }
+    for (const id of party.members) { const o = players.get(id); if (o) sysMsg(o, `🤝 ${p.name} เข้าร่วมปาร์ตี้`); }
   } else if (inv.kind === 'guild') {
     if (p.guild || !from.guild || !db.getGuild(from.guild)) return;
     p.guild = from.guild; markSave(p); flushSaves();
-    guildMsg(p.guild, `🏰 ${p.name} joined the guild!`);
+    guildMsg(p.guild, `🏰 ${p.name} เข้าร่วมกิลด์!`);
   } else if (inv.kind === 'trade') {
-    if (p.trade || from.trade) return sysMsg(p, 'Already trading.');
-    if (from.map !== p.map || dist(from, p) > 8) return sysMsg(p, 'Too far away to trade.');
+    if (p.trade || from.trade) return sysMsg(p, 'กำลังแลกเปลี่ยนอยู่แล้ว');
+    if (from.map !== p.map || dist(from, p) > 8) return sysMsg(p, 'อยู่ไกลเกินไปที่จะแลกเปลี่ยน');
     const t = { a: from.id, b: p.id, offer: { [from.id]: { items: [], gold: 0, ok: false }, [p.id]: { items: [], gold: 0, ok: false } } };
     from.trade = t; p.trade = t;
     sendTrade(t);
@@ -2499,14 +2499,14 @@ function answerInvite(p, yes) {
     startDuel(from, p);
   } else if (inv.kind === 'link') {
     // `from` becomes the linker, `p` is the host
-    if (from.link || from.linkedBy || p.link || p.linkedBy || from.dead || p.dead) return sysMsg(p, 'A Soul Link is not possible right now.');
-    if (from.map !== p.map || dist(from, p) > 5) return sysMsg(p, 'Too far apart to link.');
+    if (from.link || from.linkedBy || p.link || p.linkedBy || from.dead || p.dead) return sysMsg(p, 'ตอนนี้ Soul Link ไม่ได้');
+    if (from.map !== p.map || dist(from, p) > 5) return sysMsg(p, 'อยู่ไกลกันเกินไปที่จะ Soul Link');
     from.link = p.id; p.linkedBy = from.id;
     from.path = []; from.target = null; from.act = null; stopGather(from);
     if (from.kin) from.kin.out = false;
     fx(p.map, { k: 'link', id: p.id, from: from.id });
-    sysMsg(p, `💞 ${from.name} linked their soul with you! ATK and DEF +15%.`);
-    sysMsg(from, `💞 You are Soul Linked with ${p.name}. You share half of their EXP and soften the blows they take.`);
+    sysMsg(p, `💞 ${from.name} Soul Link กับคุณแล้ว! ATK และ DEF +15%`);
+    sysMsg(from, `💞 คุณ Soul Link กับ ${p.name} แล้ว ได้ EXP ครึ่งหนึ่งของเขาและช่วยลดดาเมจที่เขาโดน`);
   }
 }
 // ---------------------------------------------------------------- duels (friendly PvP: nobody dies, loser stops at 10% HP)
@@ -2517,16 +2517,16 @@ function duelFoe(p) {
   return o && o.duel && o.duel.with === p.id && o.map === p.map && !o.dead ? o : null;
 }
 function startDuel(a, b) {
-  if (a.duel || b.duel) return sysMsg(b, 'One of you is already in a duel.');
-  if (a.dead || b.dead || a.link || b.link || a.linkedBy || b.linkedBy || a.trade || b.trade) return sysMsg(b, 'A duel is not possible right now.');
-  if (a.map !== b.map || dist(a, b) > 8) return sysMsg(b, 'Too far apart to duel.');
+  if (a.duel || b.duel) return sysMsg(b, 'มีคนใดคนหนึ่งกำลังดวลอยู่');
+  if (a.dead || b.dead || a.link || b.link || a.linkedBy || b.linkedBy || a.trade || b.trade) return sysMsg(b, 'ตอนนี้ดวลไม่ได้');
+  if (a.map !== b.map || dist(a, b) > 8) return sysMsg(b, 'อยู่ไกลกันเกินไปที่จะดวล');
   const t = clock();
   for (const [p, o] of [[a, b], [b, a]]) {
     autoStop(p);
     p.duel = { with: o.id, start: t + 3, until: t + 3 + DUEL_TIME };
     p.target = null;
     send(p, { t: 'duel', with: o.name, id: o.id, start: 3, time: DUEL_TIME });
-    sysMsg(p, `⚔️ Duel with ${o.name} starts in 3 seconds! First one down to 10% HP loses. Nobody dies.`);
+    sysMsg(p, `⚔️ ดวลกับ ${o.name} เริ่มใน 3 วินาที! ใครเลือดเหลือ 10% ก่อนแพ้ ไม่มีใครตาย`);
   }
   fx(a.map, { k: 'duel', a: a.id, b: b.id });
 }
@@ -2539,26 +2539,26 @@ function endDuel(p, winner, why) {
     if (x.target && x.target[0] === 'p') x.target = null;
     send(x, { t: 'duel', end: true, win: winner ? winner.name : null, why });
   }
-  const names = o ? `${p.name} and ${o.name}` : p.name;
+  const names = o ? `${p.name} กับ ${o.name}` : p.name;
   if (winner) {
     const loser = winner === p ? o : p;
-    const text = `⚔️ ${winner.name} won the duel against ${loser ? loser.name : '?'}${why ? ` (${why})` : ''}!`;
+    const text = `⚔️ ${winner.name} ชนะการดวลกับ ${loser ? loser.name : '?'}${why ? ` (${why})` : ''}!`;
     toMap(winner.map, { t: 'chat', sys: true, text });
     if (loser && loser.map !== winner.map) sysMsg(loser, text);
     fx(winner.map, { k: 'duelwin', id: winner.id });
-  } else for (const x of [p, o]) if (x) sysMsg(x, `⚔️ The duel between ${names} ended${why ? `: ${why}` : ''}.`);
+  } else for (const x of [p, o]) if (x) sysMsg(x, `⚔️ การดวลระหว่าง ${names} จบลง${why ? `: ${why}` : ''}`);
 }
 function tickDuel(p) {
   if (!p.duel) return;
   const o = players.get(p.duel.with);
-  if (!o || !o.duel || o.duel.with !== p.id) return endDuel(p, p, 'opponent left');
+  if (!o || !o.duel || o.duel.with !== p.id) return endDuel(p, p, 'คู่ต่อสู้ออกไปแล้ว');
   if (p.id > o.id) return; // one side checks the shared rules
   const t = clock();
-  if (p.map !== o.map) return endDuel(p, null, 'someone left the area');
-  if (dist(p, o) > DUEL_RANGE) return endDuel(p, null, 'you moved too far apart');
+  if (p.map !== o.map) return endDuel(p, null, 'มีคนออกนอกพื้นที่');
+  if (dist(p, o) > DUEL_RANGE) return endDuel(p, null, 'อยู่ห่างกันเกินไป');
   if (t > p.duel.until) {
     const ra = p.hp / stats(p).maxHp, rb = o.hp / stats(o).maxHp;
-    return endDuel(p, Math.abs(ra - rb) < 0.01 ? null : ra > rb ? p : o, 'time up');
+    return endDuel(p, Math.abs(ra - rb) < 0.01 ? null : ra > rb ? p : o, 'หมดเวลา');
   }
 }
 function damageDuel(p, o, mult, opts = {}) {
@@ -2577,7 +2577,7 @@ function breakLink(l, why) {
   if (!l || !l.link) return;
   const host = players.get(l.link);
   l.link = null;
-  if (host) { host.linkedBy = null; clampVitals(host); if (why) sysMsg(host, `💔 The Soul Link with ${l.name} ended.`); }
+  if (host) { host.linkedBy = null; clampVitals(host); if (why) sysMsg(host, `💔 Soul Link กับ ${l.name} สิ้นสุดลง`); }
   if (host) { l.x = host.x + 0.6; l.y = host.y + 0.6; if (maps[l.map].blocked(l.x, l.y)) { l.x = host.x; l.y = host.y; } }
   fx(l.map, { k: 'puff2', x: r1(l.x), y: r1(l.y) });
   if (why) sysMsg(l, why);
@@ -2590,15 +2590,15 @@ function guildCommand(p, args) {
   const [sub, ...rest] = args;
   if (sub === 'create') {
     const name = rest.join(' ').trim();
-    if (p.guild) return sysMsg(p, 'You are already in a guild.');
-    if (!GUILD_RE.test(name)) return sysMsg(p, 'Guild names are 3-16 letters, numbers or spaces.');
-    if (db.getGuild(name)) return sysMsg(p, 'That guild name is taken.');
-    if (p.gold < GUILD_COST) return sysMsg(p, `Founding a guild costs ${GUILD_COST} gold.`);
+    if (p.guild) return sysMsg(p, 'คุณอยู่ในกิลด์อยู่แล้ว');
+    if (!GUILD_RE.test(name)) return sysMsg(p, 'ชื่อกิลด์ต้องยาว 3-16 ตัว (ตัวอักษร ตัวเลข หรือเว้นวรรค)');
+    if (db.getGuild(name)) return sysMsg(p, 'ชื่อกิลด์นี้มีคนใช้แล้ว');
+    if (p.gold < GUILD_COST) return sysMsg(p, `ตั้งกิลด์ต้องใช้ ${GUILD_COST} gold`);
     addGold(p, -GUILD_COST, 'guild');
     db.createGuild(name, p.key);
     p.guild = name; markSave(p); flushSaves();
     log('guild_create', p.key, { name });
-    broadcast({ t: 'chat', sys: true, text: `🏰 ${p.name} founded the guild «${name}»!` });
+    broadcast({ t: 'chat', sys: true, text: `🏰 ${p.name} ก่อตั้งกิลด์ «${name}»!` });
   } else if (sub === 'leave') {
     if (!p.guild) return;
     const g = db.getGuild(p.guild), name = p.guild;
@@ -2606,12 +2606,12 @@ function guildCommand(p, args) {
     if (g && g.leader === p.key) {
       db.deleteGuild(g.name);
       for (const o of players.values()) if (o.guild && o.guild.toLowerCase() === name.toLowerCase()) { o.guild = null; markSave(o); }
-      broadcast({ t: 'chat', sys: true, text: `🏰 The guild «${name}» was disbanded.` });
-    } else guildMsg(name, `🏰 ${p.name} left the guild.`);
+      broadcast({ t: 'chat', sys: true, text: `🏰 กิลด์ «${name}» ถูกยุบแล้ว` });
+    } else guildMsg(name, `🏰 ${p.name} ออกจากกิลด์`);
     flushSaves();
-    sysMsg(p, `You left «${name}».`);
+    sysMsg(p, `คุณออกจาก «${name}» แล้ว`);
   } else if (sub === 'info' || !sub) {
-    if (!p.guild) return sysMsg(p, `Not in a guild. Create one: /guild create <name> (${GUILD_COST} gold)`);
+    if (!p.guild) return sysMsg(p, `คุณยังไม่มีกิลด์ สร้างได้ด้วย: /guild create <ชื่อ> (${GUILD_COST} gold)`);
     flushSaves();
     const g = db.getGuild(p.guild);
     const members = db.guildMembers(p.guild).map((m) => ({ ...m, online: !!findPlayer(m.name) }));
@@ -2666,15 +2666,15 @@ function tradeConfirm(p) {
   sendTrade(t);
   if (!t.offer[t.a].ok || !t.offer[t.b].ok) return;
   const A = players.get(t.a), B = players.get(t.b);
-  if (!A || !B) return cancelTrade(p, 'Trade cancelled.');
-  if (A.map !== B.map || dist(A, B) > 8) return cancelTrade(p, 'Trade cancelled: you moved too far apart.');
+  if (!A || !B) return cancelTrade(p, 'ยกเลิกการแลกเปลี่ยนแล้ว');
+  if (A.map !== B.map || dist(A, B) > 8) return cancelTrade(p, 'ยกเลิกการแลกเปลี่ยน: อยู่ห่างกันเกินไป');
   const oa = t.offer[A.id], ob = t.offer[B.id];
   // simulate both inventories first; only commit if everything fits
   const ia = invCopy(A.inv), ib = invCopy(B.inv);
   const okTake = oa.items.every((e) => invTake(ia, e.id, e.n, e.p)) && ob.items.every((e) => invTake(ib, e.id, e.n, e.p));
-  if (!okTake || A.gold < oa.gold || B.gold < ob.gold) return cancelTrade(p, 'Trade cancelled: items or gold changed.');
+  if (!okTake || A.gold < oa.gold || B.gold < ob.gold) return cancelTrade(p, 'ยกเลิกการแลกเปลี่ยน: ไอเทมหรือ gold เปลี่ยนไป');
   const okAdd = ob.items.every((e) => invAdd(ia, e.id, e.n, e.p) === e.n) && oa.items.every((e) => invAdd(ib, e.id, e.n, e.p) === e.n);
-  if (!okAdd) return cancelTrade(p, 'Trade cancelled: not enough bag space.');
+  if (!okAdd) return cancelTrade(p, 'ยกเลิกการแลกเปลี่ยน: กระเป๋าไม่พอ');
   A.inv = ia; B.inv = ib;
   addGold(A, ob.gold - oa.gold, 'trade'); addGold(B, oa.gold - ob.gold, 'trade');
   markInv(A); markInv(B);
@@ -2683,7 +2683,7 @@ function tradeConfirm(p) {
   log('trade', A.key, { with: B.key, gave: oa, got: ob });
   watch.trade(A, B, oa, ob);
   A.trade = null; B.trade = null;
-  for (const o of [A, B]) { send(o, { t: 'trade', closed: true }); sysMsg(o, '🤝 Trade complete!'); }
+  for (const o of [A, B]) { send(o, { t: 'trade', closed: true }); sysMsg(o, '🤝 แลกเปลี่ยนสำเร็จ!'); }
 }
 
 // ---------------------------------------------------------------- chat & commands
@@ -2692,9 +2692,9 @@ function chat(p, raw) {
   const text = String(raw || '').replace(/[\u0000-\u001f]/g, '').trim().slice(0, 120);
   if (!text) return;
   if (text.startsWith('/')) return command(p, text); // commands are covered by the per-socket rate limit
-  if (now - p.lastChat < 700) return sysMsg(p, 'You are chatting too fast — wait a moment.');
+  if (now - p.lastChat < 700) return sysMsg(p, 'พิมพ์เร็วเกินไป — รอสักครู่');
   p.lastChat = now;
-  if (p.muteUntil > now) return sysMsg(p, 'You are muted.');
+  if (p.muteUntil > now) return sysMsg(p, 'คุณถูกปิดแชทอยู่');
   broadcast({ t: 'chat', id: p.id, from: p.name, map: p.map, text });
 }
 function command(p, text) {
@@ -2703,24 +2703,24 @@ function command(p, text) {
   const muted = p.muteUntil > Date.now();
   switch (cmd.toLowerCase()) {
     case 'p': case 'party': {
-      if (muted) return sysMsg(p, 'You are muted.');
-      if (!p.party) return sysMsg(p, 'You are not in a party.');
+      if (muted) return sysMsg(p, 'คุณถูกปิดแชทอยู่');
+      if (!p.party) return sysMsg(p, 'คุณยังไม่มีปาร์ตี้');
       for (const o of partyMembers(p)) send(o, { t: 'chat', from: p.name, text: rest, ch: 'p' });
       return;
     }
     case 'g': {
-      if (muted) return sysMsg(p, 'You are muted.');
-      if (!p.guild) return sysMsg(p, 'You are not in a guild.');
+      if (muted) return sysMsg(p, 'คุณถูกปิดแชทอยู่');
+      if (!p.guild) return sysMsg(p, 'คุณยังไม่มีกิลด์');
       broadcast({ t: 'chat', from: p.name, text: rest, ch: 'g' }, (o) => o.guild && o.guild.toLowerCase() === p.guild.toLowerCase());
       return;
     }
     case 'w': case 'whisper': case 'r': {
-      if (muted) return sysMsg(p, 'You are muted.');
+      if (muted) return sysMsg(p, 'คุณถูกปิดแชทอยู่');
       const reply = cmd.toLowerCase() === 'r';
       const o = reply ? findPlayer(p.lastWhisper) : findPlayer(args[0]);
       const body = (reply ? args : args.slice(1)).join(' ');
-      if (!o || !body) return sysMsg(p, reply ? 'Nobody to reply to (they must be online).' : 'Usage: /w <name> <message> (player must be online)');
-      if (o === p) return sysMsg(p, 'You cannot whisper to yourself.');
+      if (!o || !body) return sysMsg(p, reply ? 'ไม่มีคนให้ตอบกลับ (อีกฝ่ายต้องออนไลน์)' : 'วิธีใช้: /w <ชื่อ> <ข้อความ> (อีกฝ่ายต้องออนไลน์)');
+      if (o === p) return sysMsg(p, 'กระซิบหาตัวเองไม่ได้');
       o.lastWhisper = p.key;
       send(o, { t: 'chat', from: p.name, text: body, ch: 'w', peer: p.name });
       send(p, { t: 'chat', from: `→ ${o.name}`, text: body, ch: 'w', peer: o.name });
@@ -2730,24 +2730,24 @@ function command(p, text) {
     case 'leave': return leaveParty(p);
     case 'isle': {
       const name = args[0] ? String(args[0]).toLowerCase() : p.key;
-      if (maps[p.map].instance || p.dead || p.link) return sysMsg(p, 'You cannot fly from here.');
-      if (p.map !== 'town' && !maps[p.map].isle) return sysMsg(p, 'Airships leave from Brightwell Village.');
+      if (maps[p.map].instance || p.dead || p.link) return sysMsg(p, 'บินจากตรงนี้ไม่ได้');
+      if (p.map !== 'town' && !maps[p.map].isle) return sysMsg(p, 'เรือเหาะออกจาก Brightwell Village');
       const m = getIsle(name);
-      if (!m) return sysMsg(p, 'No such Sky Isle.');
+      if (!m) return sysMsg(p, 'ไม่มี Sky Isle นี้');
       return enterMap(p, m.id);
     }
-    case 'undoll': if (p.doll) { p.doll = null; clampVitals(p); sysMsg(p, 'You returned to your own form.'); } return;
-    case 'unlink': if (p.link) breakLink(p, 'You ended the Soul Link.'); else if (p.linkedBy) breakLink(players.get(p.linkedBy), 'Your host ended the Soul Link.'); return;
+    case 'undoll': if (p.doll) { p.doll = null; clampVitals(p); sysMsg(p, 'คืนร่างเดิมแล้ว'); } return;
+    case 'unlink': if (p.link) breakLink(p, 'คุณยกเลิก Soul Link แล้ว'); else if (p.linkedBy) breakLink(players.get(p.linkedBy), 'ร่างที่คุณสิงยกเลิก Soul Link แล้ว'); return;
     case 'help':
-      return sysMsg(p, 'Commands: /p party chat · /g guild chat · /w name msg · /guild create|leave|info · /leave party · /isle [name] · /undoll · /unlink');
+      return sysMsg(p, 'คำสั่ง: /p แชทปาร์ตี้ · /g แชทกิลด์ · /w ชื่อ ข้อความ (กระซิบ) · /guild create|leave|info · /leave ออกปาร์ตี้ · /isle [ชื่อ] · /undoll คืนร่าง · /unlink เลิก Soul Link');
   }
-  if (!isGm(p)) return sysMsg(p, 'Unknown command. Try /help');
+  if (!isGm(p)) return sysMsg(p, 'ไม่รู้จักคำสั่งนี้ ลองพิมพ์ /help');
   return gmCommand(p, cmd.toLowerCase(), args, rest);
 }
 
 function setEvent(name, on) {
   eventOverride[name] = on;
-  broadcast({ t: 'chat', sys: true, text: eventActive(name) ? `🏮 ${EVENTS[name].name} has begun! ${EVENTS[name].desc}` : `${EVENTS[name].name} has ended.` });
+  broadcast({ t: 'chat', sys: true, text: eventActive(name) ? `🏮 อีเวนต์ ${EVENTS[name].name} เริ่มแล้ว! ${EVENTS[name].desc}` : `อีเวนต์ ${EVENTS[name].name} จบแล้ว` });
   broadcast({ t: 'events', list: activeEvents() });
   for (const o of players.values()) if (o.map === 'town') send(o, { t: 'npcs', npcs: mapPayload(maps.town).npcs });
   if (eventActive(name)) for (const map of Object.values(maps)) for (const sp of map.spawns) if (sp.event === name) {
@@ -2889,8 +2889,8 @@ function gmCommand(p, cmd, args, rest) {
   switch (cmd) {
     case 'give': {
       const id = args[0], n = Math.max(1, Math.min(999, Number(args[1]) || 1));
-      if (!ITEMS[id]) return sysMsg(p, 'Unknown item.');
-      return sysMsg(p, `Gave ${giveOrDrop(p, id, n, 'gm')} × ${ITEMS[id].name}.`);
+      if (!ITEMS[id]) return sysMsg(p, 'ไม่รู้จักไอเทมนี้');
+      return sysMsg(p, `ให้ ${ITEMS[id].name} ×${giveOrDrop(p, id, n, 'gm')}`);
     }
     case 'gold': addGold(p, Math.round(Number(args[0]) || 0), 'gm'); markSave(p); return;
     case 'dia': addDia(p, Math.round(Number(args[0]) || 0), 'gm'); return;
@@ -2898,12 +2898,12 @@ function gmCommand(p, cmd, args, rest) {
     case 'level': {
       const l = Math.max(1, Math.min(200, Number(args[0]) || 1));
       p.lvl = l; p.exp = 0; const s = stats(p); p.hp = s.maxHp; p.mp = s.maxMp; p.qDirty = true; markSave(p); diaMilestones(p);
-      return sysMsg(p, `Level set to ${l}.`);
+      return sysMsg(p, `ตั้งเลเวลเป็น ${l}`);
     }
     case 'tier': p.tier = Math.max(1, Math.min(3, Number(args[0]) || 1)); if (args[1] === 'a' || args[1] === 'b') p.branch = args[1]; setBranch(p, p.branch); return;
-    case 'rb': p.rb = Math.max(0, Math.min(REBIRTH.max, Number(args[0]) || 0)); markInv(p); markSave(p); return sysMsg(p, `Rebirths set to ${p.rb}.`);
+    case 'rb': p.rb = Math.max(0, Math.min(REBIRTH.max, Number(args[0]) || 0)); markInv(p); markSave(p); return sysMsg(p, `ตั้งจำนวนจุติเป็น ${p.rb}`);
     case 'worldboss': if (!wb.mob) spawnWorldBoss(); return;
-    case 'lucky': p.lucky = !p.lucky; return sysMsg(p, `Lucky captures ${p.lucky ? 'on' : 'off'}.`); // every Seal Crystal succeeds
+    case 'lucky': p.lucky = !p.lucky; return sysMsg(p, `จับ Kin ติดแน่นอน: ${p.lucky ? 'เปิด' : 'ปิด'}`); // every Seal Crystal succeeds
     case 'mission': for (const e of missionsFor(p).list) e.c = MISSIONS[e.id].n; p.qDirty = true; return;
     case 'wave': { if (maps[p.map]?.dg) for (const m of [...mobs.values()]) if (m.map === p.map) killMob(p, m); return; } // clear the current dungeon wave
     case 'slay': { const m = mobs.get(p.target); if (m) m.hp = 1; return; } // leave the target at 1 HP
@@ -2915,7 +2915,7 @@ function gmCommand(p, cmd, args, rest) {
     case 'plus': { // set the equipped weapon's enhancement level (testing)
       if (!p.eq.weapon) return;
       p.eqp.weapon = clampPlus(args[0]); clampVitals(p); markInv(p);
-      return sysMsg(p, `Weapon is now +${p.eqp.weapon}.`);
+      return sysMsg(p, `อาวุธเป็น +${p.eqp.weapon} แล้ว`);
     }
     case 'tp': {
       const m = maps[args[0]];
@@ -2925,26 +2925,26 @@ function gmCommand(p, cmd, args, rest) {
     }
     case 'summon': { const o = target(); if (o) { if (o.link) breakLink(o); enterMap(o, p.map, p.x, p.y); } return; }
     case 'announce': return broadcast({ t: 'chat', sys: true, text: `📢 ${args.join(' ')}` });
-    case 'kick': { const o = target(); if (o) { sysMsg(o, 'You were kicked by a GM.'); o.ws.close(); } return; }
+    case 'kick': { const o = target(); if (o) { sysMsg(o, 'คุณถูก GM เตะออกจากเกม'); o.ws.close(); } return; }
     case 'ban': {
       const key = String(args[0] || '').toLowerCase();
-      if (!db.getAccount(key)) return sysMsg(p, 'No such account.');
+      if (!db.getAccount(key)) return sysMsg(p, 'ไม่พบบัญชีนี้');
       const hours = Math.max(0, Number(args[1]) || 24);
       db.ban(key, Date.now() + hours * 3600 * 1000);
       log('ban', p.key, { key, hours });
-      const o = findPlayer(key); if (o) { sysMsg(o, 'You were banned.'); o.ws.close(); }
-      return sysMsg(p, `Banned ${key} for ${hours} hours.`);
+      const o = findPlayer(key); if (o) { sysMsg(o, 'คุณถูกแบน'); o.ws.close(); }
+      return sysMsg(p, `แบน ${key} ${hours} ชั่วโมงแล้ว`);
     }
-    case 'unban': db.ban(String(args[0] || '').toLowerCase(), 0); return sysMsg(p, 'Unbanned.');
+    case 'unban': db.ban(String(args[0] || '').toLowerCase(), 0); return sysMsg(p, 'ปลดแบนแล้ว');
     case 'mute': {
       const o = target(); if (!o) return;
       o.muteUntil = Date.now() + Math.max(1, Number(args[1]) || 10) * 60000; markSave(o);
-      sysMsg(o, 'You were muted by a GM.'); return sysMsg(p, `Muted ${o.name}.`);
+      sysMsg(o, 'คุณถูก GM ปิดแชท'); return sysMsg(p, `ปิดแชท ${o.name} แล้ว`);
     }
     case 'unmute': { const o = target(); if (o) { o.muteUntil = 0; markSave(o); } return; }
     case 'spawn': {
       const type = args[0];
-      if (!MOBS[type]) return sysMsg(p, 'Unknown monster.');
+      if (!MOBS[type]) return sysMsg(p, 'ไม่รู้จักมอนสเตอร์นี้');
       const n = Math.max(1, Math.min(10, Number(args[1]) || 1));
       for (let i = 0; i < n; i++) spawnMob(maps[p.map], { type, count: 1, area: [p.x - 2, p.y - 2, 4, 4], noRespawn: true, shiny: args[2] === 'shiny' });
       return;
@@ -2992,11 +2992,11 @@ function handle(conn, msg) {
     case 'stat': { // spend status points: { k: 'str', n: 1 } · reset: { reset: true }
       if (msg.reset) {
         if (!statSpent(p)) return;
-        if (p.lvl >= 10 && p.gold < STAT_RESET_COST) return sysMsg(p, `Resetting status costs ${STAT_RESET_COST} gold from level 10.`);
+        if (p.lvl >= 10 && p.gold < STAT_RESET_COST) return sysMsg(p, `ตั้งแต่ Lv 10 รีเซ็ตสเตตัสต้องใช้ ${STAT_RESET_COST} gold`);
         if (p.lvl >= 10) addGold(p, -STAT_RESET_COST, 'stat_reset');
         for (const k of STAT_KEYS) p.stp[k] = 0;
         clampVitals(p); markSave(p);
-        return sysMsg(p, '💪 Status points reset.');
+        return sysMsg(p, '💪 รีเซ็ตแต้มสเตตัสแล้ว');
       }
       const k = String(msg.k), n = Math.min(Math.floor(Number(msg.n) || 1), statFree(p));
       if (!STAT_KEYS.includes(k) || n <= 0) return;
@@ -3025,7 +3025,7 @@ function handle(conn, msg) {
       if (typeof msg.id === 'string' && msg.id[0] === 'p') {
         const o = duelFoe(p);
         if (o && o.id === msg.id && !p.dead) { p.target = o.id; p.npc = null; p.act = null; stopGather(p); p.repath = 0; }
-        else if (p.duel && clock() < p.duel.start) sysMsg(p, 'Wait for the countdown!');
+        else if (p.duel && clock() < p.duel.start) sysMsg(p, 'รอนับถอยหลังก่อน!');
         return;
       }
       const m = mobs.get(msg.id);
@@ -3061,13 +3061,13 @@ function handle(conn, msg) {
     case 'skreset': skillReset(p); return;
     case 'auto':
       if (typeof msg.hunt === 'string') startHunt(p, msg.hunt);
-      else if (msg.q === null || msg.q === false) autoStop(p, p.auto?.hunt ? '🎯 Auto-hunt off.' : '🧭 Auto quest off.');
+      else if (msg.q === null || msg.q === false) autoStop(p, p.auto?.hunt ? '🎯 ปิดล่าอัตโนมัติ' : '🧭 ปิดทำเควสอัตโนมัติ');
       else startAuto(p, typeof msg.q === 'string' ? msg.q : null);
       break;
     case 'enhance': enhance(p, msg); break;
     case 'look': {
       const lk = cleanLook(msg.look);
-      if (lk) { p.look = lk; markSave(p); sysMsg(p, '👗 New look saved!'); }
+      if (lk) { p.look = lk; markSave(p); sysMsg(p, '👗 บันทึกลุคใหม่แล้ว!'); }
       break;
     }
     case 'place': if (!p.trade) placeOnIsle(p, idx(msg.i), msg.x, msg.y); break;
@@ -3134,8 +3134,8 @@ function handle(conn, msg) {
       const o = other();
       if (!o) return;
       const party = p.party && parties.get(p.party);
-      if (party && party.leader !== p.id) return sysMsg(p, 'Only the party leader can invite.');
-      if (party && party.members.length >= PARTY_MAX) return sysMsg(p, 'Your party is full.');
+      if (party && party.leader !== p.id) return sysMsg(p, 'เฉพาะหัวหน้าปาร์ตี้ที่ชวนคนได้');
+      if (party && party.members.length >= PARTY_MAX) return sysMsg(p, 'ปาร์ตี้ของคุณเต็มแล้ว');
       if (o.party && o.party === p.party) return;
       invite(p, o, 'party');
       break;
@@ -3144,40 +3144,40 @@ function handle(conn, msg) {
     case 'pkick': {
       const party = p.party && parties.get(p.party);
       const o = players.get(msg.id);
-      if (party && party.leader === p.id && o && o.party === party.id && o !== p) { sysMsg(o, 'You were removed from the party.'); leaveParty(o); }
+      if (party && party.leader === p.id && o && o.party === party.id && o !== p) { sysMsg(o, 'คุณถูกเชิญออกจากปาร์ตี้'); leaveParty(o); }
       break;
     }
     case 'ginvite': {
       const o = other();
       if (!o || !p.guild) return;
-      if (o.guild) return sysMsg(p, `${o.name} is already in a guild.`);
+      if (o.guild) return sysMsg(p, `${o.name} มีกิลด์อยู่แล้ว`);
       invite(p, o, 'guild');
       break;
     }
     case 'dinvite': {
       const o = other();
       if (!o || p.dead || o.dead) return;
-      if (p.duel) return sysMsg(p, 'You are already in a duel.');
-      if (o.duel) return sysMsg(p, `${o.name} is already in a duel.`);
-      if (dist(o, p) > 8) return sysMsg(p, 'Get closer to challenge them.');
+      if (p.duel) return sysMsg(p, 'คุณกำลังดวลอยู่');
+      if (o.duel) return sysMsg(p, `${o.name} กำลังดวลอยู่`);
+      if (dist(o, p) > 8) return sysMsg(p, 'เข้าไปใกล้กว่านี้ก่อนท้าดวล');
       invite(p, o, 'duel');
       break;
     }
-    case 'forfeit': if (p.duel) { const o = players.get(p.duel.with); endDuel(p, o || null, `${p.name} gave up`); } break;
-    case 'tinvite': { const o = other(); if (o && !p.trade && !p.dead) { if (dist(o, p) > 8) return sysMsg(p, 'Get closer to trade.'); invite(p, o, 'trade'); } break; }
+    case 'forfeit': if (p.duel) { const o = players.get(p.duel.with); endDuel(p, o || null, `${p.name} ยอมแพ้`); } break;
+    case 'tinvite': { const o = other(); if (o && !p.trade && !p.dead) { if (dist(o, p) > 8) return sysMsg(p, 'เข้าไปใกล้กว่านี้ก่อนแลกเปลี่ยน'); invite(p, o, 'trade'); } break; }
     case 'linvite': {
       const o = other();
       if (!o || p.dead || o.dead) return;
-      if (p.link || p.linkedBy || o.link || o.linkedBy) return sysMsg(p, 'One of you is already Soul Linked.');
-      if (dist(o, p) > 5) return sysMsg(p, 'Get closer to Soul Link.');
+      if (p.link || p.linkedBy || o.link || o.linkedBy) return sysMsg(p, 'มีคนใดคนหนึ่ง Soul Link อยู่แล้ว');
+      if (dist(o, p) > 5) return sysMsg(p, 'เข้าไปใกล้กว่านี้ก่อน Soul Link');
       invite(p, o, 'link');
       break;
     }
-    case 'unlink': if (p.link) breakLink(p, 'You ended the Soul Link.'); else if (p.linkedBy) breakLink(players.get(p.linkedBy), 'Your host ended the Soul Link.'); break;
+    case 'unlink': if (p.link) breakLink(p, 'คุณยกเลิก Soul Link แล้ว'); else if (p.linkedBy) breakLink(players.get(p.linkedBy), 'ร่างที่คุณสิงยกเลิก Soul Link แล้ว'); break;
     case 'answer': answerInvite(p, !!msg.yes); break;
     case 'toffer': tradeOffer(p, msg); break;
     case 'tok': tradeConfirm(p); break;
-    case 'tcancel': cancelTrade(p, 'Trade cancelled.'); break;
+    case 'tcancel': cancelTrade(p, 'ยกเลิกการแลกเปลี่ยนแล้ว'); break;
     case 'inspect': {
       const o = players.get(msg.id);
       if (!o || o.map !== p.map) return;
@@ -3248,8 +3248,8 @@ function login(conn, msg, gsub = null) {
   if (gsub && !gAcc && !name) return fail('เข้าด้วย Gmail ครั้งแรก: ตั้งชื่อตัวละคร เลือกเผ่าและอาชีพ แล้วกด "เข้าสู่โลก" · First time with Gmail: pick a name, race and job, then press Enter World.', { needName: true });
   // A page left open from an older version would break on new data: make it reload.
   if (msg.v !== BUILD) return fail('เกมมีอัปเดตใหม่ — กรุณารีโหลดหน้าเว็บ (ปิดแท็บแล้วเปิดใหม่) · Game updated, please reload the page.', { reload: true });
-  if (!NAME_RE.test(name)) return fail('Name must be 3-14 letters/numbers.', gsub ? { needName: true } : undefined);
-  if (!gsub && (pass.length < 4 || pass.length > 64)) return fail('Password must be 4-64 characters.');
+  if (!NAME_RE.test(name)) return fail('ชื่อต้องยาว 3-14 ตัว (ตัวอักษรหรือตัวเลข)', gsub ? { needName: true } : undefined);
+  if (!gsub && (pass.length < 4 || pass.length > 64)) return fail('รหัสผ่านต้องยาว 4-64 ตัวอักษร');
   const key = name.toLowerCase();
   const dev = audit.iph(conn.ip);
   let acc = db.getAccount(key);
@@ -3264,9 +3264,9 @@ function login(conn, msg, gsub = null) {
     if (!gAcc && hashPass(pass, acc.salt) !== acc.hash) {
       audit.add('login_fail', key, { data: { device: dev } });
       watch.loginFail(key, dev);
-      return fail('Wrong password for this name.');
+      return fail('รหัสผ่านไม่ถูกต้องสำหรับชื่อนี้ · Wrong password');
     }
-    if (acc.banned_until > Date.now()) return fail(`This account is banned until ${new Date(acc.banned_until).toLocaleString()}.`);
+    if (acc.banned_until > Date.now()) return fail(`บัญชีนี้ถูกแบนถึง ${new Date(acc.banned_until).toLocaleString('th-TH')}`);
     if (gsub && !gAcc) { db.setGoogle(key, gsub); audit.add('google_link', key, { data: { device: dev } }); }
     // kick an existing session first and save it, so no progress is lost
     for (const o of players.values()) {
@@ -3274,12 +3274,12 @@ function login(conn, msg, gsub = null) {
       cleanupPlayer(o);
       db.saveCharacter(key, charRecord(o));
       toSave.delete(o); o.kicked = true; players.delete(o.id);
-      sysMsg(o, 'Logged in from another place.'); o.ws.close();
+      sysMsg(o, 'มีการล็อกอินบัญชีนี้จากที่อื่น'); o.ws.close();
     }
     c = db.getCharacter(key);
   } else {
-    if (!RACES[msg.race] || !JOBS[msg.job]) return fail('Choose a race and a job.');
-    if (!gsub && pass.length < 4) return fail('Password must be 4-64 characters.');
+    if (!RACES[msg.race] || !JOBS[msg.job]) return fail('เลือกเผ่าและอาชีพก่อน');
+    if (!gsub && pass.length < 4) return fail('รหัสผ่านต้องยาว 4-64 ตัวอักษร');
     const salt = crypto.randomBytes(16).toString('hex');
     // a Gmail-only account gets a long random password nobody knows; Google is its key
     db.createAccount(key, name, salt, hashPass(gsub && pass.length < 4 ? crypto.randomBytes(24).toString('hex') : pass, salt));
@@ -3365,11 +3365,11 @@ function login(conn, msg, gsub = null) {
     mobs: Object.fromEntries(Object.entries(MOBS).map(([k, v]) => [k, { name: v.name, lvl: v.lvl, boss: !!v.boss, scale: v.scale || 1, flying: !!v.flying, el: v.el || null, tame: !!KINS[k], ...(MOB_VARIANTS[k] || {}) }])),
   });
   enterMap(p, okPos ? c.map : 'town', okPos ? c.x : undefined, okPos ? c.y : undefined);
-  broadcast({ t: 'chat', sys: true, text: `${p.name} joined the world.` });
+  broadcast({ t: 'chat', sys: true, text: `${p.name} เข้าสู่โลกแล้ว` });
   for (const ev of activeEvents()) sysMsg(p, `🏮 ${EVENTS[ev].name}: ${EVENTS[ev].desc}`);
   dailyReward(p);
   diaMilestones(p);
-  if (p.guild) guildMsg(p.guild, `🏰 ${p.name} is online.`);
+  if (p.guild) guildMsg(p.guild, `🏰 ${p.name} ออนไลน์แล้ว`);
 }
 
 function dailyReward(p) {
@@ -3390,10 +3390,10 @@ function dailyReward(p) {
 function cleanupPlayer(p) {
   flushFarm(p);
   audit.add('logout', p.key, { data: { lvl: p.lvl, gold: p.gold } });
-  if (p.duel) { const o = players.get(p.duel.with); endDuel(p, o || null, 'opponent left'); }
-  if (p.trade) cancelTrade(p, 'Trade cancelled: your partner left.');
+  if (p.duel) { const o = players.get(p.duel.with); endDuel(p, o || null, 'คู่ต่อสู้ออกไปแล้ว'); }
+  if (p.trade) cancelTrade(p, 'ยกเลิกการแลกเปลี่ยน: อีกฝ่ายออกไปแล้ว');
   if (p.link) breakLink(p);
-  if (p.linkedBy) breakLink(players.get(p.linkedBy), 'Your host left the world — the Soul Link ended.');
+  if (p.linkedBy) breakLink(players.get(p.linkedBy), 'ร่างที่คุณสิงออกจากเกม — Soul Link สิ้นสุดลง');
   leaveParty(p);
 }
 
@@ -3613,14 +3613,14 @@ function tickPlayer(p, dt) {
   p.combatT = Math.max(0, p.combatT - dt);
   const t = clock();
   for (const [id, b] of Object.entries(p.buffs)) if (b.until <= t) { delete p.buffs[id]; clampVitals(p); }
-  if (p.doll && p.doll.until <= t) { p.doll = null; clampVitals(p); sysMsg(p, 'Your Doll Form wore off.'); }
+  if (p.doll && p.doll.until <= t) { p.doll = null; clampVitals(p); sysMsg(p, 'ร่าง Doll หมดเวลาแล้ว'); }
   if (p.invite && p.invite.until < t) p.invite = null;
   if (p.dead) return;
 
   // Soul Linked: ride along inside the host
   if (p.link) {
     const h = players.get(p.link);
-    if (!h || h.dead) { breakLink(p, 'The Soul Link ended.'); return; }
+    if (!h || h.dead) { breakLink(p, 'Soul Link สิ้นสุดลง'); return; }
     p.x = h.x; p.y = h.y; p.dir = h.dir;
     regen(p, s, map, dt);
     return;
@@ -3700,7 +3700,7 @@ function tickPlayer(p, dt) {
   if (portal) {
     if (portal.minLvl && effLvl(p) < portal.minLvl) {
       p.x = p.lastSafe.x; p.y = p.lastSafe.y; p.path = [];
-      if (t - (p.portalMsgT || 0) > 3) { p.portalMsgT = t; sysMsg(p, `🔒 You need level ${portal.minLvl} to go this way.`); }
+      if (t - (p.portalMsgT || 0) > 3) { p.portalMsgT = t; sysMsg(p, `🔒 ต้อง Lv ${portal.minLvl} ถึงจะไปทางนี้ได้`); }
     } else if (p.trade) {
       p.x = p.lastSafe.x; p.y = p.lastSafe.y; p.path = [];
     } else {
@@ -3854,7 +3854,7 @@ function tickInner() {
       if (p.qDirty) sendQuests(p);
       const s = stats(p);
       const buffs = Object.entries(p.buffs).map(([id, b]) => ({ id, name: b.name, left: Math.ceil(b.until - t) }));
-      if (dollOf(p)) buffs.push({ id: 'doll', name: `${MOBS[p.doll.type].name} Form`, left: Math.ceil(p.doll.until - t) });
+      if (dollOf(p)) buffs.push({ id: 'doll', name: `ร่าง ${MOBS[p.doll.type].name}`, left: Math.ceil(p.doll.until - t) });
       if (p.linkedBy) buffs.push({ id: 'link', name: 'Soul Link', left: 0 });
       send(p, {
         ...base,
@@ -3900,7 +3900,7 @@ const server = http.createServer((req, res) => {
   const file = path.join(PUBLIC, path.normalize(url));
   if (!file.startsWith(PUBLIC + path.sep)) { res.writeHead(403); return res.end(); }
   fs.readFile(file, (err, data) => {
-    if (err) { res.writeHead(404); return res.end('Not found'); }
+    if (err) { res.writeHead(404); return res.end('ไม่พบหน้านี้'); }
     const ext = path.extname(file);
     if (ext === '.html') {
       // link previews need full addresses: point them at whatever host served the page (new region, custom domain)
@@ -3949,7 +3949,7 @@ wss.on('connection', (ws, req) => {
     try { db.saveCharacter(p.key, charRecord(p)); } catch (e) { console.error('save failed', e); }
     players.delete(p.id);
     for (const m of mobs.values()) if (m.target === p.id) m.target = null;
-    broadcast({ t: 'chat', sys: true, text: `${p.name} left the world.` });
+    broadcast({ t: 'chat', sys: true, text: `${p.name} ออกจากโลกแล้ว` });
   });
 });
 

@@ -130,48 +130,48 @@ export function elMult(att, def) {
 // furn (furniture for the Sky Isle, `obj` = map object code), seed (plant on the isle).
 // Weapon `wtype` must match the job's weapon. `sell` defaults to 40% of price.
 export const ITEMS = {
-  hp_potion:    { name: 'Honey Potion', type: 'use', icon: '🍯', price: 10, use: { hp: 0.35 }, desc: 'Restores 35% HP.' },
-  mp_potion:    { name: 'Moon Tea', type: 'use', icon: '🍵', price: 14, use: { mp: 0.4 }, desc: 'Restores 40% MP.' },
-  hi_hp_potion: { name: 'Royal Honey', type: 'use', icon: '🍮', price: 45, use: { hp: 0.65 }, desc: 'Restores 65% HP.' },
-  hi_mp_potion: { name: 'Starlight Tea', type: 'use', icon: '🧋', price: 55, use: { mp: 0.65 }, desc: 'Restores 65% MP.' },
-  return_scroll:{ name: 'Return Feather', type: 'use', icon: '🪶', price: 30, use: { home: true }, desc: 'Flies you back to Brightwell Village.' },
-  kin_egg:      { name: 'Kin Egg', type: 'use', icon: '🥚', price: 150, use: { kin: true }, desc: 'Hatches a Kin companion that fights by your side.' },
-  kin_treat:    { name: 'Kin Treat', type: 'use', icon: '🍪', price: 40, use: { kinExp: 0.5 }, desc: 'Your Kin gains half a level of growth.' },
-  shop_puppet:  { name: 'Shop Puppet', type: 'use', icon: '🎎', price: 800, use: { vendor: true }, desc: 'Sets up a puppet stall in Brightwell that sells your goods, even while you are offline.' },
-  jelly_doll:   { name: 'Jelly Doll', type: 'use', icon: '🫧', sell: 30, use: { doll: 'jellopop' }, desc: 'Become a bouncy Jellopop for 5 minutes. HP +40%, DEF +30%, slower.' },
-  boar_doll:    { name: 'Boar Doll', type: 'use', icon: '🐗', sell: 60, use: { doll: 'thornboar' }, desc: 'Become a Thornboar for 5 minutes. ATK +25%, faster.' },
-  bat_doll:     { name: 'Bat Doll', type: 'use', icon: '🦇', sell: 80, use: { doll: 'duskwing' }, desc: 'Become a Duskwing for 5 minutes. Much faster, quicker attacks.' },
-  crystal_doll: { name: 'Crystal Doll', type: 'use', icon: '💠', sell: 300, use: { doll: 'warden' }, desc: 'Become a Crystal Warden for 5 minutes. All stats +20%.' },
-  sky_seed:     { name: 'Sky Seed', type: 'seed', icon: '🌱', price: 20, desc: 'Plant it in a garden plot on your Sky Isle. Grows into herbs in 5 minutes.' },
+  hp_potion:    { name: 'Honey Potion', type: 'use', icon: '🍯', price: 10, use: { hp: 0.35 }, desc: 'ฟื้นฟู HP 35%' },
+  mp_potion:    { name: 'Moon Tea', type: 'use', icon: '🍵', price: 14, use: { mp: 0.4 }, desc: 'ฟื้นฟู MP 40%' },
+  hi_hp_potion: { name: 'Royal Honey', type: 'use', icon: '🍮', price: 45, use: { hp: 0.65 }, desc: 'ฟื้นฟู HP 65%' },
+  hi_mp_potion: { name: 'Starlight Tea', type: 'use', icon: '🧋', price: 55, use: { mp: 0.65 }, desc: 'ฟื้นฟู MP 65%' },
+  return_scroll:{ name: 'Return Feather', type: 'use', icon: '🪶', price: 30, use: { home: true }, desc: 'พากลับหมู่บ้าน Brightwell ทันที' },
+  kin_egg:      { name: 'Kin Egg', type: 'use', icon: '🥚', price: 150, use: { kin: true }, desc: 'ฟักออกมาเป็น Kin คู่หูที่ช่วยต่อสู้ข้างกาย' },
+  kin_treat:    { name: 'Kin Treat', type: 'use', icon: '🍪', price: 40, use: { kinExp: 0.5 }, desc: 'Kin ของคุณเติบโตขึ้นครึ่งเลเวล' },
+  shop_puppet:  { name: 'Shop Puppet', type: 'use', icon: '🎎', price: 800, use: { vendor: true }, desc: 'ตั้งแผงหุ่นขายของในหมู่บ้าน Brightwell ขายของให้แม้คุณออฟไลน์อยู่' },
+  jelly_doll:   { name: 'Jelly Doll', type: 'use', icon: '🫧', sell: 30, use: { doll: 'jellopop' }, desc: 'แปลงร่างเป็น Jellopop 5 นาที · HP +40%, DEF +30%, เดินช้าลง' },
+  boar_doll:    { name: 'Boar Doll', type: 'use', icon: '🐗', sell: 60, use: { doll: 'thornboar' }, desc: 'แปลงร่างเป็น Thornboar 5 นาที · ATK +25%, เร็วขึ้น' },
+  bat_doll:     { name: 'Bat Doll', type: 'use', icon: '🦇', sell: 80, use: { doll: 'duskwing' }, desc: 'แปลงร่างเป็น Duskwing 5 นาที · เดินเร็วขึ้นมาก ตีไวขึ้น' },
+  crystal_doll: { name: 'Crystal Doll', type: 'use', icon: '💠', sell: 300, use: { doll: 'warden' }, desc: 'แปลงร่างเป็น Crystal Warden 5 นาที · ค่าสถานะทั้งหมด +20%' },
+  sky_seed:     { name: 'Sky Seed', type: 'seed', icon: '🌱', price: 20, desc: 'ปลูกในแปลงสวนบนเกาะลอยฟ้า โตเป็นสมุนไพรใน 5 นาที' },
 
-  jelly_gel:     { name: 'Jelly Gel', type: 'mat', icon: '💧', sell: 3, desc: 'Wobbly gel from a Jellopop.' },
-  cap_spore:     { name: 'Cap Spore', type: 'mat', icon: '🍄', sell: 5, desc: 'Powdery spores from a Capling.' },
-  hop_fluff:     { name: 'Hop Fluff', type: 'mat', icon: '☁️', sell: 8, desc: 'Soft fur from a Hopkin.' },
-  boar_tusk:     { name: 'Boar Tusk', type: 'mat', icon: '🦷', sell: 14, desc: 'A sharp tusk from a Thornboar.' },
-  bat_wing:      { name: 'Dusk Wing', type: 'mat', icon: '🪽', sell: 18, desc: 'A leathery wing from a Duskwing.' },
-  crystal_shard: { name: 'Crystal Shard', type: 'mat', icon: '💎', sell: 25, desc: 'Glowing shard from the cavern.' },
-  warden_core:   { name: 'Warden Core', type: 'mat', icon: '🔮', sell: 250, desc: 'The heart of a Crystal Warden.' },
-  copper_ore:    { name: 'Copper Ore', type: 'mat', icon: '🟤', sell: 6, desc: 'Mined from copper veins in the meadow.' },
-  silver_ore:    { name: 'Silver Ore', type: 'mat', icon: '⚪', sell: 20, desc: 'Mined from silver veins in the cavern. Mining Lv 5.' },
-  star_fragment: { name: 'Star Fragment', type: 'mat', icon: '🌠', sell: 60, desc: 'A piece of a fallen star from the Highlands.' },
-  sunpetal:      { name: 'Sunpetal', type: 'mat', icon: '🌼', sell: 5, desc: 'A warm yellow herb.' },
-  mooncap_herb:  { name: 'Mooncap', type: 'mat', icon: '🌿', sell: 7, desc: 'A cool silvery herb.' },
-  minnow:        { name: 'Minnow', type: 'mat', icon: '🐟', sell: 6, desc: 'A small fish. Kin love them.' },
-  goldfin:       { name: 'Goldfin', type: 'mat', icon: '🐠', sell: 30, desc: 'A rare golden fish. Fishing Lv 4.' },
-  crab_shell:    { name: 'Ruin Shell', type: 'mat', icon: '🦀', sell: 35, desc: 'A hard shell from the Sunken Ruins.' },
-  tide_pearl:    { name: 'Tide Pearl', type: 'mat', icon: '🦪', sell: 400, desc: 'Dropped by the Tidecaller.' },
-  drake_scale:   { name: 'Drake Scale', type: 'mat', icon: '🐉', sell: 900, desc: 'A shimmering scale of the Starfall Drake.' },
-  upgrade_stone: { name: 'Upgrade Stone', type: 'mat', icon: '💠', sell: 8, desc: 'Dropped by monsters. Smith Garo uses it to enhance weapons and armor (+1 … +10).' },
-  glow_dust:     { name: 'Glow Dust', type: 'mat', icon: '🌟', sell: 22, desc: 'Warm glittering dust from a Glowmite.' },
-  geode_heart:   { name: 'Geode Heart', type: 'mat', icon: '🪨', sell: 45, desc: 'The pulsing core of a Geode Brute.' },
+  jelly_gel:     { name: 'Jelly Gel', type: 'mat', icon: '💧', sell: 3, desc: 'เจลดุ๊กดิ๊กจาก Jellopop' },
+  cap_spore:     { name: 'Cap Spore', type: 'mat', icon: '🍄', sell: 5, desc: 'สปอร์ผงจาก Capling' },
+  hop_fluff:     { name: 'Hop Fluff', type: 'mat', icon: '☁️', sell: 8, desc: 'ขนนุ่มจาก Hopkin' },
+  boar_tusk:     { name: 'Boar Tusk', type: 'mat', icon: '🦷', sell: 14, desc: 'เขี้ยวแหลมจาก Thornboar' },
+  bat_wing:      { name: 'Dusk Wing', type: 'mat', icon: '🪽', sell: 18, desc: 'ปีกหนังจาก Duskwing' },
+  crystal_shard: { name: 'Crystal Shard', type: 'mat', icon: '💎', sell: 25, desc: 'เศษคริสตัลเรืองแสงจากถ้ำ' },
+  warden_core:   { name: 'Warden Core', type: 'mat', icon: '🔮', sell: 250, desc: 'หัวใจของ Crystal Warden' },
+  copper_ore:    { name: 'Copper Ore', type: 'mat', icon: '🟤', sell: 6, desc: 'ขุดได้จากสายแร่ทองแดงในทุ่งหญ้า' },
+  silver_ore:    { name: 'Silver Ore', type: 'mat', icon: '⚪', sell: 20, desc: 'ขุดได้จากสายแร่เงินในถ้ำ · ต้องขุดแร่ Lv 5' },
+  star_fragment: { name: 'Star Fragment', type: 'mat', icon: '🌠', sell: 60, desc: 'เศษดาวตกจาก Highlands' },
+  sunpetal:      { name: 'Sunpetal', type: 'mat', icon: '🌼', sell: 5, desc: 'สมุนไพรสีเหลืองอุ่นๆ' },
+  mooncap_herb:  { name: 'Mooncap', type: 'mat', icon: '🌿', sell: 7, desc: 'สมุนไพรสีเงินเย็นๆ' },
+  minnow:        { name: 'Minnow', type: 'mat', icon: '🐟', sell: 6, desc: 'ปลาตัวเล็ก Kin ชอบมาก' },
+  goldfin:       { name: 'Goldfin', type: 'mat', icon: '🐠', sell: 30, desc: 'ปลาทองหายาก · ต้องตกปลา Lv 4' },
+  crab_shell:    { name: 'Ruin Shell', type: 'mat', icon: '🦀', sell: 35, desc: 'เปลือกแข็งจาก Sunken Ruins' },
+  tide_pearl:    { name: 'Tide Pearl', type: 'mat', icon: '🦪', sell: 400, desc: 'ดรอปจาก Tidecaller' },
+  drake_scale:   { name: 'Drake Scale', type: 'mat', icon: '🐉', sell: 900, desc: 'เกล็ดระยิบระยับของ Starfall Drake' },
+  upgrade_stone: { name: 'Upgrade Stone', type: 'mat', icon: '💠', sell: 8, desc: 'ดรอปจากมอนสเตอร์ ช่าง Garo ใช้ตีบวกอาวุธและชุดเกราะ (+1 … +10)' },
+  glow_dust:     { name: 'Glow Dust', type: 'mat', icon: '🌟', sell: 22, desc: 'ผงระยิบอุ่นๆ จาก Glowmite' },
+  geode_heart:   { name: 'Geode Heart', type: 'mat', icon: '🪨', sell: 45, desc: 'แกนที่เต้นตุบๆ ของ Geode Brute' },
   seal_crystal:  { name: 'Seal Crystal', type: 'use', icon: '🔷', price: 60, use: { seal: true }, desc: 'ผลึกผนึก: เลือกมอนสเตอร์เป็นเป้าหมายแล้วใช้ เพื่อจับมาเป็น Kin ยิ่ง HP ต่ำยิ่งติดง่าย · Target a weakened monster and use this to capture it as a Kin.' },
-  event_token:   { name: 'Lantern Token', type: 'mat', icon: '🏮', sell: 0, desc: 'Festival token. Trade with Elder Tomo during the festival.' },
+  event_token:   { name: 'Lantern Token', type: 'mat', icon: '🏮', sell: 0, desc: 'เหรียญเทศกาล นำไปแลกกับ Elder Tomo ช่วงเทศกาล' },
 
   cloth_tunic:   { name: 'Cloth Tunic',   type: 'equip', slot: 'armor', tier: 1, lvl: 1,  def: 3,  price: 50,  icon: '👕' },
   leather_vest:  { name: 'Leather Vest',  type: 'equip', slot: 'armor', tier: 2, lvl: 5,  def: 8,  hp: 20, price: 260, icon: '🦺' },
   guardian_coat: { name: 'Guardian Coat', type: 'equip', slot: 'armor', tier: 3, lvl: 10, def: 15, hp: 60, price: 900, icon: '🧥' },
   silver_mail:   { name: 'Silver Mail',   type: 'equip', slot: 'armor', tier: 3, lvl: 15, def: 22, hp: 90, price: 1800, sell: 500, icon: '🥋' },
-  adept_garb:    { name: "Adept's Garb", type: 'equip', slot: 'armor', tier: 3, lvl: 20, def: 27, hp: 130, sell: 700, icon: '🥻', desc: 'Awarded by Master Kael for passing the job trial.' },
+  adept_garb:    { name: "Adept's Garb", type: 'equip', slot: 'armor', tier: 3, lvl: 20, def: 27, hp: 130, sell: 700, icon: '🥻', desc: 'รางวัลจาก Master Kael เมื่อผ่านบททดสอบอาชีพ' },
   tidal_mail:    { name: 'Tidal Mail',    type: 'equip', slot: 'armor', tier: 4, lvl: 22, def: 30, hp: 140, price: 4000, sell: 900, icon: '🧜' },
   starweave:     { name: 'Starweave Robe',type: 'equip', slot: 'armor', tier: 4, lvl: 30, def: 40, hp: 200, price: 3500, icon: '👘' },
   drake_armor:   { name: 'Drakeguard',    type: 'equip', slot: 'armor', tier: 5, lvl: 40, def: 55, hp: 320, sell: 3000, icon: '🛡️' },
@@ -182,23 +182,23 @@ export const ITEMS = {
   warden_ring:   { name: 'Warden Ring',   type: 'equip', slot: 'acc', tier: 3, lvl: 12, atk: 8, def: 6, hp: 80, mp: 30, sell: 600, icon: '💍' },
   silver_charm:  { name: 'Silver Charm',  type: 'equip', slot: 'acc', tier: 3, lvl: 18, atk: 10, mp: 60, hp: 60, price: 1800, sell: 450, icon: '🔘' },
   pearl_pendant: { name: 'Pearl Pendant', type: 'equip', slot: 'acc', tier: 4, lvl: 24, atk: 14, def: 10, hp: 120, price: 3800, sell: 900, icon: '🫧' },
-  titan_band:    { name: 'Titan Band', type: 'equip', slot: 'acc', tier: 4, lvl: 18, atk: 15, def: 12, hp: 150, mp: 40, sell: 1200, icon: '🌕', desc: 'A ring of moonstone from the Moonfall Titan.' },
+  titan_band:    { name: 'Titan Band', type: 'equip', slot: 'acc', tier: 4, lvl: 18, atk: 15, def: 12, hp: 150, mp: 40, sell: 1200, icon: '🌕', desc: 'แหวนหินจันทราจาก Moonfall Titan' },
   star_brooch:   { name: 'Star Brooch',   type: 'equip', slot: 'acc', tier: 4, lvl: 34, atk: 20, def: 14, hp: 160, mp: 60, price: 5000, icon: '⭐' },
   drake_eye:     { name: 'Drake Eye',     type: 'equip', slot: 'acc', tier: 5, lvl: 42, atk: 30, def: 20, hp: 250, mp: 100, sell: 3500, icon: '🧿' },
 
-  cat_ears:      { name: 'Cat Ears',      type: 'equip', slot: 'cos', lvl: 1, price: 300, icon: '🐱', desc: 'Cosmetic. Purr.' },
-  flower_crown:  { name: 'Flower Crown',  type: 'equip', slot: 'cos', lvl: 1, sell: 40, icon: '💐', desc: 'Cosmetic. Woven from Sunpetals.' },
-  lantern_hat:   { name: 'Lantern Hat',   type: 'equip', slot: 'cos', lvl: 1, sell: 0, icon: '🏮', desc: 'Cosmetic. Lantern Festival prize.' },
-  star_crown:    { name: 'Star Crown',    type: 'equip', slot: 'cos', lvl: 1, sell: 2000, icon: '👑', desc: 'Cosmetic. Proof of slaying the Starfall Drake.' },
+  cat_ears:      { name: 'Cat Ears',      type: 'equip', slot: 'cos', lvl: 1, price: 300, icon: '🐱', desc: 'ชุดแฟชั่น · เมี๊ยว' },
+  flower_crown:  { name: 'Flower Crown',  type: 'equip', slot: 'cos', lvl: 1, sell: 40, icon: '💐', desc: 'ชุดแฟชั่น · ถักจากกลีบ Sunpetal' },
+  lantern_hat:   { name: 'Lantern Hat',   type: 'equip', slot: 'cos', lvl: 1, sell: 0, icon: '🏮', desc: 'ชุดแฟชั่น · รางวัลเทศกาลโคมไฟ' },
+  star_crown:    { name: 'Star Crown',    type: 'equip', slot: 'cos', lvl: 1, sell: 2000, icon: '👑', desc: 'ชุดแฟชั่น · หลักฐานว่าปราบ Starfall Drake ได้' },
 
-  wood_chair:     { name: 'Wooden Chair',   type: 'furn', obj: 20, icon: '🪑', price: 80, desc: 'Furniture for your Sky Isle.' },
-  round_table:    { name: 'Round Table',    type: 'furn', obj: 21, icon: '🟫', price: 120, desc: 'Furniture for your Sky Isle.' },
-  flower_pot:     { name: 'Flower Pot',     type: 'furn', obj: 22, icon: '🪴', price: 60, desc: 'Furniture for your Sky Isle.' },
-  garden_lantern: { name: 'Garden Lantern', type: 'furn', obj: 23, icon: '🏮', price: 150, desc: 'Furniture for your Sky Isle.' },
-  cozy_bed:       { name: 'Cozy Bed',       type: 'furn', obj: 24, icon: '🛏️', price: 300, desc: 'Furniture for your Sky Isle.' },
-  bookshelf:      { name: 'Bookshelf',      type: 'furn', obj: 25, icon: '📚', price: 250, desc: 'Furniture for your Sky Isle.' },
-  soft_rug:       { name: 'Soft Rug',       type: 'furn', obj: 26, icon: '🟪', price: 100, desc: 'Furniture you can walk on.' },
-  crystal_lamp:   { name: 'Crystal Lamp',   type: 'furn', obj: 27, icon: '💡', sell: 120, desc: 'Crafted furniture that glows softly.' },
+  wood_chair:     { name: 'Wooden Chair',   type: 'furn', obj: 20, icon: '🪑', price: 80, desc: 'เฟอร์นิเจอร์สำหรับเกาะลอยฟ้า' },
+  round_table:    { name: 'Round Table',    type: 'furn', obj: 21, icon: '🟫', price: 120, desc: 'เฟอร์นิเจอร์สำหรับเกาะลอยฟ้า' },
+  flower_pot:     { name: 'Flower Pot',     type: 'furn', obj: 22, icon: '🪴', price: 60, desc: 'เฟอร์นิเจอร์สำหรับเกาะลอยฟ้า' },
+  garden_lantern: { name: 'Garden Lantern', type: 'furn', obj: 23, icon: '🏮', price: 150, desc: 'เฟอร์นิเจอร์สำหรับเกาะลอยฟ้า' },
+  cozy_bed:       { name: 'Cozy Bed',       type: 'furn', obj: 24, icon: '🛏️', price: 300, desc: 'เฟอร์นิเจอร์สำหรับเกาะลอยฟ้า' },
+  bookshelf:      { name: 'Bookshelf',      type: 'furn', obj: 25, icon: '📚', price: 250, desc: 'เฟอร์นิเจอร์สำหรับเกาะลอยฟ้า' },
+  soft_rug:       { name: 'Soft Rug',       type: 'furn', obj: 26, icon: '🟪', price: 100, desc: 'เฟอร์นิเจอร์ที่เดินทับได้' },
+  crystal_lamp:   { name: 'Crystal Lamp',   type: 'furn', obj: 27, icon: '💡', sell: 120, desc: 'เฟอร์นิเจอร์คราฟต์ที่เรืองแสงนวลๆ' },
 };
 
 // Weapon lines are generated: [suffix per weapon type, tier, level, atk, extra mp for casters, source]
@@ -216,8 +216,8 @@ const WEAPON_LINE = [ // tier, lvl, atk, mp, price|sell
 // High-level zones (endgame.js): one weapon tier, armor, accessory and two materials per zone
 ZONES.forEach((z, i) => {
   const g = z.gear, Z = ZONE_GEAR, lvl = z.lvl[0];
-  ITEMS[g.mat[0]] = { name: g.mat[1], type: 'mat', icon: g.mat[2], sell: 120 + i * 90, desc: `Dropped by the monsters of ${z.name}. Smith Garo forges ${g.prefix} gear from it.` };
-  ITEMS[g.bossMat[0]] = { name: g.bossMat[1], type: 'mat', icon: g.bossMat[2], sell: 2500 + i * 2500, keep: true, desc: `Taken from ${z.boss[1]}, the boss of ${z.name}.` };
+  ITEMS[g.mat[0]] = { name: g.mat[1], type: 'mat', icon: g.mat[2], sell: 120 + i * 90, desc: `ดรอปจากมอนสเตอร์ใน ${z.name} ช่าง Garo ใช้ตีอุปกรณ์ชุด ${g.prefix}` };
+  ITEMS[g.bossMat[0]] = { name: g.bossMat[1], type: 'mat', icon: g.bossMat[2], sell: 2500 + i * 2500, keep: true, desc: `ได้จาก ${z.boss[1]} บอสของ ${z.name}` };
   ITEMS[g.armor[0]] = { name: g.armor[1], type: 'equip', slot: 'armor', tier: Z.tier[i], lvl, def: Z.aDef[i], hp: Z.aHp[i], sell: Z.sell[i], icon: g.armor[2] };
   ITEMS[g.acc[0]] = { name: g.acc[1], type: 'equip', slot: 'acc', tier: Z.tier[i], lvl: lvl + 2, atk: Z.cAtk[i], def: Z.cDef[i], hp: Z.cHp[i], mp: Z.cMp[i], sell: Z.sell[i], icon: g.acc[2] };
   for (const [wtype, noun] of [['sword', 'Sword'], ['bow', 'Bow'], ['staff', 'Staff'], ['mace', 'Mace']]) WEAPON_TYPES[wtype].names.push(`${g.prefix} ${noun}`);
@@ -425,7 +425,7 @@ ITEMS.blessed_stone = { name: 'Blessed Stone', type: 'mat', icon: '🪬', sell: 
 ITEMS.rune_cache = { name: 'Rune Cache', type: 'use', icon: '🎁', sell: 0, use: { cache: 'rune' }, desc: 'หายาก · เปิดแล้วได้รูนระดับ III ขึ้นไป (22% ระดับ IV, 3% ระดับ V) · Rare. Holds a rune of level III or better.' };
 ITEMS.prism_shard = { name: 'Prism Shard', type: 'mat', icon: '🌈', sell: 30000, keep: true, desc: 'หายากมาก · ขายได้ราคาสูง หรือใช้แลกของกับไกด์นำทาง · Very rare. Sells for a fortune.' };
 export const SEAL_SHOP = [['rune_cache', 2], ['blessed_stone', 3], ['prism_shard', 6]]; // item, Tyrant Seals
-ITEMS.tyrant_seal = { name: 'Tyrant Seal', type: 'mat', icon: '🔱', sell: 0, desc: 'Proof of clearing the Hall of Tyrants. Trade it with a travel guide for rare treasures.' };
+ITEMS.tyrant_seal = { name: 'Tyrant Seal', type: 'mat', icon: '🔱', sell: 0, desc: 'หลักฐานว่าผ่าน Hall of Tyrants นำไปแลกของหายากกับไกด์นำเที่ยว' };
 for (const [id, name, base, hue, el, x] of DUNGEON_MOBS) {
   const st = zoneMobStats(20, x);
   MOB_VARIANTS[id] = { base, hue, sat: x.sat ?? 1, light: x.light ?? 1, ...(x.wash !== undefined ? { wash: x.wash } : {}) };
@@ -486,11 +486,11 @@ export const DOLL_TIME = 300;
 
 // ---------------------------------------------------------------- Kin
 export const KINS = {
-  fluffkin:   { name: 'Fluffkin',   el: 'light', atk: 5, grow: 1.6, range: 1.4, aspd: 1.3, desc: 'A fluffy cloud-cat. Balanced fighter.',
+  fluffkin:   { name: 'Fluffkin',   el: 'light', atk: 5, grow: 1.6, range: 1.4, aspd: 1.3, desc: 'แมวเมฆขนฟู สู้ได้สมดุล',
     skill: { name: 'Pounce', kind: 'hit', mult: 3, cd: 8 } },
-  emberkit:   { name: 'Emberkit',   el: 'fire', atk: 7, grow: 2.0, range: 3.5, aspd: 1.6, desc: 'A little fire fox that spits embers.',
+  emberkit:   { name: 'Emberkit',   el: 'fire', atk: 7, grow: 2.0, range: 3.5, aspd: 1.6, desc: 'จิ้งจอกไฟตัวน้อย พ่นลูกไฟได้',
     skill: { name: 'Flame Burst', kind: 'aoe', mult: 2, radius: 2, cd: 9 } },
-  sproutling: { name: 'Sproutling', el: 'plant', atk: 3, grow: 1.0, range: 3.0, aspd: 1.5, heal: 0.12, desc: 'A leafy sprite that heals you when hurt.',
+  sproutling: { name: 'Sproutling', el: 'plant', atk: 3, grow: 1.0, range: 3.0, aspd: 1.5, heal: 0.12, desc: 'ภูตใบไม้ที่คอยฮีลเมื่อคุณบาดเจ็บ',
     skill: { name: 'Bloom', kind: 'heal', pct: 0.25, cd: 12 } },
 };
 // Every wild monster can be captured with a Seal Crystal and becomes a Kin of its own kind.
@@ -500,7 +500,7 @@ for (const [id, m] of Object.entries(MOBS)) {
   const [sn, kind] = TAME_SKILL[m.el] || ['Strike', 'hit'];
   KINS[id] = {
     name: m.name, el: m.el, mob: true, boss: !!m.boss, atk: Math.round(4 + m.lvl * 0.55 + (m.boss ? 6 : 0)), grow: Math.round((1.3 + m.lvl * 0.05 + (m.boss ? 0.5 : 0)) * 100) / 100,
-    range: m.flying ? 3 : Math.min(2, m.range), aspd: 1.4, desc: `A tamed ${m.name} (wild Lv ${m.lvl}).`,
+    range: m.flying ? 3 : Math.min(2, m.range), aspd: 1.4, desc: `${m.name} ที่ฝึกเชื่องแล้ว (Lv ป่า ${m.lvl})`,
     skill: kind === 'aoe' ? { name: sn, kind: 'aoe', mult: 2, radius: 2, cd: 9 } : { name: sn, kind: 'hit', mult: 3, cd: 8 },
   };
 }
@@ -645,7 +645,7 @@ export function expToNext(lvl) {
 // ---------------------------------------------------------------- live events (Phase 4)
 export const EVENTS = {
   lantern: {
-    name: 'Lantern Festival', desc: 'Lantern Wisps drift through Whisperleaf Meadow. Collect Lantern Tokens and trade them with Elder Tomo!',
+    name: 'Lantern Festival', desc: 'Lantern Wisp ลอยไปทั่ว Whisperleaf Meadow เก็บเหรียญโคมไฟไปแลกของกับ Elder Tomo!',
     // active automatically every year from Dec 10 to Jan 10, or toggled by a GM
     from: [12, 10], to: [1, 10],
     exchange: [
@@ -681,9 +681,9 @@ export const RUNE_KINDS = {
   def:  { name: 'Guard Rune',   icon: '🔵', per: 0.04, label: 'DEF' },
   hp:   { name: 'Vital Rune',   icon: '🟢', per: 0.05, label: 'HP' },
   mp:   { name: 'Mind Rune',    icon: '🟣', per: 0.05, label: 'MP' },
-  crit: { name: 'Keen Rune',    icon: '🟠', per: 0.02, label: 'Critical', flat: true },
-  aspd: { name: 'Swift Rune',   icon: '⚪', per: 0.03, label: 'Attack speed' },
-  gold: { name: 'Fortune Rune', icon: '🟡', per: 0.06, label: 'Gold from monsters' },
+  crit: { name: 'Keen Rune',    icon: '🟠', per: 0.02, label: 'คริติคอล', flat: true },
+  aspd: { name: 'Swift Rune',   icon: '⚪', per: 0.03, label: 'ความเร็วโจมตี' },
+  gold: { name: 'Fortune Rune', icon: '🟡', per: 0.06, label: 'ทองจากมอนสเตอร์' },
   exp:  { name: 'Wisdom Rune',  icon: '🟤', per: 0.04, label: 'EXP' },
 };
 export const RUNE_MAX = 5, RUNE_FUSE = 3, RUNE_SLOT_LVL = [10, 20, 30];
@@ -691,7 +691,7 @@ export const runeFuseCost = (lv) => 150 * lv * lv;
 const ROMAN = ['', 'I', 'II', 'III', 'IV', 'V'];
 for (const [k, r] of Object.entries(RUNE_KINDS)) for (let lv = 1; lv <= RUNE_MAX; lv++) {
   ITEMS[`rune_${k}_${lv}`] = { name: `${r.name} ${ROMAN[lv]}`, type: 'rune', icon: r.icon, sell: 15 * 3 ** (lv - 1), rune: { k, lv },
-    desc: `${r.label} +${Math.round(r.per * lv * 100)}% while set in a rune slot. Fuse ${RUNE_FUSE} to make level ${Math.min(RUNE_MAX, lv + 1)}.` };
+    desc: `${r.label} +${Math.round(r.per * lv * 100)}% เมื่อใส่ในช่องรูน · รวม ${RUNE_FUSE} อันเป็นเลเวล ${Math.min(RUNE_MAX, lv + 1)}` };
 }
 // total bonus of the runes a character has set: fractions, e.g. { atk: 0.08 }
 export function runeBonus(runes) {

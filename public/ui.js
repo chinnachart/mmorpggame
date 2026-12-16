@@ -4,9 +4,9 @@ import { ACTIONS, getBinds, setBind, resetBinds, keyLabel } from './keys.js';
 import { getSound, setSound } from './sound.js';
 
 const $ = (id) => document.getElementById(id);
-const WEAPON_JOB = { sword: 'Swordsman', bow: 'Archer', staff: 'Mage', mace: 'Cleric' };
+const WEAPON_JOB = { sword: 'นักดาบ', bow: 'นักธนู', staff: 'นักเวท', mace: 'นักบวช' };
 const JOB_WEAPON = { swordsman: 'sword', archer: 'bow', mage: 'staff', cleric: 'mace' };
-const SLOT_NAME = { weapon: 'Weapon', armor: 'Armor', acc: 'Accessory', cos: 'Cosmetic', relic: 'Relic' };
+const SLOT_NAME = { weapon: 'อาวุธ', armor: 'ชุดเกราะ', acc: 'เครื่องประดับ', cos: 'ชุดแฟชั่น', relic: 'เรลิก' };
 const INV_SLOTS = 40;
 const EL_TH = { water: 'น้ำ', fire: 'ไฟ', plant: 'พืช', light: 'แสง', dark: 'มืด' };
 
@@ -51,7 +51,7 @@ function reqText(it) {
   const me = S.me;
   const out = [];
   if (it.lvl) out.push(el('span', { class: me && myLvl() < it.lvl ? 'bad' : '', textContent: `Lv ${it.lvl}` }));
-  if (it.wtype) out.push(el('span', { class: JOB_WEAPON[S.job] !== it.wtype ? 'bad' : '', textContent: ` · ${WEAPON_JOB[it.wtype]} only` }));
+  if (it.wtype) out.push(el('span', { class: JOB_WEAPON[S.job] !== it.wtype ? 'bad' : '', textContent: ` · เฉพาะ${WEAPON_JOB[it.wtype]}` }));
   return out;
 }
 const setNote = (it) => (it.set && S.sets[it.set] ? ` 🧩 ${S.sets[it.set].name}` : '');
@@ -117,7 +117,7 @@ export function setGacha(m) {
 }
 // Astral Kin: what the aura and the spell do, in words (stronger with every star)
 const starMult = (st) => 1 + 0.2 * (Math.max(1, st || 1) - 1);
-const AURA_TH = { atk: 'โจมตี', def: 'ป้องกัน', hp: 'HP', mp: 'MP', crit: 'คริติคอล', exp: 'EXP', gold: 'Gold' };
+const AURA_TH = { atk: 'โจมตี', def: 'ป้องกัน', hp: 'HP', mp: 'MP', crit: 'คริติคอล', exp: 'EXP', gold: 'ทอง' };
 const pct1 = (v) => Math.round(v * 1000) / 10;
 function auraText(def, st) {
   return Object.entries(def.aura || {}).map(([k, v]) => `${AURA_TH[k] || k} +${pct1(v * starMult(st))}%`).join(' · ');
@@ -156,7 +156,7 @@ function setupSkills() {
     b.querySelector('.ic').textContent = SKILL_ICON[sk.id] || '⭐';
     b.querySelector('small').textContent = sk.name;
     b.classList.toggle('tier', !!sk.tier);
-    b.title = `${sk.name} (${i + 1}) · ${sk.mp} MP · unlocks at Lv ${sk.lvl}${sk.tier ? ` as ${S.jobNames[sk.tier - 1]}` : ''}`;
+    b.title = `${sk.name} (${i + 1}) · ${sk.mp} MP · ปลดล็อก Lv ${sk.lvl}${sk.tier ? ` (อาชีพ ${S.jobNames[sk.tier - 1]})` : ''}`;
   });
 }
 // Auto settings (used by auto-hunt and auto quest): which skills to cast and when to drink potions
@@ -257,8 +257,8 @@ export function setMe(me) {
     bf.dataset.v = html; bf.innerHTML = '';
     for (const b of me.buffs) {
       const span = el('span', { textContent: `${SKILL_ICON[b.id] || '⭐'} ${b.name}${b.left ? ' ' + b.left + 's' : ''}` });
-      if (b.id === 'doll') { span.className = 'click'; span.title = 'Tap to end'; span.onclick = () => S.send({ t: 'undoll' }); }
-      if (b.id === 'link') { span.className = 'click'; span.title = 'Tap to end'; span.onclick = () => S.send({ t: 'unlink' }); }
+      if (b.id === 'doll') { span.className = 'click'; span.title = 'แตะเพื่อยกเลิก'; span.onclick = () => S.send({ t: 'undoll' }); }
+      if (b.id === 'link') { span.className = 'click'; span.title = 'แตะเพื่อยกเลิก'; span.onclick = () => S.send({ t: 'unlink' }); }
       bf.append(span);
     }
   }
@@ -274,13 +274,13 @@ export function setMe(me) {
   const hunting = !!(me.auto && me.auto.startsWith('hunt:'));
   $('btnAuto').classList.toggle('on', !!me.auto && !hunting);
   $('btnHunt').classList.toggle('on', hunting);
-  if (me.link) setBanner(`💞 Soul Linked inside ${me.link}`, 'End link', () => S.send({ t: 'unlink' }));
+  if (me.link) setBanner(`💞 กำลังสิงร่าง ${me.link}`, 'ออกจากร่าง', () => S.send({ t: 'unlink' }));
   else if (S.bannerKind === 'link') setBanner(null);
   else if (me.auto && S.bannerKind !== 'place') {
     const q = S.quests.list.find((x) => x.id === me.auto);
     const hk = hunting && me.auto.slice(5), hm = hk && hk !== '*' && S.hooks.mob(hk);
     const goTo = me.auto.startsWith('go:') && me.auto.slice(3), gw = goTo && S.world && S.world.find((x) => x.id === goTo);
-    setBanner(hunting ? `🎯 ออโต้ล่า: ${hk === '*' ? 'ทุกตัวในแผนที่' : hm ? hm.name : hk}` : goTo ? `🗺️ กำลังเดินไป ${gw ? gw.name : goTo}` : me.auto === 'train' ? '🧭 Auto: ฝึกเลเวล' : `🧭 Auto: ${q ? q.name : 'quest'}`, 'Stop', () => S.send({ t: 'auto', q: null }), 'auto');
+    setBanner(hunting ? `🎯 ออโต้ล่า: ${hk === '*' ? 'ทุกตัวในแผนที่' : hm ? hm.name : hk}` : goTo ? `🗺️ กำลังเดินไป ${gw ? gw.name : goTo}` : me.auto === 'train' ? '🧭 ออโต้: ฝึกเลเวล' : `🧭 ออโต้: ${q ? q.name : 'เควส'}`, 'หยุด', () => S.send({ t: 'auto', q: null }), 'auto');
   } else if (!me.auto && S.bannerKind === 'auto') setBanner(null);
   if (S.win && S.win.kind === 'skills' && prev && (prev.spf !== me.spf || prev.lvl !== me.lvl)) renderWin();
   if (S.win && S.win.kind === 'char' && prev && (prev.lvl !== me.lvl || JSON.stringify(prev.life) !== JSON.stringify(me.life))) renderWin();
@@ -302,7 +302,7 @@ function renderParty(party) {
   const box = $('party');
   if (!party) { hide('party'); return; }
   box.innerHTML = '';
-  box.append(el('b', { textContent: '🤝 Party' }));
+  box.append(el('b', { textContent: '🤝 ปาร์ตี้' }));
   for (const m of party.members) {
     box.append(el('div', { class: 'pm' + (m.same ? '' : ' far') },
       el('b', { textContent: `${m.id === party.leader ? '👑' : ''}${m.n} Lv${m.l}${m.dead ? ' 💀' : ''}` }),
@@ -310,7 +310,7 @@ function renderParty(party) {
       el('div', { class: 'bar hp' }, el('i', { style: `width:${(100 * m.hp) / m.mh}%` })),
       el('div', { class: 'bar mp' }, el('i', { style: `width:${(100 * m.mp) / m.mm}%` }))));
   }
-  box.append(btn('Leave party', () => S.send({ t: 'pleave' })));
+  box.append(btn('ออกจากปาร์ตี้', () => S.send({ t: 'pleave' })));
   show('party');
 }
 export function setQuests(q) {
@@ -318,17 +318,17 @@ export function setQuests(q) {
   const tr = $('tracker');
   tr.innerHTML = '';
   for (const x of q.list.slice(0, 4)) {
-    tr.append(el('div', { class: x.ready ? 'ready' : '' }, el('b', { textContent: x.name }), el('br'), x.ready ? `✅ Return to ${x.to}` : objText(x)));
+    tr.append(el('div', { class: x.ready ? 'ready' : '' }, el('b', { textContent: x.name }), el('br'), x.ready ? `✅ กลับไปส่งที่ ${x.to}` : objText(x)));
   }
   tr.classList.toggle('hidden', !q.list.length);
   if (S.win && S.win.kind === 'quests') renderWin();
 }
 function objText(q) {
   const o = q.obj, it = (id) => (S.items[id] ? S.items[id].name : id);
-  if (o.kill) return `Defeat ${o.kill.replace(/_/g, ' ')} ${q.progress}`;
-  if (o.collect) return `Collect ${it(o.collect)} ${q.progress}`;
-  if (o.visit) return `Travel to ${o.visit === 'isle' ? 'your Sky Isle' : o.visit}`;
-  if (o.talk) return `Talk to ${q.to}`;
+  if (o.kill) return `ปราบ ${o.kill.replace(/_/g, ' ')} ${q.progress}`;
+  if (o.collect) return `เก็บ ${it(o.collect)} ${q.progress}`;
+  if (o.visit) return `เดินทางไป ${o.visit === 'isle' ? 'เกาะลอยฟ้าของคุณ' : o.visit}`;
+  if (o.talk) return `คุยกับ ${q.to}`;
   if (o.level) return `เก็บเลเวล · Reach ${q.progress}`;
   if (o.enhance) return '🔨 ตีบวกอุปกรณ์ที่ Smith Garo 1 ครั้ง';
   if (o.kin) return '🐾 มี Kin คู่หู 1 ตัว (ฟักไข่ 🥚 ในกระเป๋า)';
@@ -398,27 +398,27 @@ function renderItemInfo() {
     const it = S.items[S.eq[S.sel.slot]], pl = S.eqp[S.sel.slot] || 0;
     if (!it) return;
     box.append(el('b', { textContent: `${it.icon} ${plusName(it, pl)}` }), el('div', {}, describe(it, pl)),
-      el('div', { class: 'btns' }, btn('Unequip', () => { S.send({ t: 'unequip', slot: S.sel.slot }); S.sel = null; })));
+      el('div', { class: 'btns' }, btn('ถอด', () => { S.send({ t: 'unequip', slot: S.sel.slot }); S.sel = null; })));
     return;
   }
   const i = S.sel.i, s = S.inv[i], it = s && S.items[s.id];
   if (!it) return;
   const btns = el('div', { class: 'btns' });
   const onMyIsle = S.map && S.map.isle && S.map.owner === S.myName.toLowerCase();
-  if (it.type === 'equip') btns.append(btn('Equip', () => { S.send({ t: 'equip', i }); S.sel = null; }));
+  if (it.type === 'equip') btns.append(btn('สวมใส่', () => { S.send({ t: 'equip', i }); S.sel = null; }));
   if (it.type === 'rune') btns.append(btn('🔮 ใส่/หลอมรูน', () => openWin('runes')));
-  if (it.type === 'use') btns.append(btn(it.use.kin ? 'Hatch' : it.use.vendor ? 'Set up stall' : 'Use', () => S.send({ t: 'use', i })));
-  if ((it.type === 'furn' || it.type === 'seed') && onMyIsle) btns.append(btn(it.type === 'seed' ? 'Plant' : 'Place', () => { hide('bag'); S.hooks.startPlace(i, it); }));
-  if ((S.shop || (S.map && S.map.safe)) && it.sell) btns.append(btn(`Sell (${it.sell * s.n}g)`, () => S.send({ t: 'sell', i, n: s.n })));
+  if (it.type === 'use') btns.append(btn(it.use.kin ? 'ฟักไข่' : it.use.vendor ? 'ตั้งร้าน' : 'ใช้', () => S.send({ t: 'use', i })));
+  if ((it.type === 'furn' || it.type === 'seed') && onMyIsle) btns.append(btn(it.type === 'seed' ? 'ปลูก' : 'วาง', () => { hide('bag'); S.hooks.startPlace(i, it); }));
+  if ((S.shop || (S.map && S.map.safe)) && it.sell) btns.append(btn(`ขาย (${it.sell * s.n}g)`, () => S.send({ t: 'sell', i, n: s.n })));
   btns.append(el('button', {
-    class: 'danger', textContent: S.confirmDiscard ? 'Really discard?' : 'Discard',
+    class: 'danger', textContent: S.confirmDiscard ? 'ทิ้งจริงไหม?' : 'ทิ้ง',
     onclick: () => {
       if (!S.confirmDiscard) { S.confirmDiscard = true; renderItemInfo(); return; }
       S.send({ t: 'discard', i }); S.sel = null; S.confirmDiscard = false;
     },
   }));
   box.append(el('b', { textContent: `${it.icon} ${plusName(it, s.p)}${s.n > 1 ? ' ×' + s.n : ''}` }), el('div', {}, describe(it, s.p)),
-    el('div', { textContent: it.sell ? `Sells for ${it.sell} gold` : 'Cannot be sold to shops', style: 'opacity:.6;font-size:11px' }), btns);
+    el('div', { textContent: it.sell ? `ขายได้ ${it.sell} ทอง` : 'ขายให้ร้านค้าไม่ได้', style: 'opacity:.6;font-size:11px' }), btns);
 }
 
 // ------------------------------------------------------------------ shop
@@ -448,12 +448,12 @@ function renderShop() {
         el('span', { class: 'nm' }, it.name, el('small', {}, describe(it))), ...btns));
     }
   } else {
-    if (!S.inv.length) list.append(el('p', { textContent: 'Your bag is empty.' }));
+    if (!S.inv.length) list.append(el('p', { textContent: 'กระเป๋าว่างเปล่า' }));
     S.inv.forEach((s, i) => {
       const it = S.items[s.id];
       if (!it.sell) return;
-      const btns = [btn(`Sell ${it.sell}g`, () => S.send({ t: 'sell', i, n: 1 }))];
-      if (s.n > 1) btns.push(btn(`All ${it.sell * s.n}g`, () => S.send({ t: 'sell', i, n: s.n })));
+      const btns = [btn(`ขาย ${it.sell}g`, () => S.send({ t: 'sell', i, n: 1 }))];
+      if (s.n > 1) btns.push(btn(`ขายหมด ${it.sell * s.n}g`, () => S.send({ t: 'sell', i, n: s.n })));
       list.append(el('div', { class: 'item' }, el('span', { class: 'ic', textContent: it.icon }),
         el('span', { class: 'nm' }, `${plusName(it, s.p)}${s.n > 1 ? ' ×' + s.n : ''}`, el('small', {}, it.type === 'equip' ? statText(it, s.p) || it.desc || '' : it.desc || '')), ...btns));
     });
@@ -497,7 +497,7 @@ function renderKin(force) {
   if (force) lastKinKey = JSON.stringify([k, S.me && S.me.sart, S.me && S.me.rb]);
   body.innerHTML = '';
   const sealBtn = () => { const n = count('seal_crystal'); return n ? btn(`🔷 โยนผลึกใส่ตัวใกล้สุด (${n})`, () => { S.send({ t: 'use', id: 'seal_crystal' }); hide('kinPanel'); }) : ''; };
-  const dexBtn = () => btn(`📘 Kin Dex (${Object.values(S.dex || {}).filter((v) => v === 2).length}/${Object.values(S.kins).filter((x) => !x.rare).length})`, () => openWin('dex'));
+  const dexBtn = () => btn(`📘 สมุดคิน (${Object.values(S.dex || {}).filter((v) => v === 2).length}/${Object.values(S.kins).filter((x) => !x.rare).length})`, () => openWin('dex'));
   if (!k) {
     body.append(el('p', { textContent: 'คุณยังไม่มี Kin · You do not have a Kin yet.' }),
       el('p', { textContent: 'ซื้อ 🥚 ไข่ Kin จาก Elder Tomo แล้วฟักจากกระเป๋า หรือซื้อ 🔷 ผลึกผนึก (Seal Crystal) แล้วจับมอนสเตอร์ในทุ่ง: ตีให้ HP ต่ำ เลือกเป็นเป้าหมาย แล้วกดปุ่ม 🔷 จับ (ถ้าเลเวลสูงกว่ามันมาก ไม่ต้องตีก่อน กดปุ่ม 🔷 ด้านล่างได้เลย)' }),
@@ -516,22 +516,22 @@ function renderKin(force) {
   };
   body.append(
     el('div', { class: 'kinhead' }, cv, el('div', {},
-      el('b', { textContent: `${k.sh ? '🌟 ' : ''}${k.evo ? 'Grand ' : ''}${def.rare ? `${def.th} (${def.name})` : def.name}  Lv ${k.lvl}` }),
+      el('b', { textContent: `${k.sh ? '🌟 ' : ''}${k.evo ? 'ร่างโต ' : ''}${def.rare ? `${def.th} (${def.name})` : def.name}  Lv ${k.lvl}` }),
       def.rare ? el('div', { style: 'color:#ffd66e;font-size:12px', textContent: `${def.rare} ${stars(k.st)}` }) : '',
       def.rare ? el('div', { style: 'font-size:12px;color:#bfe8ff', textContent: `ออร่า: ${auraText(def, k.st)}` }) : '',
       def.rare ? el('div', { style: 'font-size:12px;color:#e6d0ff', textContent: `เวท: ${spellText(def, k.st)}` }) : '',
       el('div', { textContent: def.desc, style: 'font-size:12px;opacity:.85;margin-top:3px' }),
       el('div', { class: 'kinel', textContent: `ธาตุ ${elOf(k.type)} — ขณะ Kin อยู่ข้างตัว การโจมตีของคุณเป็นธาตุนี้ (ชนะทาง ×1.5 · แพ้ทาง ×0.75)` }),
       el('div', { class: 'bar xp', style: 'margin-top:6px' }, el('i', { style: `width:${pct}%` })),
-      el('div', { textContent: `Growth ${pct}% · Skill: ${def.skill.name} · ${k.out ? 'Summoned' : 'Resting'}${k.evo ? ' · 🌟 Evolved' : ` · evolves at Lv ${S.kinEvolve}`}`, style: 'font-size:11px;margin-top:3px;opacity:.8' }))),
-    el('h4', { textContent: '🧠 Kin AI', style: 'margin:10px 0 4px;color:#ffe48a' }),
+      el('div', { textContent: `การเติบโต ${pct}% · สกิล: ${def.skill.name} · ${k.out ? 'ออกมาแล้ว' : 'พักอยู่'}${k.evo ? ' · 🌟 วิวัฒนาการแล้ว' : ` · วิวัฒนาการที่ Lv ${S.kinEvolve}`}`, style: 'font-size:11px;margin-top:3px;opacity:.8' }))),
+    el('h4', { textContent: '🧠 ตั้งค่าคิน (AI)', style: 'margin:10px 0 4px;color:#ffe48a' }),
     el('div', { class: 'row2', style: 'display:flex;gap:6px;flex-wrap:wrap;align-items:center;font-size:12px' },
-      'Behaviour', sel('mode', ai.mode, [['attack', '⚔️ Attack anything near'], ['assist', '🤝 Assist me only'], ['follow', '🕊️ Follow only']]),
-      'Skill', sel('skill', ai.skill, [['always', 'Always'], ['boss', 'Bosses only'], ['never', 'Never']]),
-      'Heal me below', sel('healAt', ai.healAt, [[30, '30% HP'], [50, '50% HP'], [70, '70% HP'], [90, '90% HP']])),
+      'พฤติกรรม', sel('mode', ai.mode, [['attack', '⚔️ โจมตีทุกตัวใกล้ๆ'], ['assist', '🤝 ช่วยเราตีเท่านั้น'], ['follow', '🕊️ เดินตามอย่างเดียว']]),
+      'สกิล', sel('skill', ai.skill, [['always', 'ใช้ตลอด'], ['boss', 'เฉพาะบอส'], ['never', 'ไม่ใช้']]),
+      'ฮีลเราเมื่อ HP ต่ำกว่า', sel('healAt', ai.healAt, [[30, '30% HP'], [50, '50% HP'], [70, '70% HP'], [90, '90% HP']])),
     el('div', { class: 'btns' },
-      btn(k.out ? 'Dismiss' : 'Summon', () => S.send({ t: 'kin', a: 'out' })),
-      count('kin_treat') ? btn(`🍪 Give treat (${count('kin_treat')})`, () => S.send({ t: 'use', id: 'kin_treat' })) : '',
+      btn(k.out ? 'เก็บคิน' : 'เรียกคิน', () => S.send({ t: 'kin', a: 'out' })),
+      count('kin_treat') ? btn(`🍪 ให้ขนม (${count('kin_treat')})`, () => S.send({ t: 'use', id: 'kin_treat' })) : '',
       dexBtn(), sealBtn(), gachaBtn()));
   // Super Kin: unlocked by 10 rebirths
   const SK = S.superKin;
@@ -560,7 +560,7 @@ function renderKin(force) {
   box.forEach((b, i) => {
     const d2 = S.kins[b.type] || { name: b.type };
     list.append(el('div', { class: 'kb' },
-      el('span', { textContent: `${b.sh ? '🌟 ' : ''}${b.evo ? 'Grand ' : ''}${d2.rare ? `[${d2.rare}${'★'.repeat(b.st || 1)}] ${d2.th}` : d2.name} Lv ${b.lvl} · ${elOf(b.type)}` }),
+      el('span', { textContent: `${b.sh ? '🌟 ' : ''}${b.evo ? 'ร่างโต ' : ''}${d2.rare ? `[${d2.rare}${'★'.repeat(b.st || 1)}] ${d2.th}` : d2.name} Lv ${b.lvl} · ${elOf(b.type)}` }),
       btn('สลับ', () => S.send({ t: 'kin', a: 'swap', i })),
       d2.rare ? '' : el('button', { class: 'danger', textContent: S.relAsk === i ? 'ปล่อยจริง?' : 'ปล่อย', onclick: () => { if (S.relAsk !== i) { S.relAsk = i; renderKin(true); return; } S.relAsk = null; S.send({ t: 'kin', a: 'release', i }); } })));
   });
@@ -811,10 +811,10 @@ const RENDER = {
     body.append(el('div', { class: 'btns' }, btn('🌀 ตีทุกตัวในแผนที่ (ยกเว้นบอส)', () => { S.send({ t: 'auto', hunt: '*' }); closeWin(); })));
   },
   menu(body, d, title) {
-    title('☰ Menu');
+    title('☰ เมนู');
     const go = (k) => () => openWin(k);
     body.append(el('div', { class: 'menu' },
-      btn('📜 Quests', go('quests')), btn('🧝 Character', go('char')), btn('👗 แต่งตัว', go('look')), btn('🎯 ออโต้ล่ามอน', go('hunt')), btn('🔮 รูน', go('runes')),
+      btn('📜 เควส', go('quests')), btn('🧝 ตัวละคร', go('char')), btn('👗 แต่งตัว', go('look')), btn('🎯 ออโต้ล่ามอน', go('hunt')), btn('🔮 รูน', go('runes')),
       btn('📘 ตารางสกิล', go('skills')),
       btn('👑 บอส & ดรอป', () => { S.send({ t: 'bossInfo' }); openWin('bosses', { pending: true }); }),
       btn('🗺️ แผนที่โลก', () => { S.send({ t: 'world' }); openWin('world', { pending: true }); }),
@@ -822,27 +822,27 @@ const RENDER = {
       window.__guest?.() ? btn('🔑 บัญชี Guest ของฉัน', go('guest')) : '',
       btn('🤝 ชวนเพื่อน รับเพชร', () => { S.send({ t: 'ref' }); openWin('ref', { pending: true }); }, 'primary'),
       btn('💎 กาชา Astral Kin', go('gacha')),
-      btn('🎒 Bag', () => { closeWin(); toggleBag(); }), btn('🐾 Kin', () => { closeWin(); toggleKin(); }),
-      btn('🏰 Guild', () => { S.send({ t: 'guild', a: 'info' }); openWin('guild', { pending: true }); }),
-      btn('🏆 Ranking', () => { S.send({ t: 'rank' }); openWin('rank', { pending: true }); }),
-      btn('🏝️ My Sky Isle', () => { S.send({ t: 'chat', text: '/isle' }); closeWin(); }),
+      btn('🎒 กระเป๋า', () => { closeWin(); toggleBag(); }), btn('🐾 คิน', () => { closeWin(); toggleKin(); }),
+      btn('🏰 กิลด์', () => { S.send({ t: 'guild', a: 'info' }); openWin('guild', { pending: true }); }),
+      btn('🏆 อันดับ', () => { S.send({ t: 'rank' }); openWin('rank', { pending: true }); }),
+      btn('🏝️ เกาะลอยฟ้าของฉัน', () => { S.send({ t: 'chat', text: '/isle' }); closeWin(); }),
       btn('📖 คู่มือเกม', go('guide')), btn('⌨️ ตั้งค่าปุ่ม', go('keys')), btn('🔊 เสียง', go('sound')), btn('💡 เริ่มคำแนะนำใหม่', () => { closeWin(); S.hooks.restartTips?.(); }),
-      btn('❓ Help', go('help')),
+      btn('❓ วิธีเล่น', go('help')),
       btn('🚪 ออกจากระบบ · Log out', () => { if (confirm('ออกจากระบบ? · Log out?')) { try { window.google?.accounts?.id?.disableAutoSelect(); } catch {} location.replace('/play?nointro'); } })));
   },
   help(body, d, title) {
-    title('❓ How to play');
+    title('❓ วิธีเล่น');
     const lines = [
-      '👆 Tap the ground to walk, monsters to attack, NPCs to talk.',
-      '👥 Tap another player for party, trade, guild, Soul Link and more.',
-      '⛏️ Tap ore veins, herb bushes or water to gather. Craft with Smith Garo.',
-      '📜 Yellow ❗ marks NPCs with quests, ❓ marks quests ready to hand in.',
-      '🏝️ Elder Tomo flies you to your own Sky Isle. Place furniture and plant seeds there.',
-      '🎎 Use a Shop Puppet in the village to open a stall that sells while you are offline.',
-      '🎖️ At Lv 20 and Lv 40, Master Kael opens your next job path with new skills.',
-      '⌨️ WASD / arrows walk · Num 0 or Space attack · Num 1-6 or 1-6 skills · Num 7/8 or H/J potions · F auto quest · I bag · K Kin · Q quests · M menu · Enter chat — change them in ☰ → ⌨️',
-      '💬 Chat tabs: All · Party · Guild · Whisper · /p party · /g guild · /w name text · /r reply · /guild create Name · /isle name · /leave',
-      '🔨 Smith Garo enhances gear with 💠 Upgrade Stones · 👗 ☰ → dress-up · 🎯 G auto-hunt one monster · ⚔️ tap a player to duel',
+      '👆 แตะพื้นเพื่อเดิน แตะมอนสเตอร์เพื่อโจมตี แตะ NPC เพื่อคุย',
+      '👥 แตะผู้เล่นคนอื่นเพื่อชวนปาร์ตี้ แลกของ ชวนเข้ากิลด์ สิงร่าง และอื่นๆ',
+      '⛏️ แตะสายแร่ พุ่มสมุนไพร หรือแหล่งน้ำเพื่อเก็บของ แล้วไปคราฟต์กับ Smith Garo',
+      '📜 ❗ สีเหลือง = NPC มีเควสให้รับ · ❓ = เควสพร้อมส่ง',
+      '🏝️ Elder Tomo พาบินไปเกาะลอยฟ้าของคุณ วางเฟอร์นิเจอร์และปลูกต้นไม้ได้',
+      '🎎 ใช้ตุ๊กตาร้านค้าในหมู่บ้านเพื่อเปิดแผงขายของ ขายได้แม้ออฟไลน์',
+      '🎖️ ที่ Lv 20 และ Lv 40 คุยกับ Master Kael เพื่อเปลี่ยนอาชีพขั้นต่อไปและรับสกิลใหม่',
+      '⌨️ WASD / ลูกศร เดิน · Num 0 หรือ Space โจมตี · Num 1-6 หรือ 1-6 สกิล · Num 7/8 หรือ H/J ยา · F เควสอัตโนมัติ · I กระเป๋า · K คิน · Q เควส · M เมนู · Enter แชท — เปลี่ยนปุ่มได้ที่ ☰ → ⌨️',
+      '💬 แท็บแชท: ทั้งหมด · ปาร์ตี้ · กิลด์ · กระซิบ · /p ปาร์ตี้ · /g กิลด์ · /w ชื่อ ข้อความ = กระซิบ · /r ตอบกลับ · /guild create ชื่อ = ตั้งกิลด์ · /isle ชื่อ = ไปเกาะเพื่อน · /leave ออกปาร์ตี้',
+      '🔨 Smith Garo ตีบวกอุปกรณ์ด้วย 💠 หินตีบวก · 👗 ☰ → แต่งตัว · 🎯 G ออโต้ล่ามอนที่เลือก · ⚔️ แตะผู้เล่นเพื่อท้าดวล',
     ];
     for (const l of lines) body.append(el('p', { textContent: l }));
   },
@@ -889,19 +889,19 @@ const RENDER = {
     body.append(box);
   },
   quests(body, d, title) {
-    title('📜 Quests');
+    title('📜 เควส');
     const q = S.quests;
-    if (!q.list.length) body.append(el('p', { textContent: 'No active quests. Look for NPCs with a yellow ❗ above their head — or tap 🧭 to let your character find one.' }),
-      btn('🧭 Find a quest for me', () => { S.send({ t: 'auto' }); closeWin(); }));
+    if (!q.list.length) body.append(el('p', { textContent: 'ยังไม่มีเควส มองหา NPC ที่มี ❗ สีเหลืองบนหัว หรือกด 🧭 ให้ตัวละครเดินไปหาเอง' }),
+      btn('🧭 หาเควสให้หน่อย', () => { S.send({ t: 'auto' }); closeWin(); }));
     for (const x of q.list) {
       body.append(el('div', { class: 'q' },
         el('b', { textContent: `${x.ch ? `Ch.${x.ch} · ` : x.job ? '🎖️ ' : '⭐ '}${x.name}` }),
-        el('div', { class: x.ready ? 'ok' : '', textContent: x.ready ? `✅ Ready! Return to ${x.to}` : objText(x) }),
+        el('div', { class: x.ready ? 'ok' : '', textContent: x.ready ? `✅ เสร็จแล้ว! กลับไปส่งที่ ${x.to}` : objText(x) }),
         el('small', { textContent: x.text }),
-        el('div', {}, el('button', { class: 'auto', textContent: S.me && S.me.auto === x.id ? '⏹ Stop auto' : '🧭 Auto quest',
+        el('div', {}, el('button', { class: 'auto', textContent: S.me && S.me.auto === x.id ? '⏹ หยุดออโต้' : '🧭 ทำเควสอัตโนมัติ',
           onclick: () => { S.send(S.me && S.me.auto === x.id ? { t: 'auto', q: null } : { t: 'auto', q: x.id }); closeWin(); } }))));
     }
-    body.append(el('p', { textContent: `Completed quests: ${q.done}`, style: 'opacity:.7;font-size:12px' }));
+    body.append(el('p', { textContent: `เควสที่ทำสำเร็จ: ${q.done}`, style: 'opacity:.7;font-size:12px' }));
     const dl = q.daily;
     if (dl && dl.list) {
       const rw = (r) => `+${r.gold}g${r.dia ? ` 💎${r.dia}` : ''} ${r.items.map(([id, n]) => `${S.items[id]?.icon || ''}×${n}`).join(' ')}`;
@@ -924,7 +924,7 @@ const RENDER = {
     }
   },
   dex(body, d, title) {
-    title('📘 Kin Dex');
+    title('📘 สมุดคิน · Kin Dex');
     const dex = S.dex || {};
     body.append(el('p', { class: 'muted', textContent: 'มอนสเตอร์ที่เคยปราบจะถูกบันทึกว่า "เคยเจอ" · จับด้วย 🔷 ผลึกผนึกเพื่อบันทึกว่า "จับแล้ว" · จับครบทั้งแผนที่รับรางวัล' }),
       el('p', { class: 'muted', textContent: 'ธาตุ: 💧น้ำ ชนะ 🔥ไฟ · 🔥ไฟ ชนะ 🌿พืช · 🌿พืช ชนะ 💧น้ำ · ✨แสง กับ 🌙มืด ชนะทางกันและกัน (ชนะ ×1.5 แพ้ ×0.75)' }));
@@ -945,13 +945,13 @@ const RENDER = {
   },
   char(body, d, title) {
     const me = S.me;
-    title('🧝 Character');
+    title('🧝 ตัวละคร');
     const cv = el('canvas', { width: 90, height: 100 });
     body.append(el('div', { class: 'kinhead', style: 'display:flex;gap:10px;align-items:center' }, cv,
       el('div', {}, el('b', { textContent: `${S.myName} · ${jobTitle()}` }), el('br'),
-        `Level ${me.lvl}${me.rb ? ` · 🌟 จุติ ${me.rb} ครั้ง (พลังทุกอย่าง +${me.rb * 10}%)` : ''} · EXP ${me.exp}/${me.need}`, el('br'), `⚡ Combat Power ${(me.cp || 0).toLocaleString()}`, el('br'), `ATK ${me.atk} · DEF ${me.def} · HP ${me.mh} · MP ${me.mm}`, el('br'),
+        `เลเวล ${me.lvl}${me.rb ? ` · 🌟 จุติ ${me.rb} ครั้ง (พลังทุกอย่าง +${me.rb * 10}%)` : ''} · EXP ${me.exp}/${me.need}`, el('br'), `⚡ พลังรบ ${(me.cp || 0).toLocaleString()}`, el('br'), `ATK ${me.atk} · DEF ${me.def} · HP ${me.mh} · MP ${me.mm}`, el('br'),
         `💰 ${me.gold}${me.guild ? ` · 🏰 ${me.guild}` : ''}`, el('br'),
-        el('small', { textContent: `Job path: ${S.jobNames.join(' → ')}`, style: 'opacity:.7' }), el('br'),
+        el('small', { textContent: `เส้นทางอาชีพ: ${S.jobNames.join(' → ')}`, style: 'opacity:.7' }), el('br'),
         el('small', { textContent: me.el && S.elements[me.el] ? `ธาตุโจมตี: ${S.elements[me.el].icon} ${EL_TH[me.el]} (จาก Kin)` : 'ธาตุโจมตี: ไม่มี (เรียก Kin ออกมาเพื่อรับธาตุ)', style: 'opacity:.7' }),
         S.set && S.set.n >= 2 ? el('div', { class: 'setline on', textContent: `🧩 ${S.set.name} ${S.set.n}/3 — HP/DEF +8%${S.set.n >= 3 ? ' · ATK +10%' : ''}` }) : '')));
     const g = cv.getContext('2d');
@@ -999,7 +999,7 @@ const RENDER = {
       }
       body.append(sbox, btn(`↺ คืนแต้มวิญญาณ (${S.soulReset} ทอง)`, () => { S.send({ t: 'soulReset' }); setTimeout(() => openWin('char'), 250); }));
     }
-    body.append(el('h4', { textContent: '🌿 Life skills' }));
+    body.append(el('h4', { textContent: '🌿 สกิลอาชีพเสริม' }));
     const life = el('div', { class: 'life' });
     const icons = { mining: '⛏️', herb: '🌿', fishing: '🎣', craft: '🔨' };
     for (const [k, name] of Object.entries(S.life)) {
@@ -1007,7 +1007,7 @@ const RENDER = {
       life.append(el('div', {}, `${icons[k]} ${name} Lv ${l.l}`, el('div', { class: 'bar xp' }, el('i', { style: `width:${(100 * l.e) / need}%` }))));
     }
     body.append(life);
-    body.append(el('h4', { textContent: '✨ Skills' }));
+    body.append(el('h4', { textContent: '✨ สกิล' }));
     for (const sk of S.skills) {
       const locked = myLvl() < sk.lvl || (me.tier || 1) < (sk.tier || 1);
       body.append(el('p', { class: locked ? 'bad' : '', textContent: `${SKILL_ICON[sk.id] || '⭐'} ${sk.name} — ${sk.mp} MP, ${sk.cd}s${locked ? ` (Lv ${sk.lvl}${sk.tier ? ', ' + S.jobNames[sk.tier - 1] : ''})` : ''}` }));
@@ -1167,47 +1167,47 @@ const RENDER = {
       if (b.relic && S.items[b.relic.id]) { const it = S.items[b.relic.id]; box.append(el('div', { class: 'droprow relic' }, el('span', { textContent: `${it.icon} ${it.name}` }), el('b', { textContent: pct(b.relic.c) }), el('small', { textContent: it.desc })));
       }
       for (const dr of [...b.drops].sort((x, y) => x.c - y.c)) { const it = S.items[dr.id]; if (it) box.append(el('div', { class: 'droprow' }, el('span', { textContent: `${it.icon} ${it.name}` }), el('b', { textContent: pct(dr.c) }))); }
-      box.append(el('div', { class: 'droprow' }, el('span', { textContent: '💠 Upgrade Stone ×' + b.stones }), el('b', { textContent: '100%' })),
+      box.append(el('div', { class: 'droprow' }, el('span', { textContent: '💠 หินตีบวก ×' + b.stones }), el('b', { textContent: '100%' })),
         el('div', { class: 'droprow' }, el('span', { textContent: `🔮 รูนสุ่มชนิด ระดับ ${b.rune === 2 ? 'II' : 'I'}` }), el('b', { textContent: '100%' })));
       body.append(box);
     }
   },
   craft(body, d, title) {
-    title('⚒️ Crafting with Smith Garo');
+    title('⚒️ คราฟต์กับ Smith Garo');
     const lvl = S.me.life.craft.l;
-    body.append(el('p', { textContent: `Crafting Lv ${lvl}. Materials come from monsters, ore veins, herb bushes and fishing.`, style: 'opacity:.8' }));
+    body.append(el('p', { textContent: `เลเวลคราฟต์ ${lvl} · วัตถุดิบได้จากมอนสเตอร์ สายแร่ พุ่มสมุนไพร และการตกปลา`, style: 'opacity:.8' }));
     S.recipes.forEach((r, i) => {
       const out = S.items[r.out];
       const can = lvl >= r.lvl && Object.entries(r.ing).every(([id, n]) => count(id) >= n);
       const ing = Object.entries(r.ing).map(([id, n]) => el('span', { class: count(id) >= n ? 'ok' : 'bad', textContent: `${S.items[id].icon}${S.items[id].name} ${count(id)}/${n}  ` }));
       body.append(el('div', { class: 'item', style: 'display:flex;gap:8px;align-items:center;padding:6px;border-radius:9px;background:rgba(255,255,255,.06);margin-bottom:5px' },
         el('span', { textContent: out.icon, style: 'font-size:24px' }),
-        el('span', { style: 'flex:1;font-size:12px' }, el('b', { textContent: `${out.name} ×${r.n}` }), lvl < r.lvl ? el('span', { class: 'bad', textContent: ` (Craft Lv ${r.lvl})` }) : '', el('br'), ...ing),
-        el('button', { textContent: 'Craft', disabled: !can, onclick: () => S.send({ t: 'craft', r: i, n: 1 }) }),
+        el('span', { style: 'flex:1;font-size:12px' }, el('b', { textContent: `${out.name} ×${r.n}` }), lvl < r.lvl ? el('span', { class: 'bad', textContent: ` (ต้องการคราฟต์ Lv ${r.lvl})` }) : '', el('br'), ...ing),
+        el('button', { textContent: 'คราฟต์', disabled: !can, onclick: () => S.send({ t: 'craft', r: i, n: 1 }) }),
         el('button', { textContent: '×5', disabled: !can, class: 'ghost', onclick: () => S.send({ t: 'craft', r: i, n: 5 }) })));
     });
   },
   guild(body, d, title) {
-    title('🏰 Guild');
-    if (d.pending) { body.append(el('p', { textContent: 'Loading…' })); return; }
+    title('🏰 กิลด์');
+    if (d.pending) { body.append(el('p', { textContent: 'กำลังโหลด…' })); return; }
     if (!d.name) {
-      const inp = el('input', { placeholder: 'Guild name', maxLength: 16 });
-      body.append(el('p', { textContent: 'You are not in a guild. Found one for 500 gold, or ask a guild member to invite you (tap them).' }),
-        el('div', { class: 'row2' }, inp, btn('Found guild', () => { S.send({ t: 'chat', text: '/guild create ' + inp.value }); setTimeout(() => S.send({ t: 'guild', a: 'info' }), 600); })));
+      const inp = el('input', { placeholder: 'ชื่อกิลด์', maxLength: 16 });
+      body.append(el('p', { textContent: 'คุณยังไม่มีกิลด์ ตั้งกิลด์ใหม่ได้ด้วย 500 ทอง หรือให้สมาชิกกิลด์ชวนคุณ (แตะที่ตัวเขา)' }),
+        el('div', { class: 'row2' }, inp, btn('ตั้งกิลด์', () => { S.send({ t: 'chat', text: '/guild create ' + inp.value }); setTimeout(() => S.send({ t: 'guild', a: 'info' }), 600); })));
       return;
     }
-    body.append(el('p', {}, el('b', { textContent: `«${d.name}»` }), ` · Leader: ${d.leader}`));
-    const tb = el('table', {}, el('tr', {}, el('th', { textContent: 'Member' }), el('th', { textContent: 'Lv' }), el('th', { textContent: 'Job' }), el('th', { textContent: '' })));
+    body.append(el('p', {}, el('b', { textContent: `«${d.name}»` }), ` · หัวหน้า: ${d.leader}`));
+    const tb = el('table', {}, el('tr', {}, el('th', { textContent: 'สมาชิก' }), el('th', { textContent: 'Lv' }), el('th', { textContent: 'อาชีพ' }), el('th', { textContent: '' })));
     for (const m of d.members) tb.append(el('tr', {}, el('td', { textContent: m.name }), el('td', { textContent: m.lvl }), el('td', { textContent: JOB_LOOK[m.job]?.label || m.job }), el('td', { textContent: m.online ? '🟢' : '⚪' })));
-    body.append(tb, el('p', { textContent: 'Guild chat: start a message with /g', style: 'opacity:.7;font-size:12px' }),
-      btn('Leave guild', () => { S.send({ t: 'chat', text: '/guild leave' }); closeWin(); }, 'danger'));
+    body.append(tb, el('p', { textContent: 'แชทกิลด์: พิมพ์ /g นำหน้าข้อความ', style: 'opacity:.7;font-size:12px' }),
+      btn('ออกจากกิลด์', () => { S.send({ t: 'chat', text: '/guild leave' }); closeWin(); }, 'danger'));
   },
   rank(body, d, title) {
-    title('🏆 Ranking');
-    if (d.pending) { body.append(el('p', { textContent: 'Loading…' })); return; }
+    title('🏆 อันดับ');
+    if (d.pending) { body.append(el('p', { textContent: 'กำลังโหลด…' })); return; }
     const byCp = S.rankTab === 'cp' && d.cp;
-    body.append(el('div', { class: 'tabs' }, btn('เลเวล · Level', () => { S.rankTab = 'lvl'; renderWin(); }, byCp ? '' : 'on'), btn('⚡ Combat Power', () => { S.rankTab = 'cp'; renderWin(); }, byCp ? 'on' : '')));
-    const tb = el('table', {}, el('tr', {}, el('th', { textContent: '#' }), el('th', { textContent: 'Name' }), el('th', { textContent: byCp ? '⚡ CP' : 'Lv' }), el('th', { textContent: 'Job' })));
+    body.append(el('div', { class: 'tabs' }, btn('เลเวล · Level', () => { S.rankTab = 'lvl'; renderWin(); }, byCp ? '' : 'on'), btn('⚡ พลังรบ', () => { S.rankTab = 'cp'; renderWin(); }, byCp ? 'on' : '')));
+    const tb = el('table', {}, el('tr', {}, el('th', { textContent: '#' }), el('th', { textContent: 'ชื่อ' }), el('th', { textContent: byCp ? '⚡ พลังรบ' : 'Lv' }), el('th', { textContent: 'อาชีพ' })));
     (byCp ? d.cp : d.list).forEach((r, i) => tb.append(el('tr', {}, el('td', { textContent: ['🥇', '🥈', '🥉'][i] || i + 1 }), el('td', { textContent: r.name }), el('td', { textContent: byCp ? (r.cp || 0).toLocaleString() : r.lvl }), el('td', { textContent: `${JOB_LOOK[r.job]?.icon || ''} ${JOB_LOOK[r.job]?.label || r.job}${r.tier > 1 ? ` (T${r.tier})` : ''}${byCp ? ` Lv ${r.lvl}` : ''}` }))));
     body.append(tb);
   },
@@ -1255,31 +1255,31 @@ const RENDER = {
   },
   inspect(body, d, title) {
     title(`👤 ${d.n}`);
-    body.append(el('p', { textContent: `Lv ${d.l} ${d.jobName || JOB_LOOK[d.job]?.label || ''}${d.guild ? ` · 🏰 ${d.guild}` : ''}` }), el('p', { style: 'color:#ffe48a', textContent: `⚡ Combat Power ${(d.cp || 0).toLocaleString()}` }));
+    body.append(el('p', { textContent: `Lv ${d.l} ${d.jobName || JOB_LOOK[d.job]?.label || ''}${d.guild ? ` · 🏰 ${d.guild}` : ''}` }), el('p', { style: 'color:#ffe48a', textContent: `⚡ พลังรบ ${(d.cp || 0).toLocaleString()}` }));
     for (const [slot, id] of Object.entries(d.eq)) if (id && S.items[id]) body.append(el('p', { textContent: `${SLOT_NAME[slot]}: ${S.items[id].icon} ${plusName(S.items[id], d.eqp?.[slot])}` }));
   },
   daily(body, d, title) {
-    title('🎁 Daily login reward');
-    body.append(el('p', { textContent: `Day ${d.day} in a row! You received:` }),
-      el('p', { style: 'font-size:16px' }, `💰 ${d.gold} gold`, ...d.items.map(([id, n]) => ` · ${S.items[id].icon} ${S.items[id].name} ×${n}`)));
+    title('🎁 รางวัลล็อกอินรายวัน');
+    body.append(el('p', { textContent: `ล็อกอินติดต่อกันวันที่ ${d.day}! คุณได้รับ:` }),
+      el('p', { style: 'font-size:16px' }, `💰 ${d.gold} ทอง`, ...d.items.map(([id, n]) => ` · ${S.items[id].icon} ${S.items[id].name} ×${n}`)));
     const row = el('div', { style: 'display:grid;grid-template-columns:repeat(7,1fr);gap:4px;margin-top:8px' });
     d.week.forEach((r, i) => row.append(el('div', {
       style: `text-align:center;padding:6px 2px;border-radius:8px;font-size:11px;background:${(d.day - 1) % 7 === i ? 'rgba(255,211,107,.35)' : 'rgba(255,255,255,.07)'}`,
     }, `Day ${i + 1}`, el('br'), S.items[r.items[0][0]].icon, el('br'), `${r.gold}g`)));
-    body.append(row, el('p', { textContent: 'Log in every day to keep your streak!', style: 'opacity:.7;font-size:12px' }), btn('Thanks!', closeWin));
+    body.append(row, el('p', { textContent: 'ล็อกอินทุกวันเพื่อรักษาสถิติต่อเนื่อง!', style: 'opacity:.7;font-size:12px' }), btn('ขอบคุณ!', closeWin));
   },
   trade(body, d, title) {
-    title(`🤝 Trade with ${d.with}`);
+    title(`🤝 แลกของกับ ${d.with}`);
     if (!d.picks) d.picks = [];
     const offerList = (o) => el('div', {}, ...(o.items.length ? o.items.map((e) => el('div', { textContent: `${S.items[e.id].icon} ${plusName(S.items[e.id], e.p)} ×${e.n}` })) : [el('div', { textContent: '—', style: 'opacity:.5' })]),
-      el('div', { textContent: `💰 ${o.gold}` }), el('div', { class: o.ok ? 'ok' : '', textContent: o.ok ? '✅ Confirmed' : '…' }));
+      el('div', { textContent: `💰 ${o.gold}` }), el('div', { class: o.ok ? 'ok' : '', textContent: o.ok ? '✅ ยืนยันแล้ว' : '…' }));
     body.append(el('div', { class: 'cols' },
-      el('div', {}, el('b', { textContent: 'You give' }), offerList(d.mine)),
-      el('div', {}, el('b', { textContent: `${d.with} gives` }), offerList(d.theirs))));
+      el('div', {}, el('b', { textContent: 'เราให้' }), offerList(d.mine)),
+      el('div', {}, el('b', { textContent: `${d.with} ให้` }), offerList(d.theirs))));
     const sendOffer = () => S.send({ t: 'toffer', gold: Number(gold.value) || 0, items: d.picks.map((p) => ({ i: slotOfKind(p.key), n: p.n })) });
     const gold = el('input', { type: 'number', min: 0, value: d.mine.gold, style: 'width:110px' });
     gold.onchange = sendOffer;
-    body.append(el('h4', { textContent: 'Tap items in your bag to offer them' }));
+    body.append(el('h4', { textContent: 'แตะไอเทมในกระเป๋าเพื่อใส่ในการแลก' }));
     const grid = el('div', { class: 'grid small' });
     S.inv.forEach((s) => {
       const it = S.items[s.id];
@@ -1292,16 +1292,16 @@ const RENDER = {
       };
       grid.append(c);
     });
-    body.append(grid, el('div', { class: 'row2' }, '💰 Gold', gold),
-      el('div', { class: 'row2' }, btn(d.mine.ok ? 'Waiting…' : '✅ Confirm trade', () => S.send({ t: 'tok' })), btn('Cancel', closeWin, 'danger')),
-      el('p', { textContent: 'Any change to an offer resets both confirmations.', style: 'opacity:.7;font-size:11px' }));
+    body.append(grid, el('div', { class: 'row2' }, '💰 ทอง', gold),
+      el('div', { class: 'row2' }, btn(d.mine.ok ? 'รออีกฝ่าย…' : '✅ ยืนยันการแลก', () => S.send({ t: 'tok' })), btn('ยกเลิก', closeWin, 'danger')),
+      el('p', { textContent: 'ถ้ามีการเปลี่ยนของ ต้องกดยืนยันใหม่ทั้งสองฝ่าย', style: 'opacity:.7;font-size:11px' }));
   },
   vsetup(body, d, title) {
-    title('🎎 Set up your stall');
+    title('🎎 ตั้งแผงขายของ');
     if (!d.rows) d.rows = [];
-    const titleIn = el('input', { placeholder: 'Stall name', maxLength: 24, value: d.title || '' });
+    const titleIn = el('input', { placeholder: 'ชื่อร้าน', maxLength: 24, value: d.title || '' });
     titleIn.oninput = () => (d.title = titleIn.value);
-    body.append(el('p', { textContent: 'Choose up to 8 items and set a price for each. Your Shop Puppet keeps selling while you are offline. Tap your stall later to collect the gold.' }), titleIn);
+    body.append(el('p', { textContent: 'เลือกไอเทมได้สูงสุด 8 ชิ้นและตั้งราคาแต่ละชิ้น ตุ๊กตาร้านค้าจะขายต่อแม้คุณออฟไลน์ กลับมาแตะที่ร้านเพื่อเก็บเงินได้' }), titleIn);
     for (const r of d.rows) {
       const it = S.items[r.id];
       const n = el('input', { type: 'number', min: 1, max: countKind(r.key), value: r.n, style: 'width:60px' });
@@ -1319,25 +1319,25 @@ const RENDER = {
       c.onclick = () => { if (!d.rows.some((r) => r.key === key) && d.rows.length < 8) { d.rows.push({ key, id: s.id, p: s.p || 0, n: countKind(key), price: Math.max(1, (it.sell || 5) * 2 * (1 + (s.p || 0))) }); renderWin(); } };
       grid.append(c);
     });
-    body.append(el('h4', { textContent: 'Your bag' }), grid,
-      el('div', { class: 'row2' }, btn('🎎 Open stall', () => {
+    body.append(el('h4', { textContent: 'กระเป๋าของคุณ' }), grid,
+      el('div', { class: 'row2' }, btn('🎎 เปิดร้าน', () => {
         S.send({ t: 'vcreate', title: d.title, items: d.rows.map((r) => ({ i: slotOfKind(r.key), n: Math.min(r.n, S.inv[slotOfKind(r.key)]?.n || 0), price: r.price })) });
         closeWin();
-      }), btn('Cancel', closeWin, 'ghost')));
+      }), btn('ยกเลิก', closeWin, 'ghost')));
   },
   vshop(body, d, title) {
     title(`🎎 ${d.title}`);
-    body.append(el('p', { textContent: `Run by ${d.name}'s Shop Puppet.` }));
-    if (!d.items.length) body.append(el('p', { textContent: 'Sold out!' }));
+    body.append(el('p', { textContent: `ร้านของ ${d.name} (ตุ๊กตาร้านค้าขายให้)` }));
+    if (!d.items.length) body.append(el('p', { textContent: 'ขายหมดแล้ว!' }));
     d.items.forEach((e, k) => {
       const it = S.items[e.id];
       body.append(el('div', { style: 'display:flex;gap:8px;align-items:center;padding:6px;border-radius:9px;background:rgba(255,255,255,.06);margin-bottom:5px' },
         el('span', { textContent: it.icon, style: 'font-size:24px' }),
         el('span', { style: 'flex:1;font-size:12px' }, el('b', { textContent: `${plusName(it, e.p)} ×${e.n}` }), el('br'), describe(it, e.p)),
         d.mine ? `${e.price}g` : btn(`${e.price}g`, () => S.send({ t: 'vbuy', owner: d.owner, k, n: 1 })),
-        !d.mine && e.n > 1 ? btn(`All ${e.price * e.n}g`, () => S.send({ t: 'vbuy', owner: d.owner, k, n: e.n }), 'ghost') : ''));
+        !d.mine && e.n > 1 ? btn(`ซื้อหมด ${e.price * e.n}g`, () => S.send({ t: 'vbuy', owner: d.owner, k, n: e.n }), 'ghost') : ''));
     });
-    if (d.mine) body.append(el('p', { textContent: `Earnings waiting: 💰 ${d.earnings}` }), btn('Close stall & collect everything', () => S.send({ t: 'vclose' })));
+    if (d.mine) body.append(el('p', { textContent: `เงินรอเก็บ: 💰 ${d.earnings}` }), btn('ปิดร้านและเก็บของทั้งหมด', () => S.send({ t: 'vclose' })));
   },
 };
 
@@ -1356,16 +1356,16 @@ export function openPlayerMenu(p, sx, sy, mine) {
   box.innerHTML = '';
   const act = (label, fn) => btn(label, () => { hide('pmenu'); fn(); });
   box.append(el('b', { textContent: `${p.n} · Lv ${p.l}${p.g ? ` «${p.g}»` : ''}` }),
-    act('🤝 Invite to party', () => S.send({ t: 'pinvite', id: p.id })),
+    act('🤝 ชวนเข้าปาร์ตี้', () => S.send({ t: 'pinvite', id: p.id })),
     act('⚔️ ท้าดวล (PvP)', () => S.send({ t: 'dinvite', id: p.id })),
     act('💬 ส่งข้อความ (กระซิบ)', () => S.hooks.whisper(p.n)),
-    act('💱 Trade', () => S.send({ t: 'tinvite', id: p.id })),
-    act('💞 Soul Link into them', () => S.send({ t: 'linvite', id: p.id })),
-    mine.guild && !p.g ? act('🏰 Invite to guild', () => S.send({ t: 'ginvite', id: p.id })) : '',
-    mine.leader && p.pt && p.pt === mine.pt ? act('🚪 Remove from party', () => S.send({ t: 'pkick', id: p.id })) : '',
-    act('👤 Inspect', () => S.send({ t: 'inspect', id: p.id })),
-    act('🏝️ Visit their Sky Isle', () => S.send({ t: 'visit', id: p.id })),
-    act('✕ Close', () => {}));
+    act('💱 แลกของ', () => S.send({ t: 'tinvite', id: p.id })),
+    act('💞 สิงร่าง (Soul Link)', () => S.send({ t: 'linvite', id: p.id })),
+    mine.guild && !p.g ? act('🏰 ชวนเข้ากิลด์', () => S.send({ t: 'ginvite', id: p.id })) : '',
+    mine.leader && p.pt && p.pt === mine.pt ? act('🚪 เตะออกจากปาร์ตี้', () => S.send({ t: 'pkick', id: p.id })) : '',
+    act('👤 ดูข้อมูล', () => S.send({ t: 'inspect', id: p.id })),
+    act('🏝️ ไปเยี่ยมเกาะลอยฟ้า', () => S.send({ t: 'visit', id: p.id })),
+    act('✕ ปิด', () => {}));
   box.style.left = Math.min(window.innerWidth - 210, Math.max(6, sx + 10)) + 'px';
   box.style.top = Math.min(window.innerHeight - 380, Math.max(6, sy - 40)) + 'px';
   show('pmenu');

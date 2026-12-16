@@ -51,16 +51,16 @@ export const viewMatrix = () => {
 
 // ------------------------------------------------------------------ looks
 export const RACE_LOOK = {
-  human:    { skin: '#ffdcc0', hair: '#7a4a2a', label: 'Human',    info: 'Balanced in everything.' },
-  sylvan:   { skin: '#fff0dc', hair: '#a8e07a', label: 'Sylvan',   info: 'Winged folk of light. More MP, faster attacks.' },
-  nocturne: { skin: '#eedaf4', hair: '#4a3270', label: 'Nocturne', info: 'Horned folk of dusk. Stronger attacks, less defence.' },
-  automa:   { skin: '#d4dde6', hair: '#4fd0dc', label: 'Automa',   info: 'Clockwork people. Sturdy but a little slow.' },
+  human:    { skin: '#ffdcc0', hair: '#7a4a2a', label: 'Human',    info: 'สมดุลทุกด้าน' },
+  sylvan:   { skin: '#fff0dc', hair: '#a8e07a', label: 'Sylvan',   info: 'เผ่ามีปีกแห่งแสง MP มากกว่า โจมตีเร็วกว่า' },
+  nocturne: { skin: '#eedaf4', hair: '#4a3270', label: 'Nocturne', info: 'เผ่ามีเขาแห่งสนธยา โจมตีแรงกว่า แต่ป้องกันน้อยกว่า' },
+  automa:   { skin: '#d4dde6', hair: '#4fd0dc', label: 'Automa',   info: 'ชาวกลไก ทนทาน แต่ช้าลงเล็กน้อย' },
 };
 export const JOB_LOOK = {
-  swordsman: { body: '#c8463f', trim: '#f3c86b', label: 'Swordsman', icon: '⚔️', info: 'Melee fighter with high HP. Skill: Power Slash.' },
-  archer:    { body: '#4f9a4a', trim: '#d9b27a', label: 'Archer',    icon: '🏹', info: 'Long range attacker. Skill: Double Shot.' },
-  mage:      { body: '#4a5bc0', trim: '#ffd36b', label: 'Mage',      icon: '🔥', info: 'Fragile, huge damage. Skill: Fireball (area).' },
-  cleric:    { body: '#f2ead2', trim: '#d9a836', label: 'Cleric',    icon: '✨', info: 'Support caster. Skill: Bless Heal (heals you and allies).' },
+  swordsman: { body: '#c8463f', trim: '#f3c86b', label: 'Swordsman', icon: '⚔️', info: 'นักสู้ระยะประชิด HP สูง · สกิล: Power Slash' },
+  archer:    { body: '#4f9a4a', trim: '#d9b27a', label: 'Archer',    icon: '🏹', info: 'โจมตีระยะไกล · สกิล: Double Shot' },
+  mage:      { body: '#4a5bc0', trim: '#ffd36b', label: 'Mage',      icon: '🔥', info: 'ตัวบาง แต่ดาเมจสูงมาก · สกิล: Fireball (ระเบิดเป็นวง)' },
+  cleric:    { body: '#f2ead2', trim: '#d9a836', label: 'Cleric',    icon: '✨', info: 'สายซัพพอร์ต · สกิล: Bless Heal (ฮีลตัวเองและเพื่อน)' },
 };
 export const SKILL_ICON = {
   slash: '⚔️', whirl: '🌀', guard: '🛡️', double: '🏹', rain: '🌧️', swift: '💨',
