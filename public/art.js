@@ -12,9 +12,8 @@ export const viewRot = () => VR;
 const ART = {};
 const artWaiters = [];
 const ART_FILES = {
-  grass: 'meadow/grass.jpg', dirt: 'meadow/dirt.jpg', tree1: 'meadow/tree1.png', tree2: 'meadow/tree2.png', tree3: 'meadow/tree3.png',
-  rock: 'meadow/rock.png', jellopop: 'meadow/jellopop.png', capling: 'meadow/capling.png', hopkin: 'meadow/hopkin.png',
-  thornboar: 'meadow/thornboar.png', gelatus: 'meadow/gelatus.png',
+  // the village still uses the painted grass, dirt, trees and rock
+  grass: 'meadow/grass.jpg', dirt: 'meadow/dirt.jpg', tree1: 'meadow/tree1.png', tree2: 'meadow/tree2.png', tree3: 'meadow/tree3.png', rock: 'meadow/rock.png',
   stone: 'town/stone.jpg', house1: 'town/house1.png', house2: 'town/house2.png', fountain: 'town/fountain.png', lamp: 'town/lamp.png', board: 'town/board.png',
   podium: 'ui/podium.png',
 };
@@ -28,10 +27,10 @@ if (typeof Image !== 'undefined') for (const [k, f] of Object.entries(ART_FILES)
 /** Runs fn once every painted image has loaded (or failed). */
 export function onArtReady(fn) { if (artLeft === 0) fn(); else artWaiters.push(fn); }
 // Maps that use the painted ground, trees and rocks.
-const PAINTED_MAPS = new Set(['meadow', 'town']);
+const PAINTED_MAPS = new Set(['town']); // the meadow went back to drawn-in-code art (owner's choice)
 export const paintedMap = (id) => PAINTED_MAPS.has(id);
 // Height on screen (px) of each painted monster at scale 1; images face right.
-const MOB_ART_H = { jellopop: 30, capling: 36, hopkin: 36, thornboar: 40, gelatus: 34 };
+const MOB_ART_H = {}; // painted monster sprites (none in use now)
 const rotXY = (x, y) => (VR === 0 ? [x, y] : VR === 1 ? [y, VW - x] : VR === 2 ? [VW - x, VH - y] : [VH - y, x]);
 export const iso = (x, y) => { const [a, b] = rotXY(x, y); return { x: (a - b) * TW / 2, y: (a + b) * TH / 2 }; };
 export const unIso = (sx, sy) => {
@@ -410,8 +409,15 @@ export function drawChar(ctx, x, y, o, t) {
   if (o.tier >= 2) {
     const sway = Math.sin(t * 3) * 1.5 + wk * (3.5 + stride * 1.5);
     ctx.fillStyle = CAPE_COL[o.tier];
-    ctx.beginPath(); ctx.moveTo(-7, -24); ctx.lineTo(5, -24); ctx.lineTo(-4 - sway, -2); ctx.lineTo(-14 - sway, -4); ctx.closePath(); ctx.fill();
-    if (o.tier >= 3) { ctx.fillStyle = '#fff4c0'; ctx.fillRect(-13 - sway, -5, 10, 1.5); }
+    if (back) { // seen from behind the cape hangs straight down the back and flutters at the hem
+      const f = Math.sin(t * 4) * 1.2 + wk * stride * 1.5;
+      ctx.beginPath(); ctx.moveTo(-8, -25); ctx.lineTo(8, -25); ctx.lineTo(10 + f, -3); ctx.quadraticCurveTo(0, -1 - Math.abs(f), -10 + f, -3); ctx.closePath(); ctx.fill();
+      ctx.fillStyle = 'rgba(0,0,0,.12)'; ctx.fillRect(-0.7, -24, 1.4, 20);
+      if (o.tier >= 3) { ctx.fillStyle = '#fff4c0'; ctx.fillRect(-10 + f, -4.5, 20, 1.5); }
+    } else {
+      ctx.beginPath(); ctx.moveTo(-7, -24); ctx.lineTo(5, -24); ctx.lineTo(-4 - sway, -2); ctx.lineTo(-14 - sway, -4); ctx.closePath(); ctx.fill();
+      if (o.tier >= 3) { ctx.fillStyle = '#fff4c0'; ctx.fillRect(-13 - sway, -5, 10, 1.5); }
+    }
   }
   };
   if (!back) drawBackItems();
@@ -499,12 +505,66 @@ export function drawChar(ctx, x, y, o, t) {
   } else drawArms();
   // head (lags a little behind the body's bounce, nods when hit)
   ctx.save(); ctx.translate(wk * 0.8, Math.abs(Math.sin(ph)) * 0.9 * wk + hurt * 1.5); ctx.rotate(-0.04 * wk + hurt * 0.12);
-  ellipse(ctx, 0, -36, 13, 12.5, skin);
-  // hair
-  drawHair(ctx, lk[0] || 0, hair, t);
+  // The head is a ball that turns: yaw 0 looks at the camera, PI/2 is a profile, PI the back.
+  // Face and hair are two halves of that ball, so eyes, mouth and cheeks slide round it together.
+  const yaw = (1 - Math.max(-1, Math.min(1, fv))) * Math.PI / 2, HR = 13, HY = -36;
+  const cy = Math.cos(yaw), sy = Math.sin(yaw);
+  ctx.save();
+  ctx.beginPath(); ctx.ellipse(0, HY, HR, 12.5, 0, 0, Math.PI * 2); ctx.clip();
+  ctx.fillStyle = yaw < 0.05 ? skin : hair; ctx.fillRect(-HR - 1, HY - 14, HR * 2 + 2, 28);
+  if (yaw >= 0.05) {
+    // the face is an oval that slides toward the side the character looks to and narrows as it turns away
+    const w = cy >= 0 ? HR * (0.62 + 0.38 * cy) : HR * 0.62 * Math.max(0, 1 + cy * 1.6);
+    if (w > 0.3) { ctx.fillStyle = skin; ctx.beginPath(); ctx.ellipse((HR - w) * sy, HY + 0.6, w, 12.4, 0, 0, Math.PI * 2); ctx.fill(); }
+  }
+  // soft shading on the far side and under the chin
+  const sh = ctx.createLinearGradient(-HR, 0, HR, 0);
+  sh.addColorStop(0, 'rgba(90,40,60,.16)'); sh.addColorStop(0.45, 'rgba(90,40,60,0)'); sh.addColorStop(1, 'rgba(255,255,255,.08)');
+  ctx.fillStyle = sh; ctx.fillRect(-HR, HY - 14, HR * 2, 28);
+  ctx.restore();
+  ctx.strokeStyle = shade(skin, 0.72); ctx.lineWidth = 0.7; ctx.beginPath(); ctx.ellipse(0, HY, HR, 12.5, 0, 0, Math.PI * 2); ctx.stroke();
+  // where a point of the face at angle a (from the nose) shows: its x and how much it faces us
+  const onFace = (a, r = 11.2) => ({ x: r * Math.sin(yaw + a), k: Math.cos(yaw + a) });
+  const blink = (Math.floor(t * 10 + (o.seed || 0)) % 40) === 0;
+  if (cy > -0.35) {
+    for (const a of [-0.48, 0.48]) {
+      const p = onFace(a, 9.6);
+      if (p.k < 0.12) continue; // this eye has turned out of sight
+      const w = 2.5 * (0.35 + 0.65 * p.k);
+      if (blink) { ctx.fillStyle = '#2a1a2a'; ctx.fillRect(p.x - w, -35, w * 2, 1.4); continue; }
+      ellipse(ctx, p.x, -34.3, w, 3.3, '#fff');
+      ellipse(ctx, p.x + 0.25 * sy, -34, w * 0.82, 3, eye);
+      ellipse(ctx, p.x + 0.25 * sy, -33.4, w * 0.42, 1.5, shade(eye, 0.55));
+      ellipse(ctx, p.x + 0.2 - w * 0.25, -35.4, Math.max(0.5, w * 0.36), 1.05, '#fff');
+      ellipse(ctx, p.x + w * 0.35, -32.6, Math.max(0.3, w * 0.18), 0.5, 'rgba(255,255,255,.8)');
+      ctx.strokeStyle = '#2a1a2a'; ctx.lineWidth = 1.1; // upper lash
+      ctx.beginPath(); ctx.ellipse(p.x, -34.3, w + 0.3, 3.5, 0, Math.PI * 1.08, Math.PI * 1.92); ctx.stroke();
+    }
+    for (const a of [-0.85, 0.85]) { // cheeks
+      const p = onFace(a, 9.4);
+      if (p.k > 0.15) ellipse(ctx, p.x, -29.6, 2.4 * (0.4 + 0.6 * p.k), 1.25, 'rgba(255,120,140,.42)');
+    }
+    const m = onFace(0, 10.6);
+    if (m.k > 0.25) { ctx.strokeStyle = 'rgba(130,55,65,.75)'; ctx.lineWidth = 0.9; ctx.beginPath(); ctx.arc(m.x, -29.6, 1.3 * m.k, 0.2 * Math.PI, 0.8 * Math.PI); ctx.stroke(); }
+    if (yaw > 1.1 && yaw < 2.1) { ellipse(ctx, HR * sy - 0.4, -32.2, 1.1, 1.3, skin); } // a little nose on the profile
+  }
+  // ears sit at ±90° from the nose; seen side-on the near one shows in the middle of the head
+  const ears = [-Math.PI / 2, Math.PI / 2].map((a) => ({ x: HR * 0.86 * Math.sin(yaw + a), k: Math.cos(yaw + a) }));
+  if (o.race !== 'sylvan') for (const e of ears) if (e.k > 0.25 && yaw > 0.5) ellipse(ctx, e.x, -34, 2 * (0.5 + 0.5 * e.k), 2.8, shade(skin, 0.9));
+  // hair: the fringe sits on the face, so it turns away with it
+  ctx.save();
+  if (yaw > 0.05 && cy > -0.6) ctx.translate(sy * 2.5, 0);
+  if (cy > -0.6) drawHair(ctx, lk[0] || 0, hair, t);
+  else { ctx.fillStyle = hair; ctx.beginPath(); ctx.ellipse(0, -39, 14, 11, 0, Math.PI, 0); ctx.fill(); ctx.fillStyle = shade(hair, 0.82); ctx.beginPath(); ctx.ellipse(0, -27.5, 9, 3.2, 0, 0, Math.PI); ctx.fill(); }
+  ctx.restore();
   // race features
-  if (o.race === 'sylvan') {
-    ctx.fillStyle = skin; ctx.beginPath(); ctx.moveTo(10, -36); ctx.lineTo(19, -42); ctx.lineTo(11, -32); ctx.fill();
+  if (o.race === 'sylvan') { // pointed ears, pointing away from the head, the far one hidden
+    ctx.fillStyle = skin;
+    for (const e of ears) {
+      if (e.k < -0.3) continue;
+      const out = Math.abs(e.x) > 4 ? Math.sign(e.x) : -1, len = 5 + 4 * Math.max(0.35, 1 - Math.abs(e.k));
+      ctx.beginPath(); ctx.moveTo(e.x, -36); ctx.lineTo(e.x + out * len, -42); ctx.lineTo(e.x + out * 1, -32); ctx.fill();
+    }
   } else if (o.race === 'nocturne') {
     ctx.fillStyle = '#3a2a3a';
     ctx.beginPath(); ctx.moveTo(-8, -46); ctx.lineTo(-11, -56); ctx.lineTo(-4, -48); ctx.fill();
@@ -512,22 +572,6 @@ export function drawChar(ctx, x, y, o, t) {
   } else if (o.race === 'automa') {
     ctx.strokeStyle = '#7a8898'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(0, -48); ctx.lineTo(2, -56); ctx.stroke();
     ellipse(ctx, 2, -57, 2.5, 2.5, '#ff5a7a');
-    ctx.strokeStyle = 'rgba(80,100,120,.6)'; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(8, -32); ctx.lineTo(12, -30); ctx.stroke();
-  }
-  // eyes + blush
-  const blink = (Math.floor(t * 10 + (o.seed || 0)) % 40) === 0;
-  if (back) { // the back of the head: hair covers it, a little cheek shows on the three-quarter turn
-    ctx.fillStyle = hair; ctx.beginPath(); ctx.ellipse(fv > -0.75 ? -2.5 : 0, -37, 13.8, 13, 0, 0, Math.PI * 2); ctx.fill();
-    ctx.fillStyle = shade(hair, 0.8); ctx.beginPath(); ctx.ellipse(fv > -0.75 ? -3 : 0, -31, 9, 4, 0, 0, Math.PI); ctx.fill();
-  } else {
-    // the eyes slide from the side of the face to its middle as the character turns to the camera
-    const ex = front ? [-4.5, 4.5] : fv > 0 ? [0.5, 7.5] : [3.5, 9.5];
-    if (blink) { ctx.fillStyle = '#2a1a2a'; ctx.fillRect(ex[0] - 2.5, -35, 5, 1.5); ctx.fillRect(ex[1] - 2, -35, 4, 1.5); } else {
-      ellipse(ctx, ex[0], -34.5, 2, 3, eye); ellipse(ctx, ex[1], -34.5, front ? 2 : 1.8, 3, eye);
-      ellipse(ctx, ex[0] + 0.5, -35.5, 0.8, 1, '#fff'); ellipse(ctx, ex[1] + 0.5, -35.5, 0.7, 1, '#fff');
-    }
-    if (front) { ellipse(ctx, -7, -29.5, 2.3, 1.2, 'rgba(255,120,140,.45)'); ellipse(ctx, 7, -29.5, 2.3, 1.2, 'rgba(255,120,140,.45)'); ctx.fillStyle = 'rgba(120,50,60,.6)'; ctx.fillRect(-1.2, -28.5, 2.4, 0.9); }
-    else ellipse(ctx, fv > 0 ? -1.5 : 2, -29.5, 2.5, 1.3, 'rgba(255,120,140,.45)');
   }
   // hats
   if (o.job === 'mage') {

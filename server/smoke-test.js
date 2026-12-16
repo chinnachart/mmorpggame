@@ -1563,8 +1563,8 @@ try {
     check(await wait(() => k.snap.me.spf === 19 && !Object.keys(k.snap.me.sk).length) && k.snap.me.gold === g0 - 500, 'reset gives every point back for 500 gold');
   }
 
-  section('painted meadow art is served');
-  for (const f of ['grass.jpg', 'dirt.jpg', 'tree1.png', 'tree2.png', 'tree3.png', 'rock.png', 'jellopop.png', 'capling.png', 'hopkin.png', 'thornboar.png', 'gelatus.png']) {
+  section('painted village ground and tree art is served');
+  for (const f of ['grass.jpg', 'dirt.jpg', 'tree1.png', 'tree2.png', 'tree3.png', 'rock.png']) {
     const r = await fetch(`http://localhost:${PORT}/art/meadow/${f}`);
     check(r.status === 200 && /image\//.test(r.headers.get('content-type') || ''), `art/meadow/${f} served as an image`);
   }
