@@ -893,7 +893,15 @@ function dexMark(p, type, v) {
 const boxUsed = (p) => p.kins.filter((k) => !RARE_KINS[k.type]).length;
 const kinRoom = (p) => !p.kin || boxUsed(p) < KIN_BOX;
 const boxed = (k) => ({ type: k.type, lvl: k.lvl, exp: k.exp, evo: !!k.evo, sh: k.sh ? 1 : 0, ai: k.ai, ...(k.st ? { st: k.st } : {}) });
+// a quest step done by doing something once (enhance, gacha)
+function questEvent(p, kind) {
+  for (const [id, st] of Object.entries(p.quests)) {
+    const q = QUESTS[id];
+    if (q && q.obj[kind] && !st.c) { st.c = 1; p.qDirty = true; markSave(p); sysMsg(p, `✅ Quest ready to hand in: ${q.name}`); }
+  }
+}
 function giveKin(p, kin) {
+  p.qDirty = true; // a Kin can finish a tutorial step
   if (!p.kin) p.kin = kin;
   else p.kins.push(boxed(kin));
   if (!RARE_KINS[kin.type]) dexMark(p, kin.type, 2);
@@ -1503,6 +1511,7 @@ function gacha(p, n) {
     if (def.rare === 'SSR') broadcast({ t: 'chat', sys: true, text: `🌠 ${p.name} อัญเชิญ Astral Kin ระดับ SSR: ${def.th} (${def.name})! · called an SSR Astral Kin!` });
   }
   p.kDirty = true; p.cpT = undefined; markSave(p);
+  questEvent(p, 'gacha');
   send(p, { t: 'gacha', res, dia: p.dia, pity: p.pity });
 }
 // the magic an Astral Kin casts on its owner
@@ -1611,6 +1620,7 @@ function enhance(p, msg) {
   clampVitals(p); markInv(p); markSave(p);
   audit.add('enhance', p.key, { item: it.name, amount: res, data: { from: plus, to: res, ok, stones, gold } });
   mission(p, 'enhance');
+  questEvent(p, 'enhance');
   send(p, { t: 'enhanced', ok, name: it.name, from: plus, to: res });
   sysMsg(p, ok ? `🔨✨ Success! ${it.name} is now +${res}.` : saved ? `🔨🪬 พลาด… แต่ Blessed Stone แตกแทน ${it.name} ยังเป็น +${res} · Failed, but the Blessed Stone took the blow.` : plus >= ENH_SAFE ? `🔨💥 Failed… ${it.name} dropped to +${res}.` : `🔨💨 Failed… ${it.name} stays +${res}.`);
   if (ok && res >= 7) broadcast({ t: 'chat', sys: true, text: `🌟 ${p.name} enhanced ${it.name} to +${res}!` });
@@ -1679,6 +1689,7 @@ function talkNpc(p, npc, quiet = false) {
   if (does(npc, 'isle')) opts.push({ k: 'isle', label: '🏝️ ไป Sky Isle ของฉัน · Fly to my Sky Isle' });
   if (npc.shop2) opts.push({ k: 'shop2', label: '🪑 ร้านเฟอร์นิเจอร์ · Furniture shop' });
   if (does(npc, 'event')) opts.push({ k: 'event', label: '🏮 แลก Lantern Token · Exchange tokens' });
+  if (does(npc, 'guide')) opts.push({ k: 'guide', label: '📖 คู่มือเกมฉบับเต็ม · Game guide' });
   if (does(npc, 'bank')) opts.push({ k: 'bank', label: '📦 เปิดคลังเก็บของ · Open storage' });
   if (does(npc, 'travel') && effLvl(p) >= ZONES[0].minLvl) opts.push({ k: 'tv', label: '🧭 เดินทางไปโซนระดับสูง · Travel' });
   if (does(npc, 'travel') && countItem(p, 'tyrant_seal') > 0) opts.push({ k: 'seal', label: `🔱 แลก Tyrant Seal (มี ${countItem(p, 'tyrant_seal')}) · Trade seals` });
@@ -1715,6 +1726,7 @@ function npcOption(p, nid, k) {
   const npc = nearNpc(p, nid);
   if (!npc || typeof k !== 'string') return;
   if (k === 'shop' && npc.shop) return openShop(p, npc);
+  if (k === 'guide' && does(npc, 'guide')) return send(p, { t: 'openGuide' });
   if (k === 'shop2' && npc.shop2) return openShop(p, npc, true);
   if (k === 'seal' && does(npc, 'travel')) {
     const opts = SEAL_SHOP.map(([id, n]) => ({ k: 'seal:' + id, label: `${ITEMS[id].icon} ${ITEMS[id].name} — 🔱 ×${n}` }));
@@ -1812,6 +1824,7 @@ function npcOption(p, nid, k) {
     delete p.quests[id];
     p.qdone.push(id);
     if (r.gold) addGold(p, r.gold, 'quest', '', { quest: id });
+    if (r.dia) addDia(p, r.dia, 'quest');
     for (const [iid, n] of r.items || []) addItem(p, iid, n, 0, 'quest');
     if (q.tier) {
       p.tier = q.tier;
@@ -1873,9 +1886,9 @@ function autoStop(p, text) {
 function pickAutoQuest(p) {
   const ids = Object.keys(QUESTS);
   const rank = (id) => (QUESTS[id].ch ? 0 : QUESTS[id].side ? 1 : 2);
-  const active = ids.filter((id) => p.quests[id]).sort((a, b) => rank(a) - rank(b));
+  const active = ids.filter((id) => p.quests[id] && !QUESTS[id].tut).sort((a, b) => rank(a) - rank(b)); // tutorial steps are done by hand
   if (active.length) return active[0];
-  const avail = ids.filter((id) => questState(p, id) === 'available' && QUESTS[id].obj.visit !== 'isle').sort((a, b) => rank(a) - rank(b) || QUESTS[a].lvl - QUESTS[b].lvl);
+  const avail = ids.filter((id) => questState(p, id) === 'available' && QUESTS[id].obj.visit !== 'isle' && !QUESTS[id].tut).sort((a, b) => rank(a) - rank(b) || QUESTS[a].lvl - QUESTS[b].lvl);
   return avail[0] || null;
 }
 function startAuto(p, id) {
@@ -1884,6 +1897,7 @@ function startAuto(p, id) {
   const st = id && questState(p, id);
   if (!id || !QUESTS[id] || st === 'done' || st === 'none') return startTraining(p);
   if (st === 'locked') return sysMsg(p, `🧭 "${QUESTS[id].name}" needs level ${QUESTS[id].lvl}.`);
+  if (QUESTS[id].tut && st !== 'ready' && st !== 'available') return sysMsg(p, '📋 บทเรียนนี้ทำเองตามคำแนะนำนะ (ออโต้ช่วยเก็บเลเวลได้: กด 🧭 อีกครั้ง) · Tutorial steps are done by hand.');
   p.auto = { q: id, t: 0, wait: 0 };
   sysMsg(p, `🧭 Auto quest: ${QUESTS[id].name}. Tap the ground or a button to take control again.`);
 }
@@ -3146,29 +3160,60 @@ const NAME_RE = /^[\p{L}\p{M}\p{N}_]{3,14}$/u;
 const dayStr = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 const fixId = (id) => (id && ITEM_ALIASES[id]) || id;
 
-function login(conn, msg) {
+// ---- Sign in with Google: the page gets an ID token from Google; we ask Google whether it is real,
+// made for this game (aud) and not expired, and use the Google account id (sub) to find the player.
+const GOOGLE_ID = String(process.env.GOOGLE_CLIENT_ID || '').trim();
+const GOOGLE_TEST = process.env.GOOGLE_TEST_TOKENS === '1'; // automated tests only: "test:<id>" stands in for Google
+async function verifyGoogle(tok) {
+  tok = String(tok || '');
+  if (!GOOGLE_ID || tok.length < 8 || tok.length > 4096) return null;
+  if (GOOGLE_TEST && tok.startsWith('test:')) return /^test:[\w-]{3,40}$/.test(tok) ? 'test-' + tok.slice(5) : null;
+  try {
+    const r = await fetch('https://oauth2.googleapis.com/tokeninfo?id_token=' + encodeURIComponent(tok), { signal: AbortSignal.timeout(8000) });
+    if (!r.ok) return null;
+    const j = await r.json();
+    const okIss = j.iss === 'accounts.google.com' || j.iss === 'https://accounts.google.com';
+    if (j.aud !== GOOGLE_ID || !okIss || Number(j.exp) * 1000 < Date.now() || !j.sub) return null;
+    return String(j.sub);
+  } catch { return null; }
+}
+function login(conn, msg, gsub = null) {
   if (conn.player) return;
-  if (!db) { dbReady.then(() => login(conn, msg)); return; }
-  const name = String(msg.name || '').trim();
-  const pass = String(msg.pass || '');
+  if (!db) { dbReady.then(() => login(conn, msg, gsub)); return; }
   const fail = (err, extra) => conn.ws.send(JSON.stringify({ t: 'loginFail', err, ...extra }));
+  if (msg.g && !gsub) {
+    if (msg.v !== BUILD) return fail('เกมมีอัปเดตใหม่ — กรุณารีโหลดหน้าเว็บ · Game updated, please reload.', { reload: true });
+    if (!GOOGLE_ID) return fail('ยังไม่ได้เปิดการเข้าด้วย Gmail · Google sign-in is not set up yet.');
+    if (conn.gBusy) return; conn.gBusy = true;
+    verifyGoogle(msg.g).then((sub) => { conn.gBusy = false; if (conn.ws.readyState !== 1) return; if (sub) login(conn, msg, sub); else fail('ยืนยัน Gmail ไม่สำเร็จ กรุณากดปุ่ม Google ใหม่อีกครั้ง · Google sign-in failed, try again.', { gRetry: true }); });
+    return;
+  }
+  const gAcc = gsub ? db.getAccountByGoogle(gsub) : null;
+  const name = gAcc ? gAcc.name : String(msg.name || '').trim();
+  const pass = String(msg.pass || '');
+  if (gsub && !gAcc && !name) return fail('เข้าด้วย Gmail ครั้งแรก: ตั้งชื่อตัวละคร เลือกเผ่าและอาชีพ แล้วกด "เข้าสู่โลก" · First time with Gmail: pick a name, race and job, then press Enter World.', { needName: true });
   // A page left open from an older version would break on new data: make it reload.
   if (msg.v !== BUILD) return fail('เกมมีอัปเดตใหม่ — กรุณารีโหลดหน้าเว็บ (ปิดแท็บแล้วเปิดใหม่) · Game updated, please reload the page.', { reload: true });
-  if (!NAME_RE.test(name)) return fail('Name must be 3-14 letters/numbers.');
-  if (pass.length < 4 || pass.length > 64) return fail('Password must be 4-64 characters.');
+  if (!NAME_RE.test(name)) return fail('Name must be 3-14 letters/numbers.', gsub ? { needName: true } : undefined);
+  if (!gsub && (pass.length < 4 || pass.length > 64)) return fail('Password must be 4-64 characters.');
   const key = name.toLowerCase();
   const dev = audit.iph(conn.ip);
   let acc = db.getAccount(key);
   let c;
+  if (acc && !gAcc) {
+    if (gsub && acc.google) return fail('ชื่อนี้ผูกกับ Gmail บัญชีอื่นแล้ว · This name belongs to another Google account.', { needName: true });
+    if (gsub && !pass) return fail(`มีตัวละครชื่อ ${acc.name} อยู่แล้ว — ถ้าเป็นของคุณ ใส่รหัสผ่านเดิมแล้วกด "เข้าสู่โลก" เพื่อผูกกับ Gmail หรือเปลี่ยนชื่อใหม่ · This name is taken. Enter its password to link it to your Google account, or pick another name.`, { needName: true });
+  }
   if (acc) {
     const rf = watch.recentFails(key, dev);
     if (rf.d >= LOGIN_FAILS_DEVICE || rf.a >= LOGIN_FAILS_ACCOUNT) return fail('ใส่รหัสผ่านผิดหลายครั้งเกินไป กรุณารอ 10 นาทีแล้วลองใหม่ · Too many wrong passwords, wait 10 minutes.');
-    if (hashPass(pass, acc.salt) !== acc.hash) {
+    if (!gAcc && hashPass(pass, acc.salt) !== acc.hash) {
       audit.add('login_fail', key, { data: { device: dev } });
       watch.loginFail(key, dev);
       return fail('Wrong password for this name.');
     }
     if (acc.banned_until > Date.now()) return fail(`This account is banned until ${new Date(acc.banned_until).toLocaleString()}.`);
+    if (gsub && !gAcc) { db.setGoogle(key, gsub); audit.add('google_link', key, { data: { device: dev } }); }
     // kick an existing session first and save it, so no progress is lost
     for (const o of players.values()) {
       if (o.key !== key) continue;
@@ -3180,8 +3225,11 @@ function login(conn, msg) {
     c = db.getCharacter(key);
   } else {
     if (!RACES[msg.race] || !JOBS[msg.job]) return fail('Choose a race and a job.');
+    if (!gsub && pass.length < 4) return fail('Password must be 4-64 characters.');
     const salt = crypto.randomBytes(16).toString('hex');
-    db.createAccount(key, name, salt, hashPass(pass, salt));
+    // a Gmail-only account gets a long random password nobody knows; Google is its key
+    db.createAccount(key, name, salt, hashPass(gsub && pass.length < 4 ? crypto.randomBytes(24).toString('hex') : pass, salt));
+    if (gsub) db.setGoogle(key, gsub);
     acc = db.getAccount(key);
     audit.add('register', key, { data: { device: dev, race: msg.race, job: msg.job } });
   }
@@ -3659,7 +3707,7 @@ function tickInner() {
 setInterval(tick, TICK_MS);
 
 // ---------------------------------------------------------------- http + ws
-const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.png': 'image/png', '.jpg': 'image/jpeg', '.svg': 'image/svg+xml', '.json': 'application/json', '.webmanifest': 'application/manifest+json' };
+const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.png': 'image/png', '.jpg': 'image/jpeg', '.svg': 'image/svg+xml', '.json': 'application/json', '.webmanifest': 'application/manifest+json', '.mp4': 'video/mp4' };
 // Build id = hash of the client files, so a page from an older deploy can tell it is stale.
 const BUILD = (() => {
   const h = crypto.createHash('sha1');
@@ -3691,10 +3739,22 @@ const server = http.createServer((req, res) => {
     if (ext === '.html') {
       // link previews need full addresses: point them at whatever host served the page (new region, custom domain)
       const host = String(req.headers['x-forwarded-host'] || req.headers.host || '').split(',')[0].trim();
-      let html = data.toString('utf8').replaceAll('__BUILD__', BUILD);
+      let html = data.toString('utf8').replaceAll('__BUILD__', BUILD).replaceAll('__GOOGLE_ID__', GOOGLE_ID.replace(/[^\w.-]/g, ''));
       if (/^[a-z0-9.-]+(:\d+)?$/i.test(host) && !/^(localhost|127\.)/.test(host)) html = html.replaceAll('https://lumina-tales-online.onrender.com', 'https://' + host);
       data = Buffer.from(html);
     }
+    // video: iPhones only play it when the server answers byte ranges (206)
+    const range = ext === '.mp4' && /^bytes=(\d*)-(\d*)$/.exec(String(req.headers.range || ''));
+    if (range) {
+      const size = data.length;
+      let a = range[1] === '' ? size - Number(range[2] || 0) : Number(range[1]);
+      let b = range[1] !== '' && range[2] !== '' ? Number(range[2]) : size - 1;
+      a = Math.max(0, a); b = Math.min(size - 1, b);
+      if (!(a <= b)) { res.writeHead(416, { 'Content-Range': `bytes */${size}` }); return res.end(); }
+      res.writeHead(206, { 'Content-Type': 'video/mp4', 'Accept-Ranges': 'bytes', 'Content-Range': `bytes ${a}-${b}/${size}`, 'Content-Length': b - a + 1, 'Cache-Control': 'no-cache' });
+      return res.end(data.subarray(a, b + 1));
+    }
+    if (ext === '.mp4') res.setHeader('Accept-Ranges', 'bytes');
     // no-store: phones must never run an old copy of the game against a newer server
     res.writeHead(200, { 'Content-Type': MIME[ext] || 'application/octet-stream', 'Cache-Control': ['.html', '.js', '.css'].includes(ext) ? 'no-store' : 'no-cache' });
     res.end(data);

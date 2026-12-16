@@ -3,6 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="build" content="__BUILD__">
+<meta name="google-id" content="__GOOGLE_ID__">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <meta name="theme-color" content="#2b2140">
 <meta name="mobile-web-app-capable" content="yes">
@@ -28,21 +29,41 @@
 <canvas id="game"></canvas>
 
 <!-- Login / character creation -->
-<div id="login" class="overlay">
-  <div class="card">
-    <img class="appicon" src="icon-192.png" alt="" width="72" height="72">
-    <h1>Lumina Tales <span>Online</span></h1>
-    <p class="sub">Open Beta · EXP ×2</p>
-    <canvas id="preview" width="160" height="150"></canvas>
-    <label>Name <input id="name" maxlength="14" autocomplete="username" placeholder="3-14 letters"></label>
-    <label>Password <input id="pass" type="password" maxlength="64" autocomplete="current-password" placeholder="at least 4 characters"></label>
-    <div class="pick-title">Race <small>(new characters only)</small></div>
-    <div class="pick" id="races"></div>
-    <div class="pick-title">Job</div>
-    <div class="pick" id="jobs"></div>
-    <p id="jobInfo" class="info"></p>
-    <button id="play" class="primary">Enter World</button>
-    <p id="loginErr" class="err"></p>
+<div id="intro" class="hidden">
+  <video id="introVid" playsinline muted preload="auto" poster="art/ui/story1.jpg"><source src="art/ui/intro.mp4" type="video/mp4"></video>
+  <div id="introSub"></div>
+  <button id="introSound" type="button">🔇 เปิดเสียง</button>
+  <button id="introSkip" type="button">ข้าม ▶▶</button>
+</div>
+<div id="login" class="overlay sel">
+  <div class="selTop">
+    <img class="appicon" src="icon-192.png" alt="" width="48" height="48">
+    <div><h1>Lumina Tales <span>Online</span></h1><p class="sub">Open Beta · EXP ×2</p></div>
+    <button id="btnStory" type="button">▶ ดูเรื่องราว</button>
+  </div>
+  <div class="selGrid">
+    <div class="selLeft parch">
+      <div class="pick-title">เผ่า · Race <small>(ตัวละครใหม่เท่านั้น)</small></div>
+      <div class="pick" id="races"></div>
+      <div class="pick-title">อาชีพ · Job</div>
+      <div class="pick jobs" id="jobs"></div>
+    </div>
+    <div class="selMid">
+      <canvas id="preview" width="320" height="300"></canvas>
+      <div class="turn"><button id="turnL" type="button" aria-label="หมุนซ้าย">◀</button><button id="turnR" type="button" aria-label="หมุนขวา">▶</button></div>
+    </div>
+    <div class="selRight parch">
+      <h2 id="jobTitle"></h2>
+      <p id="jobInfo" class="info"></p>
+      <div id="jobStats"></div>
+      <div class="pick-title">เส้นทางอาชีพ · Job path</div>
+      <div id="jobPath"></div>
+      <div id="gBox" class="hidden"><div id="gBtn"></div><p id="gNote"></p><div class="orline"><span>หรือใช้ชื่อ + รหัสผ่าน · or name + password</span></div></div>
+      <label>ชื่อ · Name <input id="name" maxlength="14" autocomplete="username" placeholder="3-14 letters"></label>
+      <label>รหัสผ่าน · Password <input id="pass" type="password" maxlength="64" autocomplete="current-password" placeholder="at least 4 characters"></label>
+      <button id="play" class="primary">เข้าสู่โลก · Enter World</button>
+      <p id="loginErr" class="err"></p>
+    </div>
   </div>
 </div>
 
@@ -130,6 +151,7 @@
   </div>
 
   <div id="dialog" class="panel hidden">
+    <canvas id="dlgFace" width="96" height="96"></canvas>
     <b id="dlgName"></b>
     <p id="dlgQuest" class="qname"></p>
     <p id="dlgText"></p>

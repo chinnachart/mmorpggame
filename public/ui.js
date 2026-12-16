@@ -328,6 +328,10 @@ function objText(q) {
   if (o.collect) return `Collect ${it(o.collect)} ${q.progress}`;
   if (o.visit) return `Travel to ${o.visit === 'isle' ? 'your Sky Isle' : o.visit}`;
   if (o.talk) return `Talk to ${q.to}`;
+  if (o.level) return `เก็บเลเวล · Reach ${q.progress}`;
+  if (o.enhance) return '🔨 ตีบวกอุปกรณ์ที่ Smith Garo 1 ครั้ง';
+  if (o.kin) return '🐾 มี Kin คู่หู 1 ตัว (ฟักไข่ 🥚 ในกระเป๋า)';
+  if (o.gacha) return '💎 อัญเชิญ Astral Kin 1 ครั้ง (☰ → 💎 กาชา)';
   return q.progress;
 }
 export const questMarks = () => S.quests.marks || {};
@@ -801,7 +805,8 @@ const RENDER = {
       btn('🏆 Ranking', () => { S.send({ t: 'rank' }); openWin('rank', { pending: true }); }),
       btn('🏝️ My Sky Isle', () => { S.send({ t: 'chat', text: '/isle' }); closeWin(); }),
       btn('📖 คู่มือเกม', go('guide')), btn('⌨️ ตั้งค่าปุ่ม', go('keys')), btn('🔊 เสียง', go('sound')), btn('💡 เริ่มคำแนะนำใหม่', () => { closeWin(); S.hooks.restartTips?.(); }),
-      btn('❓ Help', go('help'))));
+      btn('❓ Help', go('help')),
+      btn('🚪 ออกจากระบบ · Log out', () => { if (confirm('ออกจากระบบ? · Log out?')) { try { window.google?.accounts?.id?.disableAutoSelect(); } catch {} location.replace('/play?nointro'); } })));
   },
   help(body, d, title) {
     title('❓ How to play');

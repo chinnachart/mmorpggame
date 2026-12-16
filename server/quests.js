@@ -3,8 +3,30 @@
 //   collect: { collect: itemId, n }   (items are taken on hand-in)
 //   visit:   { visit: mapId }
 //   talk:    { talk: npcId }          (done by talking to that NPC)
+//   level:   { level: n }             (reach level n)
+//   enhance: { enhance: 1 }           (try enhancing any gear at Smith Garo)
+//   kin:     { kin: 1 }               (own a Kin companion)
+//   gacha:   { gacha: 1 }             (call Astral Kin with diamonds once)
 // `prev` chains quests; `lvl` is the minimum level; `tier` sets the job tier on completion.
 export const QUESTS = {
+  // ---------------- Tutorial: the Notice Board in Brightwell teaches the main systems, one step at a time
+  t_1: { ch: 0, tut: true, name: 'บทเรียน 1: เก็บเลเวล', giver: 'n9', turnin: 'n9', lvl: 1, obj: { level: 3 },
+    text: 'ยินดีต้อนรับสู่ Brightwell! ออกประตูตะวันออกไปทุ่ง Whisperleaf แตะมอนสเตอร์เพื่อโจมตี ได้ EXP ทอง และของดรอป · เก็บเลเวลให้ถึง Lv 3 (กด 🧭 ให้ตัวละครเดินทำเควสเองได้)',
+    done: 'เก่งมาก! ทุกเลเวลได้แต้มสเตตัส 💪 และแต้มสกิล 📘 อย่าลืมกดอัปด้วยนะ · รับหินตีบวกไปลองบทเรียนต่อไป',
+    reward: { exp: 40, gold: 150, items: [['upgrade_stone', 3]] } },
+  t_2: { ch: 0, tut: true, name: 'บทเรียน 2: ตีบวกอาวุธ', giver: 'n9', turnin: 'n9', lvl: 1, prev: 't_1', obj: { enhance: 1 },
+    text: 'อาวุธที่ตีบวกแล้วแรงขึ้นมาก! คุยกับ Smith Garo เลือก 🔨 ตีบวก (Enhance) แล้วกดอาวุธที่ใส่อยู่ ใช้ 💠 หินตีบวก (ดรอปจากมอนสเตอร์) กับทองเล็กน้อย',
+    done: 'เห็นไหม ยิ่งบวกสูงยิ่งแรง แต่ +5 ขึ้นไปพลาดแล้วอาจลดขั้น ใช้ Blessed Stone กันไว้ · รับไข่ Kin ไปเลย!',
+    reward: { exp: 60, gold: 100, items: [['kin_egg', 1]] } },
+  t_3: { ch: 0, tut: true, name: 'บทเรียน 3: คู่หู Kin', giver: 'n9', turnin: 'n9', lvl: 1, prev: 't_2', obj: { kin: 1 },
+    text: 'Kin คือสัตว์เลี้ยงที่ต่อสู้เคียงข้างคุณ เปิด 🎒 กระเป๋าแล้วกดใช้ 🥚 ไข่ Kin เพื่อฟัก (หรือใช้ Seal Crystal จับมอนสเตอร์ที่ HP เหลือน้อย) · ดูแลที่ปุ่ม 🐾',
+    done: 'น่ารักจัง! Kin จะเก่งขึ้นตามคุณ และวิวัฒนาการได้ · บทเรียนสุดท้ายคือเรื่องเพชร 💎',
+    reward: { exp: 80, gold: 100, items: [['kin_treat', 2]] } },
+  t_4: { ch: 0, tut: true, name: 'บทเรียน 4: เพชรและกาชา', giver: 'n9', turnin: 'n9', lvl: 1, prev: 't_3', obj: { gacha: 1 },
+    text: '💎 เพชรคือของมีค่าที่สุด ได้จากภารกิจประจำวัน บอส ดันเจี้ยน และเลเวลครบทุก 10 · ใช้ 100 เพชรอัญเชิญ Astral Kin หายาก (R / SR / SSR) ที่ร่ายเวทบัฟพลังให้คุณ · เปิด ☰ → 💎 กาชา Astral Kin แล้วลองอัญเชิญ 1 ครั้ง',
+    done: 'ยินดีด้วย! คุณผ่านบทเรียนครบแล้ว ต่อจากนี้ตามเรื่องหลักกับ Elder Tomo ได้เลย ขอให้สนุกกับการผจญภัย!',
+    reward: { exp: 120, gold: 300, dia: 30 } },
+
   // ---------------- Chapter 1: The Glowing Cavern
   c1_1: { ch: 1, name: 'A New Light', giver: 'n1', turnin: 'n1', lvl: 1, obj: { talk: 'n1' },
     text: 'The village has been uneasy since the cavern began to glow. I heal every traveller for free — come back to me whenever you are hurt. First, take these supplies.',
@@ -109,7 +131,9 @@ export function questReady(p, id) {
   if (!q || !st) return false;
   if (q.obj.collect) return countItem(p, q.obj.collect) >= q.obj.n;
   if (q.obj.kill) return st.c >= q.obj.n;
-  return st.c >= 1; // visit / talk
+  if (q.obj.level) return p.lvl >= q.obj.level;
+  if (q.obj.kin) return !!p.kin || (p.kins || []).length > 0;
+  return st.c >= 1; // visit / talk / enhance / gacha
 }
 
 export function countItem(p, id) {
@@ -121,5 +145,6 @@ export function questProgress(p, id) {
   if (!st) return '';
   if (q.obj.collect) return `${Math.min(countItem(p, q.obj.collect), q.obj.n)}/${q.obj.n}`;
   if (q.obj.kill) return `${Math.min(st.c, q.obj.n)}/${q.obj.n}`;
-  return st.c ? 'done' : '0/1';
+  if (q.obj.level) return `Lv ${Math.min(p.lvl, q.obj.level)}/${q.obj.level}`;
+  return questReady(p, id) ? 'done' : '0/1';
 }

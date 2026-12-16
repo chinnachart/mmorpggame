@@ -1,7 +1,7 @@
 // Lumina Tales Online - browser client (desktop + mobile).
 import {
   TW, TH, iso, RACE_LOOK, JOB_LOOK, ellipse, drawChar, drawMob, drawKin, drawShiny, drawTree, drawRock, drawWall, drawLamp,
-  drawPortal, drawCrystal, onArtReady, paintedMap, drawNode, drawPillar, drawFurn, drawCrop, drawStall, prerenderGround, prerenderMini,
+  drawPortal, drawCrystal, onArtReady, paintedMap, drawHouse, houseBox, drawFountain, drawSign, artImage, drawNode, drawPillar, drawFurn, drawCrop, drawStall, prerenderGround, prerenderMini,
   attackPose, ATK_RELEASE, setMobVariants, setView, viewRot, setRareKins, unIso, depthOf, screenVec, worldDir, viewMatrix,
 } from './art.js';
 import {
@@ -20,11 +20,22 @@ const $ = (id) => document.getElementById(id);
 // in the two side views it is worked out from the way the thing actually moves.
 function faceOf(e) {
   const r = viewRot(), d = e.d || 1;
-  if (r === 0) return d;
+  if (r === 0 && e.id !== myId) return d;
   if (r === 2) return -d;
   if (e.fx0 != null) { const s = screenVec(e.dx - e.fx0, e.dy - e.fy0).x; if (Math.abs(s) > 0.004) e.vd = s > 0 ? 1 : -1; }
   e.fx0 = e.dx; e.fy0 = e.dy;
   return e.vd || d;
+}
+// how much something faces the camera, from the way it moves on screen (8 directions together with faceOf):
+// 1 = front (walking down the screen), 0.5 = front three-quarter, 0 = side, -0.5 = back three-quarter, -1 = back
+const FV_OF_SECTOR = { 0: 0, 1: 0.5, 2: 1, 3: 0.5, 4: 0, '-4': 0, '-3': -0.5, '-2': -1, '-1': -0.5 };
+function faceV(e) {
+  if (e.vx0 != null) {
+    const v = screenVec(e.dx - e.vx0, e.dy - e.vy0), sy = v.y * 2; // undo the flattening so the 8 sectors are even
+    if (Math.hypot(v.x, sy) > 0.006) e.fv = FV_OF_SECTOR[Math.round(Math.atan2(sy, v.x) / (Math.PI / 4))] ?? 0;
+  }
+  e.vx0 = e.dx; e.vy0 = e.dy;
+  return e.fv ?? 0.5; // a new arrival faces the camera a little
 }
 let viewTurn = Number(localStorage.getItem('lto_view')) || 0;
 // painted images load in the background; redraw the ground once they are in
@@ -69,45 +80,141 @@ let myJobNames = null, elInfo = {};
 let race = localStorage.getItem('lt.race') || 'human';
 let job = localStorage.getItem('lt.job') || 'swordsman';
 $('name').value = localStorage.getItem('lt.name') || '';
+// ---- character select: job cards with portraits, a turning character on a podium, job details
+const JOB_CARD = {
+  swordsman: { th: 'นักดาบ', weapon: '🗡️ ดาบ · Sword', path: ['Swordsman', 'Knight', 'Paladin'], alt: ['Berserker', 'Warlord'], st: { HP: 110, MP: 30, ATK: 12, DEF: 5, ระยะ: 1 }, desc: 'นักสู้ระยะประชิด เลือดเยอะ ทนทาน เหมาะกับผู้เริ่มต้น' },
+  archer: { th: 'นักธนู', weapon: '🏹 ธนู · Bow', path: ['Archer', 'Ranger', 'Starshot'], alt: ['Stalker', 'Nightshade'], st: { HP: 85, MP: 40, ATK: 11, DEF: 3, ระยะ: 5 }, desc: 'ยิงจากระยะไกล โจมตีเร็ว เดินหลบไปยิงไปได้' },
+  mage: { th: 'นักเวท', weapon: '🔮 คทา · Staff', path: ['Mage', 'Sorcerer', 'Archmage'], alt: ['Frostweaver', 'Glacier Sage'], st: { HP: 70, MP: 70, ATK: 13, DEF: 2, ระยะ: 4 }, desc: 'เวทไฟทำดาเมจสูงเป็นวงกว้าง แต่ตัวบาง ต้องระวัง' },
+  cleric: { th: 'นักบวช', weapon: '🔨 คทาศักดิ์สิทธิ์ · Mace', path: ['Cleric', 'Priest', 'Saint'], alt: ['Inquisitor', 'Templar'], st: { HP: 90, MP: 60, ATK: 9, DEF: 4, ระยะ: 1 }, desc: 'ฮีลตัวเองและเพื่อน ร่ายบัฟ เป็นที่รักของทุกปาร์ตี้' },
+};
+const STAT_MAX = { HP: 110, MP: 70, ATK: 13, DEF: 5, ระยะ: 5 };
+// eight facings for the ◀ ▶ buttons: front, front-right, right, back-right, back, back-left, left, front-left
+const FACINGS = [[1, 1], [1, 0.5], [1, 0], [1, -0.5], [1, -1], [-1, -0.5], [-1, 0], [-1, 0.5]];
+let facing = 1, lastTurn = 0;
 function buildPicks() {
-  const mk = (el, dict, cur, set) => {
-    el.innerHTML = '';
-    for (const [k, v] of Object.entries(dict)) {
-      const b = document.createElement('button');
-      b.type = 'button'; b.textContent = (v.icon ? v.icon + ' ' : '') + v.label;
-      if (k === cur) b.className = 'on';
-      b.onclick = () => { set(k); buildPicks(); };
-      el.appendChild(b);
-    }
-  };
-  mk($('races'), RACE_LOOK, race, (k) => (race = k));
-  mk($('jobs'), JOB_LOOK, job, (k) => (job = k));
-  $('jobInfo').textContent = `${RACE_LOOK[race].info} ${JOB_LOOK[job].info}`;
+  const races = $('races'); races.innerHTML = '';
+  for (const [k, v] of Object.entries(RACE_LOOK)) {
+    const b = document.createElement('button'); b.type = 'button'; b.textContent = v.label;
+    if (k === race) b.className = 'on';
+    b.onclick = () => { race = k; buildPicks(); };
+    races.appendChild(b);
+  }
+  const jobs = $('jobs'); jobs.innerHTML = '';
+  for (const [k, v] of Object.entries(JOB_LOOK)) {
+    const b = document.createElement('button'); b.type = 'button';
+    if (k === job) b.className = 'on';
+    const img = document.createElement('img'); img.src = `art/ui/p_${k}.png`; img.alt = ''; img.onerror = () => { img.replaceWith(document.createTextNode(v.icon)); };
+    const cap = document.createElement('span'); cap.textContent = `${JOB_CARD[k].th}\n${v.label}`;
+    b.append(img, cap);
+    b.onclick = () => { job = k; buildPicks(); };
+    jobs.appendChild(b);
+  }
+  const c = JOB_CARD[job];
+  $('jobTitle').textContent = `${JOB_LOOK[job].icon} ${c.th} · ${JOB_LOOK[job].label}`;
+  $('jobInfo').textContent = `${c.desc}\n${c.weapon}\nเผ่า ${RACE_LOOK[race].label}: ${RACE_LOOK[race].info}`;
+  const st = $('jobStats'); st.innerHTML = '';
+  for (const [n, v] of Object.entries(c.st)) {
+    const row = document.createElement('div'); row.className = 'stat';
+    const lab = document.createElement('b'); lab.textContent = n;
+    const bar = document.createElement('i'); const fill = document.createElement('u'); fill.style.width = Math.round(100 * v / STAT_MAX[n]) + '%';
+    bar.append(fill); row.append(lab, bar); st.append(row);
+  }
+  const jp = $('jobPath'); jp.innerHTML = '';
+  const line = (names, lv) => { const d = document.createElement('div'); d.className = 'path'; names.forEach((n, i) => { const s = document.createElement('span'); s.textContent = n; s.title = 'Lv ' + lv[i]; d.append(s); }); return d; };
+  jp.append(line(c.path, [1, 20, 50]));
+  const alt = document.createElement('div'); alt.className = 'path alt';
+  const sp = document.createElement('small'); sp.textContent = 'หรือสายรอง Lv 20 →'; alt.append(sp);
+  c.alt.forEach((n) => { const s = document.createElement('span'); s.textContent = n; alt.append(s); });
+  jp.append(alt);
 }
 buildPicks();
+$('turnL').onclick = () => { facing = (facing + 7) % 8; lastTurn = performance.now(); };
+$('turnR').onclick = () => { facing = (facing + 1) % 8; lastTurn = performance.now(); };
 const pctx = $('preview').getContext('2d');
 function drawPreview(t) {
   if ($('login').classList.contains('hidden')) return;
-  pctx.clearRect(0, 0, 160, 150);
-  pctx.save(); pctx.translate(80, 128); pctx.scale(1.7, 1.7);
-  drawChar(pctx, 0, 0, { race, job, dir: 1, moving: false }, t / 1000);
+  // turns on its own until the player uses ◀ ▶, then waits a while
+  if (t - lastTurn > 6000 && Math.floor(t / 1600) !== Math.floor((t - 17) / 1600)) facing = (facing + 1) % 8;
+  pctx.clearRect(0, 0, 320, 300);
+  const pod = artImage('podium');
+  if (pod) { const w = 250, h = w * pod.height / pod.width; pctx.drawImage(pod, 160 - w / 2, 236 - h * 0.42, w, h); }
+  else { pctx.fillStyle = 'rgba(255,220,150,.25)'; ellipse(pctx, 160, 240, 90, 24); pctx.fill(); }
+  const [dir, face] = FACINGS[facing];
+  pctx.save(); pctx.translate(160, 238); pctx.scale(3, 3);
+  drawChar(pctx, 0, 0, { race, job, dir, face, moving: false }, t / 1000);
   pctx.restore();
   requestAnimationFrame(drawPreview);
 }
 requestAnimationFrame(drawPreview);
 
+// ---- the 10-second story video: plays once on the first visit, can be skipped, and replays from ▶ ดูเรื่องราว
+const INTRO_SUBS = [
+  [0, 'กาลครั้งหนึ่ง ต้นไม้แห่งแสง Lumina ส่องสว่างให้ทั้งแผ่นดิน'],
+  [3.4, 'แต่วันหนึ่ง แสงของมันเริ่มริบหรี่… เงามืดเริ่มคืบคลานเข้ามา'],
+  [6.8, 'นักเดินทางคนหนึ่งมาถึงหมู่บ้าน Brightwell — การผจญภัยของคุณเริ่มต้นที่นี่'],
+];
+function closeIntro() {
+  const v = $('introVid'); v.pause();
+  $('intro').classList.add('hidden');
+  try { localStorage.setItem('lt.introSeen', '1'); } catch {}
+}
+function playIntro() {
+  const v = $('introVid');
+  $('intro').classList.remove('hidden');
+  $('introSub').textContent = INTRO_SUBS[0][1];
+  try { v.currentTime = 0; } catch {}
+  const p = v.play(); if (p && p.catch) p.catch(() => {});
+}
+$('introVid').addEventListener('timeupdate', () => {
+  const t = $('introVid').currentTime; let txt = INTRO_SUBS[0][1];
+  for (const [at, s] of INTRO_SUBS) if (t >= at) txt = s;
+  if ($('introSub').textContent !== txt) $('introSub').textContent = txt;
+});
+$('introVid').addEventListener('ended', () => setTimeout(closeIntro, 700));
+$('introVid').addEventListener('error', closeIntro);
+$('introSkip').onclick = closeIntro;
+$('introSound').onclick = () => { const v = $('introVid'); v.muted = !v.muted; $('introSound').textContent = v.muted ? '🔇 เปิดเสียง' : '🔊 ปิดเสียง'; if (v.paused) v.play().catch(() => {}); };
+$('btnStory').onclick = playIntro;
+let introSeen = false; try { introSeen = localStorage.getItem('lt.introSeen') === '1'; } catch {}
+if (!introSeen && !/[?&]nointro\b/.test(location.search)) playIntro();
+
 $('play').onclick = connect;
 $('pass').addEventListener('keydown', (e) => { if (e.key === 'Enter') connect(); });
+
+// ---- Sign in with Google (shown only when the server has a Google Client ID)
+const GOOGLE_ID = (document.querySelector('meta[name="google-id"]') || {}).content || '';
+let gCred = null;
+function gSignedIn(resp) {
+  gCred = resp && resp.credential;
+  if (!gCred) return;
+  $('gNote').textContent = '✅ ยืนยัน Gmail แล้ว · Google account confirmed';
+  $('play').textContent = 'เข้าสู่โลกด้วย Gmail · Enter with Google';
+  connect();
+}
+if (/^[\w.-]+\.apps\.googleusercontent\.com$/.test(GOOGLE_ID)) {
+  $('gBox').classList.remove('hidden');
+  const sc = document.createElement('script');
+  sc.src = 'https://accounts.google.com/gsi/client'; sc.async = true;
+  sc.onload = () => {
+    try {
+      google.accounts.id.initialize({ client_id: GOOGLE_ID, callback: gSignedIn, ux_mode: 'popup', auto_select: false });
+      google.accounts.id.renderButton($('gBtn'), { theme: 'filled_blue', size: 'large', shape: 'pill', text: 'continue_with', width: 260, locale: 'th' });
+    } catch { $('gBox').classList.add('hidden'); }
+  };
+  sc.onerror = () => $('gBox').classList.add('hidden');
+  document.head.appendChild(sc);
+}
+window.__gLogin = (tok) => gSignedIn({ credential: tok }); // used by automated tests
 
 function connect() {
   const name = $('name').value.trim(), pass = $('pass').value;
   $('loginErr').textContent = '';
-  if (!name || !pass) { $('loginErr').textContent = 'Enter a name and password.'; return; }
+  if (!gCred && (!name || !pass)) { $('loginErr').textContent = 'ใส่ชื่อและรหัสผ่าน หรือกดปุ่ม Google · Enter a name and password, or use Google.'; return; }
   localStorage.setItem('lt.name', name); localStorage.setItem('lt.race', race); localStorage.setItem('lt.job', job);
   $('play').disabled = true;
   if (ws) ws.close();
   ws = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws`);
-  ws.onopen = () => ws.send(JSON.stringify({ t: 'login', name, pass, race, job, v: BUILD }));
+  ws.onopen = () => ws.send(JSON.stringify({ t: 'login', name, pass, race, job, v: BUILD, ...(gCred ? { g: gCred } : {}) }));
   ws.onmessage = (e) => { try { onMsg(JSON.parse(e.data)); } catch (err) { reportErr(err); } };
   ws.onclose = () => {
     $('play').disabled = false;
@@ -149,8 +256,28 @@ function cancelPlace() { placing = null; setBanner(null); }
 
 function buildStatics() {
   statics = [];
-  for (let y = 0; y < map.h; y++) for (let x = 0; x < map.w; x++) if (map.obj[y][x]) statics.push({ x: x + 0.5, y: y + 0.5, tx: x, ty: y, o: map.obj[y][x] });
+  const painted = paintedMap(map.id), used = new Set();
+  for (let y = 0; y < map.h; y++) for (let x = 0; x < map.w; x++) {
+    const o = map.obj[y][x];
+    if (!o || used.has(y * map.w + x)) continue;
+    if (painted && o === 3) { // a block of wall tiles becomes one painted house
+      let w = 0, h = 0;
+      while (x + w < map.w && map.obj[y][x + w] === 3 && !used.has(y * map.w + x + w)) w++;
+      while (y + h < map.h && map.obj[y + h].slice(x, x + w).every((v) => v === 3)) h++;
+      for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) used.add((y + j) * map.w + x + i);
+      statics.push({ x: x + w / 2, y: y + h / 2, tx: x, ty: y, w, h, o: 'house', kind: statics.filter((s) => s.o === 'house').length % 2 });
+      continue;
+    }
+    statics.push({ x: x + 0.5, y: y + 0.5, tx: x, ty: y, o });
+  }
+  if (painted && map.id === 'town') { // the fountain stands on the water tiles of the square
+    let sx = 0, sy = 0, n = 0;
+    for (let y = 0; y < map.h; y++) for (let x = 0; x < map.w; x++) if (map.ground[y][x] === 2) { sx += x + 0.5; sy += y + 0.5; n++; }
+    if (n && n <= 9) statics.push({ x: sx / n, y: sy / n, o: 'fountain' });
+  }
 }
+// depth of a house: just in front of its nearest tile, so whoever stands behind it is drawn first
+const houseDepth = (o) => Math.max(depthOf(o.tx + 0.5, o.ty + 0.5), depthOf(o.tx + o.w - 0.5, o.ty + 0.5), depthOf(o.tx + 0.5, o.ty + o.h - 0.5), depthOf(o.tx + o.w - 0.5, o.ty + o.h - 0.5)) + 0.4;
 
 // ------------------------------------------------------------------ network
 // ping: a round trip every 3 s, shown next to the gold; the last value goes back so the server can report real lag
@@ -166,6 +293,8 @@ function onMsg(m) {
     case 'pong': rtt = Math.round(performance.now() - m.c); showPing(); break;
     case 'loginFail':
       $('loginErr').textContent = m.err; $('play').disabled = false; ws.close();
+      if (m.gRetry) { gCred = null; $('gNote').textContent = ''; $('play').textContent = 'เข้าสู่โลก · Enter World'; }
+      if (m.needName) $('name').focus();
       if (m.reload && !sessionStorage.getItem('lt.reloaded')) { sessionStorage.setItem('lt.reloaded', '1'); location.reload(); }
       break;
     case 'welcome':
@@ -201,6 +330,7 @@ function onMsg(m) {
       if (m.id && map && m.map === map.id && !m.ch) bubbles.set(m.id, { text: m.text, until: performance.now() + 5000 });
       break;
     case 'dialog': openDialog(m); break;
+    case 'openGuide': closeDialog(); openWin('guide'); break;
     case 'shop': closeDialog(); openShop(m); break;
     case 'inv': invCache = m.inv; setInv(m.inv, m.eq, m.eqp, m); break;
     case 'kins': setKins(m); break;
@@ -256,6 +386,38 @@ function pushSample(e, t, x, y) {
   buf.push({ t, x, y });
   if (buf.length > 6) buf.shift();
   if (buf.length === 1) { e.dx = x; e.dy = y; }
+}
+// Our own character must answer the tap at once. It is drawn almost at the newest server
+// position and then led ahead, toward where we told it to go, by about the time the server
+// needs to hear us; when the server's path bends round a rock the lead follows its real motion.
+const SELF_MS = 35;
+let moveIntent = null; // { x, y, t } where we last asked to walk
+function setIntent(x, y) { moveIntent = { x, y, t: performance.now() }; }
+function predictSelf(e, now, dt) {
+  const b = e.buf;
+  let vx = 0, vy = 0, v = 0;
+  if (b && b.length >= 2) {
+    const L = b[b.length - 1], P = b[b.length - 2], st = (L.t - P.t) / 1000;
+    if (st > 0.02) { vx = (L.x - P.x) / st; vy = (L.y - P.y) / st; v = Math.hypot(vx, vy); }
+    if (v > 0.8 && v < 14) e.vmax = Math.max((e.vmax || 0) * 0.995, v);
+  }
+  const spd = e.vmax || 4.2;
+  const lat = Math.min(0.32, Math.max(0.07, rtt / 2000 + 0.05 + SELF_MS / 1000));
+  let wx = 0, wy = 0;
+  const it = moveIntent;
+  if (it && !e.dead) {
+    const tx = it.x - e.dx, ty = it.y - e.dy, dist = Math.hypot(tx, ty);
+    const fresh = now - it.t < 200 + lat * 1000;
+    let ux = null, uy = 0;
+    if (fresh && dist > 0.05) { ux = tx / dist; uy = ty / dist; }
+    else if (v > 0.3) { ux = vx / v; uy = vy / v; }
+    if (ux !== null) { const len = Math.min(spd * lat, dist); wx = ux * len; wy = uy * len; }
+    if (!fresh && v < 0.3) moveIntent = null; // arrived, or the server stopped us
+  }
+  const k = Math.min(1, dt * 16);
+  e.ox = (e.ox || 0) + (wx - (e.ox || 0)) * k; e.oy = (e.oy || 0) + (wy - (e.oy || 0)) * k;
+  if (Math.abs(e.ox) + Math.abs(e.oy) > 3) e.ox = e.oy = 0; // never drift far from the truth
+  e.dx += e.ox; e.dy += e.oy;
 }
 function samplePos(e, rt) {
   const b = e.buf;
@@ -613,11 +775,23 @@ $('duelGiveUp').onclick = () => sendMsg({ t: 'forfeit' });
 function openDialog(m) {
   closeWin();
   $('dlgName').textContent = m.npc; $('dlgText').textContent = m.text;
+  drawDlgFace(m.nid);
   $('dlgQuest').textContent = m.quest ? '📜 ' + m.quest : '';
   const box = $('dlgOpts');
   box.innerHTML = '';
   for (const o of m.opts || []) box.append(el('button', { textContent: o.label, onclick: () => sendMsg({ t: 'opt', npc: m.nid, k: o.k }) }));
   $('dialog').classList.remove('hidden');
+}
+function drawDlgFace(nid) {
+  const cv = $('dlgFace'), c = cv.getContext('2d');
+  c.clearRect(0, 0, 96, 96);
+  const n = (map?.npcs || []).find((x) => x.id === nid);
+  if (!n) { cv.classList.add('hidden'); return; }
+  cv.classList.remove('hidden');
+  c.save();
+  if (n.kind === 'sign') { c.translate(48, 92); c.scale(1.2, 1.2); drawSign(c, 0, 0, 0); }
+  else { c.translate(48, 128); c.scale(2.4, 2.4); drawChar(c, 0, 0, { race: 'human', job: n.look?.job || 'cleric', hair: n.look?.hair, body: n.look?.body, dir: 1, face: 1, weapon: 2 }, 0); }
+  c.restore();
 }
 function closeDialog() { $('dialog').classList.add('hidden'); }
 $('dlgClose').onclick = closeDialog;
@@ -681,6 +855,8 @@ function sendStep() {
   for (const a of held) { dx += MOVE_VEC[a][0]; dy += MOVE_VEC[a][1]; }
   [dx, dy] = worldDir(dx, dy);
   sendMsg({ t: 'step', dx, dy });
+  const mine = players.get(myId), n = Math.hypot(dx, dy);
+  if (mine && n > 0.01) setIntent(mine.dx + dx / n * 3, mine.dy + dy / n * 3); else moveIntent = null;
 }
 setInterval(() => { if (held.size && myId) sendStep(); }, 120);
 function attackKey() {
@@ -837,6 +1013,7 @@ function walkTo(x, y) {
   clickMark = { x: Math.floor(x) + 0.5, y: Math.floor(y) + 0.5, t0: performance.now() };
   pendingVendor = null;
   sendMsg({ t: 'move', x, y });
+  setIntent(x, y);
 }
 function furnMenu(x, y, sx, sy) {
   const box = $('pmenu');
@@ -877,7 +1054,7 @@ function stride(e, dt, perTile) {
 function render(dt, t, now) {
   const rt = now - (clockOff || 0) - INTERP_MS; // render time on the server's clock
   for (const e of players.values()) {
-    samplePos(e, rt); e.swingT = Math.max(0, (e.swingT || 0) - dt); e.hurtT = Math.max(0, (e.hurtT || 0) - dt);
+    if (e.id === myId) { samplePos(e, now - (clockOff || 0) - SELF_MS); predictSelf(e, now, dt); } else samplePos(e, rt); e.swingT = Math.max(0, (e.swingT || 0) - dt); e.hurtT = Math.max(0, (e.hurtT || 0) - dt);
     if (stride(e, dt, 5.2) && !e.dead && !e.ln) effects.push({ k: 'dust', x: e.dx, y: e.dy, t0: now, life: 380, seed: Math.random() });
     if (e.kin) { samplePos(e.kin, rt); stride(e.kin, dt, 7); }
   }
@@ -928,7 +1105,7 @@ function render(dt, t, now) {
 
   // depth-sorted drawables
   const list = [];
-  for (const o of statics) if (o.o !== 26 && vis(o.x, o.y)) list.push({ z: depthOf(o.x, o.y), o });
+  for (const o of statics) if (o.o !== 26 && vis(o.x, o.y)) list.push({ z: o.o === 'house' ? houseDepth(o) : depthOf(o.x, o.y), o });
   for (const v of vendors) if (vis(v.x, v.y)) list.push({ z: depthOf(v.x, v.y), v });
   for (const n of map.npcs) if (vis(n.x, n.y)) list.push({ z: depthOf(n.x, n.y), npc: n });
   for (const m of mobs.values()) if (vis(m.dx, m.dy)) list.push({ z: depthOf(m.dx, m.dy), mob: m });
@@ -940,10 +1117,15 @@ function render(dt, t, now) {
   for (const d of list) {
     if (d.o) {
       const s = iso(d.o.x, d.o.y);
-      if (d.o.o === 1) drawTree(ctx, s.x, s.y + 4, d.o.tx * 3 + d.o.ty, paintedMap(map.id));
+      if (d.o.o === 'house') {
+        let fade = 0; const me = players.get(myId);
+        if (me && depthOf(me.dx, me.dy) < d.z) { const b = houseBox(d.o.tx, d.o.ty, d.o.w, d.o.h), ps = iso(me.dx, me.dy); if (ps.x > b.l && ps.x < b.r && ps.y - 30 < b.b && ps.y > b.t) fade = 1; }
+        drawHouse(ctx, d.o.tx, d.o.ty, d.o.w, d.o.h, d.o.kind, fade);
+      } else if (d.o.o === 'fountain') drawFountain(ctx, s.x, s.y, t);
+      else if (d.o.o === 1) drawTree(ctx, s.x, s.y + 4, d.o.tx * 3 + d.o.ty, paintedMap(map.id));
       else if (d.o.o === 2) drawRock(ctx, s.x, s.y + 4, paintedMap(map.id));
       else if (d.o.o === 3) drawWall(ctx, d.o.tx, d.o.ty);
-      else if (d.o.o === 4) drawLamp(ctx, s.x, s.y, t);
+      else if (d.o.o === 4) drawLamp(ctx, s.x, s.y, t, paintedMap(map.id));
       else if (d.o.o === 5) drawCrystal(ctx, s.x, s.y + 4, t, d.o.tx + d.o.ty);
       else if (d.o.o >= 6 && d.o.o <= 9) drawNode(ctx, s.x, s.y + 4, d.o.o, dep.has(d.o.ty * map.w + d.o.tx), t);
       else if (d.o.o === 10) drawPillar(ctx, s.x, s.y + 4);
@@ -959,7 +1141,8 @@ function render(dt, t, now) {
       if (d.owner.id === myId) label(ctx, s.x, s.y - 30, `Lv${d.kin.l}`, '#ffc8f0');
     } else if (d.npc) {
       const n = d.npc, s = iso(n.x, n.y);
-      drawChar(ctx, s.x, s.y, { race: 'human', job: n.look.job, hair: n.look.hair, body: n.look.body, dir: -1, weapon: 2 }, t);
+      if (n.kind === 'sign') drawSign(ctx, s.x, s.y, t);
+      else drawChar(ctx, s.x, s.y, { race: 'human', job: n.look?.job || 'cleric', hair: n.look?.hair, body: n.look?.body, dir: -1, face: 1, weapon: 2 }, t);
       label(ctx, s.x, s.y - 74, n.name, '#ffe48a');
       const bob = Math.sin(t * 3) * 3;
       const mark = questMarks()[n.id];
@@ -983,7 +1166,7 @@ function render(dt, t, now) {
       if (p.ln) continue; // Soul Linked: travelling inside the host
       const swing = p.swingT > 0 ? Math.sin((p.swingT / 0.3) * Math.PI) * 1.6 : 0;
       if (p.dl) drawMob(ctx, s.x, s.y, p.dl, t + p.seed, pd, 0, p.dl === 'warden' ? 1.2 : 1);
-      else drawChar(ctx, s.x, s.y, { race: p.r, job: p.j, dir: p.atk && now - p.atk.t0 < p.atk.dur ? p.atk.dir : pd, walk: { ph: p.walkPh || 0, amt: p.dead ? 0 : p.walkAmt || 0 }, hurt: (p.hurtT || 0) / 0.25, fall: p.fallT0 ? Math.min(1, (now - p.fallT0) / 420) : 1, dead: p.dead, swing: swing || (p.ga ? Math.sin(t * 10) * 0.8 : 0),
+      else drawChar(ctx, s.x, s.y, { race: p.r, job: p.j, dir: p.atk && now - p.atk.t0 < p.atk.dur ? p.atk.dir : pd, face: p.atk && now - p.atk.t0 < p.atk.dur ? Math.max(-0.5, Math.min(0.5, faceV(p))) : faceV(p), walk: { ph: p.walkPh || 0, amt: p.dead ? 0 : p.walkAmt || 0 }, hurt: (p.hurtT || 0) / 0.25, fall: p.fallT0 ? Math.min(1, (now - p.fallT0) / 420) : 1, dead: p.dead, swing: swing || (p.ga ? Math.sin(t * 10) * 0.8 : 0),
         atk: p.atk && now - p.atk.t0 < p.atk.dur ? { p: (now - p.atk.t0) / p.atk.dur, c: p.atk.c, n: p.atk.n } : null, seed: p.seed, weapon: p.w, armor: p.a, aura: p.b, tier: p.tr, cos: p.cs, wl: p.wl, wp: p.wp, al: p.al, look: p.lk }, t);
       const mineP = players.get(myId);
       const ally = mineP && p.pt && p.pt === mineP.pt && p.id !== myId;
@@ -1176,7 +1359,7 @@ function drawEffects(now) {
   }
 }
 
-const NPC_ICON = { healer: '💗', shop: '💰', craft: '🔨', isle: '⛵', job: '🎖️', event: '🏮' };
+const NPC_ICON = { sign: '📋', healer: '💗', shop: '💰', craft: '🔨', isle: '⛵', job: '🎖️', event: '🏮' };
 const mm = $('minimap'), mmx = mm.getContext('2d');
 function drawMinimap() {
   if (!mini) return;
@@ -1201,8 +1384,26 @@ function drawMinimap() {
 if (location.search.includes('debug')) {
   window.__dbg = {
     send: sendMsg,
+    drawn: () => { const p = players.get(myId); return p && { x: p.dx, y: p.dy, fv: p.fv, vd: p.vd }; },
+    walkTo,
     toScreen(x, y) { const s = iso(x, y); return { x: (s.x - camera.x) * zoom + W / 2, y: (s.y - camera.y) * zoom + H / 2 }; },
     players: () => [...players.values()].map((p) => ({ id: p.id, n: p.n, x: p.x, y: p.y, wl: p.wl, wp: p.wp, al: p.al, lk: p.lk, du: p.du })),
     state: () => ({ map: map && map.id, isle: map && map.isle, me, pos: players.get(myId) && { x: players.get(myId).x, y: players.get(myId).y }, npcs: map && map.npcs, mobs: [...mobs.values()].map((m) => ({ id: m.id, k: m.k, x: m.x, y: m.y })), vendors, inv: invCache }),
   };
 }
+
+// The right-hand button column wraps into a second column when it would run into the skill buttons
+function fitSideBtns() {
+  const sb = $('sideBtns'), ac = $('actions');
+  if (!sb || !ac || $('hud').classList.contains('hidden')) return;
+  for (const k of ['display', 'gridAutoFlow', 'gridTemplateRows', 'direction', 'gap']) sb.style[k] = '';
+  if (getComputedStyle(sb).flexDirection !== 'column') return;
+  const r = sb.getBoundingClientRect(), lim = ac.getBoundingClientRect().top - 8;
+  if (r.bottom <= lim) return;
+  const kids = [...sb.children].filter((c) => c.offsetParent), h = kids[0] ? kids[0].getBoundingClientRect().height : 44;
+  const rows = Math.max(2, Math.floor((lim - r.top + 8) / (h + 8)));
+  // a grid that fills columns top to bottom, the first column on the right (next to the screen edge)
+  Object.assign(sb.style, { display: 'grid', gridAutoFlow: 'column', gridTemplateRows: `repeat(${rows}, auto)`, direction: 'rtl', gap: '8px' });
+}
+window.addEventListener('resize', fitSideBtns);
+setInterval(fitSideBtns, 1500);

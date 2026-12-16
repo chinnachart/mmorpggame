@@ -12,20 +12,23 @@ export const viewRot = () => VR;
 const ART = {};
 const artWaiters = [];
 const ART_FILES = {
-  grass: 'grass.jpg', dirt: 'dirt.jpg', tree1: 'tree1.png', tree2: 'tree2.png', tree3: 'tree3.png',
-  rock: 'rock.png', jellopop: 'jellopop.png', capling: 'capling.png', hopkin: 'hopkin.png', thornboar: 'thornboar.png', gelatus: 'gelatus.png',
+  grass: 'meadow/grass.jpg', dirt: 'meadow/dirt.jpg', tree1: 'meadow/tree1.png', tree2: 'meadow/tree2.png', tree3: 'meadow/tree3.png',
+  rock: 'meadow/rock.png', jellopop: 'meadow/jellopop.png', capling: 'meadow/capling.png', hopkin: 'meadow/hopkin.png',
+  thornboar: 'meadow/thornboar.png', gelatus: 'meadow/gelatus.png',
+  stone: 'town/stone.jpg', house1: 'town/house1.png', house2: 'town/house2.png', fountain: 'town/fountain.png', lamp: 'town/lamp.png', board: 'town/board.png',
+  podium: 'ui/podium.png',
 };
 let artLeft = Object.keys(ART_FILES).length;
 if (typeof Image !== 'undefined') for (const [k, f] of Object.entries(ART_FILES)) {
   const im = new Image();
   im.onload = () => { ART[k] = im; if (--artLeft === 0) artWaiters.splice(0).forEach((fn) => fn()); };
   im.onerror = () => { if (--artLeft === 0) artWaiters.splice(0).forEach((fn) => fn()); };
-  im.src = 'art/meadow/' + f;
+  im.src = 'art/' + f;
 }
 /** Runs fn once every painted image has loaded (or failed). */
 export function onArtReady(fn) { if (artLeft === 0) fn(); else artWaiters.push(fn); }
 // Maps that use the painted ground, trees and rocks.
-const PAINTED_MAPS = new Set(['meadow']);
+const PAINTED_MAPS = new Set(['meadow', 'town']);
 export const paintedMap = (id) => PAINTED_MAPS.has(id);
 // Height on screen (px) of each painted monster at scale 1; images face right.
 const MOB_ART_H = { jellopop: 30, capling: 36, hopkin: 36, thornboar: 40, gelatus: 34 };
@@ -372,6 +375,9 @@ export function drawChar(ctx, x, y, o, t) {
   const wline = Math.min(7, wraw), alook = Math.min(7, araw);
   const wctx = wraw > 7 ? tintCtx(ctx, GEAR_TINT[Math.min(5, wraw - 8)]) : ctx, actx = araw > 7 ? tintCtx(ctx, GEAR_TINT[Math.min(5, araw - 8)]) : ctx;
   const dir = o.dir || 1;
+  // 8 directions: dir (left/right) together with fv, how much the character faces the camera:
+  // 1 front, 0.5 front three-quarter, 0 side, -0.5 back three-quarter, -1 back
+  const fv = o.face ?? 0, back = fv < 0, front = fv > 0.75;
   // locomotion: wk = 0..1 how much the character is walking, ph = stride phase (advances with distance)
   const wk = o.walk ? o.walk.amt : o.moving ? 1 : 0, ph = o.walk ? o.walk.ph : t * 12;
   const stride = Math.sin(ph), breathe = Math.sin(t * 2.5 + (o.seed || 0));
@@ -392,6 +398,7 @@ export function drawChar(ctx, x, y, o, t) {
   ctx.scale(dir, 1);
   ctx.rotate(P.lean + 0.07 * wk - hurt * 0.22);
   if (hurt > 0.5) ctx.filter = 'brightness(1.5) saturate(1.4)';
+  const drawBackItems = () => {
   // wings (sylvan)
   if (o.race === 'sylvan') {
     ctx.fillStyle = 'rgba(255,255,255,.85)';
@@ -406,18 +413,21 @@ export function drawChar(ctx, x, y, o, t) {
     ctx.beginPath(); ctx.moveTo(-7, -24); ctx.lineTo(5, -24); ctx.lineTo(-4 - sway, -2); ctx.lineTo(-14 - sway, -4); ctx.closePath(); ctx.fill();
     if (o.tier >= 3) { ctx.fillStyle = '#fff4c0'; ctx.fillRect(-13 - sway, -5, 10, 1.5); }
   }
+  };
+  if (!back) drawBackItems();
   // legs
   // legs: swing from the hip, the foot lifts on the forward half of the step
   const legCol = shade(body, 0.55), shoe = shade(body, 0.3);
   for (const [hipX, sgn] of [[-3.5, -1], [3.5, 1]]) { // far leg first
-    const a = stride * sgn * 0.62 * wk, lift = Math.max(0, Math.cos(ph) * sgn) * 2.6 * wk;
+    // seen from the front or back the legs swing toward the camera: less turn, more lift
+    const a = stride * sgn * 0.62 * wk * (1 - Math.abs(fv) * 0.75), lift = Math.max(0, Math.cos(ph) * sgn) * 2.6 * wk * (1 + Math.abs(fv) * 0.6);
     ctx.save(); ctx.translate(hipX, -8.5); ctx.rotate(-a);
     ctx.fillStyle = sgn < 0 ? shade(body, 0.45) : legCol; ctx.fillRect(-2.5, 0, 5, 7.5 - lift);
     ctx.fillStyle = shoe; ctx.beginPath(); ctx.ellipse(0.8, 8 - lift, 3.6, 1.9, 0, 0, Math.PI * 2); ctx.fill();
     ctx.restore();
   }
-  // body + armour
-  drawOutfit(actx, alook || (o.armor >= 2 ? Math.min(7, o.armor + 1) : 0), body, trim, t);
+  // weapon and arms: in front of the body, or behind it when the character walks away from the camera
+  const drawArms = () => {
   // weapon (held in the front hand, which follows it)
   const hx = 9 + P.wx - (o.atk ? 0 : stride * 1.6 * wk), hy = -14 + P.wy + (o.atk ? 0 : Math.abs(stride) * 0.8 * wk + breathe * 0.4 * (1 - wk));
   const crit = o.atk && o.atk.c;
@@ -479,6 +489,14 @@ export function drawChar(ctx, x, y, o, t) {
   const armSw = o.atk ? 0 : stride * 3.2 * wk; // free arm swings against the legs
   ellipse(ctx, o.job === 'archer' ? -8 + (hx - 9) - P.pull * 9 : -8 + P.wx * 0.3 + armSw, -16 + (o.job === 'archer' ? -P.pull * 2 : 0) - Math.abs(armSw) * 0.25, 3, 4, skin);
   ellipse(ctx, hx - 1, hy - 1, 3, 4, skin);
+  };
+  if (back) drawArms();
+  // body + armour
+  drawOutfit(actx, alook || (o.armor >= 2 ? Math.min(7, o.armor + 1) : 0), body, trim, t);
+  if (back) { // back of the tunic: a darker seam, and the wings or cape over it
+    ctx.fillStyle = 'rgba(0,0,0,.12)'; ctx.fillRect(-0.8, -23, 1.6, 16);
+    drawBackItems();
+  } else drawArms();
   // head (lags a little behind the body's bounce, nods when hit)
   ctx.save(); ctx.translate(wk * 0.8, Math.abs(Math.sin(ph)) * 0.9 * wk + hurt * 1.5); ctx.rotate(-0.04 * wk + hurt * 0.12);
   ellipse(ctx, 0, -36, 13, 12.5, skin);
@@ -498,11 +516,19 @@ export function drawChar(ctx, x, y, o, t) {
   }
   // eyes + blush
   const blink = (Math.floor(t * 10 + (o.seed || 0)) % 40) === 0;
-  if (blink) { ctx.fillStyle = '#2a1a2a'; ctx.fillRect(1, -35, 5, 1.5); ctx.fillRect(7.5, -35, 4, 1.5); } else {
-    ellipse(ctx, 3.5, -34.5, 2, 3, eye); ellipse(ctx, 9.5, -34.5, 1.8, 3, eye);
-    ellipse(ctx, 4, -35.5, 0.8, 1, '#fff'); ellipse(ctx, 10, -35.5, 0.7, 1, '#fff');
+  if (back) { // the back of the head: hair covers it, a little cheek shows on the three-quarter turn
+    ctx.fillStyle = hair; ctx.beginPath(); ctx.ellipse(fv > -0.75 ? -2.5 : 0, -37, 13.8, 13, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = shade(hair, 0.8); ctx.beginPath(); ctx.ellipse(fv > -0.75 ? -3 : 0, -31, 9, 4, 0, 0, Math.PI); ctx.fill();
+  } else {
+    // the eyes slide from the side of the face to its middle as the character turns to the camera
+    const ex = front ? [-4.5, 4.5] : fv > 0 ? [0.5, 7.5] : [3.5, 9.5];
+    if (blink) { ctx.fillStyle = '#2a1a2a'; ctx.fillRect(ex[0] - 2.5, -35, 5, 1.5); ctx.fillRect(ex[1] - 2, -35, 4, 1.5); } else {
+      ellipse(ctx, ex[0], -34.5, 2, 3, eye); ellipse(ctx, ex[1], -34.5, front ? 2 : 1.8, 3, eye);
+      ellipse(ctx, ex[0] + 0.5, -35.5, 0.8, 1, '#fff'); ellipse(ctx, ex[1] + 0.5, -35.5, 0.7, 1, '#fff');
+    }
+    if (front) { ellipse(ctx, -7, -29.5, 2.3, 1.2, 'rgba(255,120,140,.45)'); ellipse(ctx, 7, -29.5, 2.3, 1.2, 'rgba(255,120,140,.45)'); ctx.fillStyle = 'rgba(120,50,60,.6)'; ctx.fillRect(-1.2, -28.5, 2.4, 0.9); }
+    else ellipse(ctx, fv > 0 ? -1.5 : 2, -29.5, 2.5, 1.3, 'rgba(255,120,140,.45)');
   }
-  ellipse(ctx, 2, -29.5, 2.5, 1.3, 'rgba(255,120,140,.45)');
   // hats
   if (o.job === 'mage') {
     ctx.fillStyle = body;
@@ -779,7 +805,16 @@ export function drawWall(ctx, tx, ty) {
     ctx.beginPath(); ctx.moveTo(cx - 6, cy - 3 - 5); ctx.lineTo(cx + 6, cy + 3 - 5); ctx.lineTo(cx + 6, cy + 3 + 5); ctx.lineTo(cx - 6, cy - 3 + 5); ctx.fill();
   }
 }
-export function drawLamp(ctx, x, y, t) {
+export function drawLamp(ctx, x, y, t, painted = false) {
+  if (painted && ART.lamp) { // painted lamp post with the same warm glow
+    const im = ART.lamp, h = 78, w = im.width * h / im.height;
+    ellipse(ctx, x, y, 9, 3.5, 'rgba(0,0,0,.3)');
+    ctx.drawImage(im, x - w / 2, y - h + 3, w, h);
+    const g = ctx.createRadialGradient(x, y - h + 14, 1, x, y - h + 14, 34);
+    g.addColorStop(0, `rgba(255,220,140,${0.45 + Math.sin(t * 3) * 0.08})`); g.addColorStop(1, 'rgba(255,220,140,0)');
+    ctx.fillStyle = g; ctx.fillRect(x - 34, y - h - 20, 68, 68);
+    return;
+  }
   ellipse(ctx, x, y, 6, 2.5, 'rgba(0,0,0,.3)');
   ctx.fillStyle = '#3a3a4a'; ctx.fillRect(x - 2, y - 40, 4, 40);
   const g = ctx.createRadialGradient(x, y - 44, 1, x, y - 44, 20);
@@ -787,6 +822,46 @@ export function drawLamp(ctx, x, y, t) {
   ctx.fillStyle = g; ctx.fillRect(x - 20, y - 64, 40, 40);
   ellipse(ctx, x, y - 44, 5, 6, '#ffe9a0');
 }
+// One painted building over a block of wall tiles (x0, y0, w, h in tiles). fade: see-through while you stand behind it.
+export function drawHouse(ctx, x0, y0, w, h, kind, fade = 0) {
+  const im = ART[kind === 1 ? 'house2' : 'house1'];
+  if (!im) { for (let ty = y0; ty < y0 + h; ty++) for (let tx = x0; tx < x0 + w; tx++) drawWall(ctx, tx, ty); return; }
+  const cs = [iso(x0, y0), iso(x0 + w, y0), iso(x0 + w, y0 + h), iso(x0, y0 + h)];
+  const l = Math.min(...cs.map((c) => c.x)), r = Math.max(...cs.map((c) => c.x)), b = Math.max(...cs.map((c) => c.y));
+  const dw = (r - l) * 1.12, dh = im.height * dw / im.width;
+  ellipse(ctx, (l + r) / 2, b - (r - l) * 0.16, (r - l) * 0.5, (r - l) * 0.2, 'rgba(20,40,20,.22)');
+  ctx.save(); if (fade) ctx.globalAlpha = 1 - fade * 0.55;
+  ctx.drawImage(im, (l + r) / 2 - dw / 2, b - dh + dh * 0.04, dw, dh);
+  ctx.restore();
+}
+/** Screen box of a house block, for the see-through check. */
+export function houseBox(x0, y0, w, h) {
+  const cs = [iso(x0, y0), iso(x0 + w, y0), iso(x0 + w, y0 + h), iso(x0, y0 + h)];
+  const l = Math.min(...cs.map((c) => c.x)), r = Math.max(...cs.map((c) => c.x)), b = Math.max(...cs.map((c) => c.y));
+  const dw = (r - l) * 1.12, dh = ART.house1 ? ART.house1.height * dw / ART.house1.width : 60;
+  return { l: (l + r) / 2 - dw / 2, r: (l + r) / 2 + dw / 2, t: b - dh, b };
+}
+export function drawFountain(ctx, x, y, t) {
+  const im = ART.fountain; if (!im) return false;
+  const w = 168, h = im.height * w / im.width;
+  ctx.drawImage(im, x - w / 2, y - h * 0.72, w, h);
+  for (let i = 0; i < 5; i++) { // sparkles over the water
+    const a = (t * 0.7 + i / 5) % 1;
+    ellipse(ctx, x + Math.sin(i * 2.4 + t) * 34, y - 18 - a * 30, 1.6, 1.6, `rgba(255,255,255,${0.8 * (1 - a)})`);
+  }
+  return true;
+}
+export function drawSign(ctx, x, y, t) {
+  const im = ART.board;
+  ellipse(ctx, x, y, 22, 7, 'rgba(0,0,0,.25)');
+  if (im) { const h = 84, w = im.width * h / im.height; ctx.drawImage(im, x - w / 2, y - h + 4, w, h); }
+  else { ctx.fillStyle = '#7a5230'; ctx.fillRect(x - 3, y - 40, 3, 40); ctx.fillRect(x + 12, y - 40, 3, 40); ctx.fillStyle = '#c8a06a'; ctx.fillRect(x - 10, y - 52, 32, 22); }
+  const g = ctx.createRadialGradient(x + 25, y - 51, 1, x + 25, y - 51, 17); // its little lantern
+  g.addColorStop(0, `rgba(255,220,140,${0.5 + Math.sin(t * 3) * 0.1})`); g.addColorStop(1, 'rgba(255,220,140,0)');
+  ctx.fillStyle = g; ctx.fillRect(x + 6, y - 54, 28, 28);
+}
+export function artImage(k) { return ART[k] || null; }
+
 export function drawPortal(ctx, x, y, t) {
   for (let i = 0; i < 3; i++) {
     const a = (t * 0.8 + i / 3) % 1;
@@ -814,7 +889,7 @@ export function prerenderGround(map) {
   const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
   // painted textures for grass, path and flowers, laid in one continuous pattern across the whole map
   const pat = {};
-  if (paintedMap(map.id)) for (const [t, k] of [[0, 'grass'], [1, 'dirt'], [4, 'grass']]) {
+  if (paintedMap(map.id)) for (const [t, k] of [[0, 'grass'], [1, 'dirt'], [4, 'grass'], [3, 'stone']]) {
     if (!ART[k]) continue;
     pat[t] = g.createPattern(ART[k], 'repeat');
     pat[t].setTransform(new DOMMatrix().scale(0.5, 0.5));

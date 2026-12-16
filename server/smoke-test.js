@@ -96,7 +96,7 @@ fs.writeFileSync(path.join(DATA_DIR, 'players.json'), JSON.stringify({
   raw.close();
 }
 const srv = spawn(process.execPath, ['--disable-warning=ExperimentalWarning', 'server/server.js'], {
-  env: { ...process.env, PORT, DATA_DIR, GM_NAMES: 'gmo,smithy,duela,kira,betty,relica,gemma,autor,wanda,skilla', MOD_NAMES: 'modsy', RELIC_RATE: '1000', EXP_RATE: '1' }, stdio: ['ignore', 'pipe', 'inherit'],
+  env: { ...process.env, PORT, DATA_DIR, GM_NAMES: 'tutor,gmo,smithy,duela,kira,betty,relica,gemma,autor,wanda,skilla', MOD_NAMES: 'modsy', GOOGLE_CLIENT_ID: '123-test.apps.googleusercontent.com', GOOGLE_TEST_TOKENS: '1', RELIC_RATE: '1000', EXP_RATE: '1' }, stdio: ['ignore', 'pipe', 'inherit'],
 });
 
 // ------------------------------------------------------------------ bot helpers
@@ -992,7 +992,7 @@ try {
     section('runes, auto-sell, merged villagers');
     const R = g4.welcome.runes;
     check(R && R.slots.length === 3 && R.fuse === 3 && g4.welcome.items.rune_atk_1.rune.k === 'atk' && g4.welcome.items.rune_exp_5, 'rune data is sent to the client');
-    check(g4.map.npcs.length === 4 && ['n1', 'n3', 'n6', 'n8'].every((id) => g4.map.npcs.some((n) => n.id === id)), 'the village has four villagers');
+    check(g4.map.npcs.filter((n) => n.kind !== 'sign').length === 4 && ['n1', 'n3', 'n6', 'n8'].every((id) => g4.map.npcs.some((n) => n.id === id)) && g4.map.npcs.some((n) => n.id === 'n9' && n.kind === 'sign'), 'the village has four villagers and the Notice Board');
     await gm(g4, '/level 30');
     await gm(g4, '/give rune_atk_1 7'); await gm(g4, '/give rune_hp_1 1'); await gm(g4, '/give rune_atk_2 1');
     const slotOf = (b, id) => b.inv.findIndex((x) => x.id === id);
@@ -1569,6 +1569,108 @@ try {
     check(r.status === 200 && /image\//.test(r.headers.get('content-type') || ''), `art/meadow/${f} served as an image`);
   }
   check((await fetch(`http://localhost:${PORT}/art/`)).status === 404, 'a folder address answers 404 instead of crashing');
+
+  section('town and UI art, story video');
+  for (const f of ['town/stone.jpg', 'town/house1.png', 'town/house2.png', 'town/fountain.png', 'town/lamp.png', 'town/board.png',
+    'ui/p_swordsman.png', 'ui/p_archer.png', 'ui/p_mage.png', 'ui/p_cleric.png', 'ui/podium.png', 'ui/parchment.jpg', 'ui/wood.jpg', 'ui/select-bg.jpg', 'ui/story1.jpg']) {
+    const r = await fetch(`http://localhost:${PORT}/art/${f}`);
+    check(r.status === 200 && /image\//.test(r.headers.get('content-type') || ''), `art/${f} served as an image`);
+  }
+  {
+    const full = await fetch(`http://localhost:${PORT}/art/ui/intro.mp4`);
+    const size = (await full.arrayBuffer()).byteLength;
+    check(full.status === 200 && full.headers.get('content-type') === 'video/mp4' && full.headers.get('accept-ranges') === 'bytes' && size > 100000, 'story video served whole as mp4');
+    const part = await fetch(`http://localhost:${PORT}/art/ui/intro.mp4`, { headers: { Range: 'bytes=100-199' } });
+    const pb = await part.arrayBuffer();
+    check(part.status === 206 && pb.byteLength === 100 && part.headers.get('content-range') === `bytes 100-199/${size}`, 'story video answers byte ranges (needed by iPhone)');
+    const tail = await fetch(`http://localhost:${PORT}/art/ui/intro.mp4`, { headers: { Range: 'bytes=-50' } });
+    check(tail.status === 206 && (await tail.arrayBuffer()).byteLength === 50, 'story video answers a suffix range');
+    const bad = await fetch(`http://localhost:${PORT}/art/ui/intro.mp4`, { headers: { Range: `bytes=${size + 10}-` } });
+    check(bad.status === 416, 'out-of-range request answers 416');
+    const play = await (await fetch(`http://localhost:${PORT}/play`)).text();
+    check(['id="intro"', 'id="introSkip"', 'id="turnL"', 'id="turnR"', 'id="dlgFace"', 'id="name"', 'id="pass"', 'id="play"', 'id="jobs"', 'id="races"'].every((x) => play.includes(x)), 'select screen, story video and talk-window portrait are on the page');
+  }
+
+  section('sign in with Google');
+  {
+    const raw = (m) => new Promise((resolve) => {
+      const ws = new WebSocket(`ws://localhost:${PORT}/ws`);
+      const got = [];
+      ws.on('open', () => ws.send(JSON.stringify({ v: BUILD, ...m })));
+      ws.on('message', (r) => { const x = JSON.parse(r); got.push(x); if (x.t === 'loginFail' || x.t === 'map') { ws.close(); resolve(x); } });
+      setTimeout(() => { ws.close(); resolve(got[0] || null); }, 4000);
+    });
+    const play = await (await fetch(`http://localhost:${PORT}/play`)).text();
+    check(play.includes('content="123-test.apps.googleusercontent.com"') && play.includes('id="gBtn"'), 'the page carries the Google Client ID and the Google button box');
+    check((await raw({ t: 'login', g: 'forged-token-xyz' })).t === 'loginFail', 'a forged Google token is refused');
+    const first = await raw({ t: 'login', g: 'test:alice1' });
+    check(first.t === 'loginFail' && first.needName, 'first Google sign-in asks for a character name');
+    check((await raw({ t: 'login', g: 'test:alice1', name: 'GmailAlice', race: 'human', job: 'archer' })).t === 'map', 'Google sign-in creates a new character with no password');
+    check((await raw({ t: 'login', g: 'test:alice1' })).t === 'map', 'the same Google account logs straight back in');
+    check((await raw({ t: 'login', name: 'GmailAlice', pass: '' })).t === 'loginFail', 'a Google-only character cannot be entered with an empty password');
+    // link an old password character to Google
+    await (await bot('OldLinker', 'mage', 'linkpass1')).ws.close();
+    const taken = await raw({ t: 'login', g: 'test:bob22', name: 'OldLinker', race: 'human', job: 'mage' });
+    check(taken.t === 'loginFail' && taken.needName, 'an existing name is not taken over by Google without its password');
+    check((await raw({ t: 'login', g: 'test:bob22', name: 'OldLinker', pass: 'wrongpass' })).t === 'loginFail', 'linking needs the right password');
+    check((await raw({ t: 'login', g: 'test:bob22', name: 'OldLinker', pass: 'linkpass1' })).t === 'map', 'the right password links the old character to Google');
+    check((await raw({ t: 'login', g: 'test:bob22' })).t === 'map', 'after linking, Google alone opens the old character');
+    check((await raw({ t: 'login', g: 'test:carol3', name: 'OldLinker', pass: 'linkpass1' })).t === 'loginFail', 'a character linked to one Google account cannot be linked to another');
+    check((await raw({ t: 'login', name: 'OldLinker', pass: 'linkpass1' })).t === 'map', 'the old password still works after linking');
+  }
+
+  section('tutorial quests at the Notice Board');
+  {
+    const tu = await bot('tutor', 'swordsman');
+    await gm(tu, '/tp town 19.5 20.5');
+    await talk(tu, 'n9');
+    const d0 = lastDialog(tu);
+    check(d0.opts.some((o) => o.k === 'qa:t_1') && d0.opts.some((o) => o.k === 'guide'), 'Notice Board offers lesson 1 and the game guide');
+    await opt(tu, 'n9', 'qa:t_1'); await opt(tu, 'n9', 'qy:t_1');
+    await wait(() => quest(tu, 't_1'));
+    await talk(tu, 'n9');
+    check(!!quest(tu, 't_1') && !lastDialog(tu).opts.some((o) => o.k === 'qt:t_1'), 'lesson 1 accepted and not done at Lv 1');
+    await gm(tu, '/level 3');
+    await talk(tu, 'n9');
+    check(lastDialog(tu).opts.some((o) => o.k === 'qt:t_1'), 'lesson 1 ready at Lv 3');
+    const st0 = count(tu, 'upgrade_stone');
+    await opt(tu, 'n9', 'qt:t_1');
+    await wait(() => count(tu, 'upgrade_stone') >= st0 + 3);
+    check(count(tu, 'upgrade_stone') >= st0 + 3, 'lesson 1 gives upgrade stones');
+    await talk(tu, 'n9'); await opt(tu, 'n9', 'qa:t_2'); await opt(tu, 'n9', 'qy:t_2');
+    await wait(() => quest(tu, 't_2'));
+    await gm(tu, '/gold 5000');
+    tu.send({ t: 'enhance', eq: 'weapon' }); await sleep(500);
+    await talk(tu, 'n9');
+    check(!lastDialog(tu).opts.some((o) => o.k === 'qt:t_2'), 'lesson 2 is not done by trying away from the smith');
+    await gm(tu, '/tp town 12.5 20.5'); await talk(tu, 'n3'); await opt(tu, 'n3', 'shop');
+    tu.send({ t: 'enhance', eq: 'weapon' }); await wait(() => tu.last.enhanced, 3000);
+    await gm(tu, '/tp town 19.5 20.5');
+    await talk(tu, 'n9');
+    check(lastDialog(tu).opts.some((o) => o.k === 'qt:t_2'), 'lesson 2 ready after one enhance try (success or not)');
+    const eg0 = count(tu, 'kin_egg');
+    await opt(tu, 'n9', 'qt:t_2');
+    await wait(() => count(tu, 'kin_egg') === eg0 + 1);
+    check(count(tu, 'kin_egg') === eg0 + 1, 'lesson 2 gives a Kin egg');
+    await talk(tu, 'n9'); await opt(tu, 'n9', 'qa:t_3'); await opt(tu, 'n9', 'qy:t_3');
+    await wait(() => quest(tu, 't_3'));
+    tu.send({ t: 'use', id: 'kin_egg' }); await wait(() => tu.snap.me.kin, 3000);
+    await talk(tu, 'n9');
+    check(lastDialog(tu).opts.some((o) => o.k === 'qt:t_3'), 'lesson 3 ready once a Kin hatched');
+    await opt(tu, 'n9', 'qt:t_3');
+    await talk(tu, 'n9'); await opt(tu, 'n9', 'qa:t_4'); await opt(tu, 'n9', 'qy:t_4');
+    await wait(() => quest(tu, 't_4'));
+    const dia0 = tu.snap.me.dia;
+    tu.send({ t: 'gacha', n: 1 }); await wait(() => tu.last.gacha, 3000);
+    await talk(tu, 'n9');
+    check(lastDialog(tu).opts.some((o) => o.k === 'qt:t_4'), 'lesson 4 ready after one gacha pull');
+    const dia1 = tu.snap.me.dia;
+    await opt(tu, 'n9', 'qt:t_4');
+    await wait(() => tu.snap.me.dia === dia1 + 30);
+    check(dia0 >= 100 && tu.snap.me.dia === dia1 + 30, 'lesson 4 refunds 30 diamonds');
+    check(tu.last.quests.done >= 4 && !quest(tu, 't_4'), 'tutorial chain finished');
+    tu.ws.close();
+  }
 
   // ------------------------------------------------------------ admin panel, audit log, alerts
   {

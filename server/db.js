@@ -62,9 +62,13 @@ export function openDb(dir) {
   if (!cols.includes('extra')) db.exec("ALTER TABLE characters ADD COLUMN extra TEXT NOT NULL DEFAULT '{}'");
   const acols = db.prepare('PRAGMA table_info(accounts)').all().map((c) => c.name);
   if (!acols.includes('banned_until')) db.exec('ALTER TABLE accounts ADD COLUMN banned_until INTEGER NOT NULL DEFAULT 0');
+  if (!acols.includes('google')) db.exec('ALTER TABLE accounts ADD COLUMN google TEXT');
+  db.exec('CREATE UNIQUE INDEX IF NOT EXISTS accounts_google ON accounts(google) WHERE google IS NOT NULL');
 
   const q = {
     getAcc: db.prepare('SELECT * FROM accounts WHERE key = ?'),
+    getAccG: db.prepare('SELECT * FROM accounts WHERE google = ?'),
+    setAccG: db.prepare('UPDATE accounts SET google = ? WHERE key = ?'),
     addAcc: db.prepare('INSERT INTO accounts (key, name, salt, hash, created) VALUES (?, ?, ?, ?, ?)'),
     getChar: db.prepare('SELECT * FROM characters WHERE account = ?'),
     putChar: db.prepare(`
@@ -98,6 +102,8 @@ export function openDb(dir) {
 
   const api = {
     getAccount: (key) => q.getAcc.get(key) || null,
+    getAccountByGoogle: (sub) => q.getAccG.get(String(sub)) || null,
+    setGoogle: (key, sub) => q.setAccG.run(sub == null ? null : String(sub), key),
     createAccount: (key, name, salt, hash) => q.addAcc.run(key, name, salt, hash, Date.now()),
     getCharacter(key) {
       const row = q.getChar.get(key);

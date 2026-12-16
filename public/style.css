@@ -372,3 +372,72 @@ canvas.panning { cursor: grabbing; }
 #gwBody .skrow button { flex: none; width: auto; min-width: 52px; margin: 0; padding: 8px 10px; font-size: 15px; box-shadow: none; }
 .skrow .skmax { flex: none; min-width: 48px; text-align: center; font-size: 12px; opacity: .8; }
 .skrow.locked { opacity: .5; }
+
+/* ---------- character select (painted background, parchment panels, podium) ---------- */
+#login.sel { display: block; padding: 0; background: #1c1628 url(art/ui/select-bg.jpg) center / cover no-repeat; }
+#login.sel::before { content: ''; position: fixed; inset: 0; background: linear-gradient(rgba(20,12,30,.15), rgba(20,12,30,.45)); pointer-events: none; }
+.selTop { position: relative; display: flex; align-items: center; justify-content: center; gap: 12px; padding: calc(10px + env(safe-area-inset-top)) 12px 4px; }
+.selTop .appicon { margin: 0 !important; width: 48px; height: 48px; border-radius: 12px; box-shadow: 0 4px 12px rgba(0,0,0,.5); }
+.selTop h1 { font-size: 30px; text-align: left; } .selTop h1 span { display: inline; font-size: 14px; letter-spacing: 4px; margin-left: 6px; }
+.selTop .sub { text-align: left; opacity: .85; margin: 0; color: #ffe9a8; text-shadow: 0 1px 3px #000; }
+#btnStory { position: absolute; right: 12px; top: calc(14px + env(safe-area-inset-top)); padding: 7px 12px; border-radius: 10px; border: 1px solid #f3d38a; background: rgba(40,24,10,.7); color: #ffe9a8; font-size: 13px; }
+.selGrid { position: relative; display: grid; grid-template-columns: minmax(250px, 300px) 1fr minmax(280px, 340px); gap: 14px; align-items: start; max-width: 1200px; margin: 6px auto 0; padding: 0 14px 24px; }
+.parch { color: #3b2412; background: #f3e3c0 url(art/ui/parchment.jpg) center / cover; border: 3px solid #8a5a2b; border-radius: 14px; padding: 12px 14px; box-shadow: 0 0 0 2px #e8c27a inset, 0 10px 30px rgba(0,0,0,.5); }
+.parch .pick-title { font-weight: bold; color: #5a3418; } .parch .pick-title small { opacity: .7; font-weight: normal; }
+.parch .pick button { color: #3b2412; background: rgba(255,255,255,.45); border: 2px solid rgba(138,90,43,.35); font-weight: bold; }
+.parch .pick button.on { border-color: #c77a1e; background: #ffe39a; box-shadow: 0 0 10px rgba(255,190,60,.8); }
+.pick.jobs { grid-template-columns: repeat(2, 1fr); gap: 8px; }
+.pick.jobs button { display: flex; flex-direction: column; align-items: center; padding: 6px 4px 8px; border-radius: 12px; }
+.pick.jobs img { width: 100%; max-width: 110px; aspect-ratio: 1; object-fit: contain; filter: drop-shadow(0 3px 4px rgba(0,0,0,.35)); }
+.pick.jobs span { white-space: pre-line; font-size: 12px; line-height: 1.2; text-align: center; }
+.selMid { display: flex; flex-direction: column; align-items: center; justify-content: flex-end; min-height: 330px; }
+#preview { width: min(100%, 420px); height: auto; aspect-ratio: 320 / 300; filter: drop-shadow(0 10px 18px rgba(0,0,0,.5)); }
+.turn { position: relative; z-index: 2; display: flex; gap: 120px; margin-top: -40px; }
+.turn button { width: 46px; height: 46px; border-radius: 50%; border: 2px solid #f3d38a; background: radial-gradient(#6a4422, #3a220e); color: #ffe9a8; font-size: 18px; box-shadow: 0 4px 10px rgba(0,0,0,.5); }
+.selRight h2 { margin: 0 0 4px; font-size: 20px; color: #6a2e0c; }
+.selRight .info { white-space: pre-line; font-size: 13px; line-height: 1.45; margin: 4px 0 8px; color: #3b2412; opacity: 1; }
+#jobStats .stat { display: grid; grid-template-columns: 44px 1fr; align-items: center; gap: 6px; font-size: 12px; margin: 3px 0; }
+#jobStats i { height: 9px; border-radius: 6px; background: rgba(90,52,24,.2); overflow: hidden; display: block; }
+#jobStats u { display: block; height: 100%; text-decoration: none; background: linear-gradient(90deg, #e9a13a, #ffd36b); }
+#jobPath .path { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; font-size: 12px; margin: 4px 0; }
+#jobPath .path span { padding: 2px 8px; border-radius: 10px; background: rgba(138,90,43,.18); border: 1px solid rgba(138,90,43,.4); }
+#jobPath .path span + span::before { content: '→ '; opacity: .6; }
+#jobPath .path.alt small { opacity: .75; } #jobPath .path.alt span::before { content: '' !important; }
+.selRight label { color: #5a3418; font-weight: bold; }
+.selRight input { background: rgba(255,255,255,.7); color: #2a180a; border: 1px solid #b5884d; }
+.selRight .err { color: #b3261e; }
+@media (max-width: 860px) {
+  .selGrid { grid-template-columns: 1fr; max-width: 460px; gap: 10px; }
+  .selMid { order: -1; min-height: 0; }
+  #preview { width: 260px; }
+  .turn { gap: 90px; margin-top: -34px; }
+  .pick.jobs { grid-template-columns: repeat(4, 1fr); gap: 5px; }
+  .pick.jobs span { font-size: 11px; }
+  .selTop h1 { font-size: 22px; } .selTop h1 span { display: block; margin: 0; font-size: 11px; }
+  #btnStory { position: static; font-size: 12px; padding: 6px 8px; }
+  .selTop .appicon { width: 40px; height: 40px; }
+}
+
+/* ---------- story intro ---------- */
+#intro { position: fixed; inset: 0; z-index: 40; background: #000; display: flex; align-items: center; justify-content: center; }
+#introVid { width: 100%; height: 100%; object-fit: cover; }
+#introSub { position: absolute; left: 50%; bottom: calc(9% + env(safe-area-inset-bottom)); transform: translateX(-50%); width: min(92vw, 760px); text-align: center; font-size: clamp(16px, 2.6vw, 24px); line-height: 1.4; color: #fff6dc; text-shadow: 0 2px 4px #000, 0 0 14px rgba(0,0,0,.9); }
+#introSkip, #introSound { position: absolute; top: calc(14px + env(safe-area-inset-top)); padding: 8px 14px; border-radius: 20px; border: 1px solid rgba(255,233,168,.7); background: rgba(0,0,0,.45); color: #ffe9a8; font-size: 14px; }
+#introSkip { right: 14px; } #introSound { left: 14px; }
+
+/* ---------- NPC talk window on parchment, wooden buttons ---------- */
+#dialog { color: #3b2412; background: #f3e3c0 url(art/ui/parchment.jpg) center / cover; border: 3px solid #8a5a2b; box-shadow: 0 0 0 2px #e8c27a inset, 0 10px 30px rgba(0,0,0,.55); padding: 12px 14px; }
+#dialog #dlgName { display: block; font-size: 17px; color: #6a2e0c; padding-top: 4px; min-height: 24px; }
+#dlgFace { float: left; width: 72px; height: 72px; margin: -4px 10px 4px -4px; border-radius: 50%; background: radial-gradient(#fff6dc, #e2c48c); border: 2px solid #b5884d; }
+#dialog .qname { color: #8a4a12; font-weight: bold; }
+#dialog p { color: #3b2412; }
+#dialog button, #dlgOpts button { color: #fff3d6; background: #7a4a22 url(art/ui/wood.jpg) center / cover; border: 2px solid #4a2a10; box-shadow: 0 2px 0 #3a1e08, inset 0 1px 0 rgba(255,230,180,.35); text-shadow: 0 1px 2px #000; font-weight: bold; }
+#dlgOpts { clear: both; }
+#dialog #dlgClose { background: #5a3418; box-shadow: 0 0 0 8px #e9d6ad; }
+#tip { color: #3b2412; background: #f3e3c0 url(art/ui/parchment.jpg) center / cover; border: 2px solid #8a5a2b; }
+#tip button { color: #fff3d6; background: #7a4a22 url(art/ui/wood.jpg) center / cover; border: 1px solid #4a2a10; }
+#tip button:first-child { background: #9a6a2a url(art/ui/wood.jpg) center / cover; }
+#gBox { margin: 6px 0 2px; } #gBtn { display: flex; justify-content: center; min-height: 44px; }
+#gNote { text-align: center; font-size: 12px; margin: 4px 0; color: #2d6a1e; min-height: 0; }
+.orline { display: flex; align-items: center; gap: 8px; font-size: 11px; color: #7a5a3a; margin: 6px 0 2px; }
+.orline::before, .orline::after { content: ''; flex: 1; height: 1px; background: rgba(138,90,43,.4); }

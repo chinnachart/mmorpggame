@@ -62,6 +62,8 @@ function makeTown() {
         text: 'Hah! Weapons, armor, crafting, enhancing and runes — everything made of metal or stone goes through me. I buy your loot too.' },
       { id: 'n8', name: 'Keeper Nori', kind: 'bank', roles: ['bank'], x: 12.5, y: 16.5, look: { job: 'cleric', hair: '#3a5a8a', body: '#2f6f6a' },
         text: 'ฝากของไว้กับฉันได้ คลังของคุณปลอดภัยเสมอ · I keep your things safe in storage.' },
+      { id: 'n9', name: 'Notice Board', kind: 'sign', roles: ['guide'], x: 19.5, y: 19.5,
+        text: '📋 ป้ายบทเรียนนักผจญภัย · Adventurer Notice Board — ทำบทเรียนทีละข้อเพื่อรู้จักระบบหลักของเกม พร้อมรับของรางวัล' },
       { id: 'n6', name: 'Master Kael', kind: 'job', roles: ['job'], x: 16.5, y: 11.5, look: { job: 'swordsman', hair: '#f0f0f0', body: '#7a2a3a' },
         text: 'Strength is not just levels. Prove yourself and I will guide you to the next path of your job.' },
     ],
