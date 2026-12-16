@@ -2,11 +2,11 @@
 import {
   TW, TH, iso, RACE_LOOK, JOB_LOOK, ellipse, drawChar, drawMob, drawKin, drawShiny, drawTree, drawRock, drawWall, drawLamp,
   drawPortal, drawCrystal, drawNode, drawPillar, drawFurn, drawCrop, drawStall, prerenderGround, prerenderMini,
-  attackPose, ATK_RELEASE, setMobVariants,
+  attackPose, ATK_RELEASE, setMobVariants, setView, viewRot, setRareKins, unIso, depthOf, screenVec, worldDir, viewMatrix,
 } from './art.js';
 import {
   initUI, setGameData, setInv, setMe, setMap, openShop, closeWindows, anyWindowOpen, toggleBag, toggleKin, openWin, closeWin, winKind,
-  setQuests, questMarks, onTrade, onWin, openPlayerMenu, showInvite, setBanner, bestPotion, el, onEnhanced, setJob, setKins, onJunk, setWb, initAdvice,
+  setQuests, questMarks, onTrade, onWin, openPlayerMenu, showInvite, setBanner, bestPotion, el, onEnhanced, setJob, setKins, setGacha, onJunk, setWb, initAdvice,
 } from './ui.js';
 import { initTips, updateTips, restartTips } from './guide.js';
 import { actionOf } from './keys.js';
@@ -16,10 +16,27 @@ for (const ev of ['pointerdown', 'keydown']) window.addEventListener(ev, unlock,
 document.addEventListener('click', (e) => { if (e.target.closest('button')) sfx('click'); });
 
 const $ = (id) => document.getElementById(id);
-const unIso = (sx, sy) => {
-  const a = sx / (TW / 2), b = sy / (TH / 2);
-  return { x: (a + b) / 2, y: (b - a) / 2 };
-};
+// which way something faces on screen (1 right, -1 left). The server sends it for the unturned view;
+// in the two side views it is worked out from the way the thing actually moves.
+function faceOf(e) {
+  const r = viewRot(), d = e.d || 1;
+  if (r === 0) return d;
+  if (r === 2) return -d;
+  if (e.fx0 != null) { const s = screenVec(e.dx - e.fx0, e.dy - e.fy0).x; if (Math.abs(s) > 0.004) e.vd = s > 0 ? 1 : -1; }
+  e.fx0 = e.dx; e.fy0 = e.dy;
+  return e.vd || d;
+}
+let viewTurn = Number(localStorage.getItem('lto_view')) || 0;
+function turnView(by) {
+  viewTurn = (viewTurn + by + 4) % 4;
+  try { localStorage.setItem('lto_view', viewTurn); } catch { /* private mode */ }
+  if (!map) return;
+  setView(viewTurn, map.w, map.h);
+  ground = prerenderGround(map);
+  const mine = players.get(myId);
+  if (mine) { const c = iso(mine.dx, mine.dy); camera.x = c.x; camera.y = c.y - 20; }
+  if (held.size) sendStep();
+}
 
 // ------------------------------------------------------------------ state
 const canvas = $('game'), ctx = canvas.getContext('2d');
@@ -29,7 +46,7 @@ let ws = null, myId = null, map = null, ground = null, mini = null, statics = []
 const players = new Map(), mobs = new Map(), bubbles = new Map();
 let effects = [];
 let shakeT = 0; // screen shake after your own critical hits
-let me = null, mobInfo = {}, items = {};
+let me = null, mobInfo = {}, items = {}, kinInfo = {};
 let clickMark = null, placing = null, cast = null, myRace = 'human', events = [];
 let vendors = [], dep = new Set();
 
@@ -142,7 +159,7 @@ function onMsg(m) {
     case 'welcome':
       myJobNames = m.jobNames; elInfo = m.elements || {};
       sessionStorage.removeItem('lt.reloaded');
-      myId = m.id; mobInfo = m.mobs; setMobVariants(mobInfo); items = m.items; events = m.events; myRace = race;
+      myId = m.id; mobInfo = m.mobs; setMobVariants(mobInfo); setRareKins(m.kins); kinInfo = m.kins; items = m.items; events = m.events; myRace = race;
       $('login').classList.add('hidden'); $('hud').classList.remove('hidden');
       setGameData(m); setWb(m.wb);
       initTips($('name').value.trim());
@@ -150,7 +167,7 @@ function onMsg(m) {
       setTimeout(() => $('help').classList.add('hidden'), 12000);
       break;
     case 'map':
-      map = m.map; ground = prerenderGround(map); mini = prerenderMini(map);
+      map = m.map; setView(viewTurn, map.w, map.h); ground = prerenderGround(map); mini = prerenderMini(map);
       players.clear(); mobs.clear(); effects = []; clickMark = null; cast = null; $('castBar').classList.add('hidden');
       vendors = map.vendors || []; dep = new Set(map.dep || []);
       buildStatics();
@@ -175,6 +192,7 @@ function onMsg(m) {
     case 'shop': closeDialog(); openShop(m); break;
     case 'inv': invCache = m.inv; setInv(m.inv, m.eq, m.eqp, m); break;
     case 'kins': setKins(m); break;
+    case 'gacha': setGacha(m); sfx(m.res.some((r) => r.g === 'SSR') ? 'lvl' : 'hatch'); break;
     case 'junk': onJunk(m); break;
     case 'wb': setWb(m); break;
     case 'enhanced': sfx(m.ok ? 'quest' : 'fail'); onEnhanced(m); break;
@@ -290,12 +308,12 @@ function startAttack(p, f, now) {
   const job = p.j, mine = p.id === myId;
   const n = (p.atk ? p.atk.n : 0) + 1;
   const dur = (ATK_DUR[job] || 260) * (crit ? 1.7 : 1);
-  const dir = f.tx - f.ty - (p.x - p.y) >= 0 ? 1 : -1;
+  const dir = screenVec(f.tx - p.x, f.ty - p.y).x >= 0 ? 1 : -1;
   p.atk = { t0: now, dur, c: crit, n, dir };
   const rel = crit && job === 'archer' ? 0.6 : (ATK_RELEASE[job] || 0.45);
   const hitAt = now + dur * rel;
   const m = f.mid && mobs.get(f.mid);
-  if (m) { const dx = f.tx - p.x, dy = f.ty - p.y, l = Math.hypot(dx, dy) || 1; m.kbx = (dx - dy) / l * 0.7; m.kby = (dx + dy) / l * 0.35; }
+  if (m) { const dx = f.tx - p.x, dy = f.ty - p.y, l = Math.hypot(dx, dy) || 1; const sv = screenVec(dx, dy); m.kbx = sv.x / l * 0.7; m.kby = sv.y / l * 0.7; }
   setTimeout(() => sfx(crit ? 'crit' : 'hit', mine), Math.max(0, dur * rel - (f.r ? 0 : 20)));
   if (f.r) { // archer / mage / cleric at range: the projectile leaves at the release frame
     const flight = crit ? 260 : 200;
@@ -358,7 +376,7 @@ function onFx(f) {
   } else if (f.k === 'skill') {
     const p = players.get(f.id);
     if (p && f.tx != null) { // every aimed skill gets a full-body move, even when it only cuts the air
-      const dir = f.tx - f.ty - (p.x - p.y) >= 0 ? 1 : -1;
+      const dir = screenVec(f.tx - p.x, f.ty - p.y).x >= 0 ? 1 : -1;
       p.atk = { t0: now, dur: 440, c: true, n: (p.atk ? p.atk.n : 0) + 1, dir };
     }
     if (f.w && p) { // whiff: nothing in reach
@@ -416,6 +434,13 @@ function onFx(f) {
   } else if (f.k === 'chain') {
     const p = players.get(f.id);
     if (p) effects.push({ k: 'bolt', pts: [[p.dx, p.dy], ...f.pts], t0: now, life: 350 });
+  } else if (f.k === 'kspell') { // an Astral Kin casts its magic on its owner
+    const p = players.get(f.id), sp = p && p.kin && kinInfo[p.kin.t]?.spell;
+    if (p) {
+      effects.push({ k: 'ring', x: p.dx, y: p.dy, t0: now, life: 600, color: '190,160,255' });
+      if (sp) effects.push({ k: 'text', x: p.dx, y: p.dy, text: `✨ ${sp.th}`, color: '#e6d0ff', t0: now, life: 1500 });
+      if (p.id === myId) sfx('buff');
+    }
   } else if (f.k === 'kskill') {
     const p = players.get(f.id);
     if (!p) return;
@@ -468,7 +493,8 @@ function updateHud() {
   $('bMp').style.width = (100 * me.mp / me.mm) + '%'; $('tMp').textContent = `MP ${me.mp}/${me.mm}`;
   $('bXp').style.width = (100 * me.exp / me.need) + '%';
   $('sGold').textContent = `💰 ${me.gold}`;
-  $('sStats').textContent = `ATK ${me.atk} · DEF ${me.def}`;
+  $('sDia').textContent = `💎 ${me.dia || 0}`;
+  $('sStats').textContent = `⚡ ${(me.cp || 0).toLocaleString()} · ATK ${me.atk} · DEF ${me.def}`;
   $('sPts').classList.toggle('hidden', !me.sfree);
   if (me.sfree) $('sPts').textContent = `💪 +${me.sfree}`;
   $('bXp').parentElement.title = `EXP ${me.exp}/${me.need}`;
@@ -609,6 +635,7 @@ function resetPageZoom() {
 }
 document.addEventListener('focusout', () => setTimeout(resetPageZoom, 120));
 window.visualViewport?.addEventListener('resize', () => setTimeout(resetPageZoom, 200));
+$('btnRotate').onclick = () => turnView(1);
 $('btnZoomIn').onclick = () => (zoom = Math.min(2, zoom * 1.15));
 $('btnZoomOut').onclick = () => (zoom = Math.max(0.5, zoom / 1.15));
 
@@ -632,6 +659,7 @@ const MOVE_VEC = { up: [-1, -1], down: [1, 1], left: [-1, 1], right: [1, -1] };
 function sendStep() {
   let dx = 0, dy = 0;
   for (const a of held) { dx += MOVE_VEC[a][0]; dy += MOVE_VEC[a][1]; }
+  [dx, dy] = worldDir(dx, dy);
   sendMsg({ t: 'step', dx, dy });
 }
 setInterval(() => { if (held.size && myId) sendStep(); }, 120);
@@ -644,6 +672,7 @@ const RUN = {
   hp: () => { sfx('potion'); sendMsg({ t: 'use', id: bestPotion('hp') }); },
   mp: () => { sfx('potion'); sendMsg({ t: 'use', id: bestPotion('mp') }); },
   bag: () => toggleBag(), kin: () => toggleKin(),
+  rotate: () => turnView(1),
   quest: () => $('btnQuest').click(), menu: () => $('btnMenu').click(), auto: () => $('btnAuto').click(), hunt: () => $('btnHunt').click(),
 };
 window.addEventListener('keydown', (e) => {
@@ -852,13 +881,13 @@ function render(dt, t, now) {
 
   // depth-sorted drawables
   const list = [];
-  for (const o of statics) if (o.o !== 26 && vis(o.x, o.y)) list.push({ z: o.x + o.y, o });
-  for (const v of vendors) if (vis(v.x, v.y)) list.push({ z: v.x + v.y, v });
-  for (const n of map.npcs) if (vis(n.x, n.y)) list.push({ z: n.x + n.y, npc: n });
-  for (const m of mobs.values()) if (vis(m.dx, m.dy)) list.push({ z: m.dx + m.dy, mob: m });
+  for (const o of statics) if (o.o !== 26 && vis(o.x, o.y)) list.push({ z: depthOf(o.x, o.y), o });
+  for (const v of vendors) if (vis(v.x, v.y)) list.push({ z: depthOf(v.x, v.y), v });
+  for (const n of map.npcs) if (vis(n.x, n.y)) list.push({ z: depthOf(n.x, n.y), npc: n });
+  for (const m of mobs.values()) if (vis(m.dx, m.dy)) list.push({ z: depthOf(m.dx, m.dy), mob: m });
   for (const p of players.values()) {
-    if (vis(p.dx, p.dy)) list.push({ z: p.dx + p.dy + (p.dead ? -0.3 : 0), pl: p });
-    if (p.kin && vis(p.kin.dx, p.kin.dy)) list.push({ z: p.kin.dx + p.kin.dy, kin: p.kin, owner: p });
+    if (vis(p.dx, p.dy)) list.push({ z: depthOf(p.dx, p.dy) + (p.dead ? -0.3 : 0), pl: p });
+    if (p.kin && vis(p.kin.dx, p.kin.dy)) list.push({ z: depthOf(p.kin.dx, p.kin.dy), kin: p.kin, owner: p });
   }
   list.sort((a, b) => a.z - b.z);
   for (const d of list) {
@@ -879,7 +908,7 @@ function render(dt, t, now) {
       label(ctx, s.x, s.y - 54, `🎎 ${d.v.title}`, '#ffd36b');
     } else if (d.kin) {
       const s = iso(d.kin.dx, d.kin.dy);
-      drawKin(ctx, s.x, s.y, d.kin.t, t + d.owner.seed, d.kin.d, d.kin.e, d.kin.s);
+      drawKin(ctx, s.x, s.y, d.kin.t, t + d.owner.seed, faceOf(d.kin), d.kin.e, d.kin.s);
       if (d.owner.id === myId) label(ctx, s.x, s.y - 30, `Lv${d.kin.l}`, '#ffc8f0');
     } else if (d.npc) {
       const n = d.npc, s = iso(n.x, n.y);
@@ -891,22 +920,23 @@ function render(dt, t, now) {
       ctx.fillText(mark === '?' ? '❓' : mark === '!' ? '❗' : NPC_ICON[n.kind] || '💰', s.x, s.y - 88 + bob);
     } else if (d.mob) {
       const m = d.mob; let s = iso(m.dx, m.dy);
-      if (m.lungeT > 0) s = { x: s.x + m.d * 4, y: s.y };
+      const md = faceOf(m);
+      if (m.lungeT > 0) s = { x: s.x + md * 4, y: s.y };
       if (m.kbT > 0) { const k = m.kbT / 0.2; s = { x: s.x + (m.kbx || 0) * 9 * k, y: s.y + (m.kby || 0) * 5 * k - Math.sin(k * Math.PI) * 4 }; }
       const mi = mobInfo[m.k] || {}, sc = mi.scale || 1, top = (mi.flying ? 64 : ['drowned_knight', 'tidecaller', 'starfall_drake', 'kael_phantom', 'titan', 'warden'].includes(mi.base || m.k) ? 60 : 40) * sc;
       const hop = mi.flying ? 0 : Math.abs(Math.sin(m.walkPh || 0)) * 3.2 * (m.walkAmt || 0) * sc;
-      if (hop) { ctx.save(); ctx.translate(s.x, s.y - hop); ctx.rotate(Math.sin(m.walkPh) * 0.07 * (m.d || 1)); ctx.translate(-s.x, -s.y); }
-      drawMob(ctx, s.x, s.y, m.k, t + m.seed, m.d, m.hitT, sc, m.sl);
+      if (hop) { ctx.save(); ctx.translate(s.x, s.y - hop); ctx.rotate(Math.sin(m.walkPh) * 0.07 * md); ctx.translate(-s.x, -s.y); }
+      drawMob(ctx, s.x, s.y, m.k, t + m.seed, md, m.hitT, sc, m.sl);
       if (hop) ctx.restore();
       if (m.sh) drawShiny(ctx, s.x, s.y - top * 0.3, t + m.seed, 18 * sc);
       if (m.hp < m.mh || (me && me.tg === m.id) || mi.boss) hpBar(ctx, s.x, s.y - top, m.hp / m.mh, '#ff6a6a', mi.boss ? 2 : 1);
       if ((me && me.tg === m.id) || mi.boss) label(ctx, s.x, s.y - top - 6, `${m.sh ? '🌟 ' : ''}${elInfo[mi.el] ? elInfo[mi.el].icon : ''}${mi.name} Lv${m.l || mi.lvl}`, m.sh ? '#fff3a0' : mi.boss ? '#e0b0ff' : '#ffb0b0');
     } else {
-      const p = d.pl, s = iso(p.dx, p.dy);
+      const p = d.pl, s = iso(p.dx, p.dy), pd = faceOf(p);
       if (p.ln) continue; // Soul Linked: travelling inside the host
       const swing = p.swingT > 0 ? Math.sin((p.swingT / 0.3) * Math.PI) * 1.6 : 0;
-      if (p.dl) drawMob(ctx, s.x, s.y, p.dl, t + p.seed, p.d, 0, p.dl === 'warden' ? 1.2 : 1);
-      else drawChar(ctx, s.x, s.y, { race: p.r, job: p.j, dir: p.atk && now - p.atk.t0 < p.atk.dur ? p.atk.dir : p.d, walk: { ph: p.walkPh || 0, amt: p.dead ? 0 : p.walkAmt || 0 }, hurt: (p.hurtT || 0) / 0.25, fall: p.fallT0 ? Math.min(1, (now - p.fallT0) / 420) : 1, dead: p.dead, swing: swing || (p.ga ? Math.sin(t * 10) * 0.8 : 0),
+      if (p.dl) drawMob(ctx, s.x, s.y, p.dl, t + p.seed, pd, 0, p.dl === 'warden' ? 1.2 : 1);
+      else drawChar(ctx, s.x, s.y, { race: p.r, job: p.j, dir: p.atk && now - p.atk.t0 < p.atk.dur ? p.atk.dir : pd, walk: { ph: p.walkPh || 0, amt: p.dead ? 0 : p.walkAmt || 0 }, hurt: (p.hurtT || 0) / 0.25, fall: p.fallT0 ? Math.min(1, (now - p.fallT0) / 420) : 1, dead: p.dead, swing: swing || (p.ga ? Math.sin(t * 10) * 0.8 : 0),
         atk: p.atk && now - p.atk.t0 < p.atk.dur ? { p: (now - p.atk.t0) / p.atk.dur, c: p.atk.c, n: p.atk.n } : null, seed: p.seed, weapon: p.w, armor: p.a, aura: p.b, tier: p.tr, cos: p.cs, wl: p.wl, wp: p.wp, al: p.al, look: p.lk }, t);
       const mineP = players.get(myId);
       const ally = mineP && p.pt && p.pt === mineP.pt && p.id !== myId;
@@ -1088,7 +1118,8 @@ function drawMinimap() {
   mmx.setTransform(1, 0, 0, 1, 0, 0);
   mmx.clearRect(0, 0, S, S);
   // same diamond orientation as the main isometric view
-  mmx.setTransform(a, a / 2, -a, a / 2, S * map.h / (map.w + map.h), S / 4);
+  const vm = viewMatrix(), ox = S * vm.rh / (vm.rw + vm.rh), oy = S / 4; // the same turn as the main view
+  mmx.setTransform(a * (vm.r11 - vm.r21), a / 2 * (vm.r11 + vm.r21), a * (vm.r12 - vm.r22), a / 2 * (vm.r12 + vm.r22), a * (vm.t1 - vm.t2) + ox, a / 2 * (vm.t1 + vm.t2) + oy);
   mmx.imageSmoothingEnabled = false;
   mmx.globalAlpha = 0.9; mmx.drawImage(mini, 0, 0); mmx.globalAlpha = 1;
   const dot = (x, y, r, c) => { mmx.fillStyle = c; mmx.fillRect(x - r, y - r, r * 2, r * 2); };

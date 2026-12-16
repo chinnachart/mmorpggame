@@ -91,11 +91,11 @@ fs.writeFileSync(path.join(DATA_DIR, 'players.json'), JSON.stringify({
   raw.close();
 }
 const srv = spawn(process.execPath, ['--disable-warning=ExperimentalWarning', 'server/server.js'], {
-  env: { ...process.env, PORT, DATA_DIR, GM_NAMES: 'gmo,smithy,duela,kira,betty,relica', MOD_NAMES: 'modsy', RELIC_RATE: '1000', EXP_RATE: '1' }, stdio: ['ignore', 'pipe', 'inherit'],
+  env: { ...process.env, PORT, DATA_DIR, GM_NAMES: 'gmo,smithy,duela,kira,betty,relica,gemma', MOD_NAMES: 'modsy', RELIC_RATE: '1000', EXP_RATE: '1' }, stdio: ['ignore', 'pipe', 'inherit'],
 });
 
 // ------------------------------------------------------------------ bot helpers
-const LISTEN = ['bank', 'bosses', 'runes', 'enhanced', 'duel', 'quests', 'invite', 'trade', 'vsetup', 'vshop', 'rank', 'guild', 'daily', 'cast', 'dep', 'tile', 'job', 'craft', 'vendors', 'npcs', 'inspect', 'kins', 'junk', 'wb'];
+const LISTEN = ['bank', 'bosses', 'runes', 'enhanced', 'duel', 'quests', 'invite', 'trade', 'vsetup', 'vshop', 'rank', 'guild', 'daily', 'cast', 'dep', 'tile', 'job', 'craft', 'vendors', 'npcs', 'inspect', 'kins', 'junk', 'wb', 'gacha'];
 function bot(name, job, pass = 'secret1', race = 'sylvan') {
   return new Promise((resolve, reject) => {
     const ws = new WebSocket(`ws://localhost:${PORT}/ws`);
@@ -1297,8 +1297,11 @@ try {
       check(soldMsg() && swords() === kept, 'with a better weapon worn, dropped swords are sold on the spot');
       r.send({ t: 'autoSell', gear: false, mats: false });
       await wait(() => r.invMsg.as && !r.invMsg.as.gear, 3000);
-      for (let i = 0; i < 5 && swords() === kept; i++) await fight();
-      check(swords() > kept, 'with the switch off, dropped swords go to the bag again');
+      // many fights may have filled the bag: make room, so a dropped sword has a slot to land in
+      while (r.inv.length > 30) { const n = r.inv.length; r.send({ t: 'discard', i: r.inv.length - 1 }); await wait(() => r.inv.length < n, 2000); }
+      const kept2 = swords();
+      for (let i = 0; i < 6 && swords() === kept2; i++) await fight();
+      check(swords() > kept2, `with the switch off, dropped swords go to the bag again (${kept2} -> ${swords()} swords, ${r.inv.length} slots used)`);
       r.ws.close();
     }
     section('after rebirth: soul perks, EXP catch-up, rising level requirement');
@@ -1332,6 +1335,89 @@ try {
     const d2 = z2.dialogs.at(-1).opts;
     check(/0\/2/.test(d2.find((o) => o.k === 'dg:rune').label) && /1\/2/.test(d2.find((o) => o.k === 'dg:gold').label), 'entries used today are remembered after logging in again');
     z2.ws.close();
+  }
+
+  section('diamonds, Astral Kin gacha, Combat Power');
+  {
+    const g = await bot('Gemma', 'swordsman', 'gemmapass');
+    const dia = () => g.snap.me.dia;
+    await wait(() => dia() > 0, 3000);
+    check(dia() === 105, `a new character starts with 100 diamonds and 5 for the first login (${dia()})`);
+    const cp1 = g.snap.me.cp;
+    check(cp1 > 0 && meOf(g).cp === cp1, `Combat Power is shown to the player and to others (${cp1})`);
+    await gm(g, '/level 30'); await wait(() => g.snap.me.cp > cp1, 5000);
+    const cp30 = g.snap.me.cp;
+    check(cp30 > cp1 * 3, `Combat Power grows with level (${cp1} -> ${cp30} at Lv 30)`);
+    check(dia() === 165, `every 10 levels reached pay 20 diamonds, once (${dia()})`);
+    g.send({ t: 'gacha', n: 10 }); await sleep(400);
+    check(!g.last.gacha && said(g, /Not enough diamonds/), 'a 10-call is refused without 900 diamonds');
+    g.send({ t: 'gacha', n: 1 }); await wait(() => g.last.gacha, 3000);
+    const first = g.last.gacha?.res?.[0];
+    check(first && first.new === 1 && first.st === 1 && dia() === 65 && g.snap.me.kin?.type === first.type, `one call costs 100 diamonds and the first Astral Kin walks beside you (${first?.g} ${first?.type})`);
+    check(g.snap.me.kin?.st === 1 && KINS[first.type].rare === first.g, 'the Astral Kin has one star and its grade');
+    await gm(g, '/dia 20000'); await wait(() => dia() === 20065, 3000);
+    g.last.gacha = null; g.send({ t: 'gacha', n: 10 }); await wait(() => g.last.gacha, 3000);
+    const ten = g.last.gacha.res;
+    check(ten.length === 10 && ten.some((r) => r.g !== 'R') && g.last.gacha.dia === 20065 - 900 + ten.reduce((a, r) => a + (r.back || 0), 0), `a 10-call gives ten Kin with at least one SR or better for 900 (${ten.map((r) => r.g).join(' ')})`);
+    await gm(g, '/pity 59');
+    g.last.gacha = null; g.send({ t: 'gacha', n: 1 }); await wait(() => g.last.gacha, 3000);
+    const ssr = g.last.gacha.res[0];
+    check(ssr.g === 'SSR' && g.last.gacha.pity === 0, `the 60th call without an SSR is always an SSR (${ssr.type})`);
+    check(g.chats.some((c) => /SSR/.test(c.text) && c.text.includes('Gemma')), 'an SSR is announced to everyone');
+    for (let i = 0; i < 20; i++) { g.last.gacha = null; g.send({ t: 'gacha', n: 10 }); await wait(() => g.last.gacha, 3000); }
+    await wait(() => g.last.kins && g.last.kins.box.some((k) => (k.st || 1) >= 2), 3000);
+    const all = [g.snap.me.kin, ...g.last.kins.box].filter((k) => KINS[k.type].rare);
+    check(all.length <= 20 && new Set(all.map((k) => k.type)).size === all.length, `duplicates never make a second copy (${all.length} kinds owned)`);
+    check(all.some((k) => (k.st || 1) >= 2) && all.every((k) => (k.st || 1) <= 5), `duplicates add stars, five at most (${all.map((k) => k.st || 1).join('')})`);
+    // a plain Kin still fits: Astral Kin take no room in the box
+    await gm(g, '/give kin_egg 1'); g.send({ t: 'use', id: 'kin_egg' });
+    check(await wait(() => g.last.kins.box.some((k) => !KINS[k.type].rare), 3000), 'with 20 Astral Kin owned an egg still hatches into the box');
+    // aura: swap the SSR in and compare with a plain Kin at the side
+    const plainI = g.last.kins.box.findIndex((k) => !KINS[k.type].rare);
+    g.send({ t: 'kin', a: 'swap', i: plainI }); await wait(() => !KINS[g.snap.me.kin.type].rare, 3000);
+    await sleep(300);
+    const plain = { atk: g.snap.me.atk, mh: g.snap.me.mh, cp: g.snap.me.cp };
+    const ssrI = g.last.kins.box.findIndex((k) => k.type === ssr.type), ssrSt = g.last.kins.box[ssrI].st || 1;
+    g.send({ t: 'kin', a: 'swap', i: ssrI }); await wait(() => g.snap.me.kin.type === ssr.type, 3000);
+    await sleep(2500);
+    const au = KINS[ssr.type].aura, m = 1 + 0.2 * (ssrSt - 1), k = au.atk ? 'atk' : 'hp', got = (k === 'atk' ? g.snap.me.atk / plain.atk : g.snap.me.mh / plain.mh);
+    check(Math.abs(got - (1 + au[k] * m)) < 0.02, `the aura of ${KINS[ssr.type].name} ★${ssrSt} adds ${Math.round(au[k] * m * 100)}% ${k} (x${got.toFixed(3)})`);
+    check(g.snap.me.cp > plain.cp, `an Astral Kin at your side raises Combat Power (${plain.cp} -> ${g.snap.me.cp})`);
+    const boxN = g.last.kins.box.length;
+    g.send({ t: 'kin', a: 'release', i: g.last.kins.box.findIndex((k) => KINS[k.type].rare) }); await sleep(400);
+    check(g.last.kins.box.length === boxN && said(g, /cannot be released/), 'an Astral Kin cannot be released by mistake');
+    // spell: cast on the owner once a fight starts
+    await gm(g, '/tp meadow 31.5 15.5'); await wait(() => g.map.id === 'meadow');
+    await gm(g, '/spawn thornboar 1'); await wait(() => g.snap.m.some((x) => x.k === 'thornboar'), 5000);
+    const boar = g.snap.m.filter((x) => x.k === 'thornboar').sort((a, b) => Math.hypot(a.x - 31.5, a.y - 15.5) - Math.hypot(b.x - 31.5, b.y - 15.5))[0];
+    g.send({ t: 'atk', id: boar.id });
+    check(await wait(() => g.snap.me.buffs.some((b) => b.id === 'kin'), 8000), `the Astral Kin casts its spell on its owner in a fight (${g.snap.me.buffs.map((b) => b.name).join(', ')})`);
+    // diamonds from a boss, nothing from one far below your level
+    await gm(g, '/heal'); await wait(() => !g.snap.m.some((x) => x.id === boar.id), 20000);
+    const d0 = dia(), seen = new Set(g.snap.m.filter((x) => x.k === 'gelatus').map((x) => x.id));
+    await gm(g, '/spawn gelatus 1'); await wait(() => g.snap.m.some((x) => x.k === 'gelatus' && !seen.has(x.id)), 5000);
+    const gel = g.snap.m.find((x) => x.k === 'gelatus' && !seen.has(x.id));
+    g.send({ t: 'atk', id: gel.id });
+    await wait(() => !g.snap.m.some((x) => x.id === gel.id), 60000);
+    check(dia() === d0 + 2, `a boss within 25 levels gives diamonds (King Gelatus Lv 8 at Lv 30: +${dia() - d0})`);
+    await gm(g, '/level 60'); await sleep(300);
+    const d1 = dia(), seen2 = new Set(g.snap.m.filter((x) => x.k === 'gelatus').map((x) => x.id));
+    await gm(g, '/spawn gelatus 1'); await wait(() => g.snap.m.some((x) => x.k === 'gelatus' && !seen2.has(x.id)), 5000);
+    const gel2 = g.snap.m.find((x) => x.k === 'gelatus' && !seen2.has(x.id));
+    g.send({ t: 'atk', id: gel2.id });
+    await wait(() => !g.snap.m.some((x) => x.id === gel2.id), 60000);
+    await sleep(300);
+    check(dia() === d1, 'a boss more than 25 levels below you gives none');
+    g.send({ t: 'rank' }); await wait(() => g.last.rank, 3000);
+    const top = g.last.rank.cp || [];
+    check(top.length > 0 && top.every((r, i) => !i || top[i - 1].cp >= r.cp) && top.some((r) => r.name === 'Gemma' && r.cp > 0), `the ranking has a Combat Power board (top: ${top[0]?.name} ${top[0]?.cp})`);
+    // everything is still there after logging in again
+    const keep = { dia: dia(), kin: g.snap.me.kin.type, st: g.snap.me.kin.st, n: g.last.kins.box.length };
+    g.ws.close(); await sleep(600);
+    const g2 = await bot('Gemma', 'swordsman', 'gemmapass');
+    await wait(() => g2.last.kins, 3000);
+    check(g2.snap.me.dia === keep.dia && g2.snap.me.kin.type === keep.kin && g2.snap.me.kin.st === keep.st && g2.last.kins.box.length === keep.n, `diamonds, stars and all ${keep.n + 1} Kin are kept across a login`);
+    g2.ws.close();
   }
 
   // ------------------------------------------------------------ admin panel, audit log, alerts

@@ -1,7 +1,27 @@
 // Procedural art: characters, monsters, Kin, world objects and ground.
 // Replace these functions with sprite drawing once real art exists.
 export const TW = 64, TH = 32;
-export const iso = (x, y) => ({ x: (x - y) * TW / 2, y: (x + y) * TH / 2 });
+// The view can be turned in quarter turns around the map. Everything that draws goes through iso(), so it follows.
+let VR = 0, VW = 0, VH = 0;
+export function setView(rot, w, h) { VR = ((rot % 4) + 4) % 4; VW = w; VH = h; }
+export const viewRot = () => VR;
+const rotXY = (x, y) => (VR === 0 ? [x, y] : VR === 1 ? [y, VW - x] : VR === 2 ? [VW - x, VH - y] : [VH - y, x]);
+export const iso = (x, y) => { const [a, b] = rotXY(x, y); return { x: (a - b) * TW / 2, y: (a + b) * TH / 2 }; };
+export const unIso = (sx, sy) => {
+  const a = sx / (TW / 2), b = sy / (TH / 2), rx = (a + b) / 2, ry = (b - a) / 2;
+  return VR === 0 ? { x: rx, y: ry } : VR === 1 ? { x: VW - ry, y: rx } : VR === 2 ? { x: VW - rx, y: VH - ry } : { x: ry, y: VH - rx };
+};
+export const depthOf = (x, y) => { const [a, b] = rotXY(x, y); return a + b; }; // larger = nearer the viewer
+const rotDir = (dx, dy) => (VR === 0 ? [dx, dy] : VR === 1 ? [dy, -dx] : VR === 2 ? [-dx, -dy] : [-dy, dx]);
+// a world step as it looks on screen: x > 0 points right, y > 0 points down
+export const screenVec = (dx, dy) => { const [a, b] = rotDir(dx, dy); return { x: a - b, y: (a + b) / 2 }; };
+// a step in the unturned view (what the keys mean on screen) as a world step
+export const worldDir = (dx, dy) => (VR === 0 ? [dx, dy] : VR === 1 ? [-dy, dx] : VR === 2 ? [-dx, -dy] : [dy, -dx]);
+// world -> turned map coordinates as a matrix, for the minimap
+export const viewMatrix = () => {
+  const m = [[1, 0, 0, 1, 0, 0], [0, 1, -1, 0, 0, VW], [-1, 0, 0, -1, VW, VH], [0, -1, 1, 0, VH, 0]][VR];
+  return { r11: m[0], r12: m[1], r21: m[2], r22: m[3], t1: m[4], t2: m[5], rw: VR % 2 ? VH : VW, rh: VR % 2 ? VW : VH };
+};
 
 // ------------------------------------------------------------------ looks
 export const RACE_LOOK = {
@@ -592,7 +612,31 @@ export function drawShiny(ctx, x, y, t, r = 16) {
   }
   ctx.restore();
 }
+// Astral Kin (from the diamond gacha): an older creature in new colours, standing in a ring of light of its grade
+const ASTRAL = {};
+const GRADE_RGB = { R: '120,200,255', SR: '205,150,255', SSR: '255,214,110' };
+export function setRareKins(kins) {
+  for (const [id, k] of Object.entries(kins || {})) if (k.rare && k.look) ASTRAL[id] = { base: k.look.base, g: k.rare, v: variant(k.look.hue || 0, k.look.sat ?? 1, k.look.light ?? 1, k.look.wash) };
+}
+function drawAstralRing(ctx, x, y, t, g) {
+  const c = GRADE_RGB[g], pulse = 0.5 + Math.sin(t * 3) * 0.2;
+  ctx.save();
+  ctx.strokeStyle = `rgba(${c},${0.55 + pulse * 0.3})`; ctx.lineWidth = g === 'SSR' ? 2 : 1.4;
+  ctx.beginPath(); ctx.ellipse(x, y, 13, 5.5, 0, 0, Math.PI * 2); ctx.stroke();
+  ellipse(ctx, x, y, 12, 5, `rgba(${c},${0.12 + pulse * 0.1})`);
+  const n = g === 'SSR' ? 5 : g === 'SR' ? 3 : 0;
+  for (let i = 0; i < n; i++) {
+    const a = (t * 0.7 + i / n) % 1, ang = i * 2.4 + t * 0.6;
+    ellipse(ctx, x + Math.cos(ang) * 11, y - a * 30, 1.4, 1.4, `rgba(${c},${1 - a})`);
+  }
+  ctx.restore();
+}
 export function drawKin(ctx, x, y, type, t, dir = 1, evo = false, shiny = false) {
+  const as = ASTRAL[type];
+  if (as) {
+    drawAstralRing(ctx, x, y, t, as.g);
+    return drawKin(tintCtx(ctx, as.v), x, y, as.base, t, dir, evo, shiny);
+  }
   if (!STARTER_KIN.has(type)) { // a captured monster: the same creature, smaller
     if (evo) drawKinEvo(ctx, x, y, t);
     drawMob(ctx, x, y, type, t, dir, 0, evo ? 0.78 : 0.62);
@@ -671,7 +715,8 @@ export function drawRock(ctx, x, y) {
 }
 export function drawWall(ctx, tx, ty) {
   const H = 38;
-  const p = iso(tx, ty), r = iso(tx + 1, ty), b = iso(tx + 1, ty + 1), l = iso(tx, ty + 1);
+  const cs = [iso(tx, ty), iso(tx + 1, ty), iso(tx + 1, ty + 1), iso(tx, ty + 1)]; // the same four corners from any side
+  const p = cs.reduce((a, c) => (c.y < a.y ? c : a)), b = cs.reduce((a, c) => (c.y > a.y ? c : a)), l = cs.reduce((a, c) => (c.x < a.x ? c : a)), r = cs.reduce((a, c) => (c.x > a.x ? c : a));
   ctx.fillStyle = '#e9dcbc'; // left face
   ctx.beginPath(); ctx.moveTo(l.x, l.y); ctx.lineTo(b.x, b.y); ctx.lineTo(b.x, b.y - H); ctx.lineTo(l.x, l.y - H); ctx.fill();
   ctx.fillStyle = '#cdbb94'; // right face
@@ -716,7 +761,7 @@ const GROUND_COL = { 0: ['#79c25a', '#73bb55', '#80c860'], 1: ['#cfa872', '#c8a0
   11: ['#6b4a42', '#74504a', '#63433c', '#8a4a34'], 12: ['#bfe4f4', '#b4dcf0', '#cceaf8'], 13: ['#3f6a4c', '#3a6247', '#456f52'], 14: ['#8a90a8', '#8288a0', '#949ab2'],
   15: ['#3a2f55', '#342a4e', '#41355e'], 16: ['#f0e4b8', '#f6ecc8', '#e8dcb0', '#f4e0d0'] };
 export function prerenderGround(map) {
-  const offX = map.h * TW / 2;
+  const offX = (VR % 2 ? map.w : map.h) * TW / 2;
   const c = document.createElement('canvas');
   c.width = (map.w + map.h) * TW / 2; c.height = (map.w + map.h) * TH / 2 + 2;
   const g = c.getContext('2d');
@@ -724,8 +769,8 @@ export function prerenderGround(map) {
   const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
   for (let y = 0; y < map.h; y++) for (let x = 0; x < map.w; x++) {
     const t = map.ground[y][x], cols = GROUND_COL[t];
-    const p = iso(x, y);
-    const px = p.x + offX, py = p.y;
+    const p = iso(x + 0.5, y + 0.5); // tile centre, so the diamond is right from every side
+    const px = p.x + offX, py = p.y - TH / 2;
     g.beginPath(); g.moveTo(px, py); g.lineTo(px + TW / 2, py + TH / 2); g.lineTo(px, py + TH); g.lineTo(px - TW / 2, py + TH / 2); g.closePath();
     g.fillStyle = cols[Math.floor(rnd() * cols.length)]; g.fill();
     if (t === 3) { g.strokeStyle = 'rgba(80,70,100,.25)'; g.lineWidth = 1; g.stroke(); }

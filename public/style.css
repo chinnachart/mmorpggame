@@ -306,3 +306,23 @@ body.duel-on #tip { display: none; }
 #sLvl { flex: none; }
 /* the Close button stays in reach when a villager has more options than fit on the screen */
 #dialog #dlgClose { position: sticky; bottom: 0; display: block; width: 100%; margin: 10px 0 0; background: #4a4460; box-shadow: 0 0 0 8px #2b2740; }
+
+/* turn the view: sits on the corner of the minimap */
+#btnRotate { position: absolute; top: calc(102px + env(safe-area-inset-top)); right: calc(102px + env(safe-area-inset-right)); width: 30px; height: 30px; border-radius: 50%; padding: 0; font-size: 14px; line-height: 1;
+  background: rgba(43,39,64,.92); border: 1px solid rgba(255,255,255,.35); color: #fff; z-index: 3; touch-action: manipulation; }
+#btnRotate:active { transform: rotate(90deg); }
+#sDia { color: #9fe6ff; }
+/* Astral Kin gacha */
+.gbal { font-size: 15px; margin: 4px 0 8px; }
+.gres { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; margin: 8px 0; }
+.gcard { border-radius: 8px; padding: 4px 2px; text-align: center; font-size: 10px; background: rgba(120,200,255,.12); border: 1px solid rgba(120,200,255,.5); }
+.gcard canvas { width: 52px; height: 48px; display: block; margin: 0 auto; }
+.gcard.SR { background: rgba(205,150,255,.14); border-color: rgba(205,150,255,.7); }
+.gcard.SSR { background: rgba(255,214,110,.18); border-color: #ffd66e; box-shadow: 0 0 10px rgba(255,214,110,.6); }
+.gcard b { display: block; }
+.grow { display: flex; gap: 8px; align-items: flex-start; font-size: 12px; padding: 5px 0; border-bottom: 1px solid rgba(255,255,255,.08); }
+.grow.no { opacity: .55; }
+.grow .gg { flex: none; width: 34px; text-align: center; font-weight: 700; border-radius: 6px; padding: 1px 0; background: rgba(120,200,255,.25); }
+.grow .gg.SR { background: rgba(205,150,255,.35); } .grow .gg.SSR { background: rgba(255,214,110,.4); color: #fff3c0; }
+.grow small { display: block; opacity: .85; }
+@media (max-width: 700px) { #btnRotate { top: calc(68px + env(safe-area-inset-top)); right: calc(68px + env(safe-area-inset-right)); width: 28px; height: 28px; } }

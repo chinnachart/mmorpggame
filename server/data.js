@@ -503,6 +503,74 @@ for (const [id, m] of Object.entries(MOBS)) {
   };
 }
 export const KIN_BOX = 11; // Kin kept in reserve besides the active one
+
+// ---------------------------------------------------------------- Astral Kin: 20 rare companions called with diamonds
+// aura = always on while the Kin is at your side (fractions; crit is added to the critical chance)
+// spell = magic the Kin casts on its owner again and again: buffs (atk/def/speed multiply, aspd below 1 is faster), heal / mp (fraction of the maximum)
+// Each extra star (a duplicate from the gacha) makes aura and spell 20% stronger, up to 5 stars.
+const hitSk = (name) => ({ name, kind: 'hit', mult: 3, cd: 8 }), aoeSk = (name) => ({ name, kind: 'aoe', mult: 2, radius: 2, cd: 9 });
+export const RARE_KINS = {
+  // ---- R
+  mossling:     { rare: 'R', name: 'Mossling', th: 'มอสลิง', el: 'plant', look: { base: 'capling', hue: 40, sat: 1.2, light: 1.05 }, skill: hitSk('Leaf Slap'),
+    aura: { hp: 0.04 }, spell: { name: 'Verdant Mend', th: 'ฟื้นพลังพฤกษา', heal: 0.1, cd: 24 } },
+  pipflare:     { rare: 'R', name: 'Pipflare', th: 'พิพแฟลร์', el: 'fire', look: { base: 'lantern_wisp', hue: -20, sat: 1.3, light: 1.1 }, range: 3, skill: aoeSk('Spark Ring'),
+    aura: { atk: 0.03 }, spell: { name: 'Kindle', th: 'จุดไฟนักสู้', mod: { atk: 1.1 }, dur: 12, cd: 30 } },
+  brookjelly:   { rare: 'R', name: 'Brookjelly', th: 'บรู๊คเจลลี่', el: 'water', look: { base: 'jellopop', hue: -35, sat: 1.2, light: 1.15 }, skill: aoeSk('Bubble Pop'),
+    aura: { mp: 0.06 }, spell: { name: 'Clear Spring', th: 'น้ำพุใส', mp: 0.15, cd: 24 } },
+  glimhop:      { rare: 'R', name: 'Glimhop', th: 'กลิมฮอป', el: 'light', look: { base: 'hopkin', hue: 150, sat: 1.1, light: 1.1 }, skill: hitSk('Star Kick'),
+    aura: { gold: 0.06 }, spell: { name: 'Lucky Step', th: 'ก้าวนำโชค', mod: { speed: 1.12 }, dur: 15, cd: 32 } },
+  shellby:      { rare: 'R', name: 'Shellby', th: 'เชลบี้', el: 'water', look: { base: 'ruin_crab', hue: 120, sat: 1.1, light: 1.15 }, skill: hitSk('Pincer'),
+    aura: { def: 0.05 }, spell: { name: 'Shell Guard', th: 'เกราะเปลือกหอย', mod: { def: 1.2 }, dur: 12, cd: 30 } },
+  duskpip:      { rare: 'R', name: 'Duskpip', th: 'ดัสก์พิพ', el: 'dark', look: { base: 'duskwing', hue: 60, sat: 1.3, light: 1.2 }, range: 3, skill: hitSk('Night Dive'),
+    aura: { crit: 0.02 }, spell: { name: 'Night Eye', th: 'เนตรรัตติกาล', mod: { aspd: 0.92 }, dur: 12, cd: 30 } },
+  pebblit:      { rare: 'R', name: 'Pebblit', th: 'เพบลิต', el: 'light', look: { base: 'pebblor', hue: 200, sat: 1.4, light: 1.1 }, skill: hitSk('Roll Out'),
+    aura: { def: 0.03, hp: 0.02 }, spell: { name: 'Stone Skin', th: 'ผิวศิลา', mod: { def: 1.15 }, dur: 15, cd: 30 } },
+  emberboar:    { rare: 'R', name: 'Emberboar', th: 'เอมเบอร์บอร์', el: 'fire', look: { base: 'thornboar', hue: -25, sat: 1.4, light: 1.05 }, skill: hitSk('Blaze Charge'),
+    aura: { atk: 0.04 }, spell: { name: 'War Cry', th: 'เสียงคำรามศึก', mod: { atk: 1.08 }, dur: 15, cd: 30 } },
+  sparkmite:    { rare: 'R', name: 'Sparkmite', th: 'สปาร์กไมต์', el: 'light', look: { base: 'glowmite', hue: 170, sat: 1.2, light: 1.2 }, range: 3, skill: aoeSk('Static Pop'),
+    aura: { exp: 0.05 }, spell: { name: 'Bright Idea', th: 'ปิ๊งไอเดีย', mp: 0.1, cd: 22 } },
+  thornpup:     { rare: 'R', name: 'Thornpup', th: 'ธอร์นพัพ', el: 'plant', look: { base: 'thornboar', hue: 90, sat: 1.1, light: 1.2 }, skill: hitSk('Bramble Bite'),
+    aura: { crit: 0.02, atk: 0.02 }, spell: { name: 'Sap Lick', th: 'เลียยางไม้', heal: 0.07, cd: 20 } },
+  // ---- SR
+  aurora_fluff: { rare: 'SR', name: 'Aurora Fluff', th: 'ออโรร่าฟลัฟฟ์', el: 'light', look: { base: 'fluffkin', hue: 0, sat: 1, light: 1, wash: 285 }, skill: hitSk('Aurora Pounce'),
+    aura: { atk: 0.06, hp: 0.06 }, spell: { name: 'Blessing', th: 'พรแสงเหนือ', mod: { atk: 1.15, def: 1.15 }, dur: 12, cd: 32 } },
+  frostveil:    { rare: 'SR', name: 'Frostveil Wyvern', th: 'ไวเวิร์นม่านน้ำแข็ง', el: 'water', look: { base: 'sky_wyvern', hue: 185, sat: 1, light: 1.2 }, range: 3, skill: aoeSk('Frost Breath'),
+    aura: { crit: 0.04 }, spell: { name: 'Frost Focus', th: 'สมาธิเยือกแข็ง', mod: { aspd: 0.85 }, dur: 12, cd: 30 } },
+  gilded_sprite: { rare: 'SR', name: 'Gilded Sprite', th: 'ภูตทองคำ', el: 'light', look: { base: 'star_sprite', hue: 45, sat: 1.4, light: 1.15 }, range: 3, skill: hitSk('Coin Toss'),
+    aura: { gold: 0.12, exp: 0.06 }, spell: { name: 'Fortune Wind', th: 'ลมนำลาภ', mod: { speed: 1.18 }, dur: 15, cd: 30 } },
+  obsidian_knight: { rare: 'SR', name: 'Obsidian Knight', th: 'อัศวินออบซิเดียน', el: 'dark', look: { base: 'drowned_knight', hue: 250, sat: 0.9, light: 0.75 }, skill: hitSk('Black Edge'),
+    aura: { def: 0.1 }, spell: { name: 'Iron Oath', th: 'คำสัตย์เหล็ก', mod: { def: 1.35 }, dur: 12, cd: 30 } },
+  verdant_golem: { rare: 'SR', name: 'Verdant Golem', th: 'โกเลมพฤกษา', el: 'plant', look: { base: 'cliff_golem', hue: 95, sat: 1.3, light: 1.1 }, skill: hitSk('Root Slam'),
+    aura: { hp: 0.1 }, spell: { name: 'Life Surge', th: 'คลื่นชีวิต', heal: 0.18, cd: 24 } },
+  cinder_fox:   { rare: 'SR', name: 'Cinder Fox', th: 'จิ้งจอกถ่านเพลิง', el: 'fire', look: { base: 'emberkit', hue: -18, sat: 1.3, light: 0.9 }, range: 3.5, skill: aoeSk('Cinder Storm'),
+    aura: { atk: 0.08 }, spell: { name: 'Inferno Heart', th: 'หัวใจเพลิง', mod: { atk: 1.22 }, dur: 12, cd: 30 } },
+  tide_oracle:  { rare: 'SR', name: 'Tide Oracle', th: 'โหรแห่งกระแสน้ำ', el: 'water', look: { base: 'tidecaller', hue: 30, sat: 1.1, light: 1.15 }, range: 3, skill: aoeSk('Tide Call'),
+    aura: { mp: 0.12, atk: 0.04 }, spell: { name: 'Sea Hymn', th: 'บทเพลงสมุทร', mp: 0.25, heal: 0.08, cd: 26 } },
+  // ---- SSR
+  solar_drake:  { rare: 'SSR', name: 'Solar Drake', th: 'มังกรสุริยัน', el: 'light', look: { base: 'starfall_drake', hue: 35, sat: 1.4, light: 1.15 }, range: 3, skill: aoeSk('Sunfire'),
+    aura: { atk: 0.1, crit: 0.04 }, spell: { name: 'Solar Flare', th: 'เปลวสุริยะ', mod: { atk: 1.3 }, dur: 14, cd: 32 } },
+  void_empress: { rare: 'SSR', name: 'Void Empress', th: 'จักรพรรดินีห้วงว่าง', el: 'dark', look: { base: 'matriarch', hue: 255, sat: 1.1, light: 0.8 }, range: 3, skill: aoeSk('Void Swarm'),
+    aura: { atk: 0.08, hp: 0.08 }, spell: { name: 'Eclipse', th: 'สุริยคราส', mod: { aspd: 0.82, atk: 1.12 }, dur: 14, cd: 32 } },
+  worldseed:    { rare: 'SSR', name: 'Worldseed Sprite', th: 'ภูตเมล็ดพันธุ์โลก', el: 'plant', look: { base: 'sproutling', hue: 0, sat: 1.2, light: 1.1, wash: 150 }, range: 3, heal: 0.12, skill: { name: 'Great Bloom', kind: 'heal', pct: 0.25, cd: 12 },
+    aura: { hp: 0.12, def: 0.1, exp: 0.08 }, spell: { name: 'World Canopy', th: 'ร่มเงาพฤกษาโลก', mod: { def: 1.3 }, heal: 0.2, dur: 14, cd: 30 } },
+};
+const RARE_BASE = { R: [14, 2.2], SR: [20, 2.8], SSR: [28, 3.5] }; // attack at Lv 1 and growth a level
+for (const [id, k] of Object.entries(RARE_KINS)) {
+  const [atk, grow] = RARE_BASE[k.rare];
+  KINS[id] = { atk, grow, range: 1.6, aspd: 1.3, desc: `${k.rare} · Astral Kin`, ...k };
+}
+export const STAR_MAX = 5, STAR_STEP = 0.2;
+export const starMult = (st) => 1 + STAR_STEP * (Math.max(1, Math.min(STAR_MAX, st || 1)) - 1);
+// Diamonds: earned by playing (bosses, dungeons, daily missions, milestones). They cannot be traded or bought.
+export const GACHA = {
+  cost: 100, cost10: 900, rates: { SSR: 0.03, SR: 0.17, R: 0.8 }, pity: 60, // the 60th call without an SSR is always an SSR
+  refund: { R: 20, SR: 60, SSR: 200 }, // a duplicate of a 5-star Kin turns back into diamonds
+};
+export const DIAMONDS = {
+  start: 100, daily: 5, perTen: 20, rebirth: 100, mission: 3, missionBonus: 10, worldBoss: 15, dex: 15,
+  dungeon: { boss: 12, gold: 6, rune: 6 }, mobChance: 0.003, mobMinLvl: 20, gap: 25, // a monster more than 25 levels below you gives none
+  boss: (lvl) => 2 + Math.floor(lvl / 20),
+};
 // Kin Dex groups: catch every kind of a region for a reward
 export const DEX_GROUPS = {
   meadow:    { name: 'Whisperleaf Meadow', types: ['jellopop', 'capling', 'hopkin', 'thornboar'], gold: 400, items: [['upgrade_stone', 3], ['seal_crystal', 3]] },

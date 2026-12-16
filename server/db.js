@@ -91,6 +91,8 @@ export function openDb(dir) {
     logs: db.prepare('SELECT * FROM logs WHERE kind = ? ORDER BY id DESC LIMIT ?'),
     ranking: db.prepare(`SELECT a.name, c.race, c.job, c.lvl, c.exp, c.extra FROM characters c JOIN accounts a ON a.key = c.account
       ORDER BY c.lvl DESC, c.exp DESC LIMIT ?`),
+    rankingCp: db.prepare(`SELECT a.name, c.race, c.job, c.lvl, c.extra FROM characters c JOIN accounts a ON a.key = c.account
+      ORDER BY CAST(COALESCE(json_extract(c.extra, '$.cp'), 0) AS INTEGER) DESC, c.lvl DESC LIMIT ?`),
     guildMembers: db.prepare("SELECT a.name, c.lvl, c.job FROM characters c JOIN accounts a ON a.key = c.account WHERE json_extract(c.extra, '$.guild') = ? COLLATE NOCASE"),
   };
 
@@ -133,6 +135,7 @@ export function openDb(dir) {
     log: (kind, actor, data) => q.log.run(Date.now(), kind, actor, JSON.stringify(data)),
     getLogs: (kind, n = 50) => q.logs.all(kind, n).map((r) => ({ ...r, data: JSON.parse(r.data) })),
     ranking: (n = 20) => q.ranking.all(n).map((r) => ({ name: r.name, race: r.race, job: r.job, lvl: r.lvl, exp: r.exp, tier: JSON.parse(r.extra || '{}').tier || 1 })),
+    rankingCp: (n = 20) => q.rankingCp.all(n).map((r) => { const x = JSON.parse(r.extra || '{}'); return { name: r.name, race: r.race, job: r.job, lvl: r.lvl, tier: x.tier || 1, cp: x.cp || 0 }; }),
     raw: db,
     close: () => db.close(),
   };

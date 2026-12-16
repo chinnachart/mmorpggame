@@ -7,7 +7,7 @@ export const ACTIONS = [
   ['skill1', '✨ สกิล 1'], ['skill2', '✨ สกิล 2'], ['skill3', '✨ สกิล 3'],
   ['skill4', '✨ สกิล 4'], ['skill5', '✨ สกิล 5'], ['skill6', '✨ สกิล 6'],
   ['hp', '🍯 ยา HP'], ['mp', '🍵 ยา MP'],
-  ['bag', '🎒 กระเป๋า'], ['kin', '🐾 Kin'], ['quest', '📜 เควส'], ['auto', '🧭 ออโต้เควส'], ['hunt', '🎯 ออโต้ล่ามอน'], ['menu', '☰ เมนู'],
+  ['bag', '🎒 กระเป๋า'], ['kin', '🐾 Kin'], ['quest', '📜 เควส'], ['auto', '🧭 ออโต้เควส'], ['hunt', '🎯 ออโต้ล่ามอน'], ['rotate', '🔄 หมุนมุมมอง'], ['menu', '☰ เมนู'],
 ];
 
 export const DEFAULTS = {
@@ -16,7 +16,7 @@ export const DEFAULTS = {
   skill1: ['Numpad1', 'Digit1'], skill2: ['Numpad2', 'Digit2'], skill3: ['Numpad3', 'Digit3'],
   skill4: ['Numpad4', 'Digit4'], skill5: ['Numpad5', 'Digit5'], skill6: ['Numpad6', 'Digit6'],
   hp: ['Numpad7', 'KeyH'], mp: ['Numpad8', 'KeyJ'],
-  bag: ['KeyI', null], kin: ['KeyK', null], quest: ['KeyQ', null], auto: ['KeyF', null], hunt: ['KeyG', null], menu: ['KeyM', null],
+  bag: ['KeyI', null], kin: ['KeyK', null], quest: ['KeyQ', null], auto: ['KeyF', null], hunt: ['KeyG', null], rotate: ['KeyR', null], menu: ['KeyM', null],
 };
 
 const STORE = 'lto_keys';
