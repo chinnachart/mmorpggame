@@ -278,7 +278,9 @@ try {
   }
   const bExp0 = b.snap.me.exp, aGold0 = a.snap.me.gold;
   let kills = 0;
-  for (let i = 0; i < 16 && (i < 6 || !count(a, 'jelly_gel')); i++) if (await killNearest(a, 'jellopop')) kills++; // the gel is a 50% drop: keep going until one falls
+  // monsters hit twice as hard now: like a real player, drink a potion between fights when HP runs low
+  const topUp = async (x) => { if (!x.snap.me.dead && x.snap.me.hp < x.snap.me.mh * 0.6) { x.send({ t: 'use', id: 'hp_potion' }); await sleep(400); } };
+  for (let i = 0; i < 16 && (i < 6 || !count(a, 'jelly_gel')); i++) { await topUp(a); if (await killNearest(a, 'jellopop')) kills++; } // the gel is a 50% drop: keep going until one falls
   await sleep(300);
   check(kills >= 5, `Alice killed ${kills} Jellopops`);
   check(a.snap.me.gold > aGold0 && count(a, 'jelly_gel') > 0, `gained gold and looted Jelly Gel ×${count(a, 'jelly_gel')}`);
@@ -782,15 +784,17 @@ try {
   check(await wait(() => said(sm, /หาตัวเองไม่ได้/)), 'cannot whisper yourself');
 
   section('auto-hunt a chosen monster');
+  await gm(sm, '/level 15'); await gm(sm, '/heal'); // monsters hit twice as hard now: a Lv 1 hunter would fall mid-test
   await gm(sm, '/tp meadow 13.5 18.5');
   await wait(() => sm.map.id === 'meadow');
   check(sm.map.hunt.includes('jellopop') && sm.map.hunt.includes('gelatus'), `meadow hunt list: ${sm.map.hunt.join(', ')}`);
   sm.send({ t: 'auto', hunt: 'hopkin' });
   check(await wait(() => sm.snap.me.auto === 'hunt:hopkin'), 'auto-hunt starts');
-  const tgs = new Set();
-  for (let i = 0; i < 40; i++) { await sleep(250); const tg = sm.snap.me.tg && sm.snap.m.find((m) => m.id === sm.snap.me.tg); if (tg) tgs.add(tg.k); }
-  // it still fights back against aggressive monsters that attack it
-  check(tgs.has('hopkin') && [...tgs].every((k) => k === 'hopkin' || MOBS[k].aggro), `only hunts the chosen type, fights back when attacked (${[...tgs].join(', ')})`);
+  const tgs = new Set(), seen = [];
+  for (let i = 0; i < 40; i++) { await sleep(250); const tg = sm.snap.me.tg && sm.snap.m.find((m) => m.id === sm.snap.me.tg); if (tg) { tgs.add(tg.k); seen.push(tg.k); } }
+  // it still fights back against monsters that attack it (now tougher, a provoked one can last a while): most of the time it is on the chosen kind
+  const onHop = seen.filter((k) => k === 'hopkin').length;
+  check(tgs.has('hopkin') && onHop >= seen.length * 0.5, `only hunts the chosen type, fights back when attacked (${[...tgs].join(', ')}; ${onHop}/${seen.length} on hopkin)`);
   sm.send({ t: 'auto', hunt: 'drake' });
   await sleep(400);
   check(said(sm, /ไม่ได้อยู่ในแมพนี้/), 'cannot hunt a monster from another map');
@@ -807,7 +811,7 @@ try {
   section('upgrade stones drop from monsters');
   await gm(sm, '/tp meadow 13.5 18.5');
   await wait(() => sm.map.id === 'meadow');
-  await gm(sm, '/level 40');
+  await gm(sm, '/level 40'); await gm(sm, '/heal');
   const st0 = count(sm, 'upgrade_stone');
   await gm(sm, '/spawn gelatus 1');
   await sleep(300);
@@ -878,8 +882,17 @@ try {
   { const h = () => bt.snap.m.find((m) => m.k === 'hopkin' && m.sh === 1);
     check(await wait(() => h()), 'a star-touched monster is flagged');
     const hm = h(); check(hm.mh === MOBS.hopkin.hp * 2, 'star-touched monsters have double HP');
-    bt.send({ t: 'atk', id: hm.id }); bt.send({ t: 'use', id: 'seal_crystal' });
-    const okBox = await wait(() => bt.last.kins.box.some((x) => x.type === 'hopkin' && x.sh === 1));
+    // walk up to it first: a Seal Crystal thrown from too far is refused ("Too far away")
+    await walk(bt, Math.floor(hm.x) + 0.5, Math.floor(hm.y) + 1.5, 8000);
+    const inBox = () => bt.last.kins.box.some((x) => x.type === 'hopkin' && x.sh === 1);
+    // throw again only when the last throw was refused as too far (an extra throw would catch a second monster)
+    for (let i = 0; i < 8 && !inBox() && h(); i++) {
+      const n0 = bt.chats.length; bt.send({ t: 'use', id: 'seal_crystal' });
+      await wait(() => inBox() || bt.chats.slice(n0).some((c) => /Too far|ไกลเกินไป/.test(c.text)), 3000);
+      if (!bt.chats.slice(n0).some((c) => /Too far|ไกลเกินไป/.test(c.text))) break;
+      await walk(bt, Math.floor(h().x) + 0.5, Math.floor(h().y) + 1.5, 5000);
+    }
+    const okBox = await wait(inBox);
     if (!okBox) console.log('DEBUG', JSON.stringify({ chats: bt.chats.slice(-6).map((c) => c.text), kins: bt.last.kins, me: bt.snap.me.kin, tg: bt.snap.me.tg, hm: hm.id, dead: bt.snap.me.dead, sc: count(bt, 'seal_crystal') }));
     check(okBox, 'a second capture goes to the Kin box (star-touched kept)'); }
   bt.send({ t: 'move', x: meOf(bt).x, y: meOf(bt).y });

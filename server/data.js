@@ -535,17 +535,22 @@ try {
 // Difficulty: monsters get tougher (HP) and hit harder (ATK); a little more EXP to compensate.
 // DIFFICULTY=1 restores the original balance, higher values make the game harder.
 export const DIFFICULTY = Math.max(0.5, Math.min(3, Number(globalThis.process?.env?.DIFFICULTY) || 1.25));
+// owner's call: every monster twice as tough and twice as hard-hitting as before (HP ×2, ATK ×2).
+// Set MOB_POWER on the server (e.g. 1.5) to tune it without a code change; 1 = the old balance.
+export const MOB_POWER = Math.max(0.5, Math.min(4, Number(globalThis.process?.env?.MOB_POWER) || 2));
 // a dungeon monster's numbers at the dungeon's level (same growth formula as the high zones, DIFFICULTY applied)
 export function dungeonStats(type, lvl) {
   const x = MOBS[type].tune || {}, st = zoneMobStats(lvl, x);
   return {
-    lvl, hp: Math.round(st.hp * (1 + (DIFFICULTY - 1) * 1.2)), atk: Math.round(st.atk * DIFFICULTY), def: st.def,
+    lvl, hp: Math.round(st.hp * (1 + (DIFFICULTY - 1) * 1.2) * MOB_POWER), atk: Math.round(st.atk * DIFFICULTY * MOB_POWER), def: st.def,
     exp: Math.round(st.exp * (x.expM || 1) * (1 + (DIFFICULTY - 1) * 0.4)), gold: st.gold.map((g) => Math.round(g * (x.goldM || 1))),
   };
 }
 for (const m of Object.values(MOBS)) {
-  m.hp = Math.round(m.hp * (1 + (DIFFICULTY - 1) * 1.2));
-  m.atk = Math.round(m.atk * DIFFICULTY);
+  // the job-change duel with Kael's Phantom is tuned to a fresh Lv 20 character, so it keeps its old strength
+  const pw = m.trial ? 1 : MOB_POWER;
+  m.hp = Math.round(m.hp * (1 + (DIFFICULTY - 1) * 1.2) * pw);
+  m.atk = Math.round(m.atk * DIFFICULTY * pw);
   m.exp = Math.round(m.exp * (1 + (DIFFICULTY - 1) * 0.4));
 }
 
