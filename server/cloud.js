@@ -16,8 +16,8 @@ const gzip = promisify(zlib.gzip);
 import pg from 'pg';
 import * as sqlite from 'node:sqlite';
 
-const SAVE_EVERY = 30;    // seconds between backups
-const STALE_AFTER = 90;   // a server that has been silent this long is gone
+const SAVE_EVERY = 60;    // seconds between backups (each one makes a short GC hiccup on a small host; redeploys still save on the way out)
+const STALE_AFTER = 150;  // a server that has been silent this long is gone
 const WAIT_MAX = 75;      // longest we wait for the previous server to hand over
 
 export function createCloud(url, dir, log = console.log) {
