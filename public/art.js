@@ -219,7 +219,7 @@ function plusGlow(ctx, plus, t, x, y, r) { // enhancement aura around a weapon
 }
 function drawSword(ctx, line, plus, crit, t) {
   const L = WLINE[line] || WLINE[2];
-  const len = [16, 16, 18, 21, 22, 20, 22, 25][line] || 18, wid = ([3, 3, 3, 4.5, 2.6, 4, 4, 5.5][line] || 3) * (PIXR ? 1.35 : 1); // thicker as pixels so the blade reads
+  const len = [16, 16, 18, 21, 22, 20, 22, 25][line] || 18, wid = ([3, 3, 3, 4.5, 2.6, 4, 4, 5.5][line] || 3) * (NEWLOOK ? 1.2 : 1); // a little thicker with the bold line
   plusGlow(ctx, plus, t, 0, -len / 2 - 2, len * 0.9);
   if (L.glow) { ctx.shadowColor = `rgba(${L.glow},.9)`; ctx.shadowBlur = 6; }
   ctx.fillStyle = crit ? '#fff2c0' : L.blade;
@@ -431,9 +431,32 @@ const outlinePref = () => { try { return localStorage.getItem('lt.outline'); } c
 export let charOutline = outlinePref() !== '0';
 export function setCharOutline(on, save = false) { charOutline = !!on; if (save) try { localStorage.setItem('lt.outline', on ? '1' : '0'); } catch {} }
 export function charOutlineAuto() { return outlinePref() == null; }
+// hard light: the figure's own silhouette, nudged, cuts a shadow band and a lit rim out of itself
+function celFinish(ctx, x, y, W, H, sc, a, b, c) {
+  if (!outD) outD = outCanvas();
+  if (outD.width !== W || outD.height !== H) { outD.width = W; outD.height = H; }
+  const e = outD.getContext('2d');
+  a.setTransform(1, 0, 0, 1, 0, 0);
+  const band = (col, dx, dy) => {
+    e.globalCompositeOperation = 'copy'; e.drawImage(outA, 0, 0);
+    e.globalCompositeOperation = 'source-in'; e.fillStyle = col; e.fillRect(0, 0, W, H);
+    e.globalCompositeOperation = 'destination-out'; e.drawImage(outA, dx, dy);
+    a.globalCompositeOperation = 'source-atop'; a.drawImage(outD, 0, 0);
+  };
+  const s = Math.max(2, Math.round(3.2 * sc));
+  band('rgba(52,22,72,.34)', -s, -s);                                       // shadow on the far side
+  band('rgba(255,248,228,.30)', Math.round(s * 0.6), Math.round(s * 0.6)); // lit rim toward the light
+  a.globalCompositeOperation = 'source-over';
+  b.globalCompositeOperation = 'copy'; b.drawImage(outA, 0, 0);
+  b.globalCompositeOperation = 'source-in'; b.fillStyle = CEL_LINE; b.fillRect(0, 0, W, H);
+  const d = Math.max(1.5, 2.1 * sc), k = d * 0.72; // a thick line: the silhouette nudged eight ways
+  c.globalCompositeOperation = 'copy'; c.drawImage(outB, -d, 0); c.globalCompositeOperation = 'source-over';
+  for (const [dx, dy] of [[d, 0], [0, -d], [0, d], [k, k], [-k, k], [k, -k], [-k, -k]]) c.drawImage(outB, dx, dy);
+  c.drawImage(outA, 0, 0);
+  ctx.drawImage(outC, x - OUT_X, y - OUT_Y, W / sc, H / sc);
+}
 export function drawChar(ctx, x, y, o, t) {
   if (!charOutline || typeof document === 'undefined') return drawCharRaw(ctx, x, y, o, t);
-  if (PIXEL) return drawCharPixel(ctx, x, y, o, t);
   // ground shadow and aura stay on the main canvas, under the outline
   ellipse(ctx, x, y, 13, 5, 'rgba(0,0,0,.25)');
   const bf = o.bf == null ? (o.aura ? 8 : 0) : o.bf;
@@ -447,7 +470,11 @@ export function drawChar(ctx, x, y, o, t) {
   const a = outA.getContext('2d'), b = outB.getContext('2d'), c = outC.getContext('2d');
   a.setTransform(1, 0, 0, 1, 0, 0); a.clearRect(0, 0, W, H);
   a.setTransform(sc, 0, 0, sc, OUT_X * sc, OUT_Y * sc);
-  drawCharRaw(a, 0, 0, { ...o, _off: 1 }, t);
+  if (NEWLOOK) { // glows and motion trails would get the thick line round them: leave them off the figure
+    if (!a._noBlur) { Object.defineProperty(a, 'shadowBlur', { get: () => 0, set: () => {} }); a._noBlur = 1; }
+    PIXR = true; try { drawCharRaw(a, 0, 0, { ...o, _off: 1 }, t); } finally { PIXR = false; }
+  } else drawCharRaw(a, 0, 0, { ...o, _off: 1 }, t);
+  if (NEWLOOK) return celFinish(ctx, x, y, W, H, sc, a, b, c);
   // cel shading: a light rim from the top left and a soft shadow toward the bottom right
   a.setTransform(1, 0, 0, 1, 0, 0); a.globalCompositeOperation = 'source-atop';
   if (!outG || outGW !== W) {
@@ -464,67 +491,13 @@ export function drawChar(ctx, x, y, o, t) {
   c.drawImage(outB, d, 0); c.drawImage(outB, 0, -d); c.drawImage(outB, 0, d); c.drawImage(outA, 0, 0);
   ctx.drawImage(outC, x - OUT_X, y - OUT_Y, W / sc, H / sc);
 }
-// ---------------------------------------------------------------- pixel-art characters
-// The same rig is drawn on a small pixel grid (1 grid pixel = 1 rig unit in the field, 2 on big
-// close-ups), its edges made hard, a 1-pixel dark outline traced round it, and the result scaled up
-// without smoothing. Time, the walk cycle and attacks step in whole frames, like a hand-made sprite
-// sheet, and every frame is kept, so a crowd costs little more than drawing images.
-let PIXR = false; // true while a pixel sprite is drawn: glows and motion trails stay off the sprite
-const PIX_W = 128, PIX_X = 64;
-// off on the live site until the owner signs off; on with ?pixel=1 (remembered) or on the test sheet
-const PIXEL = (() => { try { const q = new URLSearchParams(location.search).get('pixel'); if (q != null) localStorage.setItem('pixelArt', q); return /pixsheet/.test(location.pathname) || localStorage.getItem('pixelArt') === '1'; } catch { return false; } })(), PIX = new Map(), PIX_MAX = 420, PIX_OUT = [58, 34, 40];
-const qz = (v, s) => (v == null ? '' : Math.round(v * s) / s);
-const pixCanvas = (w, h) => { const c = document.createElement('canvas'); c.width = w; c.height = h; return c; };
-let pixWork = null;
-function drawCharPixel(ctx, x, y, o, t) {
-  ellipse(ctx, x, y, 13, 5, 'rgba(0,0,0,.25)');
-  const bf = o.bf == null ? (o.aura ? 8 : 0) : o.bf;
-  if (bf) buffBack(ctx, x, y, bf, t, o.seed || 0);
-  if (o.burst != null && o.burst < 1) buffBurst(ctx, x, y, o.burst, o.burstBits || bf);
-  const m = ctx.getTransform(), sc = Math.hypot(m.a, m.b), bs = sc >= 6 ? 2 : 1; // chunky pixels everywhere, a finer grid only on very big close-ups
-  // stepped animation: 8 frames a second when idle, 8 frames per stride, about 10 per attack
-  const tq = Math.floor(t * 8) / 8;
-  const wk = o.walk ? o.walk.amt : o.moving ? 1 : 0, ph = o.walk ? o.walk.ph : t * 12;
-  const phq = Math.round(ph / (Math.PI / 4)) * (Math.PI / 4), wkq = qz(wk, 2);
-  const atk = o.atk ? { p: Math.floor(Math.min(0.999, o.atk.p) * 10) / 10 + 0.05, c: o.atk.c, n: o.atk.n } : null;
-  const fall = o.dead ? qz(o.fall == null ? 1 : o.fall, 6) : null;
-  const q = { ...o, _off: 1, walk: { ph: phq, amt: wkq }, moving: false, atk, face: qz(o.face ?? 0, 4), sit: qz(o.sit || 0, 4), hurt: qz(o.hurt || 0, 2),
-    cheer: o.cheer != null && o.cheer >= 0 && o.cheer < 1 ? Math.floor(o.cheer * 40) / 40 : null, fall, swing: qz(o.swing || 0, 10), bf: 0, burst: null, aura: 0 };
-  const key = [bs, q.race, q.job, (q.look || []).join('.'), q.fc ? JSON.stringify(q.fc) : '', q.hair, q.body, q.wl, q.al, q.wp, q.weapon, q.armor, q.tier, q.fit, q.cos, q.dir || 1, q.face,
-    phq.toFixed(2), wkq, atk ? `${atk.p.toFixed(2)}${atk.c ? 'c' : ''}${atk.n % 6}` : '', q.cheer, q.sit, q.dead ? 1 : 0, fall, q.hurt, q.swing, tq, (q.seed || 0) % 97].join('|');
-  let spr = PIX.get(key);
-  if (!spr) {
-    const W = PIX_W * bs, H = OUT_H * bs;
-    spr = pixCanvas(W, H);
-    if (!pixWork || pixWork.width !== W || pixWork.height !== H) pixWork = pixCanvas(W, H);
-    const a = pixWork.getContext('2d', { willReadFrequently: true });
-    if (!a._noBlur) { Object.defineProperty(a, 'shadowBlur', { get: () => 0, set: () => {} }); a._noBlur = 1; } // soft glows would turn into solid blobs
-    a.setTransform(1, 0, 0, 1, 0, 0); a.clearRect(0, 0, W, H);
-    a.setTransform(bs, 0, 0, bs, PIX_X * bs, OUT_Y * bs);
-    PIXR = true; try { drawCharRaw(a, 0, 0, q, tq); } finally { PIXR = false; }
-    a.setTransform(1, 0, 0, 1, 0, 0);
-    // two-tone light: a little brighter toward the top left, darker toward the bottom right
-    a.globalCompositeOperation = 'source-atop';
-    const g = a.createLinearGradient(W * 0.2, H * 0.15, W * 0.75, H * 0.95);
-    g.addColorStop(0, 'rgba(255,250,230,.14)'); g.addColorStop(0.45, 'rgba(255,250,230,0)'); g.addColorStop(0.6, 'rgba(70,30,60,0)'); g.addColorStop(1, 'rgba(70,30,60,.18)');
-    a.fillStyle = g; a.fillRect(0, 0, W, H); a.globalCompositeOperation = 'source-over';
-    // hard edges, then a 1-pixel outline round everything that is left
-    const img = a.getImageData(0, 0, W, H), d = img.data, n = W * H, solid = new Uint8Array(n);
-    for (let i = 0; i < n; i++) { const al = d[i * 4 + 3]; if (al >= 100) { solid[i] = 1; if (al < 255) { const k = 255 / al; d[i * 4] = Math.min(255, d[i * 4] * k); d[i * 4 + 1] = Math.min(255, d[i * 4 + 1] * k); d[i * 4 + 2] = Math.min(255, d[i * 4 + 2] * k); } d[i * 4 + 3] = 255; } else d[i * 4 + 3] = 0; }
-    for (let yy = 0; yy < H; yy++) for (let xx = 0; xx < W; xx++) {
-      const i = yy * W + xx; if (solid[i]) continue;
-      if ((xx > 0 && solid[i - 1]) || (xx < W - 1 && solid[i + 1]) || (yy > 0 && solid[i - W]) || (yy < H - 1 && solid[i + W])) { d[i * 4] = PIX_OUT[0]; d[i * 4 + 1] = PIX_OUT[1]; d[i * 4 + 2] = PIX_OUT[2]; d[i * 4 + 3] = 255; }
-    }
-    spr.getContext('2d').putImageData(img, 0, 0);
-    if (PIX.size >= PIX_MAX) PIX.delete(PIX.keys().next().value);
-    PIX.set(key, spr);
-  } else { PIX.delete(key); PIX.set(key, spr); } // most recently used last
-  const sm = ctx.imageSmoothingEnabled, al = ctx.globalAlpha;
-  ctx.imageSmoothingEnabled = false;
-  if (o.dead) ctx.globalAlpha = al * (1 - 0.5 * (fall ?? 1));
-  ctx.drawImage(spr, x - PIX_X, y - OUT_Y, PIX_W, OUT_H);
-  ctx.imageSmoothingEnabled = sm; ctx.globalAlpha = al;
-}
+// The new look (owner's pick "B"): a bold dark line round the figure and hard two-tone light,
+// a lit rim on the top-left edges and a shadow band on the bottom-right. Off on the live site until
+// the owner signs off; on with ?newlook=1 (remembered) or on the test sheet.
+let PIXR = false; // true while the new look draws a figure: glows and motion trails stay off it
+const NEWLOOK = (() => { try { const q = new URLSearchParams(location.search).get('newlook'); if (q != null) localStorage.setItem('newLook', q); return /pixsheet/.test(location.pathname) || localStorage.getItem('newLook') === '1'; } catch { return false; } })();
+const CEL_LINE = '#2f1d36';
+let outD = null;
 function drawCharRaw(ctx, x, y, o, t) {
   const race = RACE_LOOK[o.race] || RACE_LOOK.human;
   const job = JOB_LOOK[o.job] || JOB_LOOK.swordsman;
@@ -617,7 +590,7 @@ function drawCharRaw(ctx, x, y, o, t) {
   ctx.save();
   ctx.translate(hx, hy);
   if (o.job === 'swordsman') {
-    const ang = (o.atk || !PIXEL ? -0.5 : 0.3) + (o.swing || 0) + P.wa; // at rest the blade stands up beside the body
+    const ang = (o.atk || !NEWLOOK ? -0.5 : 0.3) + (o.swing || 0) + P.wa; // at rest the blade stands up beside the body
     if (P.trail && !PIXR) { // motion blur arc behind the blade
       ctx.strokeStyle = crit ? 'rgba(255,215,110,.55)' : 'rgba(255,255,255,.35)'; ctx.lineWidth = crit ? 7 : 5;
       ctx.beginPath(); ctx.arc(0, 0, 18, ang - Math.PI / 2 - (crit ? 1.4 : 0.9), ang - Math.PI / 2); ctx.stroke();
@@ -682,7 +655,7 @@ function drawCharRaw(ctx, x, y, o, t) {
   // sleeves join each hand to its shoulder (the hands used to float beside the body)
   const sleeve = (sx, sy, ex, ey, c) => { ctx.strokeStyle = c; ctx.lineWidth = 4.4; ctx.lineCap = 'round'; ctx.beginPath(); ctx.moveTo(sx, sy); ctx.lineTo(sx + (ex - sx) * 0.82, sy + (ey - sy) * 0.82); ctx.stroke(); ctx.lineCap = 'butt'; };
   const sbase = fit && fit.legs ? fit.legs : body, slv = shade(sbase, 0.88);
-  if (!PIXEL) { ellipse(ctx, bhx, bhy, 3, 4, skin); ellipse(ctx, hx - 1, hy - 1, 3, 4, skin); } else {
+  if (!NEWLOOK) { ellipse(ctx, bhx, bhy, 3, 4, skin); ellipse(ctx, hx - 1, hy - 1, 3, 4, skin); } else {
   sleeve(-5.5, -21.5, bhx, bhy, shade(sbase, 0.74)); ellipse(ctx, bhx, bhy, 3, 3.6, skin);
   sleeve(5.5, -21.5, hx - 1, hy - 1, slv); ellipse(ctx, hx - 1, hy - 1, 3, 3.6, skin); }
   };
@@ -812,7 +785,7 @@ function drawCharRaw(ctx, x, y, o, t) {
     ctx.strokeStyle = shade(hair, 0.6); ctx.lineWidth = 0.6; ctx.beginPath(); ctx.moveTo(lx - sd * 1.6, HY - 4); ctx.quadraticCurveTo(lx - sd * 1.8, HY + 5, lx + sd * 0.4, HY + 11); ctx.stroke();
   }
   else { ctx.fillStyle = hair; ctx.beginPath(); ctx.ellipse(0, -39, 14, 11, 0, Math.PI, 0); ctx.fill(); ctx.fillStyle = shade(hair, 0.82); ctx.beginPath(); ctx.ellipse(0, -27.5, 9, 3.2, 0, 0, Math.PI); ctx.fill();
-    if (PIXEL && cy < -0.3) { // the back of the head: parted strands and a shine band
+    if (NEWLOOK && cy < -0.3) { // the back of the head: parted strands and a shine band
       ctx.strokeStyle = shade(hair, 0.66); ctx.lineWidth = 1.1; ctx.lineCap = 'round'; ctx.beginPath();
       for (const sx of [-7, -2.5, 2.5, 7]) { ctx.moveTo(sx * 0.5, -46); ctx.quadraticCurveTo(sx * 1.05, -38, sx * 1.1, hs !== 1 ? -25 : -29); }
       ctx.stroke(); ctx.lineCap = 'butt';
@@ -836,7 +809,7 @@ function drawCharRaw(ctx, x, y, o, t) {
     ellipse(ctx, 2, -57, 2.5, 2.5, '#ff5a7a');
   }
   // hats (a fashion hat takes the job hat's place)
-  if (o.cos) { /* drawn below */ } else if (o.job === 'mage' && !PIXEL) {
+  if (o.cos) { /* drawn below */ } else if (o.job === 'mage' && !NEWLOOK) {
     ctx.fillStyle = body;
     ctx.beginPath(); ctx.moveTo(-15, -44); ctx.lineTo(15, -44); ctx.lineTo(2, -66); ctx.lineTo(-6, -60); ctx.closePath(); ctx.fill();
     ctx.fillStyle = trim; ctx.fillRect(-14, -46, 28, 3);
@@ -857,7 +830,7 @@ function drawCharRaw(ctx, x, y, o, t) {
     ctx.beginPath(); ctx.moveTo(-12, -43); ctx.quadraticCurveTo(-18, -38 - fl, -21, -33 - fl); ctx.lineTo(-18, -33 - fl); ctx.quadraticCurveTo(-16, -38, -12, -41.5); ctx.fill();
   } else if (o.job === 'cleric') {
     ctx.fillStyle = '#fff'; ctx.fillRect(-12, -49, 24, 4); ctx.fillStyle = trim; ctx.fillRect(-1, -53, 2, 6);
-  } else if (o.job === 'archer' && !PIXEL) {
+  } else if (o.job === 'archer' && !NEWLOOK) {
     ctx.fillStyle = '#3d7a3a'; ctx.beginPath(); ctx.moveTo(-14, -44); ctx.lineTo(13, -47); ctx.lineTo(-4, -53); ctx.closePath(); ctx.fill();
     ctx.fillStyle = '#e04a4a'; ctx.beginPath(); ctx.moveTo(-6, -51); ctx.lineTo(-16, -60); ctx.lineTo(-3, -50); ctx.fill();
   } else if (o.job === 'archer') {
