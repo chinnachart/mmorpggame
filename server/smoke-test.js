@@ -64,7 +64,7 @@ for (const map of Object.values(allMaps)) {
 }
 check(RECIPES.every((r) => ITEMS[r.out] && Object.keys(r.ing).every((i) => ITEMS[i])), 'all recipe items exist');
 check(Object.values(MOBS).every((m) => m.drops.every(([id]) => ITEMS[id] || (id.startsWith('@w:') && ITEMS['wood_sword'.replace('wood', id.slice(3))]))), 'all monster drops exist');
-check(Object.values(SHOPS).every((l) => l.every((id) => ITEMS[id] && ITEMS[id].price > 0)), 'all shop items exist and have prices');
+check(Object.values(SHOPS).every((l) => l.every((id) => ITEMS[id] && (ITEMS[id].price > 0 || ITEMS[id].dprice > 0))), 'all shop items exist and have prices (gold or diamonds)');
 check(Object.values(QUESTS).every((q) => (!q.obj.kill || MOBS[q.obj.kill]) && (!q.obj.collect || ITEMS[q.obj.collect]) && (q.reward.items || []).every(([id]) => ITEMS[id])), 'all quest targets and rewards exist');
 check(Object.values(QUESTS).every((q) => !q.prev || QUESTS[q.prev]), 'all quest chains are valid');
 check(Object.values(MOBS).every((m) => ELEMENTS[m.el]), 'every monster has an element');
@@ -97,16 +97,16 @@ fs.writeFileSync(path.join(DATA_DIR, 'players.json'), JSON.stringify({
   raw.close();
 }
 const srv = spawn(process.execPath, ['--disable-warning=ExperimentalWarning', 'server/server.js'], {
-  env: { ...process.env, PORT, DATA_DIR, GM_NAMES: 'storya,wingo,clouder,urie,tutor,gmo,smithy,duela,kira,betty,relica,gemma,autor,wanda,skilla,refa,refb,magi,fighta', MOD_NAMES: 'modsy', GOOGLE_CLIENT_ID: '123-test.apps.googleusercontent.com', GOOGLE_TEST_TOKENS: '1', RELIC_RATE: '1000', EXP_RATE: '1' }, stdio: ['ignore', 'pipe', 'inherit'],
+  env: { ...process.env, PORT, DATA_DIR, GM_NAMES: 'storya,wingo,clouder,urie,fashia,tutor,gmo,smithy,duela,kira,betty,relica,gemma,autor,wanda,skilla,refa,refb,magi,fighta', MOD_NAMES: 'modsy', GOOGLE_CLIENT_ID: '123-test.apps.googleusercontent.com', GOOGLE_TEST_TOKENS: '1', RELIC_RATE: '1000', EXP_RATE: '1' }, stdio: ['ignore', 'pipe', 'inherit'],
 });
 
 // ------------------------------------------------------------------ bot helpers
 const LISTEN = ['scene', 'scenes', 'rename', 'ref', 'bank', 'bosses', 'runes', 'enhanced', 'duel', 'quests', 'invite', 'trade', 'vsetup', 'vshop', 'rank', 'guild', 'daily', 'cast', 'dep', 'tile', 'job', 'craft', 'vendors', 'npcs', 'inspect', 'kins', 'junk', 'wb', 'gacha', 'online', 'world'];
-function bot(name, job, pass = 'secret1', race = 'sylvan') {
+function bot(name, job, pass = 'secret1', race = 'sylvan', look) {
   return new Promise((resolve, reject) => {
     const ws = new WebSocket(`ws://localhost:${PORT}/ws`);
     const b = { ws, name, snap: null, map: null, chats: [], dialogs: [], shop: null, inv: null, eq: null, id: null, last: {}, send: (m) => ws.send(JSON.stringify(m)) };
-    ws.on('open', () => b.send({ t: 'login', name, pass, race, job, v: BUILD }));
+    ws.on('open', () => b.send({ t: 'login', name, pass, race, job, v: BUILD, ...(look ? { look } : {}) }));
     ws.on('message', (raw) => {
       const m = JSON.parse(raw);
       if (m.t === 'welcome') { b.id = m.id; b.welcome = m; }
@@ -116,6 +116,7 @@ function bot(name, job, pass = 'secret1', race = 'sylvan') {
       if (m.t === 's') for (const f of m.fx) if (f.k === 'dmg' && f.e) (b.elFx ||= []).push(f);
       if (m.t === 's') for (const f of m.fx) if (f.k === 'dmg' && f.to === 'm') (b.hits ||= []).push(f);
       if (m.t === 's') for (const f of m.fx) if (f.k === 'cheer') b.cheer = f;
+      if (m.t === 's') for (const f of m.fx) if (f.k === 'kspell' || f.k === 'word') (b.kfx ||= []).push(f);
       if (m.t === 'duel') (b.duels ||= []).push(m);
       if (m.t === 'chat') b.chats.push(m);
       if (m.t === 'dialog') b.dialogs.push(m);
@@ -708,6 +709,46 @@ try {
   await sleep(300);
   check(meOf(sm).lk[1] === 4, 'invalid look is ignored');
 
+  section('fashion: Tailor Mira, hat and outfit slots');
+  {
+    const lo = await bot('Lookie', 'archer', 'lookpass', 'human', [3, 6, 4, 5]);
+    check(await wait(() => meOf(lo) && JSON.stringify(meOf(lo).lk) === '[3,6,4,5]'), 'the look chosen on the character screen is kept by a new character');
+    lo.ws.close(); await sleep(300);
+    const lo2 = await bot('Lookie', 'archer', 'lookpass', 'human', [0, 0, 0, 0]);
+    check(await wait(() => meOf(lo2) && JSON.stringify(meOf(lo2).lk) === '[3,6,4,5]'), 'logging in again does not change the look');
+    lo2.ws.close();
+    const fa = await bot('Fashia', 'mage', 'fashiapass');
+    await gm(fa, '/gold 20000');
+    await gm(fa, '/tp town 21.5 13.5'); await wait(() => fa.map.id === 'town');
+    check(fa.map.npcs.some((n) => n.id === 'n11' && n.name === 'Tailor Mira'), 'Tailor Mira stands in the village');
+    fa.send({ t: 'npc', id: 'n11' }); // the tailor has nothing else to say, so the shop opens right away
+    check(await wait(() => fa.shop && fa.shop.npc === 'Tailor Mira' && fa.shop.items.length >= 15), `the tailor sells hats and outfits (${fa.shop && fa.shop.items.length})`);
+    const g0 = fa.snap.me.gold;
+    fa.send({ t: 'buy', id: 'santa_suit', n: 1 }); fa.send({ t: 'buy', id: 'witch_hat', n: 1 });
+    check(await wait(() => count(fa, 'santa_suit') === 1 && count(fa, 'witch_hat') === 1) && await wait(() => fa.snap.me.gold === g0 - 2500 - 1200), 'outfits and hats are bought with gold');
+    const d0 = fa.snap.me.dia || 0;
+    if (d0 >= 300) await gm(fa, `/dia ${-d0}`);
+    fa.send({ t: 'buy', id: 'angel_robe', n: 1 }); await sleep(400);
+    check(count(fa, 'angel_robe') === 0 && said(fa, /เพชรไม่พอ/), 'diamond outfits need diamonds');
+    await gm(fa, '/dia 500'); const d1 = fa.snap.me.dia;
+    fa.send({ t: 'buy', id: 'angel_robe', n: 3 });
+    check(await wait(() => count(fa, 'angel_robe') === 1) && await wait(() => fa.snap.me.dia === d1 - 300), 'and cost diamonds, one at a time');
+    fa.send({ t: 'equip', i: slot(fa, 'santa_suit') }); await wait(() => fa.eq.fit === 'santa_suit');
+    fa.send({ t: 'equip', i: slot(fa, 'witch_hat') }); await wait(() => fa.eq.cos === 'witch_hat');
+    check(fa.eq.fit === 'santa_suit' && fa.eq.cos === 'witch_hat', 'a hat and an outfit are worn together');
+    check(await wait(() => meOf(fa).ft === 'santa_suit' && meOf(fa).cs === 'witch_hat'), 'others see both');
+    fa.send({ t: 'equip', i: slot(fa, 'angel_robe') });
+    check(await wait(() => fa.eq.fit === 'angel_robe' && count(fa, 'santa_suit') === 1), 'a new outfit swaps the old one back into the bag');
+    fa.send({ t: 'enhance', i: slot(fa, 'santa_suit') }); await sleep(300);
+    check(count(fa, 'santa_suit') === 1 && !fa.inv.find((x) => x.id === 'santa_suit').p, 'outfits cannot be enhanced');
+    fa.ws.close(); await sleep(500);
+    const fb = await bot('Fashia', 'mage', 'fashiapass');
+    check(fb.eq.fit === 'angel_robe' && fb.eq.cos === 'witch_hat', 'the outfit and hat are saved with the character');
+    fb.send({ t: 'unequip', slot: 'fit' });
+    check(await wait(() => !fb.eq.fit && count(fb, 'angel_robe') === 1), 'the outfit can be taken off');
+    fb.ws.close();
+  }
+
   section('PvP duel');
   du.send({ t: 'atk', id: sm.id });
   await sleep(300);
@@ -1031,7 +1072,7 @@ try {
     section('runes, auto-sell, merged villagers');
     const R = g4.welcome.runes;
     check(R && R.slots.length === 3 && R.fuse === 3 && g4.welcome.items.rune_atk_1.rune.k === 'atk' && g4.welcome.items.rune_exp_5, 'rune data is sent to the client');
-    check(g4.map.npcs.filter((n) => n.kind !== 'sign').length === 5 && ['n1', 'n3', 'n6', 'n8', 'n10'].every((id) => g4.map.npcs.some((n) => n.id === id)) && g4.map.npcs.some((n) => n.id === 'n9' && n.kind === 'sign'), 'the village has five villagers (Huntmaster Rook included) and the Notice Board');
+    check(g4.map.npcs.filter((n) => n.kind !== 'sign').length === 6 && ['n1', 'n3', 'n6', 'n8', 'n10', 'n11'].every((id) => g4.map.npcs.some((n) => n.id === id)) && g4.map.npcs.some((n) => n.id === 'n9' && n.kind === 'sign'), 'the village has six villagers (Huntmaster Rook and Tailor Mira included) and the Notice Board');
     await gm(g4, '/level 30');
     await gm(g4, '/give rune_atk_1 7'); await gm(g4, '/give rune_hp_1 1'); await gm(g4, '/give rune_atk_2 1');
     const slotOf = (b, id) => b.inv.findIndex((x) => x.id === id);
@@ -1058,8 +1099,8 @@ try {
     g4.send({ t: 'rune', a: 'fuse', id: 'rune_hp_1' }); await sleep(300);
     check(count(g4, 'rune_hp_2') === 0, 'fusing needs three of the same rune');
     g4.send({ t: 'rune', a: 'off', slot: 1 });
-    await wait(() => !g4.invMsg.runes[1]);
-    check(!g4.invMsg.runes[1] && count(g4, 'rune_hp_1') === 1 && g4.snap.me.mh === mh0, 'a rune can be taken out again');
+    await wait(() => !g4.invMsg.runes[1] && count(g4, 'rune_hp_1') === 1 && g4.snap.me.mh === mh0); // bag and max HP come in different messages
+    check(!g4.invMsg.runes[1] && count(g4, 'rune_hp_1') === 1 && g4.snap.me.mh === mh0, `a rune can be taken out again (max HP ${g4.snap.me.mh}, before ${mh0})`);
     // a low-level character has no slots yet
     check(b2.invMsg.rslots === RUNE_SLOTS(b2.snap.me.lvl), `rune slots follow the level (Lv ${b2.snap.me.lvl}: ${b2.invMsg.rslots})`);
     // villagers
@@ -1531,13 +1572,15 @@ try {
       check(c1 > 3.9 && c1 <= 4.41, `the Chrono Wyrm's aura shortens skill cooldowns (Whirlwind ${c1} s instead of 5)`); }
     // Abyss Leviathan: Abyssal Maw hits everything around and swallows the weak
     await gm(u, '/astral abyss_leviathan 1'); await wait(() => u.snap.me.kin?.type === 'abyss_leviathan', 3000);
+    // the Leviathan is strong enough that the monsters can die before a snapshot shows them:
+    // watch for its spell, and that no called-up monster is left standing around you
     const old = new Set(u.snap.m.filter((x) => x.k === 'jellopop').map((x) => x.id));
+    const k0 = (u.kfx || []).length;
     await gm(u, '/spawn jellopop 4');
-    await wait(() => u.snap.m.filter((x) => x.k === 'jellopop' && !old.has(x.id)).length >= 4, 5000);
-    const called = u.snap.m.filter((x) => x.k === 'jellopop' && !old.has(x.id)).map((x) => x.id);
-    u.send({ t: 'atk', id: called[0] });
-    const left = () => called.filter((id) => u.snap.m.some((x) => x.id === id)).length;
-    check(called.length >= 4 && await wait(() => left() <= called.length - 3, 15000), `Abyssal Maw wipes out the monsters around (${called.length} → ${left()})`);
+    const fresh = () => { const me = meOf(u); return u.snap.m.filter((x) => x.k === 'jellopop' && !old.has(x.id) && Math.hypot(x.x - me.x, x.y - me.y) < 6); };
+    const jp = fresh()[0]; if (jp) u.send({ t: 'atk', id: jp.id });
+    const cast = () => (u.kfx || []).slice(k0).some((f) => f.k === 'kspell' && f.id === u.id);
+    check(await wait(() => cast() && fresh().length === 0, 30000), `Abyssal Maw wipes out the monsters around (spell cast: ${cast()}, left: ${fresh().length})`);
     // Seraph Lumina: brings its owner back at full HP
     await gm(u, '/astral seraph_lumina 1'); await wait(() => u.snap.me.kin?.type === 'seraph_lumina', 3000);
     await gm(u, '/god'); await gm(u, '/level 3'); await gm(u, '/heal');

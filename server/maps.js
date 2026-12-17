@@ -64,6 +64,8 @@ function makeTown() {
         text: 'ฝากของไว้กับฉันได้ คลังของคุณปลอดภัยเสมอ · I keep your things safe in storage.' },
       { id: 'n10', name: 'Huntmaster Rook', kind: 'bounty', roles: ['bounty'], x: 19.5, y: 16.5, look: { job: 'archer', hair: '#6a4a2a', body: '#3f5a2a' },
         text: 'อยากได้ทองกับเพชรใช่ไหม? รับงานล่ามอนสเตอร์จากข้าไป ล้มให้ครบ 50 ตัวแล้วกลับมาส่ง วันละ 10 งาน' },
+      { id: 'n11', name: 'Tailor Mira', kind: 'shop', roles: ['shop'], shop: 'tailor', x: 22.5, y: 13.5, look: { job: 'cleric', hair: '#ff9ac0', body: '#c05a8a' },
+        text: 'ยินดีต้อนรับสู่ร้านแฟชั่น! หมวกใส่บนศีรษะ ชุดใส่ทับทั้งตัว ใส่คู่กันได้ ไม่เพิ่มพลังแต่ทำให้คุณโดดเด่นที่สุดในลูมินา · Fashion for every adventurer.' },
       { id: 'n9', name: 'Notice Board', kind: 'sign', roles: ['guide'], x: 19.5, y: 19.5,
         text: '📋 ป้ายบทเรียนนักผจญภัย · Adventurer Notice Board — ทำบทเรียนทีละข้อเพื่อรู้จักระบบหลักของเกม พร้อมรับของรางวัล' },
       { id: 'n6', name: 'Master Kael', kind: 'job', roles: ['job'], x: 16.5, y: 11.5, look: { job: 'swordsman', hair: '#f0f0f0', body: '#7a2a3a' },

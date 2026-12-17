@@ -117,10 +117,11 @@ input { width: 100%; padding: 10px 12px; border-radius: 10px; border: 1px solid 
 .wtitle { font-weight: bold; font-size: 15px; display: flex; align-items: center; gap: 8px; margin-bottom: 8px; }
 .wtitle span { font-weight: normal; font-size: 13px; opacity: .85; }
 .wtitle .x { margin-left: auto; background: none; border: 0; color: #fff; font-size: 18px; padding: 2px 6px; }
-.equip { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px; margin-bottom: 8px; }
+.equip { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 5px; margin-bottom: 8px; }
 .eslot { position: relative; aspect-ratio: 1; border: 2px dashed rgba(255,255,255,.25); border-radius: 10px; display: flex; align-items: center; justify-content: center; font-size: 26px; background: rgba(0,0,0,.25); cursor: pointer; }
 .eslot i { position: absolute; bottom: 2px; font-size: 9px; font-style: normal; opacity: .6; }
 .eslot.full { border-style: solid; border-color: #ffd36b; }
+.eslot.full i.sl { left: 0; right: 0; bottom: 0; text-align: center; background: rgba(0,0,0,.62); border-radius: 0 0 8px 8px; opacity: 1; padding: 1px 0; color: #ffe9b0; }
 .eslot[data-slot="relic"].full { border-color: #ff9df0; box-shadow: 0 0 10px rgba(255,157,240,.7); }
 #charStats { font-size: 11px; line-height: 1.5; opacity: .9; grid-column: 1 / -1; }
 .grid { display: grid; grid-template-columns: repeat(8, 1fr); gap: 4px; }
@@ -410,6 +411,15 @@ canvas.panning { cursor: grabbing; }
 .selRight label { color: #5a3418; font-weight: bold; }
 .selRight input { background: rgba(255,255,255,.7); color: #2a180a; border: 1px solid #b5884d; }
 .selRight .err { color: #b3261e; }
+#looks .lrow { display: flex; align-items: center; gap: 6px; margin-top: 5px; }
+#looks .lrow > b { flex: 0 0 62px; font-size: 12px; color: #5a3418; }
+#looks .sws { display: flex; flex-wrap: wrap; gap: 4px; }
+#looks .sws button { width: 22px; height: 22px; border-radius: 50%; border: 2px solid rgba(90,52,24,.35); padding: 0; }
+#looks .sws button.on { border-color: #fff; box-shadow: 0 0 0 2px #c77a1e, 0 0 8px rgba(255,190,60,.9); }
+#looks .step { display: flex; align-items: center; gap: 4px; }
+#looks .step button { width: 28px; height: 26px; border-radius: 8px; border: 2px solid rgba(138,90,43,.35); background: rgba(255,255,255,.45); color: #3b2412; font-weight: bold; padding: 0; }
+#looks .step span { min-width: 74px; text-align: center; font-size: 12px; font-weight: bold; color: #3b2412; }
+#looks .rnd { margin-top: 6px; padding: 5px 10px; border-radius: 10px; border: 2px solid rgba(138,90,43,.35); background: rgba(255,255,255,.45); color: #3b2412; font-weight: bold; font-size: 12px; }
 @media (max-width: 860px) {
   .selGrid { grid-template-columns: 1fr; max-width: 460px; gap: 10px; }
   .selMid { order: -1; min-height: 0; }

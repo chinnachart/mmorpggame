@@ -193,6 +193,23 @@ export const ITEMS = {
   lina_ribbon:   { name: "Lina's Ribbon", type: 'story', sell: 0, icon: '🎀', desc: 'ของสะสมเนื้อเรื่อง · ริบบิ้นเด็กที่ผูกอยู่บนแท่นหินยอดเขาสวรรค์' },
   lantern_hat:   { name: 'Lantern Hat',   type: 'equip', slot: 'cos', lvl: 1, sell: 0, icon: '🏮', desc: 'ชุดแฟชั่น · รางวัลเทศกาลโคมไฟ' },
   star_crown:    { name: 'Star Crown',    type: 'equip', slot: 'cos', lvl: 1, sell: 2000, icon: '👑', desc: 'ชุดแฟชั่น · หลักฐานว่าปราบ Starfall Drake ได้' },
+  // Tailor Mira's fashion: hats go on the head ("cos"), outfits over the whole body ("fit"); looks only, no stats
+  santa_hat:     { name: 'Santa Hat',     type: 'equip', slot: 'cos', lvl: 1, price: 800,  icon: '🎅', desc: 'หมวกแฟชั่น · หมวกซานต้าขอบขนนุ่ม' },
+  bunny_ears:    { name: 'Bunny Ears',    type: 'equip', slot: 'cos', lvl: 1, price: 600,  icon: '🐰', desc: 'หมวกแฟชั่น · หูกระต่ายที่ขยับได้' },
+  witch_hat:     { name: 'Witch Hat',     type: 'equip', slot: 'cos', lvl: 1, price: 1200, icon: '🧙', desc: 'หมวกแฟชั่น · หมวกแม่มดปลายงอ' },
+  pirate_hat:    { name: 'Pirate Hat',    type: 'equip', slot: 'cos', lvl: 1, price: 1200, icon: '🏴‍☠️', desc: 'หมวกแฟชั่น · หมวกกัปตันโจรสลัด' },
+  sakura_pin:    { name: 'Sakura Pin',    type: 'equip', slot: 'cos', lvl: 1, price: 500,  icon: '🌸', desc: 'หมวกแฟชั่น · ปิ่นดอกซากุระ' },
+  angel_halo:    { name: 'Angel Halo',    type: 'equip', slot: 'cos', lvl: 1, dprice: 120, icon: '😇', desc: 'หมวกแฟชั่น · วงแหวนทองลอยเหนือศีรษะ' },
+  santa_suit:    { name: 'Santa Suit',    type: 'equip', slot: 'fit', lvl: 1, price: 2500, icon: '🎁', desc: 'ชุดแฟชั่น · ชุดซานต้าพร้อมถุงของขวัญ' },
+  snow_parka:    { name: 'Snow Parka',    type: 'equip', slot: 'fit', lvl: 1, price: 1800, icon: '🧥', desc: 'ชุดแฟชั่น · เสื้อโค้ทหิมะขนนุ่ม' },
+  thai_silk:     { name: 'Thai Silk Dress', type: 'equip', slot: 'fit', lvl: 1, price: 3000, icon: '🪷', desc: 'ชุดแฟชั่น · ชุดไทยผ้าไหมห่มสไบทอง' },
+  sakura_kimono: { name: 'Sakura Kimono', type: 'equip', slot: 'fit', lvl: 1, price: 2500, icon: '👘', desc: 'ชุดแฟชั่น · กิโมโนลายดอกซากุระ' },
+  pirate_coat:   { name: 'Pirate Coat',   type: 'equip', slot: 'fit', lvl: 1, price: 2200, icon: '🦜', desc: 'ชุดแฟชั่น · เสื้อคลุมกัปตันกระดุมทอง' },
+  school_blazer: { name: 'School Blazer', type: 'equip', slot: 'fit', lvl: 1, price: 1500, icon: '🎒', desc: 'ชุดแฟชั่น · ชุดนักเรียนเบลเซอร์ผูกโบ' },
+  fairy_dress:   { name: 'Fairy Dress',   type: 'equip', slot: 'fit', lvl: 1, dprice: 200, icon: '🧚', desc: 'ชุดแฟชั่น · ชุดภูตพร้อมปีกผีเสื้อกระพือได้' },
+  angel_robe:    { name: 'Angel Robe',    type: 'equip', slot: 'fit', lvl: 1, dprice: 300, icon: '🪽', desc: 'ชุดแฟชั่น · ชุดนางฟ้าพร้อมปีกขนนก' },
+  bat_cloak:     { name: 'Bat Cloak',     type: 'equip', slot: 'fit', lvl: 1, dprice: 300, icon: '🦇', desc: 'ชุดแฟชั่น · ผ้าคลุมแวมไพร์พร้อมปีกค้างคาว' },
+  star_gown:     { name: 'Star Gown',     type: 'equip', slot: 'fit', lvl: 1, dprice: 450, icon: '🌌', desc: 'ชุดแฟชั่น · ชุดราตรีห้วงดาวระยิบระยับ' },
 
   wood_chair:     { name: 'Wooden Chair',   type: 'furn', obj: 20, icon: '🪑', price: 80, desc: 'เฟอร์นิเจอร์สำหรับเกาะลอยฟ้า' },
   round_table:    { name: 'Round Table',    type: 'furn', obj: 21, icon: '🟫', price: 120, desc: 'เฟอร์นิเจอร์สำหรับเกาะลอยฟ้า' },
@@ -255,6 +272,9 @@ export const SHOPS = {
     'lucky_charm', 'tusk_amulet', 'copper_ring', 'silver_charm', 'pearl_pendant'],
   sky: ['hi_hp_potion', 'hi_mp_potion', 'return_scroll', 'starweave', 'star_brooch'],
   camp: ['hi_hp_potion', 'hi_mp_potion', 'return_scroll', 'seal_crystal', 'kin_treat'],
+  // Tailor Mira: fashion for gold, and a few special pieces for diamonds
+  tailor: ['cat_ears', 'sakura_pin', 'bunny_ears', 'santa_hat', 'witch_hat', 'pirate_hat', 'angel_halo',
+    'school_blazer', 'snow_parka', 'pirate_coat', 'santa_suit', 'sakura_kimono', 'thai_silk', 'fairy_dress', 'angel_robe', 'bat_cloak', 'star_gown'],
 };
 
 // Gear sets: weapon (any job) + armor + accessory. 2 pieces: HP and DEF +8%. 3 pieces: also ATK +10%.
@@ -916,7 +936,8 @@ export function gradeOf(id) {
   if (it.grade) return it.grade;
   if (it.slot === 'relic') return (it.lvl || 0) >= 60 ? 'UR' : 'SSS';
   const shop = SHOP_IDS.has(id);
-  if (it.slot === 'cos') return shop ? 'B' : 'A';
+  if (it.dprice) return 'S';
+  if (it.slot === 'cos' || it.slot === 'fit') return shop ? 'B' : 'A';
   const t = it.tier || 1;
   if (t <= 2) return 'C';
   if (t <= 4) return shop ? 'B' : 'A';

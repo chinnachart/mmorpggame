@@ -6,7 +6,8 @@ import { getSound, setSound } from './sound.js';
 const $ = (id) => document.getElementById(id);
 const WEAPON_JOB = { sword: 'นักดาบ', bow: 'นักธนู', staff: 'นักเวท', mace: 'นักบวช' };
 const JOB_WEAPON = { swordsman: 'sword', archer: 'bow', mage: 'staff', cleric: 'mace' };
-const SLOT_NAME = { weapon: 'อาวุธ', armor: 'ชุดเกราะ', acc: 'เครื่องประดับ', cos: 'ชุดแฟชั่น', relic: 'เรลิก' };
+const SLOT_SHORT = { weapon: 'อาวุธ', armor: 'เกราะ', acc: 'ประดับ', cos: 'หมวก', fit: 'ชุด', relic: 'เรลิก' }; // fits the small slot boxes
+const SLOT_NAME = { weapon: 'อาวุธ', armor: 'ชุดเกราะ', acc: 'เครื่องประดับ', cos: 'หมวกแฟชั่น', fit: 'ชุดแฟชั่น', relic: 'เรลิก' };
 const INV_SLOTS = 40;
 const EL_TH = { water: 'น้ำ', fire: 'ไฟ', plant: 'พืช', light: 'แสง', dark: 'มืด' };
 
@@ -387,7 +388,7 @@ function renderBag() {
   for (const slotEl of document.querySelectorAll('.eslot')) {
     const slot = slotEl.dataset.slot, id = S.eq[slot], it = id && S.items[id];
     slotEl.innerHTML = '';
-    slotEl.append(it ? it.icon : '', it ? gradeBadge(it) : '', el('i', { textContent: SLOT_NAME[slot] }), it && S.eqp[slot] ? el('span', { class: 'plus', textContent: '+' + S.eqp[slot] }) : '');
+    slotEl.append(it ? it.icon : '', it ? gradeBadge(it) : '', el('i', { class: 'sl', textContent: SLOT_SHORT[slot] }), it && S.eqp[slot] ? el('span', { class: 'plus', textContent: '+' + S.eqp[slot] }) : '');
     slotEl.classList.toggle('full', !!it);
     slotEl.classList.toggle('sel', !!(S.sel && S.sel.slot === slot));
     slotEl.onclick = () => { S.sel = it ? { slot } : null; S.confirmDiscard = false; renderBag(); };
@@ -485,7 +486,7 @@ function renderShop() {
   if (S.tab === 'buy') {
     for (const id of S.shop.items) {
       const it = S.items[id];
-      const btns = [btn(`${it.price}g`, () => S.send({ t: 'buy', id, n: 1 }))];
+      const btns = [btn(it.dprice ? `💎${it.dprice}` : `${it.price}g`, () => S.send({ t: 'buy', id, n: 1 }))];
       if ((it.type === 'use' && !it.use.kin && !it.use.vendor) || it.type === 'seed') btns.push(btn('×5', () => S.send({ t: 'buy', id, n: 5 })));
       list.append(el('div', { class: 'item' }, el('span', { class: 'ic', textContent: it.icon }),
         el('span', { class: 'nm' }, it.name, el('small', {}, describe(it))), ...btns));
@@ -514,7 +515,7 @@ function renderEnhance(list) {
     el('p', { class: 'muted', style: 'font-size:11px', textContent: 'ตีบวก +1 ถึง +6 ล้มเหลวก็ไม่ลด · ตั้งแต่ +7 ถ้าล้มเหลวจะลดลง 1 ขั้น · ของไม่มีวันแตก · ทุก + เพิ่มค่าพลัง 8%' }));
   const rows = [];
   for (const slot of ['weapon', 'armor', 'acc']) if (S.eq[slot]) rows.push({ it: S.items[S.eq[slot]], plus: S.eqp[slot] || 0, msg: { eq: slot }, where: '(สวมอยู่)' });
-  S.inv.forEach((s, i) => { const it = S.items[s.id]; if (it && it.type === 'equip' && it.slot !== 'cos' && it.slot !== 'relic') rows.push({ it, plus: s.p || 0, msg: { i }, where: '' }); });
+  S.inv.forEach((s, i) => { const it = S.items[s.id]; if (it && it.type === 'equip' && it.slot !== 'cos' && it.slot !== 'fit' && it.slot !== 'relic') rows.push({ it, plus: s.p || 0, msg: { i }, where: '' }); });
   if (!rows.length) list.append(el('p', { textContent: 'ไม่มีอาวุธหรือเกราะให้ตีบวก' }));
   for (const r of rows) {
     const { it, plus } = r;
@@ -758,7 +759,7 @@ function findAdvice() {
   let best = null;
   S.inv.forEach((sl, i) => {
     const it = S.items[sl.id];
-    if (!it || it.type !== 'equip' || it.slot === 'cos' || (it.lvl || 0) > myLvl() || (it.wtype && it.wtype !== jw)) return;
+    if (!it || it.type !== 'equip' || it.slot === 'cos' || it.slot === 'fit' || (it.lvl || 0) > myLvl() || (it.wtype && it.wtype !== jw)) return;
     const cur = S.items[S.eq[it.slot]];
     if ((!cur || (it.tier || 0) > (cur.tier || 0)) && (!best || (it.tier || 0) > (S.items[S.inv[best].id].tier || 0))) best = i;
   });
@@ -832,7 +833,7 @@ const RENDER = {
       if (id !== lookAnim || !S.win || S.win.kind !== 'look') return;
       g.clearRect(0, 0, 120, 130);
       g.save(); g.translate(60, 118); g.scale(2, 2);
-      drawChar(g, 0, 0, { race: S.hooks.myRace(), job: S.job, dir: Math.sin(t / 1600) > 0 ? 1 : -1, tier: me.tier, cos: S.eq.cos, look: cur, ...gearLook() }, t / 1000);
+      drawChar(g, 0, 0, { race: S.hooks.myRace(), job: S.job, dir: Math.sin(t / 1600) > 0 ? 1 : -1, tier: me.tier, cos: S.eq.cos, fit: S.eq.fit, look: cur, ...gearLook() }, t / 1000);
       g.restore();
       requestAnimationFrame(loop);
     };
@@ -1090,7 +1091,7 @@ const RENDER = {
         S.set && S.set.n >= 2 ? el('div', { class: 'setline on', textContent: setNow(S.set) }) : '')));
     const g = cv.getContext('2d');
     g.save(); g.translate(45, 92); g.scale(1.3, 1.3);
-    drawChar(g, 0, 0, { race: S.hooks.myRace(), job: S.job, dir: 1, tier: me.tier, weapon: S.items[S.eq.weapon]?.tier || 0, armor: S.items[S.eq.armor]?.tier || 0, cos: S.eq.cos, look: me.look, ...gearLook() }, 0);
+    drawChar(g, 0, 0, { race: S.hooks.myRace(), job: S.job, dir: 1, tier: me.tier, weapon: S.items[S.eq.weapon]?.tier || 0, armor: S.items[S.eq.armor]?.tier || 0, cos: S.eq.cos, fit: S.eq.fit, look: me.look, ...gearLook() }, 0);
     g.restore();
     // status points
     const STATS = [

@@ -1327,7 +1327,7 @@ function bossInfo(p) {
 // spare gear = not enhanced, and either for another job or no better than what is worn in that slot
 // would this fresh drop be thrown away anyway? (the player's own auto-sell switches decide)
 function isSpareGear(p, it) {
-  if (!it || it.type !== 'equip' || it.slot === 'cos' || !it.sell || it.mythic) return false; // mythic set pieces are never junk
+  if (!it || it.type !== 'equip' || it.slot === 'cos' || it.slot === 'fit' || !it.sell || it.mythic) return false; // mythic set pieces are never junk
   const cur = ITEMS[p.eq[it.slot]];
   return !!((it.wtype && it.wtype !== JOBS[p.job].weapon) || (cur && (it.lvl || 0) <= (cur.lvl || 0) && (it.tier || 0) <= (cur.tier || 0)));
 }
@@ -1384,7 +1384,7 @@ function junkSlots(p) {
   const wt = JOBS[p.job].weapon, out = [];
   p.inv.forEach((sl, i) => {
     const it = ITEMS[sl.id];
-    if (!it || it.type !== 'equip' || it.slot === 'cos' || plusOf(sl) || !it.sell) return;
+    if (!it || it.type !== 'equip' || it.slot === 'cos' || it.slot === 'fit' || plusOf(sl) || !it.sell) return;
     const cur = ITEMS[p.eq[it.slot]];
     if ((it.wtype && it.wtype !== wt) || (cur && (it.lvl || 0) <= (cur.lvl || 0) && (it.tier || 0) <= (cur.tier || 0))) out.push(i);
   });
@@ -1772,7 +1772,15 @@ function buy(p, id, n) {
   const npc = shopNpc(p);
   if (!npc || !SHOPS[shopOf(p, npc)].includes(id)) return;
   n = Math.max(1, Math.min(99, Math.floor(Number(n) || 1)));
-  const it = ITEMS[id], cost = it.price * n;
+  const it = ITEMS[id];
+  if (it.dprice) { // fashion bought with diamonds: one at a time
+    if ((p.dia || 0) < it.dprice) return sysMsg(p, `💎 เพชรไม่พอ ต้องใช้ ${it.dprice} (มี ${p.dia || 0}) · Not enough diamonds.`);
+    if (!addItem(p, id, 1, 0, null)) return sysMsg(p, 'กระเป๋าเต็ม');
+    addDia(p, -it.dprice, 'shop:' + id, false);
+    sysMsg(p, `ซื้อ ${it.name} ราคา 💎${it.dprice} · เหลือ 💎${p.dia}`);
+    return markSave(p);
+  }
+  const cost = it.price * n;
   if (p.gold < cost) return sysMsg(p, 'gold ไม่พอ');
   const got = addItem(p, id, n, 0, null);
   if (!got) return sysMsg(p, 'กระเป๋าเต็ม');
@@ -1797,7 +1805,7 @@ function enhance(p, msg) {
     it = ITEMS[s.id]; plus = plusOf(s);
     setPlus = (v) => { if (v) s.p = v; else delete s.p; };
   }
-  if (!it || it.type !== 'equip' || it.slot === 'cos' || it.slot === 'relic') return sysMsg(p, 'ตีบวกได้เฉพาะอาวุธ ชุดเกราะ และเครื่องประดับ');
+  if (!it || it.type !== 'equip' || it.slot === 'cos' || it.slot === 'fit' || it.slot === 'relic') return sysMsg(p, 'ตีบวกได้เฉพาะอาวุธ ชุดเกราะ และเครื่องประดับ');
   if (plus >= ENH_MAX) return sysMsg(p, `${it.name} ตีบวกถึง +${ENH_MAX} แล้ว!`);
   const stones = enhStones(plus), gold = enhGold(it, plus);
   if (countItem(p, 'upgrade_stone') < stones) return sysMsg(p, `ต้องใช้ 💠 Upgrade Stone ${stones} ก้อน (ดรอปจากมอนสเตอร์)`);
@@ -1876,7 +1884,7 @@ function talkNpc(p, npc, quiet = false) {
     p.hp = s.maxHp; p.mp = s.maxMp;
   }
   if (quiet) return; // auto quest: progress only, no pop-up windows
-  if (npc.shop) opts.push({ k: 'shop', label: npc.shop === 'smith' ? '🛒 ร้านอาวุธ/เกราะ + 🔨 ตีบวก · Gear shop & enhance' : npc.shop === 'general' ? '🛒 ร้านยาและไข่ Kin · Potion shop' : '🛒 Shop' });
+  if (npc.shop) opts.push({ k: 'shop', label: npc.shop === 'smith' ? '🛒 ร้านอาวุธ/เกราะ + 🔨 ตีบวก · Gear shop & enhance' : npc.shop === 'general' ? '🛒 ร้านยาและไข่ Kin · Potion shop' : npc.shop === 'tailor' ? '👗 ร้านแฟชั่น · Fashion shop' : '🛒 ร้านค้า · Shop' });
   if (does(npc, 'craft')) opts.push({ k: 'craft', label: '⚒️ คราฟต์ · Craft' });
   if (does(npc, 'rune')) opts.push({ k: 'rune', label: '🔮 รูน · Runes' });
   if (does(npc, 'bounty')) {
@@ -3201,7 +3209,7 @@ function handle(conn, msg) {
       break;
     }
     case 'equip': equip(p, idx(msg.i)); break;
-    case 'unequip': if (['weapon', 'armor', 'acc', 'cos', 'relic'].includes(msg.slot)) unequip(p, msg.slot); break;
+    case 'unequip': if (['weapon', 'armor', 'acc', 'cos', 'fit', 'relic'].includes(msg.slot)) unequip(p, msg.slot); break;
     case 'discard': if (p.inv[idx(msg.i)] && !p.trade) { const sl = p.inv[idx(msg.i)]; if (notable(sl.id)) audit.add('discard', p.key, { item: sl.id, amount: -sl.n, data: sl.p ? { p: sl.p } : {} }); takeFromSlot(p, idx(msg.i), sl.n); } break;
     case 'buy': if (typeof msg.id === 'string') buy(p, msg.id, msg.n); break;
     case 'sell': if (!p.trade) sell(p, idx(msg.i), msg.n); break;
@@ -3463,11 +3471,12 @@ function login(conn, msg, gsub = null) {
   if (!c) {
     c = {
       race: msg.race, job: msg.job, lvl: 1, exp: 0, gold: 30, map: 'town',
-      inv: [{ id: 'hp_potion', n: 5 }, { id: 'mp_potion', n: 3 }], eq: { weapon: STARTER_WEAPON[msg.job], armor: 'cloth_tunic', acc: null, cos: null, relic: null }, kin: null, extra: {},
+      inv: [{ id: 'hp_potion', n: 5 }, { id: 'mp_potion', n: 3 }], eq: { weapon: STARTER_WEAPON[msg.job], armor: 'cloth_tunic', acc: null, cos: null, fit: null, relic: null }, kin: null,
+      extra: cleanLook(msg.look) ? { look: cleanLook(msg.look) } : {}, // the look chosen on the character screen
     };
   }
   const x = c.extra || {};
-  const eq = { weapon: null, armor: null, acc: null, cos: null, relic: null };
+  const eq = { weapon: null, armor: null, acc: null, cos: null, fit: null, relic: null };
   for (const [k, v] of Object.entries(c.eq || {})) if (k in eq && ITEMS[fixId(v)]) eq[k] = fixId(v);
   let kin = null;
   if (c.kin && KINS[c.kin.type]) {
@@ -3488,7 +3497,7 @@ function login(conn, msg, gsub = null) {
     bagX: Math.max(0, Math.min(BAG_COSTS.length, Math.floor(x.bagX) || 0)), kins, dex, dexR: (Array.isArray(x.dexR) ? x.dexR : []).filter((g) => DEX_GROUPS[g]),
     dm: x.dm && typeof x.dm === 'object' ? x.dm : null, kDirty: true, dia: Math.max(0, Math.floor(x.dia) || 0), diaLv: Number.isInteger(x.diaLv) ? x.diaLv : undefined, pity: Math.max(0, Math.floor(x.pity) || 0), cp: x.cp || 0, sealCd: 0, trialMob: null, exp: c.exp, gold: c.gold,
     inv: (c.inv || []).map((s) => cleanSlot(fixId(s.id), s.n, s.p)).filter((s) => ITEMS[s.id] && s.n > 0), eq, kin,
-    eqp: Object.fromEntries(['weapon', 'armor', 'acc', 'cos', 'relic'].map((k) => [k, eq[k] ? clampPlus(x.eqp?.[k]) : 0])), look: cleanLook(x.look),
+    eqp: Object.fromEntries(['weapon', 'armor', 'acc', 'cos', 'fit', 'relic'].map((k) => [k, eq[k] ? clampPlus(x.eqp?.[k]) : 0])), look: cleanLook(x.look),
     life, quests: x.quests || {}, qdone: x.qdone || [], seen: (Array.isArray(x.seen) ? x.seen : []).filter((id) => SCENES[id]), guild: x.guild || null, isle: x.isle || { furn: [], plots: [] },
     daily: x.daily || { last: '', streak: 0 }, muteUntil: x.muteUntil || 0,
     runes: RUNE_SLOT_LVL.map((_, i) => { const id = x.runes?.[i]; return id && ITEMS[id]?.rune ? id : null; }), as: { gear: !!x.as?.gear, mats: !!x.as?.mats },
@@ -4043,7 +4052,7 @@ function tickInner() {
       id: p.id, n: p.name, r: p.race, j: p.job, tr: p.tier, br: p.branch === 'b' ? 1 : 0, l: p.lvl, x: r1(p.x), y: r1(p.y), d: p.dir,
       hp: p.hp, mh: stats(p).maxHp, mv: p.path.length || p.step ? 1 : 0, dead: p.dead ? 1 : 0,
       w: tier(p.eq.weapon), a: tier(p.eq.armor), b: Object.keys(p.buffs).length || p.linkedBy ? 1 : 0, bf: buffBits(p),
-      g: p.guild || 0, cs: p.eq.cos || 0, dl: dollOf(p) ? p.doll.type : 0, ln: p.link ? 1 : 0, pt: p.party || 0,
+      g: p.guild || 0, cs: p.eq.cos || 0, ft: p.eq.fit || 0, dl: dollOf(p) ? p.doll.type : 0, ln: p.link ? 1 : 0, pt: p.party || 0,
       ga: p.gather ? 1 : 0, wl: WEAPON_LOOK[p.eq.weapon] || 0, wp: p.eqp.weapon || 0, al: ARMOR_LOOK[p.eq.armor] || 0, lk: p.look || 0,
       du: p.duel ? p.duel.with : 0, rb: p.rb || 0,
       k: p.kin && p.kin.out && !p.link ? { t: p.kin.type, x: r1(p.kin.x), y: r1(p.kin.y), l: p.kin.lvl, d: p.kin.dir, e: p.kin.evo ? 1 : 0, s: p.kin.sh ? 1 : 0, ...(p.kin.sup ? { u: 1 } : {}) } : null,

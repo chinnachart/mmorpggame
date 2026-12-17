@@ -2,7 +2,7 @@
 import {
   TW, TH, iso, RACE_LOOK, JOB_LOOK, ellipse, drawChar, drawBuffFront, drawMob, drawKin, drawShiny, drawTree, drawRock, drawWall, drawLamp,
   drawPortal, drawCrystal, onArtReady, paintedMap, drawHouse, houseBox, drawFountain, drawSign, artImage, drawNode, drawPillar, drawFurn, drawCrop, drawStall, prerenderGround, prerenderMini,
-  attackPose, ATK_RELEASE, setMobVariants, setView, viewRot, setRareKins, unIso, depthOf, screenVec, worldDir, viewMatrix,
+  attackPose, ATK_RELEASE, HAIR_COLS, EYE_COLS, OUTFIT_COLS, setMobVariants, setView, viewRot, setRareKins, unIso, depthOf, screenVec, worldDir, viewMatrix,
 } from './art.js';
 import {
   initUI, setGameData, setInv, setMe, setMap, openShop, closeWindows, anyWindowOpen, toggleBag, toggleKin, openWin, closeWin, winKind,
@@ -73,8 +73,9 @@ let clickMark = null, placing = null, cast = null, myRace = 'human', events = []
 let vendors = [], dep = new Set();
 
 function resize() {
-  DPR = Math.min(window.devicePixelRatio || 1, 2);
   W = window.innerWidth; H = window.innerHeight;
+  // sharper on phones (up to 2.5×), but keep huge screens under about 8 million pixels
+  DPR = Math.min(window.devicePixelRatio || 1, 2.5, Math.max(1, Math.sqrt(8e6 / Math.max(1, W * H))));
   canvas.width = W * DPR; canvas.height = H * DPR;
 }
 window.addEventListener('resize', resize);
@@ -144,9 +145,36 @@ function buildPicks() {
   jp.append(alt);
 }
 buildPicks();
+// the look of a new character: hair style, hair colour, eye colour, outfit colour (kept on this device)
+const HAIR_TH = ['คลาสสิก', 'ผมชี้', 'หางม้า', 'บ๊อบ', 'ผมยาว'];
+let look = [0, 0, 0, 0];
+try { const v = JSON.parse(localStorage.getItem('lt.look') || 'null'); if (Array.isArray(v) && v.length === 4) look = v.map((n) => Math.max(0, Math.floor(Number(n) || 0))); } catch {}
+function buildLooks() {
+  const box = $('looks'); box.innerHTML = '';
+  const save = () => { try { localStorage.setItem('lt.look', JSON.stringify(look)); } catch {} buildLooks(); };
+  const mk = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
+  const row = (label, body) => { const r = mk('div', 'lrow'); r.append(mk('b', '', label), body); box.append(r); };
+  const step = mk('div', 'step');
+  const prev = mk('button', '', '◀'), next = mk('button', '', '▶'); prev.type = next.type = 'button';
+  prev.setAttribute('aria-label', 'ทรงผมก่อนหน้า'); next.setAttribute('aria-label', 'ทรงผมถัดไป');
+  prev.onclick = () => { look[0] = (look[0] + HAIR_TH.length - 1) % HAIR_TH.length; save(); };
+  next.onclick = () => { look[0] = (look[0] + 1) % HAIR_TH.length; save(); };
+  step.append(prev, mk('span', '', HAIR_TH[look[0]] || HAIR_TH[0]), next);
+  row('💇 ทรงผม', step);
+  for (const [label, i, cols] of [['🎨 สีผม', 1, HAIR_COLS], ['👁️ สีตา', 2, EYE_COLS], ['👕 สีชุด', 3, OUTFIT_COLS]]) {
+    const sws = mk('div', 'sws');
+    cols.forEach((c, k) => { const b = mk('button', look[i] === k ? 'on' : ''); b.type = 'button'; b.style.background = c; b.setAttribute('aria-label', `${label} ${k + 1}`); b.onclick = () => { look[i] = k; save(); }; sws.append(b); });
+    row(label, sws);
+  }
+  const rnd = mk('button', 'rnd', '🎲 สุ่มหน้าตา'); rnd.type = 'button';
+  rnd.onclick = () => { look = [HAIR_TH.length, HAIR_COLS.length, EYE_COLS.length, OUTFIT_COLS.length].map((n) => Math.floor(Math.random() * n)); save(); };
+  box.append(rnd);
+}
+buildLooks();
 $('turnL').onclick = () => { facing = (facing + 7) % 8; lastTurn = performance.now(); };
 $('turnR').onclick = () => { facing = (facing + 1) % 8; lastTurn = performance.now(); };
 const pctx = $('preview').getContext('2d');
+{ const pd = Math.min(window.devicePixelRatio || 1, 3); $('preview').width = 320 * pd; $('preview').height = 300 * pd; pctx.setTransform(pd, 0, 0, pd, 0, 0); }
 function drawPreview(t) {
   if ($('login').classList.contains('hidden')) return;
   // turns on its own until the player uses ◀ ▶, then waits a while
@@ -157,7 +185,7 @@ function drawPreview(t) {
   else { pctx.fillStyle = 'rgba(255,220,150,.25)'; ellipse(pctx, 160, 240, 90, 24); pctx.fill(); }
   const [dir, face] = FACINGS[facing];
   pctx.save(); pctx.translate(160, 238); pctx.scale(3, 3);
-  drawChar(pctx, 0, 0, { race, job, dir, face, moving: false }, t / 1000);
+  drawChar(pctx, 0, 0, { race, job, dir, face, moving: false, look }, t / 1000);
   pctx.restore();
   requestAnimationFrame(drawPreview);
 }
@@ -253,7 +281,7 @@ function connect() {
   $('play').disabled = true;
   if (ws) ws.close();
   ws = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws`);
-  ws.onopen = () => ws.send(JSON.stringify({ t: 'login', name, pass, race, job, v: BUILD, ...(gCred ? { g: gCred } : {}), ...(tok ? { tok } : {}), ...(refFromLink() ? { ref: refFromLink() } : {}) }));
+  ws.onopen = () => ws.send(JSON.stringify({ t: 'login', name, pass, race, job, look, v: BUILD, ...(gCred ? { g: gCred } : {}), ...(tok ? { tok } : {}), ...(refFromLink() ? { ref: refFromLink() } : {}) }));
   ws.onmessage = (e) => { try { onMsg(JSON.parse(e.data)); } catch (err) { reportErr(err); } };
   ws.onclose = () => {
     $('play').disabled = false;
@@ -536,7 +564,7 @@ function onSnap(s) {
   // lowest observed (arrival - server time), allowed to creep up slowly so clock drift can't freeze motion
   const est = nowL - ts;
   clockOff = clockOff === null || est < clockOff ? est : clockOff + Math.min(2, (est - clockOff) * 0.02);
-  syncEnt(players, s.p, ['x', 'y', 'd', 'hp', 'mh', 'mv', 'dead', 'l', 'n', 'r', 'j', 'w', 'a', 'b', 'bf', 'tr', 'g', 'cs', 'dl', 'ln', 'pt', 'ga', 'wl', 'wp', 'al', 'lk', 'du', 'rb'], ts);
+  syncEnt(players, s.p, ['x', 'y', 'd', 'hp', 'mh', 'mv', 'dead', 'l', 'n', 'r', 'j', 'w', 'a', 'b', 'bf', 'tr', 'g', 'cs', 'ft', 'dl', 'ln', 'pt', 'ga', 'wl', 'wp', 'al', 'lk', 'du', 'rb'], ts);
   syncEnt(mobs, s.m, ['x', 'y', 'd', 'hp', 'mh', 'k', 'sl', 'fz', 'sh', 'ow', 'l'], ts);
   for (const f of s.fx) onFx(f);
   me = s.me;
@@ -1252,7 +1280,7 @@ function render(dt, t, now) {
       const burst = p.burstT && now - p.burstT < 700 ? (now - p.burstT) / 700 : null;
       if (p.dl) drawMob(ctx, s.x, s.y, p.dl, t + p.seed, pd, 0, p.dl === 'warden' ? 1.2 : 1);
       else drawChar(ctx, s.x, s.y, { race: p.r, job: p.j, dir: p.atk && now - p.atk.t0 < p.atk.dur ? p.atk.dir : pd, face: p.atk && now - p.atk.t0 < p.atk.dur ? Math.max(-0.5, Math.min(0.5, faceV(p))) : faceV(p), walk: { ph: p.walkPh || 0, amt: p.dead ? 0 : p.walkAmt || 0 }, hurt: (p.hurtT || 0) / 0.25, fall: p.fallT0 ? Math.min(1, (now - p.fallT0) / 420) : 1, dead: p.dead, swing: swing || (p.ga ? Math.sin(t * 10) * 0.8 : 0),
-        atk: p.atk && now - p.atk.t0 < p.atk.dur ? { p: (now - p.atk.t0) / p.atk.dur, c: p.atk.c, n: p.atk.n } : null, cheer: p.dead ? null : cheerOf(p.seed, now), seed: p.seed, weapon: p.w, armor: p.a, aura: p.b, bf: p.bf, burst, burstBits: p.burstBits, tier: p.tr, cos: p.cs, wl: p.wl, wp: p.wp, al: p.al, look: p.lk, sit: p.sitA > 0.02 ? p.sitA : 0 }, t);
+        atk: p.atk && now - p.atk.t0 < p.atk.dur ? { p: (now - p.atk.t0) / p.atk.dur, c: p.atk.c, n: p.atk.n } : null, cheer: p.dead ? null : cheerOf(p.seed, now), seed: p.seed, weapon: p.w, armor: p.a, aura: p.b, bf: p.bf, burst, burstBits: p.burstBits, tier: p.tr, cos: p.cs, fit: p.ft, wl: p.wl, wp: p.wp, al: p.al, look: p.lk, sit: p.sitA > 0.02 ? p.sitA : 0 }, t);
       if (!p.dl && !p.dead) drawBuffFront(ctx, s.x, s.y, p.bf || 0, t, p.seed || 0);
       const mineP = players.get(myId);
       const ally = mineP && p.pt && p.pt === mineP.pt && p.id !== myId;
@@ -1607,12 +1635,12 @@ function drawFace() {
       }
     }
   }
-  const key = [mine.r, mine.j, JSON.stringify(mine.lk || 0), mine.al, mine.cs, mine.a, mine.tr].join('|');
+  const key = [mine.r, mine.j, JSON.stringify(mine.lk || 0), mine.al, mine.cs, mine.ft, mine.a, mine.tr].join('|');
   if (key === faceKey) return;
   faceKey = key;
   const c = cv.getContext('2d'); c.clearRect(0, 0, 96, 96);
   c.save(); c.translate(48, 128); c.scale(2.3, 2.3);
-  drawChar(c, 0, 0, { race: mine.r, job: mine.j, dir: 1, face: 1, seed: mine.seed, armor: mine.a, tier: mine.tr, cos: mine.cs, al: mine.al, look: mine.lk }, 0);
+  drawChar(c, 0, 0, { race: mine.r, job: mine.j, dir: 1, face: 1, seed: mine.seed, armor: mine.a, tier: mine.tr, cos: mine.cs, fit: mine.ft, al: mine.al, look: mine.lk }, 0);
   c.restore();
 }
 // floating notes (#tip, #advice) must never cover a button: when they would, they move under the status panel
