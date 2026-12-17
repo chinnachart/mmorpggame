@@ -1,0 +1,187 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><style>
+body { margin: 0; background: #2b1f45; font-family: sans-serif; }
+.row { display: flex; gap: 0; }
+.cell { width: 360px; text-align: center; color: #f6e7c4; }
+.cell h3 { margin: 8px 0 0; font-size: 20px; }
+.cell p { margin: 2px 0 6px; font-size: 13px; color: #cbb8e8; }
+canvas { background: radial-gradient(circle at 50% 60%, #f7ecd4, #e5cfa6); border-radius: 14px; margin: 0 8px; }
+</style></head><body>
+<div class="row" id="row"></div>
+<script>
+const W = 344, H = 470;
+const P = (f) => { const p = new Path2D(); f(p); return p; };
+const hex = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
+const lit = (h, a, al = 1) => { const c = hex(h).map((v) => Math.round(a > 0 ? v + (255 - v) * a : v * (1 + a))); return `rgba(${c[0]},${c[1]},${c[2]},${al})`; };
+const C = { skin: '#ffe0cb', hair: '#ef8a45', robe: '#3e5cd0', hat: '#3a4cc0', gold: '#f2c14e', cape: '#f6f0e4', boot: '#6a4130', wood: '#9a6436', belt: '#7a4b2c' };
+
+// ---------------------------------------------------------------- shapes (one rig, five ways to paint it)
+const S = {};
+S.hairBack = P((p) => { p.moveTo(110, 150); p.bezierCurveTo(100, 84, 260, 84, 250, 150); p.bezierCurveTo(262, 210, 262, 262, 246, 300); p.quadraticCurveTo(236, 290, 230, 278); p.quadraticCurveTo(222, 296, 208, 302); p.lineTo(200, 250); p.lineTo(160, 250); p.lineTo(152, 302); p.quadraticCurveTo(138, 296, 130, 278); p.quadraticCurveTo(124, 290, 114, 300); p.bezierCurveTo(98, 262, 98, 210, 110, 150); });
+S.face = P((p) => { p.moveTo(121, 160); p.bezierCurveTo(119, 122, 150, 106, 180, 106); p.bezierCurveTo(210, 106, 241, 122, 239, 160); p.bezierCurveTo(239, 204, 212, 236, 180, 238); p.bezierCurveTo(148, 236, 121, 204, 121, 160); });
+S.neck = P((p) => p.rect(170, 228, 20, 20));
+S.bangs = P((p) => {
+  p.moveTo(112, 170); p.bezierCurveTo(104, 112, 148, 90, 182, 92); p.bezierCurveTo(224, 92, 258, 114, 248, 172);
+  const pts = [[236, 150], [230, 180], [216, 142], [202, 168], [190, 132], [176, 162], [162, 134], [150, 172], [138, 144], [126, 182], [118, 160]];
+  let [px, py] = [248, 172];
+  for (const [x, y] of pts) { p.quadraticCurveTo((px + x) / 2 + (y > py ? 4 : -2), (py + y) / 2 - 6, x, y); [px, py] = [x, y]; }
+  p.closePath();
+});
+S.lockL = P((p) => { p.moveTo(122, 150); p.quadraticCurveTo(102, 206, 114, 258); p.quadraticCurveTo(126, 228, 134, 186); p.closePath(); });
+S.lockR = P((p) => { p.moveTo(238, 150); p.quadraticCurveTo(258, 206, 246, 258); p.quadraticCurveTo(234, 228, 226, 186); p.closePath(); });
+S.robe = P((p) => { p.moveTo(150, 242); p.bezierCurveTo(140, 252, 136, 270, 133, 292); p.quadraticCurveTo(126, 342, 112, 374); p.quadraticCurveTo(180, 392, 248, 374); p.quadraticCurveTo(234, 342, 227, 292); p.bezierCurveTo(224, 270, 220, 252, 210, 242); p.closePath(); });
+S.cape = P((p) => { p.moveTo(146, 240); p.quadraticCurveTo(180, 262, 214, 240); p.quadraticCurveTo(234, 262, 228, 284); p.quadraticCurveTo(180, 302, 132, 284); p.quadraticCurveTo(126, 262, 146, 240); });
+S.belt = P((p) => p.roundRect(128, 302, 104, 12, 3));
+S.sleeveL = P((p) => { p.moveTo(148, 246); p.quadraticCurveTo(126, 262, 118, 300); p.lineTo(110, 318); p.quadraticCurveTo(126, 328, 142, 318); p.quadraticCurveTo(144, 290, 162, 264); p.closePath(); });
+S.sleeveR = P((p) => { p.moveTo(212, 246); p.quadraticCurveTo(234, 262, 240, 292); p.lineTo(250, 306); p.quadraticCurveTo(238, 318, 222, 310); p.quadraticCurveTo(220, 284, 198, 264); p.closePath(); });
+S.handL = P((p) => p.arc(126, 326, 10, 0, 7));
+S.handR = P((p) => p.arc(242, 312, 10, 0, 7));
+S.legL = P((p) => p.roundRect(160, 370, 17, 30, 6));
+S.legR = P((p) => p.roundRect(184, 370, 17, 30, 6));
+S.bootL = P((p) => { p.moveTo(156, 394); p.quadraticCurveTo(156, 386, 166, 386); p.lineTo(176, 386); p.quadraticCurveTo(182, 386, 182, 396); p.lineTo(182, 412); p.quadraticCurveTo(168, 416, 152, 412); p.quadraticCurveTo(150, 402, 156, 394); });
+S.bootR = P((p) => { p.moveTo(204, 394); p.quadraticCurveTo(204, 386, 194, 386); p.lineTo(184, 386); p.quadraticCurveTo(178, 386, 178, 396); p.lineTo(178, 412); p.quadraticCurveTo(192, 416, 208, 412); p.quadraticCurveTo(210, 402, 204, 394); });
+S.staff = P((p) => p.roundRect(243, 138, 8, 270, 4));
+S.orbCup = P((p) => { p.moveTo(232, 128); p.quadraticCurveTo(236, 150, 247, 150); p.quadraticCurveTo(258, 150, 262, 128); p.quadraticCurveTo(254, 142, 247, 142); p.quadraticCurveTo(240, 142, 232, 128); });
+S.hatBrim = P((p) => p.ellipse(180, 110, 94, 22, 0, 0, 7));
+S.hatCone = P((p) => { p.moveTo(122, 108); p.bezierCurveTo(140, 70, 160, 40, 190, 16); p.quadraticCurveTo(226, -8, 256, 12); p.quadraticCurveTo(226, 10, 214, 40); p.bezierCurveTo(206, 66, 228, 90, 240, 108); p.quadraticCurveTo(180, 122, 122, 108); });
+
+// ---------------------------------------------------------------- painting
+function paint(ctx, st, path, col, o = {}) {
+  ctx.save();
+  if (st.kind === 'anime') { const g = ctx.createLinearGradient(0, o.t ?? 0, 0, o.b ?? 420); g.addColorStop(0, lit(col, 0.16)); g.addColorStop(1, lit(col, -0.1)); ctx.fillStyle = g; }
+  else if (st.kind === 'paint') { const g = ctx.createRadialGradient(o.lx ?? 150, o.ly ?? 110, 6, o.lx ?? 150, o.ly ?? 110, o.r ?? 280); g.addColorStop(0, lit(col, 0.28)); g.addColorStop(0.55, col); g.addColorStop(1, lit(col, -0.3)); ctx.fillStyle = g; }
+  else ctx.fillStyle = col;
+  ctx.fill(path);
+  if (!o.flat) {
+    ctx.clip(path);
+    const off = o.off || [-5, -7];
+    const big = new Path2D(); big.rect(-60, -60, 480, 600); big.addPath(path, new DOMMatrix().translate(off[0], off[1]));
+    if (st.kind === 'paint') ctx.filter = 'blur(5px)';
+    ctx.fillStyle = st.kind === 'flat' ? 'rgba(50,20,70,.17)' : lit(col, st.kind === 'paint' ? -0.35 : -0.24, st.kind === 'paint' ? 0.7 : 1);
+    ctx.fill(big, 'evenodd');
+    ctx.filter = 'none';
+    if (st.kind === 'anime' || st.kind === 'cel') { // a bright rim on the lit (upper-left) side
+      const b2 = new Path2D(); b2.rect(-60, -60, 480, 600); b2.addPath(path, new DOMMatrix().translate(3, 4));
+      ctx.fillStyle = lit(col, 0.32, st.kind === 'cel' ? 0.9 : 0.55); ctx.fill(b2, 'evenodd');
+    }
+    if (st.kind === 'paint') { // soft rim light
+      ctx.filter = 'blur(3px)'; ctx.strokeStyle = lit(col, 0.55, 0.55); ctx.lineWidth = 5;
+      ctx.translate(2, 2); ctx.stroke(path); ctx.filter = 'none';
+    }
+  }
+  ctx.restore();
+  if (st.line) { ctx.save(); ctx.lineJoin = 'round'; ctx.lineWidth = st.line; ctx.strokeStyle = st.lineCol || lit(col, -0.55); ctx.stroke(path); ctx.restore(); }
+}
+
+function eye(ctx, st, cx, cy, side) {
+  const rx = 15, ry = 19;
+  if (st.kind === 'flat') {
+    ctx.fillStyle = '#3a2438'; ctx.beginPath(); ctx.ellipse(cx, cy + 3, 9, 13, 0, 0, 7); ctx.fill();
+    ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(cx - 3 * side, cy - 3, 3.6, 0, 7); ctx.fill();
+    ctx.beginPath(); ctx.arc(cx + 3 * side, cy + 8, 1.8, 0, 7); ctx.fill();
+    return;
+  }
+  ctx.save();
+  ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.ellipse(cx, cy, rx, ry, 0, 0, 7); ctx.fill(); ctx.clip();
+  if (st.kind === 'cel') { ctx.fillStyle = '#7a4fe0'; ctx.beginPath(); ctx.ellipse(cx, cy + 3, 12, 17, 0, 0, 7); ctx.fill(); ctx.fillStyle = '#41218a'; ctx.fillRect(cx - 14, cy - 18, 28, 13); }
+  else { const g = ctx.createLinearGradient(0, cy - 15, 0, cy + 20); g.addColorStop(0, '#2c1566'); g.addColorStop(0.55, '#6a3fd8'); g.addColorStop(1, '#d4b8ff'); ctx.fillStyle = g; ctx.beginPath(); ctx.ellipse(cx, cy + 3, 12, 17, 0, 0, 7); ctx.fill(); }
+  ctx.fillStyle = '#170b33'; ctx.beginPath(); ctx.ellipse(cx, cy + 3, 5.5, 8.5, 0, 0, 7); ctx.fill();
+  if (st.kind !== 'cel') { ctx.fillStyle = 'rgba(60,25,95,.35)'; ctx.fillRect(cx - 16, cy - ry, 32, 8); }
+  ctx.restore();
+  ctx.fillStyle = '#fff';
+  ctx.beginPath(); ctx.ellipse(cx - 4 * side, cy - 6, 5, 6, 0, 0, 7); ctx.fill();
+  ctx.beginPath(); ctx.arc(cx + 5 * side, cy + 9, 2.6, 0, 7); ctx.fill();
+  ctx.strokeStyle = '#2a1630'; ctx.lineCap = 'round';
+  ctx.lineWidth = 4.5; ctx.beginPath(); ctx.ellipse(cx, cy + 1, rx + 1, ry + 1, 0, Math.PI * 1.06, Math.PI * 1.94); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(cx - side * (rx + 1), cy - 4); ctx.lineTo(cx - side * (rx + 7), cy - 11); ctx.stroke();
+  ctx.lineWidth = 1.6; ctx.globalAlpha = 0.55; ctx.beginPath(); ctx.ellipse(cx, cy, rx - 1, ry, 0, Math.PI * 0.3, Math.PI * 0.7); ctx.stroke(); ctx.globalAlpha = 1;
+}
+
+function drawChar(ctx, st) {
+  ctx.save(); ctx.translate(-8, 22);
+  // ground shadow
+  if (!st.noShadow) { ctx.fillStyle = 'rgba(70,40,30,.22)'; ctx.beginPath(); ctx.ellipse(182, 414, 72, 12, 0, 0, 7); ctx.fill(); }
+  paint(ctx, st, S.hairBack, C.hair, { t: 90, b: 300 });
+  paint(ctx, st, S.staff, C.wood, { off: [-3, 0] });
+  paint(ctx, st, S.legL, C.skin, { flat: true }); paint(ctx, st, S.legR, C.skin, { flat: true });
+  paint(ctx, st, S.bootL, C.boot, { off: [-3, -4] }); paint(ctx, st, S.bootR, C.boot, { off: [-3, -4] });
+  paint(ctx, st, S.robe, C.robe, { t: 240, b: 390, off: [-9, -6] });
+  // robe hem trim
+  ctx.save(); ctx.clip(S.robe); ctx.strokeStyle = C.gold; ctx.lineWidth = 7; ctx.beginPath(); ctx.moveTo(108, 372); ctx.quadraticCurveTo(180, 390, 252, 372); ctx.stroke(); ctx.restore();
+  ctx.save(); ctx.clip(S.robe); paint(ctx, st, S.belt, C.belt, { flat: true }); ctx.restore();
+  paint(ctx, st, P((p) => p.roundRect(172, 300, 16, 16, 3)), C.gold, { flat: true });
+  paint(ctx, st, S.cape, C.cape, { t: 240, b: 300, off: [-4, -5] });
+  paint(ctx, st, P((p) => p.arc(180, 262, 6, 0, 7)), C.gold, { flat: true });
+  paint(ctx, st, S.sleeveL, C.robe, { off: [-5, -5] }); paint(ctx, st, S.handL, C.skin, { off: [-3, -3] });
+  paint(ctx, st, S.neck, C.skin, { flat: true });
+  paint(ctx, st, S.face, C.skin, { t: 106, b: 238, lx: 160, ly: 140, r: 140, off: [-6, -4] });
+  // shadow of the bangs on the forehead
+  ctx.save(); ctx.clip(S.face); if (st.kind === 'paint') ctx.filter = 'blur(4px)';
+  ctx.fillStyle = st.kind === 'flat' ? 'rgba(160,80,60,.16)' : lit(C.skin, -0.18, 0.75); ctx.translate(2, 9); ctx.fill(S.bangs); ctx.restore();
+  // blush
+  for (const x of [140, 220]) { const g = ctx.createRadialGradient(x, 204, 1, x, 204, 16); g.addColorStop(0, 'rgba(255,120,130,.55)'); g.addColorStop(1, 'rgba(255,120,130,0)'); ctx.fillStyle = g; ctx.fillRect(x - 18, 188, 36, 32); }
+  eye(ctx, st, 152, 180, 1); eye(ctx, st, 208, 180, -1);
+  ctx.fillStyle = '#9c3b47'; ctx.beginPath(); ctx.moveTo(172, 212); ctx.quadraticCurveTo(180, 223, 188, 212); ctx.quadraticCurveTo(180, 215, 172, 212); ctx.fill();
+  paint(ctx, st, S.lockL, C.hair, { t: 150, b: 258, off: [-3, -4] }); paint(ctx, st, S.lockR, C.hair, { t: 150, b: 258, off: [-3, -4] });
+  paint(ctx, st, S.bangs, C.hair, { t: 92, b: 180, off: [-4, -7] });
+  if (st.kind !== 'flat') { // a glossy hair shine band
+    ctx.save(); ctx.clip(S.bangs); ctx.strokeStyle = lit(C.hair, 0.55, st.kind === 'cel' ? 0.95 : 0.6); ctx.lineWidth = 5; ctx.setLineDash([16, 8]); ctx.beginPath(); ctx.ellipse(180, 150, 54, 36, 0, Math.PI * 1.1, Math.PI * 1.75); ctx.stroke(); ctx.restore();
+  }
+  paint(ctx, st, S.hatCone, C.hat, { t: 0, b: 110, off: [-8, -5], lx: 160, ly: 40, r: 140 });
+  ctx.save(); ctx.clip(S.hatCone); paint(ctx, st, P((p) => p.rect(110, 88, 160, 16)), C.gold, { flat: true }); ctx.restore();
+  paint(ctx, st, S.hatBrim, C.hat, { t: 88, b: 132, off: [0, -6] });
+  // star on the band
+  ctx.save(); ctx.translate(178, 96); ctx.fillStyle = '#fff6c8'; ctx.beginPath(); for (let i = 0; i < 10; i++) { const r = i % 2 ? 3 : 7, a = -Math.PI / 2 + i * Math.PI / 5; ctx.lineTo(Math.cos(a) * r, Math.sin(a) * r); } ctx.fill(); ctx.restore();
+  paint(ctx, st, S.orbCup, C.gold, { flat: st.kind !== 'paint' });
+  // orb
+  ctx.save(); ctx.shadowColor = '#7fe8ff'; ctx.shadowBlur = st.kind === 'flat' ? 0 : 22;
+  const og = ctx.createRadialGradient(241, 116, 2, 247, 124, 17); og.addColorStop(0, '#ffffff'); og.addColorStop(0.35, '#9ef0ff'); og.addColorStop(1, '#2f9fd6');
+  ctx.fillStyle = st.kind === 'flat' ? '#7fdcff' : og; ctx.beginPath(); ctx.arc(247, 124, 16, 0, 7); ctx.fill(); ctx.restore();
+  if (st.line) { ctx.lineWidth = st.line; ctx.strokeStyle = st.lineCol || '#1f5c80'; ctx.beginPath(); ctx.arc(247, 124, 16, 0, 7); ctx.stroke(); }
+  if (st.kind === 'flat') { ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(241, 118, 4, 0, 7); ctx.fill(); }
+  paint(ctx, st, S.sleeveR, C.robe, { off: [-5, -5] }); paint(ctx, st, S.handR, C.skin, { off: [-3, -3] });
+  // sparkles around the orb
+  if (st.kind !== 'pixel') { ctx.fillStyle = '#fffbe0'; for (const [x, y, r] of [[276, 98, 4], [218, 92, 3], [282, 140, 2.5]]) { ctx.beginPath(); ctx.moveTo(x, y - r * 2); ctx.lineTo(x + r * 0.5, y - r * 0.5); ctx.lineTo(x + r * 2, y); ctx.lineTo(x + r * 0.5, y + r * 0.5); ctx.lineTo(x, y + r * 2); ctx.lineTo(x - r * 0.5, y + r * 0.5); ctx.lineTo(x - r * 2, y); ctx.lineTo(x - r * 0.5, y - r * 0.5); ctx.fill(); } }
+  ctx.restore();
+}
+
+// ---------------------------------------------------------------- five styles
+const off = () => { const c = document.createElement('canvas'); c.width = W; c.height = H; return c; };
+function silhouette(src, color) { const c = off(), x = c.getContext('2d'); x.drawImage(src, 0, 0); x.globalCompositeOperation = 'source-in'; x.fillStyle = color; x.fillRect(0, 0, W, H); return c; }
+const STYLES = [
+  { name: 'A · อนิเมะนุ่ม', note: 'ไล่สีนุ่ม เส้นขอบสีเดียวกับผิว ตาวาว', draw: (ctx) => drawChar(ctx, { kind: 'anime', line: 2.2 }) },
+  { name: 'B · เซลเชด เส้นหนา', note: 'เงาแข็ง 2 โทน เส้นดำหนา ชัดแม้ตัวเล็ก', draw: (ctx) => drawChar(ctx, { kind: 'cel', line: 3.6, lineCol: '#2f1d36' }) },
+  { name: 'C · สีน้ำนุ่มฟุ้ง', note: 'ไม่มีเส้นขอบ แสงเงาฟุ้ง ขอบเรืองแสง', draw: (ctx) => drawChar(ctx, { kind: 'paint', line: 0.8 }) },
+  { name: 'D · สติกเกอร์แบน', note: 'สีเรียบ ขอบขาวรอบตัว อ่านง่ายบนฉากรก', draw: (ctx) => {
+      const c = off(); drawChar(c.getContext('2d'), { kind: 'flat', line: 0, noShadow: true });
+      ctx.fillStyle = 'rgba(70,40,30,.22)'; ctx.beginPath(); ctx.ellipse(174, 436, 72, 12, 0, 0, 7); ctx.fill();
+      const dark = silhouette(c, '#3a2650'), wht = silhouette(c, '#ffffff');
+      for (let a = 0; a < 24; a++) { const t = a / 24 * Math.PI * 2; ctx.drawImage(dark, Math.cos(t) * 9, Math.sin(t) * 9 + 3); }
+      for (let a = 0; a < 24; a++) { const t = a / 24 * Math.PI * 2; ctx.drawImage(wht, Math.cos(t) * 7, Math.sin(t) * 7); }
+      ctx.drawImage(c, 0, 0);
+    } },
+  { name: 'E · พิกเซลอาร์ต', note: 'ย่อแล้วขยายแบบพิกเซล ฟีลเกมคลาสสิก', draw: (ctx) => {
+      const c = off(); drawChar(c.getContext('2d'), { kind: 'cel', line: 7, lineCol: '#2f1d36' });
+      const s = document.createElement('canvas'); s.width = W / 4; s.height = H / 4; const sx = s.getContext('2d');
+      sx.imageSmoothingEnabled = true; sx.drawImage(c, 0, 0, W / 4, H / 4);
+      // snap alpha to hard pixels
+      const d = sx.getImageData(0, 0, s.width, s.height); for (let i = 3; i < d.data.length; i += 4) d.data[i] = d.data[i] > 110 ? 255 : 0; sx.putImageData(d, 0, 0);
+      ctx.imageSmoothingEnabled = false; ctx.drawImage(s, 0, 0, W, H);
+    } },
+];
+const row = document.getElementById('row');
+for (const st of STYLES) {
+  const cell = document.createElement('div'); cell.className = 'cell';
+  const cv = document.createElement('canvas'); cv.width = W; cv.height = H;
+  cell.append(cv); const h = document.createElement('h3'); h.textContent = st.name; const p = document.createElement('p'); p.textContent = st.note; cell.append(h, p);
+  row.append(cell); st.draw(cv.getContext('2d'));
+}
+// small in-game size preview row (how each reads at the real 60px height)
+const row2 = document.createElement('div'); row2.className = 'row'; document.body.append(row2);
+for (const cv of document.querySelectorAll('canvas')) {
+  const cell = document.createElement('div'); cell.className = 'cell'; const sm = document.createElement('canvas'); sm.width = W; sm.height = 130;
+  const x = sm.getContext('2d'); x.imageSmoothingEnabled = cv !== document.querySelectorAll('canvas')[4]; x.drawImage(cv, 0, 0, W, H, W / 2 - 44, 0, 88, 120);
+  const lab = document.createElement('p'); lab.textContent = 'ขนาดจริงในเกม'; cell.append(sm, lab); row2.append(cell);
+}
+window.done = true;
+</script></body></html>
