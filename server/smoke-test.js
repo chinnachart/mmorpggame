@@ -284,6 +284,11 @@ try {
   await goMap(b, 31.5, 16.5, 'meadow');
   check(a.map.id === 'meadow' && b.map.id === 'meadow', 'portal moves both to the meadow');
   await sleep(300);
+  { // the guide ring points at a real Jellopop (not the middle of their area, which can be a tree)
+    await wait(() => b.snap.me.gd && b.snap.me.gd.id, 3000);
+    const gd = b.snap.me.gd, gm = gd && b.snap.m.find((m) => m.id === gd.id);
+    check(!!gm && gm.k === 'jellopop', `the quest guide points at a live Jellopop (${JSON.stringify(gd)})`);
+  }
   { // a skill without a selected target picks the nearest monster in reach
     const near = b.snap.m.filter((m) => m.k === 'jellopop').map((m) => ({ m, d: Math.hypot(m.x - meOf(b).x, m.y - meOf(b).y) })).sort((x, y) => x.d - y.d)[0].m;
     await walk(b, Math.floor(near.x) + 0.5, Math.floor(near.y) + 1.5);

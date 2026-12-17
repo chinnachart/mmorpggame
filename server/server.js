@@ -2199,6 +2199,13 @@ function guideOf(p) {
     const dest = mapWith((mid) => spawnsOf(mid).some((sp) => sp.type === type && !sp.event));
     if (!dest) return null;
     return guideSpot(p, dest, () => {
+      // point at the nearest live monster of that kind (the client follows it by id); else the middle of its spawn area
+      let best = null, bd = Infinity;
+      for (const m of mobs.values()) {
+        if (m.map !== p.map || m.type !== type || m.owner || m.hp <= 0) continue;
+        const d = dist(m, p); if (d < bd) { bd = d; best = m; }
+      }
+      if (best) return { x: best.x, y: best.y, t: MOBS[type].name, id: best.id };
       const sp = spawnsOf(dest).find((x) => x.type === type);
       return sp && sp.area ? { x: sp.area[0] + sp.area[2] / 2, y: sp.area[1] + sp.area[3] / 2, t: MOBS[type].name } : null;
     });

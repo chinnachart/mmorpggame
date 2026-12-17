@@ -1214,9 +1214,9 @@ function render(dt, t, now) {
   }
 
   // Lv 1–9 have no auto: a gold ring marks the next story step and an arrow at your feet points to it
-  const gd = me && me.gd, meP = players.get(myId);
+  const gd = me && me.gd, meP = players.get(myId), gdMob = gd && gd.id && mobs.get(gd.id);
   if (gd && meP) {
-    const st = iso(gd.x, gd.y), sp = iso(meP.dx, meP.dy), pulse = 0.5 + Math.sin(t * 4) * 0.5;
+    const st = gdMob ? iso(gdMob.dx, gdMob.dy) : iso(gd.x, gd.y), sp = iso(meP.dx, meP.dy), pulse = 0.5 + Math.sin(t * 4) * 0.5;
     ctx.strokeStyle = `rgba(255,214,90,${0.55 + pulse * 0.4})`; ctx.lineWidth = 3;
     ctx.beginPath(); ctx.ellipse(st.x, st.y, 20 + pulse * 6, 10 + pulse * 3, 0, 0, Math.PI * 2); ctx.stroke();
     labelQ = [];

@@ -142,3 +142,4 @@ Night-shift rounds 05:20–08:20 (Bangkok) were queued while the day session abo
 - Name labels and the gold guide arrow/label are drawn after world objects, so the village fountain no longer hides them.
 - Smoke: 6 new checks (warning, timing, ~70% damage, knock-down, no EXP loss, revive in the ring). 1067/1067 passed.
 - Trees standing in front of a monster or player turn see-through (a Jellopop behind a tree looked like the guide arrow pointed at the tree).
+- The Lv 1–9 guide ring/arrow for a hunt quest now points at the nearest live monster of that kind and follows it (it used to point at the middle of the spawn area, which could be a tree). New smoke check; 1068/1068 passed.
