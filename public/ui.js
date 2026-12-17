@@ -923,6 +923,7 @@ const RENDER = {
       A(btn('🗺️ แผนที่โลก', () => { S.send({ t: 'world' }); openWin('world', { pending: true }); })),
       L(btn('👥 คนออนไลน์', () => { S.send({ t: 'online' }); openWin('online', { pending: true }); })),
       window.__guest?.() ? btn('🔑 บัญชี Guest ของฉัน', go('guest')) : '',
+      btn('💬 Discord ชุมชน', () => window.open('https://discord.gg/kMUzPZVReU', '_blank', 'noopener')),
       btn('🐞 แจ้งบัค / 💡 เสนอไอเดีย', () => { S.send({ t: 'feedback', a: 'list' }); openWin('feedback', {}); }, 'primary'),
       L(btn('🤝 ชวนเพื่อน รับเพชร', () => { S.send({ t: 'ref' }); openWin('ref', { pending: true }); }, 'primary')),
       L(btn('💎 กาชา Astral Kin', go('gacha'))),
