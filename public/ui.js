@@ -1,6 +1,6 @@
 // HUD windows: hotbar, bag/equipment, shop, Kin, quests, crafting, social, trading, vendors, ranking.
 import { playSummon } from './summon.js';
-import { drawKin, drawChar, SKILL_ICON, JOB_LOOK, HAIR_STYLES, HAIR_COLS, EYE_COLS, OUTFIT_COLS, ARMOR_LOOK_IDS } from './art.js';
+import { drawKin, drawChar, charOutline, setCharOutline, SKILL_ICON, JOB_LOOK, HAIR_STYLES, HAIR_COLS, EYE_COLS, OUTFIT_COLS, ARMOR_LOOK_IDS } from './art.js';
 import { ACTIONS, getBinds, setBind, resetBinds, keyLabel } from './keys.js';
 import { getSound, setSound } from './sound.js';
 
@@ -915,7 +915,7 @@ const RENDER = {
       btn('🎒 กระเป๋า', () => { closeWin(); toggleBag(); }), L(btn('🐾 คิน', () => { closeWin(); toggleKin(); })),
       L(btn('🏰 กิลด์', () => { S.send({ t: 'guild', a: 'info' }); openWin('guild', { pending: true }); })),
       L(btn('🏆 อันดับ', () => { S.send({ t: 'rank' }); openWin('rank', { pending: true }); })),
-      btn('📖 คู่มือเกม', go('guide')), btn('⌨️ ตั้งค่าปุ่ม', go('keys')), btn('🔊 เสียง', go('sound')), btn('💡 เริ่มคำแนะนำใหม่', () => { closeWin(); S.hooks.restartTips?.(); }),
+      btn('📖 คู่มือเกม', go('guide')), btn('⌨️ ตั้งค่าปุ่ม', go('keys')), btn('🔊 เสียงและภาพ', go('sound')), btn('💡 เริ่มคำแนะนำใหม่', () => { closeWin(); S.hooks.restartTips?.(); }),
       btn('❓ วิธีเล่น', go('help')),
       btn('🚪 ออกจากระบบ · Log out', () => { if (confirm('ออกจากระบบ? · Log out?')) { try { window.google?.accounts?.id?.disableAutoSelect(); } catch {} window.__logout?.(); location.replace('/play?nointro'); } })));
   },
@@ -969,7 +969,7 @@ const RENDER = {
     for (const l of lines) body.append(el('p', { textContent: l }));
   },
   sound(body, d, title) {
-    title('🔊 เสียง');
+    title('🔊 เสียงและภาพ');
     const c = getSound();
     const toggle = (k, label) => el('label', { class: 'srow2' },
       el('input', { type: 'checkbox', checked: c[k], onchange: (e) => setSound({ [k]: e.target.checked }) }), ' ' + label);
@@ -977,6 +977,9 @@ const RENDER = {
     vol.oninput = () => setSound({ vol: vol.value / 100 });
     body.append(toggle('sfx', '🔔 เสียงเอฟเฟกต์ (ตี สกิล เลเวลอัป)'), toggle('music', '🎵 เพลงประกอบ (เปลี่ยนตามแผนที่)'),
       el('p', { textContent: '🔉 ความดัง' }), vol,
+      el('h4', { textContent: '🎨 ภาพ' }),
+      el('label', { class: 'srow2' }, el('input', { type: 'checkbox', checked: charOutline, onchange: (e) => setCharOutline(e.target.checked, true) }),
+        ' ✏️ เส้นขอบตัวละครแบบการ์ตูน (ปิดได้ถ้าเครื่องกระตุก)'),
       el('p', { class: 'muted', textContent: 'มือถือ: ถ้าไม่มีเสียง ให้ปิดโหมดเงียบ (สวิตช์ข้างเครื่อง) แล้วแตะหน้าจอหนึ่งครั้ง' }));
   },
   keys(body, d, title) {

@@ -151,3 +151,9 @@ Night-shift rounds 05:20–08:20 (Bangkok) were queued while the day session abo
 - เควสเนื้อเรื่องทุกเควสและ NPC ทุกตัวเปลี่ยนเป็นชื่อไทย
 - ตอนเริ่มเกมมีป้ายกลางจอ "❗ คุยกับผู้เฒ่าโทโมะเพื่อรับเควสแรก" พร้อมลูกศรและวงทอง ป้ายหายไปเมื่อเดินไปถึงหรือรับเควสแล้ว
 - บั๊ก: หน้าต่าง (เช่น เควสประจำวัน) เลื่อนไม่ได้บนมือถือ เพราะ 86vh สูงเกินจอเมื่อแถบที่อยู่ของเบราว์เซอร์แสดงอยู่ — เปลี่ยนเป็น dvh
+
+## 2026-12-17 (2) — Code-drawn cel style
+- Characters drawn by code now get a dark-brown cartoon outline and soft cel shading (offscreen canvas, one extra drawImage per character).
+- Bigger head, bigger two-tone amber eyes, back hair with pointed tips, side locks, fringe shadow, cuffed boots.
+- Menu › 🔊 เสียงและภาพ › 🎨 ภาพ: toggle the outline. Turns itself off if the frame rate stays low for 4 s (unless the player chose a setting).
+- Cost: about 2–2.5× per character in headless software rendering (0.3–0.8 ms); much less on a GPU.

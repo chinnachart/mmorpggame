@@ -160,7 +160,7 @@ export function ellipse(ctx, x, y, rx, ry, fill) {
 // look = [hairStyle, hairColour, eyeColour, outfitColour]; -1 / missing = the race / job default
 export const HAIR_STYLES = ['Classic', 'Spiky', 'Ponytail', 'Bob', 'Long'];
 export const HAIR_COLS = ['#7a4a2a', '#2a2228', '#e8c25a', '#d8d8e0', '#c8463f', '#ff9ab8', '#5ab0ff', '#8ad870', '#9a6ae0', '#f08a3a'];
-export const EYE_COLS = ['#2a1a2a', '#3a6ad0', '#2a8a4a', '#a0402a', '#8a3ad0', '#d0a020'];
+export const EYE_COLS = ['#5a3424', '#3a6ad0', '#2a8a4a', '#a0402a', '#8a3ad0', '#d0a020'];
 export const OUTFIT_COLS = ['#c8463f', '#4f9a4a', '#4a5bc0', '#f2ead2', '#2a2a3a', '#e07ab0', '#3ab0b0', '#e8a030', '#7a4ab0', '#6a6a72'];
 // weapon line (1 wood … 7 drake) → blade / string / orb / head colours
 const WLINE = [null,
@@ -373,12 +373,56 @@ export function attackPose(job, a) {
 }
 
 // Chibi character, feet at (x, y).
+// ---------------------------------------------------------------- outlined, cel-shaded characters
+// The character is drawn once into a small off-screen canvas, then given a dark-brown outline and a
+// soft light-from-the-top-left shading in one go. Every outfit, weapon and hat gets the same clean
+// cartoon edge for free, and nothing has to be redrawn piece by piece.
+const OUT_W = 96, OUT_H = 116, OUT_X = 48, OUT_Y = 100, OUTLINE = '#3a2418';
+let outA = null, outB = null, outC = null, outG = null, outGW = 0;
+const outCanvas = () => (typeof OffscreenCanvas !== 'undefined' ? new OffscreenCanvas(8, 8) : document.createElement('canvas'));
+// the plain drawing stays available for slow devices: '0' off, '1' always on, nothing = on until the game runs slow
+const outlinePref = () => { try { return localStorage.getItem('lt.outline'); } catch { return null; } };
+export let charOutline = outlinePref() !== '0';
+export function setCharOutline(on, save = false) { charOutline = !!on; if (save) try { localStorage.setItem('lt.outline', on ? '1' : '0'); } catch {} }
+export function charOutlineAuto() { return outlinePref() == null; }
 export function drawChar(ctx, x, y, o, t) {
+  if (!charOutline || typeof document === 'undefined') return drawCharRaw(ctx, x, y, o, t);
+  // ground shadow and aura stay on the main canvas, under the outline
+  ellipse(ctx, x, y, 13, 5, 'rgba(0,0,0,.25)');
+  const bf = o.bf == null ? (o.aura ? 8 : 0) : o.bf;
+  if (bf) buffBack(ctx, x, y, bf, t, o.seed || 0);
+  if (o.burst != null && o.burst < 1) buffBurst(ctx, x, y, o.burst, o.burstBits || bf);
+  // render at the screen's real resolution (capped at 2x: sharper than that costs more than it shows)
+  const m = ctx.getTransform(), sc = Math.min(2, Math.max(1, Math.hypot(m.a, m.b)));
+  const W = Math.ceil(OUT_W * sc), H = Math.ceil(OUT_H * sc);
+  if (!outA) { outA = outCanvas(); outB = outCanvas(); outC = outCanvas(); }
+  for (const c of [outA, outB, outC]) if (c.width !== W || c.height !== H) { c.width = W; c.height = H; }
+  const a = outA.getContext('2d'), b = outB.getContext('2d'), c = outC.getContext('2d');
+  a.setTransform(1, 0, 0, 1, 0, 0); a.clearRect(0, 0, W, H);
+  a.setTransform(sc, 0, 0, sc, OUT_X * sc, OUT_Y * sc);
+  drawCharRaw(a, 0, 0, { ...o, _off: 1 }, t);
+  // cel shading: a light rim from the top left and a soft shadow toward the bottom right
+  a.setTransform(1, 0, 0, 1, 0, 0); a.globalCompositeOperation = 'source-atop';
+  if (!outG || outGW !== W) {
+    outGW = W; outG = a.createLinearGradient(W * 0.2, H * 0.15, W * 0.75, H * 0.95);
+    outG.addColorStop(0, 'rgba(255,250,230,.16)'); outG.addColorStop(0.45, 'rgba(255,250,230,0)'); outG.addColorStop(0.6, 'rgba(70,30,60,0)'); outG.addColorStop(1, 'rgba(70,30,60,.2)');
+  }
+  a.fillStyle = outG; a.fillRect(0, 0, W, H); a.globalCompositeOperation = 'source-over';
+  // silhouette in the outline colour
+  b.globalCompositeOperation = 'copy'; b.drawImage(outA, 0, 0);
+  b.globalCompositeOperation = 'source-in'; b.fillStyle = OUTLINE; b.fillRect(0, 0, W, H);
+  // outline = the silhouette nudged four ways under the character, then one copy onto the screen
+  const d = Math.max(1, Math.round(1.1 * sc));
+  c.globalCompositeOperation = 'copy'; c.drawImage(outB, -d, 0); c.globalCompositeOperation = 'source-over';
+  c.drawImage(outB, d, 0); c.drawImage(outB, 0, -d); c.drawImage(outB, 0, d); c.drawImage(outA, 0, 0);
+  ctx.drawImage(outC, x - OUT_X, y - OUT_Y, W / sc, H / sc);
+}
+function drawCharRaw(ctx, x, y, o, t) {
   const race = RACE_LOOK[o.race] || RACE_LOOK.human;
   const job = JOB_LOOK[o.job] || JOB_LOOK.swordsman;
   const lk = o.look || [];
   const skin = race.skin, hair = o.hair || HAIR_COLS[lk[1]] || race.hair, body = o.body || OUTFIT_COLS[lk[3]] || job.body, trim = job.trim;
-  const eye = EYE_COLS[lk[2]] || '#2a1a2a';
+  const eye = EYE_COLS[lk[2]] || EYE_COLS[0];
   const fit = o.fit && FITS[o.fit]; // a fashion outfit over the whole body
   // gear looks: wl = weapon line 1..7 (falls back to the old tier number), al = armour look 1..7
   const wraw = o.wl || [0, 1, 2, 3, 5, 7][o.weapon || 0] || 0, araw = o.al || 0;
@@ -393,10 +437,12 @@ export function drawChar(ctx, x, y, o, t) {
   const stride = Math.sin(ph), breathe = Math.sin(t * 2.5 + (o.seed || 0));
   const bob = Math.abs(Math.cos(ph)) * 2.2 * wk + breathe * 0.6 * (1 - wk);
   const hurt = o.hurt || 0; // 1 -> 0 right after being hit
-  ellipse(ctx, x, y, 13, 5, 'rgba(0,0,0,.25)');
-  const bf = o.bf == null ? (o.aura ? 8 : 0) : o.bf;
-  if (bf) buffBack(ctx, x, y, bf, t, o.seed || 0);
-  if (o.burst != null && o.burst < 1) buffBurst(ctx, x, y, o.burst, o.burstBits || bf);
+  if (!o._off) { // the outlined path draws these on the main canvas itself
+    ellipse(ctx, x, y, 13, 5, 'rgba(0,0,0,.25)');
+    const bf = o.bf == null ? (o.aura ? 8 : 0) : o.bf;
+    if (bf) buffBack(ctx, x, y, bf, t, o.seed || 0);
+    if (o.burst != null && o.burst < 1) buffBurst(ctx, x, y, o.burst, o.burstBits || bf);
+  }
   if (o.dead) { // topple over instead of snapping flat
     const f = o.fall == null ? 1 : o.fall, e = f * f * (3 - 2 * f);
     ctx.save(); ctx.globalAlpha = 1 - 0.5 * e; ctx.translate(x, y - 6); ctx.rotate(Math.PI / 2 * dir * e + Math.sin(f * Math.PI) * -0.25 * dir); ctx.translate(-x, -y + 6 - Math.sin(f * Math.PI) * 5);
@@ -448,6 +494,8 @@ export function drawChar(ctx, x, y, o, t) {
     const a = stride * sgn * 0.62 * wk * (1 - Math.abs(fv) * 0.75), lift = Math.max(0, Math.cos(ph) * sgn) * 2.6 * wk * (1 + Math.abs(fv) * 0.6);
     ctx.save(); ctx.translate(hipX + sit * sgn * 0.8, -8.5); ctx.rotate(-a - sit * (1.3 + sgn * 0.12)); // sitting: legs swing forward along the ground
     ctx.fillStyle = sgn < 0 ? shade(legBase, 0.45) : legCol; ctx.fillRect(-2.5, 0, 5, 7.5 - lift);
+    ctx.fillStyle = shoe; ctx.fillRect(-2.7, 3.2 - lift * 0.5, 5.4, 4.8 - lift * 0.5); // boot shaft
+    ctx.fillStyle = shade(legBase, 0.5); ctx.fillRect(-3.1, 2.6 - lift * 0.5, 6.2, 1.5); // turned-down cuff
     ctx.fillStyle = shoe; ctx.beginPath(); ctx.ellipse(0.8, 8 - lift, 3.6, 1.9, 0, 0, Math.PI * 2); ctx.fill();
     ctx.restore();
   }
@@ -525,10 +573,18 @@ export function drawChar(ctx, x, y, o, t) {
   } else drawArms();
   // head (lags a little behind the body's bounce, nods when hit)
   ctx.save(); ctx.translate(wk * 0.8, Math.abs(Math.sin(ph)) * 0.9 * wk + hurt * 1.5); ctx.rotate(-0.04 * wk + hurt * 0.12);
+  ctx.translate(0, -24); ctx.scale(1.1, 1.1); ctx.translate(0, 24); // chibi: the head is a little bigger than the body asks for
   // The head is a ball that turns: yaw 0 looks at the camera, PI/2 is a profile, PI the back.
   // Face and hair are two halves of that ball, so eyes, mouth and cheeks slide round it together.
   const yaw = (1 - Math.max(-1, Math.min(1, fv))) * Math.PI / 2, HR = 13, HY = -36;
   const cy = Math.cos(yaw), sy = Math.sin(yaw);
+  if ((lk[0] || 0) !== 1) { // fuller hair behind the head, down to the chin
+    ctx.fillStyle = shade(hair, 0.88);
+    ctx.beginPath(); ctx.ellipse(0, HY - 1, HR + 2.6, 14, 0, Math.PI, 0);
+    ctx.quadraticCurveTo(HR + 3.4, HY + 10, HR - 0.5, HY + 12.5);
+    for (let i = 1; i <= 6; i++) ctx.lineTo(HR - 0.5 - i * (2 * HR - 1) / 6, HY + (i % 2 ? 10.2 : 12.8)); // pointed strand tips
+    ctx.quadraticCurveTo(-HR - 3.4, HY + 10, -HR - 2.6, HY - 1); ctx.closePath(); ctx.fill();
+  }
   ctx.save();
   ctx.beginPath(); ctx.ellipse(0, HY, HR, 12.5, 0, 0, Math.PI * 2); ctx.clip();
   ctx.fillStyle = yaw < 0.05 ? skin : hair; ctx.fillRect(-HR - 1, HY - 14, HR * 2 + 2, 28);
@@ -552,13 +608,16 @@ export function drawChar(ctx, x, y, o, t) {
       if (p.k < 0.12) continue; // this eye has turned out of sight
       const w = 2.5 * (0.35 + 0.65 * p.k);
       if (blink) { ctx.fillStyle = '#2a1a2a'; ctx.fillRect(p.x - w, -35, w * 2, 1.4); continue; }
-      ellipse(ctx, p.x, -34.3, w, 3.3, '#fff');
-      ellipse(ctx, p.x + 0.25 * sy, -34, w * 0.82, 3, eye);
-      ellipse(ctx, p.x + 0.25 * sy, -33.4, w * 0.42, 1.5, shade(eye, 0.55));
-      ellipse(ctx, p.x + 0.2 - w * 0.25, -35.4, Math.max(0.5, w * 0.36), 1.05, '#fff');
-      ellipse(ctx, p.x + w * 0.35, -32.6, Math.max(0.3, w * 0.18), 0.5, 'rgba(255,255,255,.8)');
-      ctx.strokeStyle = '#2a1a2a'; ctx.lineWidth = 1.1; // upper lash
-      ctx.beginPath(); ctx.ellipse(p.x, -34.3, w + 0.3, 3.5, 0, Math.PI * 1.08, Math.PI * 1.92); ctx.stroke();
+      const W2 = w * 1.18, ix = p.x + 0.25 * sy;
+      ellipse(ctx, p.x, -33.9, W2, 4.1, '#fff');
+      ellipse(ctx, ix, -33.5, W2 * 0.86, 3.75, shade(eye, 0.62)); // iris, darker at the top
+      ellipse(ctx, ix, -32.6, W2 * 0.7, 2.4, eye);                 // and bright toward the bottom
+      ellipse(ctx, ix, -32.3, W2 * 0.45, 1.3, shade(eye, 1.25));
+      ellipse(ctx, ix, -34.1, W2 * 0.36, 1.7, shade(eye, 0.3));   // pupil
+      ellipse(ctx, ix - W2 * 0.32, -35.3, Math.max(0.6, W2 * 0.34), 1.25, '#fff');
+      ellipse(ctx, ix + W2 * 0.38, -32, Math.max(0.35, W2 * 0.16), 0.6, 'rgba(255,255,255,.85)');
+      ctx.strokeStyle = '#2a1a2a'; ctx.lineWidth = 1.5; ctx.lineCap = 'round'; // upper lash
+      ctx.beginPath(); ctx.ellipse(p.x, -33.9, W2 + 0.3, 4.2, 0, Math.PI * 1.06, Math.PI * 1.94); ctx.stroke(); ctx.lineCap = 'butt';
     }
     for (const a of [-0.85, 0.85]) { // cheeks
       const p = onFace(a, 9.4);
@@ -574,7 +633,15 @@ export function drawChar(ctx, x, y, o, t) {
   // hair: the fringe sits on the face, so it turns away with it
   ctx.save();
   if (yaw > 0.05 && cy > -0.6) ctx.translate(sy * 2.5, 0);
+  if (cy > 0.3) { ctx.fillStyle = 'rgba(150,70,60,.2)'; ctx.beginPath(); ctx.ellipse(0, HY - 4.2, HR * 0.86, 2.8, 0, 0, Math.PI * 2); ctx.fill(); }
   if (cy > -0.6) drawHair(ctx, lk[0] || 0, hair, t);
+  if (cy > 0.15 && (lk[0] || 0) !== 1) for (const sd of [-1, 1]) { // locks hanging beside the cheeks
+    const p = onFace(sd * 1.12, 12.6); if (p.k < 0.05) continue;
+    const lx = p.x - sy * 2.5;
+    ctx.fillStyle = hair; ctx.beginPath(); ctx.moveTo(lx - 2.6, HY - 7);
+    ctx.quadraticCurveTo(lx - 3, HY + 6, lx + sd * 0.4, HY + 11.5); ctx.quadraticCurveTo(lx + 2.6, HY + 4, lx + 2.4, HY - 7); ctx.closePath(); ctx.fill();
+    ctx.strokeStyle = shade(hair, 0.6); ctx.lineWidth = 0.6; ctx.beginPath(); ctx.moveTo(lx - sd * 1.6, HY - 4); ctx.quadraticCurveTo(lx - sd * 1.8, HY + 5, lx + sd * 0.4, HY + 11); ctx.stroke();
+  }
   else { ctx.fillStyle = hair; ctx.beginPath(); ctx.ellipse(0, -39, 14, 11, 0, Math.PI, 0); ctx.fill(); ctx.fillStyle = shade(hair, 0.82); ctx.beginPath(); ctx.ellipse(0, -27.5, 9, 3.2, 0, 0, Math.PI); ctx.fill(); }
   ctx.restore();
   // race features

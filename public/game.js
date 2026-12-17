@@ -3,6 +3,7 @@ import {
   TW, TH, iso, RACE_LOOK, JOB_LOOK, ellipse, drawChar, drawBuffFront, drawMob, drawKin, drawShiny, drawTree, drawRock, drawWall, drawLamp,
   drawPortal, drawCrystal, onArtReady, paintedMap, drawHouse, houseBox, drawFountain, drawSign, artImage, drawNode, drawPillar, drawFurn, drawCrop, drawStall, prerenderGround, prerenderMini,
   attackPose, ATK_RELEASE, HAIR_COLS, EYE_COLS, OUTFIT_COLS, setMobVariants, setView, viewRot, setRareKins, unIso, depthOf, screenVec, worldDir, viewMatrix,
+  charOutline, setCharOutline, charOutlineAuto,
 } from './art.js';
 import {
   initUI, setGameData, setInv, setMe, setMap, openShop, closeWindows, anyWindowOpen, toggleBag, toggleKin, openWin, closeWin, winKind,
@@ -1148,6 +1149,16 @@ function frame(now) {
   ctx.fillStyle = map && (map.isle || map.id === 'highlands') ? '#8cc8f4' : '#1c1628'; ctx.fillRect(0, 0, canvas.width, canvas.height);
   requestAnimationFrame(frame);
   if (map) { try { render(dt, t, now); } catch (e) { reportErr(e); } }
+  slowWatch(dt);
+}
+// the cartoon outline costs a little per character: if the game runs slow for a few seconds and the
+// player never chose a setting, turn it off once and say where to turn it back on
+let slowEma = 0.016, slowFor = 0;
+function slowWatch(dt) {
+  if (!charOutline || !charOutlineAuto() || document.hidden || !map) return;
+  slowEma += (dt - slowEma) * 0.05;
+  slowFor = slowEma > 0.03 ? slowFor + dt : 0;
+  if (slowFor > 4) { setCharOutline(false); addChat('', '🎨 เครื่องทำงานหนัก จึงปิดเส้นขอบตัวละครให้อัตโนมัติ (เปิดคืนได้ที่ เมนู › เสียงและภาพ)', true); }
 }
 requestAnimationFrame(frame);
 
