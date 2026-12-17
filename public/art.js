@@ -199,6 +199,7 @@ export const ARMOR_LOOK_IDS = ['cloth_tunic', 'leather_vest', 'guardian_coat', '
   'ember_plate', 'frost_plate', 'gloom_plate', 'storm_plate', 'abyss_plate', 'astral_plate',
   'void_plate', 'inferno_plate', 'glacier_plate', 'elder_plate', 'eternity_plate'];
 function plusGlow(ctx, plus, t, x, y, r) { // enhancement aura around a weapon
+  if (PIXR) return;
   if (!plus || plus < 4) return;
   const col = plus >= 10 ? `hsla(${(t * 120) % 360},90%,65%,` : plus >= 7 ? 'rgba(255,210,90,' : 'rgba(110,180,255,';
   const a = 0.4 + Math.sin(t * 6) * 0.12 + (plus - 4) * 0.05;
@@ -218,7 +219,7 @@ function plusGlow(ctx, plus, t, x, y, r) { // enhancement aura around a weapon
 }
 function drawSword(ctx, line, plus, crit, t) {
   const L = WLINE[line] || WLINE[2];
-  const len = [16, 16, 18, 21, 22, 20, 22, 25][line] || 18, wid = [3, 3, 3, 4.5, 2.6, 4, 4, 5.5][line] || 3;
+  const len = [16, 16, 18, 21, 22, 20, 22, 25][line] || 18, wid = ([3, 3, 3, 4.5, 2.6, 4, 4, 5.5][line] || 3) * (PIXR ? 1.35 : 1); // thicker as pixels so the blade reads
   plusGlow(ctx, plus, t, 0, -len / 2 - 2, len * 0.9);
   if (L.glow) { ctx.shadowColor = `rgba(${L.glow},.9)`; ctx.shadowBlur = 6; }
   ctx.fillStyle = crit ? '#fff2c0' : L.blade;
@@ -432,6 +433,7 @@ export function setCharOutline(on, save = false) { charOutline = !!on; if (save)
 export function charOutlineAuto() { return outlinePref() == null; }
 export function drawChar(ctx, x, y, o, t) {
   if (!charOutline || typeof document === 'undefined') return drawCharRaw(ctx, x, y, o, t);
+  if (PIXEL) return drawCharPixel(ctx, x, y, o, t);
   // ground shadow and aura stay on the main canvas, under the outline
   ellipse(ctx, x, y, 13, 5, 'rgba(0,0,0,.25)');
   const bf = o.bf == null ? (o.aura ? 8 : 0) : o.bf;
@@ -462,6 +464,67 @@ export function drawChar(ctx, x, y, o, t) {
   c.drawImage(outB, d, 0); c.drawImage(outB, 0, -d); c.drawImage(outB, 0, d); c.drawImage(outA, 0, 0);
   ctx.drawImage(outC, x - OUT_X, y - OUT_Y, W / sc, H / sc);
 }
+// ---------------------------------------------------------------- pixel-art characters
+// The same rig is drawn on a small pixel grid (1 grid pixel = 1 rig unit in the field, 2 on big
+// close-ups), its edges made hard, a 1-pixel dark outline traced round it, and the result scaled up
+// without smoothing. Time, the walk cycle and attacks step in whole frames, like a hand-made sprite
+// sheet, and every frame is kept, so a crowd costs little more than drawing images.
+let PIXR = false; // true while a pixel sprite is drawn: glows and motion trails stay off the sprite
+const PIX_W = 128, PIX_X = 64;
+// off on the live site until the owner signs off; on with ?pixel=1 (remembered) or on the test sheet
+const PIXEL = (() => { try { const q = new URLSearchParams(location.search).get('pixel'); if (q != null) localStorage.setItem('pixelArt', q); return /pixsheet/.test(location.pathname) || localStorage.getItem('pixelArt') === '1'; } catch { return false; } })(), PIX = new Map(), PIX_MAX = 420, PIX_OUT = [58, 34, 40];
+const qz = (v, s) => (v == null ? '' : Math.round(v * s) / s);
+const pixCanvas = (w, h) => { const c = document.createElement('canvas'); c.width = w; c.height = h; return c; };
+let pixWork = null;
+function drawCharPixel(ctx, x, y, o, t) {
+  ellipse(ctx, x, y, 13, 5, 'rgba(0,0,0,.25)');
+  const bf = o.bf == null ? (o.aura ? 8 : 0) : o.bf;
+  if (bf) buffBack(ctx, x, y, bf, t, o.seed || 0);
+  if (o.burst != null && o.burst < 1) buffBurst(ctx, x, y, o.burst, o.burstBits || bf);
+  const m = ctx.getTransform(), sc = Math.hypot(m.a, m.b), bs = sc >= 6 ? 2 : 1; // chunky pixels everywhere, a finer grid only on very big close-ups
+  // stepped animation: 8 frames a second when idle, 8 frames per stride, about 10 per attack
+  const tq = Math.floor(t * 8) / 8;
+  const wk = o.walk ? o.walk.amt : o.moving ? 1 : 0, ph = o.walk ? o.walk.ph : t * 12;
+  const phq = Math.round(ph / (Math.PI / 4)) * (Math.PI / 4), wkq = qz(wk, 2);
+  const atk = o.atk ? { p: Math.floor(Math.min(0.999, o.atk.p) * 10) / 10 + 0.05, c: o.atk.c, n: o.atk.n } : null;
+  const fall = o.dead ? qz(o.fall == null ? 1 : o.fall, 6) : null;
+  const q = { ...o, _off: 1, walk: { ph: phq, amt: wkq }, moving: false, atk, face: qz(o.face ?? 0, 4), sit: qz(o.sit || 0, 4), hurt: qz(o.hurt || 0, 2),
+    cheer: o.cheer != null && o.cheer >= 0 && o.cheer < 1 ? Math.floor(o.cheer * 40) / 40 : null, fall, swing: qz(o.swing || 0, 10), bf: 0, burst: null, aura: 0 };
+  const key = [bs, q.race, q.job, (q.look || []).join('.'), q.fc ? JSON.stringify(q.fc) : '', q.hair, q.body, q.wl, q.al, q.wp, q.weapon, q.armor, q.tier, q.fit, q.cos, q.dir || 1, q.face,
+    phq.toFixed(2), wkq, atk ? `${atk.p.toFixed(2)}${atk.c ? 'c' : ''}${atk.n % 6}` : '', q.cheer, q.sit, q.dead ? 1 : 0, fall, q.hurt, q.swing, tq, (q.seed || 0) % 97].join('|');
+  let spr = PIX.get(key);
+  if (!spr) {
+    const W = PIX_W * bs, H = OUT_H * bs;
+    spr = pixCanvas(W, H);
+    if (!pixWork || pixWork.width !== W || pixWork.height !== H) pixWork = pixCanvas(W, H);
+    const a = pixWork.getContext('2d', { willReadFrequently: true });
+    if (!a._noBlur) { Object.defineProperty(a, 'shadowBlur', { get: () => 0, set: () => {} }); a._noBlur = 1; } // soft glows would turn into solid blobs
+    a.setTransform(1, 0, 0, 1, 0, 0); a.clearRect(0, 0, W, H);
+    a.setTransform(bs, 0, 0, bs, PIX_X * bs, OUT_Y * bs);
+    PIXR = true; try { drawCharRaw(a, 0, 0, q, tq); } finally { PIXR = false; }
+    a.setTransform(1, 0, 0, 1, 0, 0);
+    // two-tone light: a little brighter toward the top left, darker toward the bottom right
+    a.globalCompositeOperation = 'source-atop';
+    const g = a.createLinearGradient(W * 0.2, H * 0.15, W * 0.75, H * 0.95);
+    g.addColorStop(0, 'rgba(255,250,230,.14)'); g.addColorStop(0.45, 'rgba(255,250,230,0)'); g.addColorStop(0.6, 'rgba(70,30,60,0)'); g.addColorStop(1, 'rgba(70,30,60,.18)');
+    a.fillStyle = g; a.fillRect(0, 0, W, H); a.globalCompositeOperation = 'source-over';
+    // hard edges, then a 1-pixel outline round everything that is left
+    const img = a.getImageData(0, 0, W, H), d = img.data, n = W * H, solid = new Uint8Array(n);
+    for (let i = 0; i < n; i++) { const al = d[i * 4 + 3]; if (al >= 100) { solid[i] = 1; if (al < 255) { const k = 255 / al; d[i * 4] = Math.min(255, d[i * 4] * k); d[i * 4 + 1] = Math.min(255, d[i * 4 + 1] * k); d[i * 4 + 2] = Math.min(255, d[i * 4 + 2] * k); } d[i * 4 + 3] = 255; } else d[i * 4 + 3] = 0; }
+    for (let yy = 0; yy < H; yy++) for (let xx = 0; xx < W; xx++) {
+      const i = yy * W + xx; if (solid[i]) continue;
+      if ((xx > 0 && solid[i - 1]) || (xx < W - 1 && solid[i + 1]) || (yy > 0 && solid[i - W]) || (yy < H - 1 && solid[i + W])) { d[i * 4] = PIX_OUT[0]; d[i * 4 + 1] = PIX_OUT[1]; d[i * 4 + 2] = PIX_OUT[2]; d[i * 4 + 3] = 255; }
+    }
+    spr.getContext('2d').putImageData(img, 0, 0);
+    if (PIX.size >= PIX_MAX) PIX.delete(PIX.keys().next().value);
+    PIX.set(key, spr);
+  } else { PIX.delete(key); PIX.set(key, spr); } // most recently used last
+  const sm = ctx.imageSmoothingEnabled, al = ctx.globalAlpha;
+  ctx.imageSmoothingEnabled = false;
+  if (o.dead) ctx.globalAlpha = al * (1 - 0.5 * (fall ?? 1));
+  ctx.drawImage(spr, x - PIX_X, y - OUT_Y, PIX_W, OUT_H);
+  ctx.imageSmoothingEnabled = sm; ctx.globalAlpha = al;
+}
 function drawCharRaw(ctx, x, y, o, t) {
   const race = RACE_LOOK[o.race] || RACE_LOOK.human;
   const job = JOB_LOOK[o.job] || JOB_LOOK.swordsman;
@@ -491,7 +554,7 @@ function drawCharRaw(ctx, x, y, o, t) {
   }
   if (o.dead) { // topple over instead of snapping flat
     const f = o.fall == null ? 1 : o.fall, e = f * f * (3 - 2 * f);
-    ctx.save(); ctx.globalAlpha = 1 - 0.5 * e; ctx.translate(x, y - 6); ctx.rotate(Math.PI / 2 * dir * e + Math.sin(f * Math.PI) * -0.25 * dir); ctx.translate(-x, -y + 6 - Math.sin(f * Math.PI) * 5);
+    ctx.save(); if (!PIXR) ctx.globalAlpha = 1 - 0.5 * e; ctx.translate(x, y - 6); ctx.rotate(Math.PI / 2 * dir * e + Math.sin(f * Math.PI) * -0.25 * dir); ctx.translate(-x, -y + 6 - Math.sin(f * Math.PI) * 5);
   }
   const P = attackPose(o.job, o.atk);
   // boss down: three happy hops with both arms (and the weapon) thrown up; o.cheer = 0..1
@@ -554,8 +617,8 @@ function drawCharRaw(ctx, x, y, o, t) {
   ctx.save();
   ctx.translate(hx, hy);
   if (o.job === 'swordsman') {
-    const ang = -0.5 + (o.swing || 0) + P.wa;
-    if (P.trail) { // motion blur arc behind the blade
+    const ang = (o.atk || !PIXEL ? -0.5 : 0.3) + (o.swing || 0) + P.wa; // at rest the blade stands up beside the body
+    if (P.trail && !PIXR) { // motion blur arc behind the blade
       ctx.strokeStyle = crit ? 'rgba(255,215,110,.55)' : 'rgba(255,255,255,.35)'; ctx.lineWidth = crit ? 7 : 5;
       ctx.beginPath(); ctx.arc(0, 0, 18, ang - Math.PI / 2 - (crit ? 1.4 : 0.9), ang - Math.PI / 2); ctx.stroke();
     }
@@ -565,7 +628,7 @@ function drawCharRaw(ctx, x, y, o, t) {
     ctx.rotate(P.wa);
     const bowCol = wline >= 3 ? WLINE[wline].blade : wline === 2 ? '#5a3a1a' : '#8a5a2a';
     plusGlow(ctx, o.wp, t, 6, -4, 18);
-    if (P.glow) { ctx.shadowColor = '#ffd36b'; ctx.shadowBlur = 12 * P.glow; }
+    if (P.glow && !PIXR) { ctx.shadowColor = '#ffd36b'; ctx.shadowBlur = 12 * P.glow; }
     else if (wline >= 3 && WLINE[wline].glow) { ctx.shadowColor = `rgba(${WLINE[wline].glow},.8)`; ctx.shadowBlur = 5; }
     ctx.strokeStyle = bowCol; ctx.lineWidth = wline >= 4 ? 3.2 : 2.5;
     const br = wline >= 4 ? 12.5 : 11;
@@ -588,7 +651,7 @@ function drawCharRaw(ctx, x, y, o, t) {
     if (wline >= 3) { ctx.strokeStyle = wline >= 6 ? '#fff0a0' : '#e8eef5'; ctx.lineWidth = 1.2; ctx.beginPath(); ctx.arc(0, -24, 6.5, Math.PI * 0.15, Math.PI * 0.85, true); ctx.stroke(); }
     const orb = wline >= 3 ? WLINE[wline].blade : wline === 2 ? '#5ad0ff' : '#ff8a3d';
     const r = 3.6 + wline * 0.55;
-    if (P.glow) {
+    if (P.glow && !PIXR) {
       const g = ctx.createRadialGradient(0, -24, 0, 0, -24, r * (2 + P.glow * 2));
       g.addColorStop(0, 'rgba(255,255,255,.9)'); g.addColorStop(0.35, crit ? 'rgba(255,200,90,.7)' : 'rgba(150,190,255,.6)'); g.addColorStop(1, 'rgba(150,190,255,0)');
       ctx.fillStyle = g; ctx.beginPath(); ctx.arc(0, -24, r * (2 + P.glow * 2), 0, Math.PI * 2); ctx.fill();
@@ -596,14 +659,14 @@ function drawCharRaw(ctx, x, y, o, t) {
     ellipse(ctx, 0, -24, r, r, orb); ellipse(ctx, -1, -25, 1.5, 1.5, '#fff');
   } else if (o.job === 'assassin') {
     const ang = 0.35 + (o.swing || 0) + P.wa;
-    if (P.trail) { ctx.strokeStyle = crit ? 'rgba(255,90,110,.6)' : 'rgba(210,190,255,.45)'; ctx.lineWidth = crit ? 6 : 3.5;
+    if (P.trail && !PIXR) { ctx.strokeStyle = crit ? 'rgba(255,90,110,.6)' : 'rgba(210,190,255,.45)'; ctx.lineWidth = crit ? 6 : 3.5;
       ctx.beginPath(); ctx.arc(0, 0, 14, ang - Math.PI / 2 - (crit ? 1.6 : 0.7), ang - Math.PI / 2); ctx.stroke(); }
-    if (P.glow) { ctx.shadowColor = '#ff4a6a'; ctx.shadowBlur = 10 * P.glow; }
+    if (P.glow && !PIXR) { ctx.shadowColor = '#ff4a6a'; ctx.shadowBlur = 10 * P.glow; }
     plusGlow(ctx, o.wp, t, 0, -10, 12);
     ctx.rotate(ang); drawDagger(wctx, wline || 1, crit);
   } else {
     const ang = (o.swing || 0) + P.wa;
-    if (P.trail) {
+    if (P.trail && !PIXR) {
       ctx.strokeStyle = crit ? 'rgba(255,240,150,.6)' : 'rgba(255,250,220,.35)'; ctx.lineWidth = crit ? 8 : 5;
       ctx.beginPath(); ctx.arc(0, 0, 17, ang - Math.PI / 2 - 1, ang - Math.PI / 2); ctx.stroke();
     }
@@ -615,8 +678,13 @@ function drawCharRaw(ctx, x, y, o, t) {
   const armSw = o.atk ? 0 : stride * 3.2 * wk; // free arm swings against the legs
   if (o.job === 'assassin') { const bx = -8 + P.wx * 0.3 + armSw - 2 * chUp + (P.off ? 6 * (P.wx / 4) : 0), by = -16 - Math.abs(armSw) * 0.25 - 15 * chUp + 3;
     wctx.save(); wctx.translate(bx, by); wctx.rotate(Math.PI - 0.5 - (P.off ? 0.8 : 0)); drawDagger(wctx, wline || 1, crit, 0.85); wctx.restore(); }
-  ellipse(ctx, (o.job === 'archer' ? -8 + (hx - 9) - P.pull * 9 : -8 + P.wx * 0.3 + armSw) - 2 * chUp, -16 + (o.job === 'archer' ? -P.pull * 2 : 0) - Math.abs(armSw) * 0.25 - 15 * chUp, 3, 4, skin);
-  ellipse(ctx, hx - 1, hy - 1, 3, 4, skin);
+  const bhx = (o.job === 'archer' ? -8 + (hx - 9) - P.pull * 9 : -8 + P.wx * 0.3 + armSw) - 2 * chUp, bhy = -16 + (o.job === 'archer' ? -P.pull * 2 : 0) - Math.abs(armSw) * 0.25 - 15 * chUp;
+  // sleeves join each hand to its shoulder (the hands used to float beside the body)
+  const sleeve = (sx, sy, ex, ey, c) => { ctx.strokeStyle = c; ctx.lineWidth = 4.4; ctx.lineCap = 'round'; ctx.beginPath(); ctx.moveTo(sx, sy); ctx.lineTo(sx + (ex - sx) * 0.82, sy + (ey - sy) * 0.82); ctx.stroke(); ctx.lineCap = 'butt'; };
+  const sbase = fit && fit.legs ? fit.legs : body, slv = shade(sbase, 0.88);
+  if (!PIXEL) { ellipse(ctx, bhx, bhy, 3, 4, skin); ellipse(ctx, hx - 1, hy - 1, 3, 4, skin); } else {
+  sleeve(-5.5, -21.5, bhx, bhy, shade(sbase, 0.74)); ellipse(ctx, bhx, bhy, 3, 3.6, skin);
+  sleeve(5.5, -21.5, hx - 1, hy - 1, slv); ellipse(ctx, hx - 1, hy - 1, 3, 3.6, skin); }
   };
   if (back) drawArms();
   // body + armour
@@ -743,7 +811,13 @@ function drawCharRaw(ctx, x, y, o, t) {
     ctx.quadraticCurveTo(lx - 3, HY + 6, lx + sd * 0.4, HY + 11.5); ctx.quadraticCurveTo(lx + 2.6, HY + 4, lx + 2.4, HY - 7); ctx.closePath(); ctx.fill();
     ctx.strokeStyle = shade(hair, 0.6); ctx.lineWidth = 0.6; ctx.beginPath(); ctx.moveTo(lx - sd * 1.6, HY - 4); ctx.quadraticCurveTo(lx - sd * 1.8, HY + 5, lx + sd * 0.4, HY + 11); ctx.stroke();
   }
-  else { ctx.fillStyle = hair; ctx.beginPath(); ctx.ellipse(0, -39, 14, 11, 0, Math.PI, 0); ctx.fill(); ctx.fillStyle = shade(hair, 0.82); ctx.beginPath(); ctx.ellipse(0, -27.5, 9, 3.2, 0, 0, Math.PI); ctx.fill(); }
+  else { ctx.fillStyle = hair; ctx.beginPath(); ctx.ellipse(0, -39, 14, 11, 0, Math.PI, 0); ctx.fill(); ctx.fillStyle = shade(hair, 0.82); ctx.beginPath(); ctx.ellipse(0, -27.5, 9, 3.2, 0, 0, Math.PI); ctx.fill();
+    if (PIXEL && cy < -0.3) { // the back of the head: parted strands and a shine band
+      ctx.strokeStyle = shade(hair, 0.66); ctx.lineWidth = 1.1; ctx.lineCap = 'round'; ctx.beginPath();
+      for (const sx of [-7, -2.5, 2.5, 7]) { ctx.moveTo(sx * 0.5, -46); ctx.quadraticCurveTo(sx * 1.05, -38, sx * 1.1, hs !== 1 ? -25 : -29); }
+      ctx.stroke(); ctx.lineCap = 'butt';
+      ctx.strokeStyle = shade(hair, 1.32); ctx.lineWidth = 1.6; ctx.beginPath(); ctx.arc(0, -36, 9.5, 1.2 * Math.PI, 1.8 * Math.PI); ctx.stroke();
+    } }
   ctx.restore();
   // race features
   if (o.race === 'sylvan') { // pointed ears, pointing away from the head, the far one hidden
@@ -762,10 +836,19 @@ function drawCharRaw(ctx, x, y, o, t) {
     ellipse(ctx, 2, -57, 2.5, 2.5, '#ff5a7a');
   }
   // hats (a fashion hat takes the job hat's place)
-  if (o.cos) { /* drawn below */ } else if (o.job === 'mage') {
+  if (o.cos) { /* drawn below */ } else if (o.job === 'mage' && !PIXEL) {
     ctx.fillStyle = body;
     ctx.beginPath(); ctx.moveTo(-15, -44); ctx.lineTo(15, -44); ctx.lineTo(2, -66); ctx.lineTo(-6, -60); ctx.closePath(); ctx.fill();
     ctx.fillStyle = trim; ctx.fillRect(-14, -46, 28, 3);
+  } else if (o.job === 'mage') {
+    // a witch's hat: wide brim, a cone that bends over at the tip, a gold band with a star
+    ctx.fillStyle = body;
+    ctx.beginPath(); ctx.moveTo(-11, -45); ctx.quadraticCurveTo(-7, -58, 1, -65); ctx.quadraticCurveTo(9, -71, 16, -65); ctx.quadraticCurveTo(9, -64, 6, -58); ctx.quadraticCurveTo(4, -51, 11, -45); ctx.closePath(); ctx.fill();
+    ctx.fillStyle = shade(body, 1.18); ctx.beginPath(); ctx.moveTo(-8, -47); ctx.quadraticCurveTo(-5, -57, 0, -62); ctx.lineTo(1, -60); ctx.quadraticCurveTo(-3, -55, -5, -47); ctx.closePath(); ctx.fill();
+    ctx.fillStyle = trim; ctx.fillRect(-10.5, -49.5, 21, 3);
+    ctx.fillStyle = '#fff6c0'; ctx.fillRect(-1, -49.5, 2, 3); ctx.fillRect(-2, -48.5, 4, 1);
+    ctx.fillStyle = shade(body, 0.8); ctx.beginPath(); ctx.ellipse(0, -44.5, 17, 3.8, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = body; ctx.beginPath(); ctx.ellipse(0, -45.3, 16.4, 3, 0, 0, Math.PI * 2); ctx.fill();
   } else if (o.job === 'assassin') { // a dark bandana with tails that flutter behind
     ctx.fillStyle = '#2a2438'; ctx.beginPath(); ctx.ellipse(0, -44.5, 13.6, 4.2, 0, Math.PI, 0); ctx.lineTo(13.6, -42.6); ctx.lineTo(-13.6, -42.6); ctx.closePath(); ctx.fill();
     ctx.fillStyle = trim; ctx.fillRect(-13.4, -44, 26.8, 1.6);
@@ -774,9 +857,18 @@ function drawCharRaw(ctx, x, y, o, t) {
     ctx.beginPath(); ctx.moveTo(-12, -43); ctx.quadraticCurveTo(-18, -38 - fl, -21, -33 - fl); ctx.lineTo(-18, -33 - fl); ctx.quadraticCurveTo(-16, -38, -12, -41.5); ctx.fill();
   } else if (o.job === 'cleric') {
     ctx.fillStyle = '#fff'; ctx.fillRect(-12, -49, 24, 4); ctx.fillStyle = trim; ctx.fillRect(-1, -53, 2, 6);
-  } else if (o.job === 'archer') {
+  } else if (o.job === 'archer' && !PIXEL) {
     ctx.fillStyle = '#3d7a3a'; ctx.beginPath(); ctx.moveTo(-14, -44); ctx.lineTo(13, -47); ctx.lineTo(-4, -53); ctx.closePath(); ctx.fill();
     ctx.fillStyle = '#e04a4a'; ctx.beginPath(); ctx.moveTo(-6, -51); ctx.lineTo(-16, -60); ctx.lineTo(-3, -50); ctx.fill();
+  } else if (o.job === 'archer') {
+    // a ranger's cap: a soft crown that peaks to the back, a turned-up brim and a long red feather
+    const hc = '#3d7a3a';
+    ctx.fillStyle = shade(hc, 0.7); ctx.beginPath(); ctx.moveTo(-14.5, -43.5); ctx.quadraticCurveTo(0, -47.5, 14.5, -43.5); ctx.lineTo(13, -46); ctx.quadraticCurveTo(0, -49.5, -13, -46); ctx.closePath(); ctx.fill();
+    ctx.fillStyle = hc; ctx.beginPath(); ctx.moveTo(-12.5, -46); ctx.quadraticCurveTo(-11, -55, -2, -57.5); ctx.quadraticCurveTo(8, -58, 15, -52); ctx.quadraticCurveTo(11, -50, 12.5, -46); ctx.quadraticCurveTo(0, -49, -12.5, -46); ctx.fill();
+    ctx.fillStyle = shade(hc, 1.25); ctx.beginPath(); ctx.moveTo(-9, -47.5); ctx.quadraticCurveTo(-8, -54, -2, -55.5); ctx.quadraticCurveTo(-6, -52, -6.5, -47.5); ctx.closePath(); ctx.fill();
+    ctx.fillStyle = '#c89a3a'; ctx.fillRect(-12, -47.6, 24, 1.6);
+    ctx.fillStyle = '#e04a4a'; ctx.beginPath(); ctx.moveTo(-7, -49); ctx.quadraticCurveTo(-16, -56, -21, -64); ctx.quadraticCurveTo(-12, -58, -4, -50); ctx.closePath(); ctx.fill();
+    ctx.strokeStyle = '#fff2c0'; ctx.lineWidth = 0.7; ctx.beginPath(); ctx.moveTo(-6, -49.5); ctx.quadraticCurveTo(-14, -56, -20, -63); ctx.stroke();
   }
   if (o.cos) drawHat(ctx, o.cos, t);
   ctx.restore();
