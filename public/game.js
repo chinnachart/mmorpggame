@@ -107,13 +107,14 @@ const JOB_CARD = {
   mage: { th: 'นักเวท', weapon: '🔮 คทา · Staff', path: ['Mage', 'Sorcerer', 'Archmage'], alt: ['Frostweaver', 'Glacier Sage'], st: { HP: 70, MP: 70, ATK: 13, DEF: 2, ระยะ: 4 }, desc: 'เวทไฟทำดาเมจสูงเป็นวงกว้าง แต่ตัวบาง ต้องระวัง' },
   assassin: { th: 'นักฆ่า', weapon: '🔪 มีดสั้นคู่ · Daggers', path: ['Assassin', 'Shadow', 'Phantom'], alt: ['Nightblade', 'Reaper'], st: { HP: 85, MP: 40, ATK: 8, DEF: 3, ระยะ: 1 }, desc: 'ตีเร็วที่สุดในเกม แทงรัวสองมือ คริติคอลแรง แต่ตัวบาง ต้องรู้จักหลบ', code: 1 },
 };
-// jobs without a painted portrait get one drawn by the game itself
+// job cards show the character drawn by the game itself, the same as in the world
 const portraits = {};
 function codePortrait(k) {
   if (portraits[k]) return portraits[k];
   const c = document.createElement('canvas'); c.width = c.height = 220; const x = c.getContext('2d');
   x.translate(110, 196); x.scale(3.1, 3.1);
-  drawChar(x, 0, 0, { race: 'human', job: k, look: [3, 1, 3, 4], dir: 1, face: 0.9, weapon: 3, seed: 2 }, 0.4);
+  const L = { swordsman: [1, 0, 0, 0], archer: [2, 9, 2, 1], mage: [4, 8, 4, 2], assassin: [3, 1, 3, 4] }[k] || [0, 0, 0, 0];
+  drawChar(x, 0, 0, { race: 'human', job: k, look: L, dir: 1, face: 0.9, weapon: 3, wl: 3, seed: 2 }, 0.4);
   return (portraits[k] = c.toDataURL());
 }
 const STAT_MAX = { HP: 110, MP: 70, ATK: 13, DEF: 5, ระยะ: 5 };
@@ -132,7 +133,7 @@ function buildPicks() {
   for (const [k, v] of Object.entries(JOB_LOOK)) {
     const b = document.createElement('button'); b.type = 'button';
     if (k === job) b.className = 'on';
-    const img = document.createElement('img'); img.src = JOB_CARD[k].code ? codePortrait(k) : `art/ui/p_${k}.png`; img.alt = ''; img.onerror = () => { img.replaceWith(document.createTextNode(v.icon)); };
+    const img = document.createElement('img'); img.src = codePortrait(k); img.alt = '';
     const cap = document.createElement('span'); cap.textContent = `${JOB_CARD[k].th}\n${v.label}`;
     b.append(img, cap);
     b.onclick = () => { job = k; buildPicks(); };

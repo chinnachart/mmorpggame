@@ -438,7 +438,7 @@ export function drawChar(ctx, x, y, o, t) {
   if (bf) buffBack(ctx, x, y, bf, t, o.seed || 0);
   if (o.burst != null && o.burst < 1) buffBurst(ctx, x, y, o.burst, o.burstBits || bf);
   // render at the screen's real resolution (capped at 2x: sharper than that costs more than it shows)
-  const m = ctx.getTransform(), sc = Math.min(2, Math.max(1, Math.hypot(m.a, m.b)));
+  const m = ctx.getTransform(), sc = Math.min(4, Math.max(1, Math.hypot(m.a, m.b))); // big close-ups (podium, cards) stay sharp
   const W = Math.ceil(OUT_W * sc), H = Math.ceil(OUT_H * sc);
   if (!outA) { outA = outCanvas(); outB = outCanvas(); outC = outCanvas(); }
   for (const c of [outA, outB, outC]) if (c.width !== W || c.height !== H) { c.width = W; c.height = H; }
