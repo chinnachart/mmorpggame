@@ -1504,8 +1504,11 @@ function hurtPlayer(p, dmg, srcName) {
     p.hp = 0; p.dead = true; p.path = []; p.target = null; p.act = null; stopGather(p);
     if (p.linkedBy) breakLink(players.get(p.linkedBy), 'ร่างที่คุณสิงล้มลง — Soul Link ขาดแล้ว');
     if (p.duel) endDuel(p, null, `${p.name} ถูก ${srcName} ล้ม`);
-    p.exp = Math.max(0, p.exp - Math.floor(expToNext(p.lvl) * 0.05));
-    sysMsg(p, `คุณถูก ${srcName} ล้ม เสีย EXP ไปเล็กน้อย`);
+    if (maps[p.map]?.training) sysMsg(p, `คุณถูก ${srcName} ล้ม — ในลานประลองไม่เสียอะไร กดฟื้นเพื่อสู้ต่อ · No loss in the Training Grounds.`);
+    else {
+      p.exp = Math.max(0, p.exp - Math.floor(expToNext(p.lvl) * 0.05));
+      sysMsg(p, `คุณถูก ${srcName} ล้ม เสีย EXP ไปเล็กน้อย`);
+    }
     for (const m of mobs.values()) if (m.target === p.id) m.target = null;
     markSave(p);
   }
@@ -3414,7 +3417,7 @@ function handle(conn, msg) {
       if (!p.dead) return;
       const s = stats(p);
       p.dead = false; p.hp = Math.round(s.maxHp * 0.6); p.mp = Math.round(s.maxMp * 0.6);
-      if (maps[p.map]?.training) { p.hp = s.maxHp; enterMap(p, p.map); trainSend(p, maps[p.map]); break; } // the training ring keeps you in
+      if (maps[p.map]?.training) { p.hp = s.maxHp; p.mp = s.maxMp; enterMap(p, p.map); trainSend(p, maps[p.map]); break; } // the training ring keeps you in
       enterMap(p, 'town');
       break;
     }
@@ -4099,6 +4102,26 @@ function tickMob(m, dt) {
     for (const o of players.values()) {
       // Doll Form disguises you from non-boss monsters
       if (o.map === m.map && !o.dead && !o.link && !(dollOf(o) && !def.boss) && dist(o, m) < (def.boss ? 6.5 : 5.5)) { m.target = o.id; p = o; break; }
+    }
+  }
+  if (def.slam && m.slamAt) { // winding up a Body Slam: stand still, then hit everyone close
+    if (t < m.slamAt) return;
+    const sl = def.slam; m.slamAt = 0; m.slamCd = t + sl.every; m.cd = def.aspd;
+    fx(m.map, { k: 'slam', x: m.x, y: m.y, r: sl.radius });
+    for (const o of [...players.values()]) {
+      if (o.map !== m.map || o.dead || dist(o, m) > sl.radius) continue;
+      hurtPlayer(o, Math.max(1, Math.round(stats(o).maxHp * sl.pct)), def.name);
+      if (!o.dead) sysMsg(o, '💥 โดนท่าทุบ! เลือดเหลือน้อย — รีบกดยา (H) · Slammed! Drink a potion (H).');
+    }
+    return;
+  }
+  if (p && def.slam) {
+    const sl = def.slam;
+    if (!m.slamCd) m.slamCd = t + sl.first;
+    if (t >= m.slamCd && dist(m, p) <= sl.radius) {
+      m.slamAt = t + sl.wind;
+      fx(m.map, { k: 'slamwarn', x: m.x, y: m.y, r: sl.radius, wind: sl.wind });
+      return;
     }
   }
   if (p) {

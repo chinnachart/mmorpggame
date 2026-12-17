@@ -641,6 +641,17 @@ function onFx(f) {
     else effects.push({ k: 'text', x: f.x, y: f.y, ox: (Math.random() - 0.5) * 22, v: f.v, tid: f.id, to: f.to, text: (f.c ? f.v + '!' : String(f.v)) + mark, color: col(f.c), big: f.c, pop: now, t0: now, life: f.c ? 1100 : 900 });
     const tgt = f.to !== 'p' && f.id && mobs.get(f.id);
     if (tgt) { if (f.c) { tgt.hitT = 0.22; tgt.kbT = 0.2; } else if (tgt.hitT <= 0.02) tgt.hitT = 0.12; }
+  } else if (f.k === 'slamwarn') { // King Jelly winds up a Body Slam: red circle fills, then it lands
+    effects.push({ k: 'slamwarn', x: f.x, y: f.y, r: f.r, t0: now, life: f.wind * 1000 });
+    effects.push({ k: 'text', x: f.x, y: f.y - 1.6, text: '⚠️ ราชาวุ้นกำลังทุบ! ถอยออกมา!', color: '#ff7a6a', t0: now, life: f.wind * 1000 + 300 });
+    sfx('bell');
+  } else if (f.k === 'slam') {
+    effects.push({ k: 'boom', x: f.x, y: f.y, t0: now, life: 700, color: '255,90,70', big: 1 });
+    effects.push({ k: 'ring', x: f.x, y: f.y, t0: now + 120, life: 700, color: '255,200,120', big: 1 });
+    effects.push({ k: 'text', x: f.x, y: f.y - 1.4, text: '💥 ทุบ!', color: '#ffb36a', t0: now, life: 900 });
+    const me = players.get(myId);
+    if (me && Math.hypot(me.x - f.x, me.y - f.y) < f.r + 3) shakeT = 0.25;
+    sfx('boom');
   } else if (f.k === 'word') {
     effects.push({ k: 'text', x: f.x, y: f.y - 1, text: f.text, color: f.col || '#ffe08a', t0: now, life: 1100 });
   } else if (f.k === 'mana') {
@@ -1208,6 +1219,8 @@ function render(dt, t, now) {
     const st = iso(gd.x, gd.y), sp = iso(meP.dx, meP.dy), pulse = 0.5 + Math.sin(t * 4) * 0.5;
     ctx.strokeStyle = `rgba(255,214,90,${0.55 + pulse * 0.4})`; ctx.lineWidth = 3;
     ctx.beginPath(); ctx.ellipse(st.x, st.y, 20 + pulse * 6, 10 + pulse * 3, 0, 0, Math.PI * 2); ctx.stroke();
+    labelQ = [];
+    labelQ.push(() => { // drawn after the world, so the fountain or a house never hides it
     const dx = st.x - sp.x, dy = st.y - sp.y, d = Math.hypot(dx, dy);
     if (d > 70) {
       const ux = dx / d, uy = dy / d, r = 44 + pulse * 6, ax = sp.x + ux * r, ay = sp.y + uy * r * 0.8;
@@ -1221,9 +1234,11 @@ function render(dt, t, now) {
       const ly = st.y + (gd.npc ? 18 : -16);
       ctx.strokeText('➜ ' + gd.t, st.x, ly); ctx.fillText('➜ ' + gd.t, st.x, ly);
     }
+    });
   }
 
-  // depth-sorted drawables
+  // depth-sorted drawables (name labels wait in labelQ and are drawn on top afterwards)
+  labelQ ||= [];
   const list = [];
   for (const o of statics) if (o.o !== 26 && vis(o.x, o.y)) list.push({ z: o.o === 'house' ? houseDepth(o) : depthOf(o.x, o.y), o });
   for (const v of vendors) if (vis(v.x, v.y)) list.push({ z: depthOf(v.x, v.y), v });
@@ -1323,6 +1338,7 @@ function render(dt, t, now) {
       if (b && b.until > now) bubble(ctx, s.x, s.y - (p.g ? 98 : 92), b.text); else if (b) bubbles.delete(p.id);
     }
   }
+  { const q = labelQ; labelQ = null; for (const f of q) f(); }
   drawEffects(now);
   if (map.dark && mine) { // cavern darkness with a light around the player
     const s = iso(mine.dx, mine.dy);
@@ -1334,7 +1350,9 @@ function render(dt, t, now) {
   drawMinimap();
 }
 
+let labelQ = null; // while the world is drawn, labels queue here so no object covers them
 function label(ctx, x, y, text, color) {
+  if (labelQ) { labelQ.push(() => { labelQ = null; label(ctx, x, y, text, color); }); return; }
   ctx.font = 'bold 11px "Trebuchet MS", sans-serif'; ctx.textAlign = 'center';
   ctx.lineWidth = 3; ctx.lineJoin = 'round'; ctx.strokeStyle = 'rgba(0,0,0,.7)'; ctx.strokeText(text, x, y);
   ctx.fillStyle = color; ctx.fillText(text, x, y);
@@ -1462,6 +1480,14 @@ function drawEffects(now) {
       ctx.globalAlpha = al; ctx.font = `italic bold ${Math.round(17 * sc)}px "Trebuchet MS", sans-serif`; ctx.textAlign = 'center';
       ctx.lineWidth = 4; ctx.strokeStyle = 'rgba(80,20,0,.9)'; ctx.strokeText('CRITICAL!', s.x, s.y - 96 - a * 12);
       ctx.fillStyle = '#ffd04a'; ctx.fillText('CRITICAL!', s.x, s.y - 96 - a * 12); ctx.globalAlpha = 1;
+    } else if (f.k === 'slamwarn') {
+      const s = iso(f.x, f.y), rx = f.r * TW / Math.SQRT2, ry = f.r * TH / Math.SQRT2, pulse = 0.5 + 0.5 * Math.sin(now / 70);
+      ctx.fillStyle = `rgba(255,60,50,${0.12 + 0.18 * a})`;
+      ctx.beginPath(); ctx.ellipse(s.x, s.y, rx, ry, 0, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = `rgba(255,70,50,${0.35})`;
+      ctx.beginPath(); ctx.ellipse(s.x, s.y, rx * a, ry * a, 0, 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = `rgba(255,${120 + 100 * pulse},90,.95)`; ctx.lineWidth = 3;
+      ctx.beginPath(); ctx.ellipse(s.x, s.y, rx, ry, 0, 0, Math.PI * 2); ctx.stroke();
     } else if (f.k === 'boom' || f.k === 'ring') {
       const s = iso(f.x, f.y), col = f.color || '255,130,50', r = 10 + a * (f.k === 'boom' ? 50 : 34) * (f.big ? 2 : 1);
       ctx.strokeStyle = `rgba(${col},${1 - a})`; ctx.lineWidth = 4;
@@ -1578,6 +1604,8 @@ if (location.search.includes('debug')) {
     music: () => musicNow(),
     openWin: (w) => openWin(w),
     mobs: () => [...mobs.values()].map((m) => ({ id: m.id, k: m.k, x: m.x, y: m.y })),
+    effects: () => effects.map((f) => ({ k: f.k })),
+    fountain: () => { const f = statics.find((o) => o.o === 'fountain'); return f && { x: f.x, y: f.y }; },
     players: () => [...players.values()].map((p) => ({ id: p.id, bf: p.bf, n: p.n, x: p.x, y: p.y, wl: p.wl, wp: p.wp, al: p.al, lk: p.lk, du: p.du })),
     state: () => ({ map: map && map.id, isle: map && map.isle, me, pos: players.get(myId) && { x: players.get(myId).x, y: players.get(myId).y }, npcs: map && map.npcs, mobs: [...mobs.values()].map((m) => ({ id: m.id, k: m.k, x: m.x, y: m.y })), vendors, inv: invCache }),
   };

@@ -122,6 +122,7 @@ function bot(name, job, pass = 'secret1', race = 'sylvan', look, keepTraining = 
       if (m.t === 's') for (const f of m.fx) if (f.k === 'dmg' && f.e) (b.elFx ||= []).push(f);
       if (m.t === 's') for (const f of m.fx) if (f.k === 'dmg' && f.to === 'm') (b.hits ||= []).push(f);
       if (m.t === 's') for (const f of m.fx) if (f.k === 'cheer') b.cheer = f;
+      if (m.t === 's') for (const f of m.fx) if (f.k === 'slamwarn' || f.k === 'slam') (b.slamFx ||= []).push({ k: f.k, at: Date.now() });
       if (m.t === 's') for (const f of m.fx) if (f.k === 'kspell' || f.k === 'word') (b.kfx ||= []).push(f);
       if (m.t === 'duel') (b.duels ||= []).push(m);
       if (m.t === 'chat') b.chats.push(m);
@@ -628,9 +629,34 @@ try {
       const w = tb.train[tb.train.length - 1].wave;
       if (!waves.includes(w)) waves.push(w);
       const k = tb.snap.m[0].k;
-      if (k === 'jelly_king') check2(tb.snap.m.length === 1, 'the King Jelly comes alone');
+      if (k === 'jelly_king') {
+        check2(tb.snap.m.length === 1, 'the King Jelly comes alone');
+        // Body Slam: a warning first, then 70% of max HP in one hit; dying here costs nothing
+        tb.send({ t: 'chat', text: '/heal' }); await sleep(300);
+        const king = tb.snap.m[0];
+        tb.send({ t: 'move', x: king.x + 0.8, y: king.y }); await sleep(400);
+        tb.slamFx = [];
+        const warned = await wait(() => tb.slamFx.some((f) => f.k === 'slamwarn'), 15000);
+        check(warned, 'King Jelly warns before its Body Slam');
+        const hp0 = tb.snap.me.hp, mh = tb.snap.me.mh, exp0 = tb.snap.me.exp;
+        const landed = await wait(() => tb.slamFx.some((f) => f.k === 'slam'), 4000);
+        const w = tb.slamFx.find((f) => f.k === 'slamwarn'), sl = tb.slamFx.find((f) => f.k === 'slam');
+        check(landed && sl.at - w.at >= 1300, `the slam lands about 1.6 s after the warning (${sl && w ? sl.at - w.at : '?'} ms)`);
+        await sleep(300);
+        const lost = hp0 - tb.snap.me.hp;
+        check(lost >= mh * 0.65 && lost <= mh * 0.8, `the slam takes about 70% of max HP (${lost}/${mh})`);
+        // stand in it again without a potion: the next slam knocks you down, but no EXP is lost
+        const k2 = tb.snap.m[0] || king; tb.send({ t: 'move', x: k2.x + 0.8, y: k2.y });
+        const down = await wait(() => tb.snap.me.dead, 20000);
+        check(down, 'a second slam without a potion knocks you down');
+        check(tb.snap.me.exp >= exp0, `no EXP lost in the Training Grounds (${exp0} → ${tb.snap.me.exp})`);
+        tb.send({ t: 'respawn' });
+        check(await wait(() => !tb.snap.me.dead && tb.map.id.startsWith('train#') && tb.snap.me.hp === tb.snap.me.mh, 4000), 'you get up inside the ring with full HP');
+      }
       tb.send({ t: 'chat', text: '/heal' });
+      const healer = k === 'jelly_king' ? setInterval(() => tb.send({ t: 'chat', text: '/heal' }), 1200) : null; // the King slams hard
       await killNearest(tb, k, 30000);
+      if (healer) clearInterval(healer);
     }
     const tl = tb.train[tb.train.length - 1];
     check(tl.done && tl.left === 0, `all 10 monsters beaten in waves (${waves.join(',')})`);

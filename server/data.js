@@ -560,7 +560,9 @@ for (const [id, name, base, hue, el, x] of DUNGEON_MOBS) {
 // Training Grounds mini-boss: a big crowned jelly for a brand-new character. Its real numbers are set where it spawns.
 MOB_VARIANTS.jelly_king = { base: 'gelatus', hue: -95, sat: 1.1, light: 1.1 };
 MOBS.jelly_king = { name: 'King Jelly', el: 'water', lvl: 1, hp: 150, atk: 5, def: 0, exp: 10, gold: [5, 10], speed: 1.2, aggro: true, aspd: 1.9, range: 1.6,
-  scale: 1.8, dungeon: true, training: true, drops: [] };
+  scale: 1.8, dungeon: true, training: true, drops: [],
+  // Body Slam: winds up with a warning, then takes 70% of max HP from everyone close (step away or drink a potion)
+  slam: { first: 4, every: 7, wind: 1.6, pct: 0.7, radius: 2.3 } };
 
 // Manual balance overrides: server/monsters.json (made from docs/monsters.xlsx by tools/monsters_xlsx.py import)
 // Each entry may replace any base stat, and its drop list. Values are BEFORE the difficulty scaling below.

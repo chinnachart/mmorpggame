@@ -135,3 +135,9 @@ Owner's requests, built after the question rounds:
 Tests: smoke 1061/1061 (new: training grounds, login calendar, re-login). Smoke tests updated for the owner's changes (no automatic login diamonds, no walk speed on sets, 9 passives, seven villagers) and two timing fixes (stall price fits Bob's gold; the dungeon bot is revived and healed before walking in).
 
 Night-shift rounds 05:20–08:20 (Bangkok) were queued while the day session above was still running, so they were folded into it instead of starting new work. Live check afterwards (build 7e029fcf2c3d): no errors, tick 1.5 ms, CPU 3%; `test` logs in on iPhone portrait, iPhone landscape and desktop 1280x720 with no page errors.
+
+## Day session — King Jelly slam, arena death, labels over the fountain
+- King Jelly (Training Grounds boss) gets a Body Slam: every 7 s (first at 4 s) a red circle and "⚠️ ราชาวุ้นกำลังทุบ!" show for 1.6 s, then everyone inside loses 70% of max HP. Normal hits stay light. Garrick's boss lesson now says: step out of the red circle or drink a potion (H / 🍯).
+- Dying in the Training Grounds costs nothing (no EXP loss); you get up inside the ring with full HP and MP.
+- Name labels and the gold guide arrow/label are drawn after world objects, so the village fountain no longer hides them.
+- Smoke: 6 new checks (warning, timing, ~70% damage, knock-down, no EXP loss, revive in the ring). 1067/1067 passed.
