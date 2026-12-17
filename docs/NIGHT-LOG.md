@@ -133,3 +133,5 @@ Owner's requests, built after the question rounds:
 - Daily missions (300 kills 30💎, 5 quests 20💎, 10 bosses 20💎, all three 30💎) and Huntmaster Rook were already done; they went live with this session's first push.
 
 Tests: smoke 1061/1061 (new: training grounds, login calendar, re-login). Smoke tests updated for the owner's changes (no automatic login diamonds, no walk speed on sets, 9 passives, seven villagers) and two timing fixes (stall price fits Bob's gold; the dungeon bot is revived and healed before walking in).
+
+Night-shift rounds 05:20–08:20 (Bangkok) were queued while the day session above was still running, so they were folded into it instead of starting new work. Live check afterwards (build 7e029fcf2c3d): no errors, tick 1.5 ms, CPU 3%; `test` logs in on iPhone portrait, iPhone landscape and desktop 1280x720 with no page errors.
