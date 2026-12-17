@@ -90,6 +90,7 @@ window.addEventListener('pageshow', (e) => { if (e.persisted) location.reload();
 let myJobNames = null, elInfo = {};
 let race = localStorage.getItem('lt.race') || 'human';
 let job = localStorage.getItem('lt.job') || 'swordsman';
+if (!JOB_LOOK[job]) job = 'swordsman'; // a job that was taken out (Cleric)
 $('name').value = localStorage.getItem('lt.name') || '';
 // "stay signed in": the server gives this device a token at each login. With it the player can come back
 // (after a drop, a server update or closing the tab) without typing the password.
@@ -104,8 +105,17 @@ const JOB_CARD = {
   swordsman: { th: 'นักดาบ', weapon: '🗡️ ดาบ · Sword', path: ['Swordsman', 'Knight', 'Paladin'], alt: ['Berserker', 'Warlord'], st: { HP: 110, MP: 30, ATK: 12, DEF: 5, ระยะ: 1 }, desc: 'นักสู้ระยะประชิด เลือดเยอะ ทนทาน เหมาะกับผู้เริ่มต้น' },
   archer: { th: 'นักธนู', weapon: '🏹 ธนู · Bow', path: ['Archer', 'Ranger', 'Starshot'], alt: ['Stalker', 'Nightshade'], st: { HP: 85, MP: 40, ATK: 11, DEF: 3, ระยะ: 5 }, desc: 'ยิงจากระยะไกล โจมตีเร็ว เดินหลบไปยิงไปได้' },
   mage: { th: 'นักเวท', weapon: '🔮 คทา · Staff', path: ['Mage', 'Sorcerer', 'Archmage'], alt: ['Frostweaver', 'Glacier Sage'], st: { HP: 70, MP: 70, ATK: 13, DEF: 2, ระยะ: 4 }, desc: 'เวทไฟทำดาเมจสูงเป็นวงกว้าง แต่ตัวบาง ต้องระวัง' },
-  cleric: { th: 'นักบวช', weapon: '🔨 คทาศักดิ์สิทธิ์ · Mace', path: ['Cleric', 'Priest', 'Saint'], alt: ['Inquisitor', 'Templar'], st: { HP: 90, MP: 60, ATK: 9, DEF: 4, ระยะ: 1 }, desc: 'ฮีลตัวเองและเพื่อน ร่ายบัฟ เป็นที่รักของทุกปาร์ตี้' },
+  assassin: { th: 'นักฆ่า', weapon: '🔪 มีดสั้นคู่ · Daggers', path: ['Assassin', 'Shadow', 'Phantom'], alt: ['Nightblade', 'Reaper'], st: { HP: 85, MP: 40, ATK: 8, DEF: 3, ระยะ: 1 }, desc: 'ตีเร็วที่สุดในเกม แทงรัวสองมือ คริติคอลแรง แต่ตัวบาง ต้องรู้จักหลบ', code: 1 },
 };
+// jobs without a painted portrait get one drawn by the game itself
+const portraits = {};
+function codePortrait(k) {
+  if (portraits[k]) return portraits[k];
+  const c = document.createElement('canvas'); c.width = c.height = 220; const x = c.getContext('2d');
+  x.translate(110, 196); x.scale(3.1, 3.1);
+  drawChar(x, 0, 0, { race: 'human', job: k, look: [3, 1, 3, 4], dir: 1, face: 0.9, weapon: 3, seed: 2 }, 0.4);
+  return (portraits[k] = c.toDataURL());
+}
 const STAT_MAX = { HP: 110, MP: 70, ATK: 13, DEF: 5, ระยะ: 5 };
 // eight facings for the ◀ ▶ buttons: front, front-right, right, back-right, back, back-left, left, front-left
 const FACINGS = [[1, 1], [1, 0.5], [1, 0], [1, -0.5], [1, -1], [-1, -0.5], [-1, 0], [-1, 0.5]];
@@ -122,7 +132,7 @@ function buildPicks() {
   for (const [k, v] of Object.entries(JOB_LOOK)) {
     const b = document.createElement('button'); b.type = 'button';
     if (k === job) b.className = 'on';
-    const img = document.createElement('img'); img.src = `art/ui/p_${k}.png`; img.alt = ''; img.onerror = () => { img.replaceWith(document.createTextNode(v.icon)); };
+    const img = document.createElement('img'); img.src = JOB_CARD[k].code ? codePortrait(k) : `art/ui/p_${k}.png`; img.alt = ''; img.onerror = () => { img.replaceWith(document.createTextNode(v.icon)); };
     const cap = document.createElement('span'); cap.textContent = `${JOB_CARD[k].th}\n${v.label}`;
     b.append(img, cap);
     b.onclick = () => { job = k; buildPicks(); };
@@ -590,7 +600,7 @@ let questCount = 0;
 
 // ---------------------------------------------------------------- attack animation
 const eo = (v) => 1 - (1 - v) ** 3;
-const ATK_DUR = { swordsman: 260, archer: 300, mage: 300, cleric: 280 };
+const ATK_DUR = { swordsman: 260, archer: 300, mage: 300, cleric: 280, assassin: 170 };
 function startAttack(p, f, now) {
   // the critical move plays at most about once a second, so fast attacks don't spam it
   const crit = !!f.c && !(p.lastCritMove && now - p.lastCritMove < 1100);
@@ -687,7 +697,7 @@ function onFx(f) {
     // every skill has its own drawn effect (skillfx.js); a whiff plays the same move at the aim point
     const SND = FX_ALIAS[f.s] || f.s;
     if (f.id === myId) {
-      if (['fireball', 'meteor', 'starfall', 'nova', 'judgement', 'bash', 'smite', 'frost'].includes(SND)) sfx('boom');
+      if (['fireball', 'meteor', 'starfall', 'nova', 'judgement', 'bash', 'smite', 'frost', 'lotus', 'smoke', 'execute'].includes(SND)) sfx('boom');
       else if (['heal', 'sanctuary', 'revive'].includes(SND)) sfx('heal');
       else if (['guard', 'swift', 'bless', 'warcry', 'focus'].includes(SND)) sfx('buff');
       else sfx('skill');

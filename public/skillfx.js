@@ -388,6 +388,72 @@ export const SKILL_FX = {
     }
     ring(c, P.x, P.y, 120 * eOut(seg(a, 0, 0.4)), '255,230,130', al * 0.6, 3);
   } },
+  // ---------------- Assassin
+  twinfang: { life: 420, melee: 1, draw(c, a, P, T, s) { // Twin Fang: three fast violet stab lines that cross on the target
+    const al = 1 - seg(a, 0.6, 1);
+    for (let i = 0; i < 3; i++) {
+      const q = eOut(seg(a, i * 0.14, i * 0.14 + 0.22)), an = [-0.5, 0.45, -0.05][i], l = 34 * q;
+      c.strokeStyle = rgba(i === 1 ? '255,255,255' : '200,150,255', al * (1 - seg(a, i * 0.14 + 0.22, i * 0.14 + 0.5))); c.lineWidth = 3; c.lineCap = 'round';
+      c.beginPath(); c.moveTo(T.x - Math.cos(an) * l, T.y - 24 - Math.sin(an) * l * 0.6); c.lineTo(T.x + Math.cos(an) * l, T.y - 24 + Math.sin(an) * l * 0.6); c.stroke(); c.lineCap = 'butt';
+    }
+    sparks(c, T.x, T.y - 24, 9, 22 * eOut(a), '220,180,255', al, s, 1.8);
+  } },
+  flurry: { life: 560, self: 1, melee: 1, draw(c, a, P, T, s) { // Blade Flurry: a ring of daggers spins out around the body
+    const al = 1 - seg(a, 0.6, 1), r = 18 + eOut(seg(a, 0, 0.5)) * 42;
+    for (let i = 0; i < 8; i++) {
+      const an = a * 12 + (i * TAU) / 8, x = P.x + Math.cos(an) * r, y = P.y - 16 + Math.sin(an) * r * 0.45;
+      c.save(); c.translate(x, y); c.rotate(an + Math.PI / 2); c.fillStyle = rgba('230,225,255', al);
+      c.beginPath(); c.moveTo(0, -8); c.lineTo(2.5, 2); c.lineTo(-2.5, 2); c.closePath(); c.fill(); c.restore();
+    }
+    crescent(c, P.x, P.y - 16, r, a * 12, a * 12 + 3.6, '150,110,220', al * 0.7, 4);
+  } },
+  haste: { life: 950, self: 1, draw(c, a, P, T, s) { // Shadow Haste: dark after-images streak behind and purple speed lines rise
+    const al = 1 - seg(a, 0.55, 1);
+    for (let k = 1; k <= 3; k++) disc(c, P.x - k * 9, P.y - 26, 9 - k, '60,40,90', al * (0.45 - k * 0.1), 18 - k * 2);
+    for (let i = 0; i < 10; i++) { const x = P.x + (rnd(s, i) - 0.5) * 50, y = P.y - ((a * 120 + rnd(s, i + 3) * 70) % 70); c.strokeStyle = rgba('190,140,255', al * 0.8); c.lineWidth = 1.6; c.beginPath(); c.moveTo(x, y); c.lineTo(x, y - 14); c.stroke(); }
+    ring(c, P.x, P.y, 26 + a * 20, '170,120,255', al * 0.7, 2.5);
+  } },
+  venom: { life: 650, melee: 1, draw(c, a, P, T, s) { // Venom Blade: five green slashes and a cloud of poison bubbles
+    const al = 1 - seg(a, 0.6, 1);
+    for (let i = 0; i < 5; i++) { const q = eOut(seg(a, i * 0.08, i * 0.08 + 0.2)); crescent(c, T.x, T.y - 24, 22 + i * 3, -2.6 + i * 1.1, -2.6 + i * 1.1 + q * 1.4, '120,230,90', al, 3); }
+    for (let i = 0; i < 9; i++) { const q = seg(a, 0.2 + rnd(s, i) * 0.3, 1); if (q > 0) ring(c, T.x + (rnd(s, i + 4) - 0.5) * 34, T.y - 14 - q * 34, 2.5 + rnd(s, i) * 2.5, '140,255,110', al * (1 - q), 1.4, 2.5 + rnd(s, i) * 2.5); }
+    glow(c, T.x, T.y - 18, 26, '110,220,80', al * 0.35);
+  } },
+  smoke: { life: 1100, self: 1, draw(c, a, P, T, s) { // Smoke Bomb: a flash, then grey-violet smoke billows outward
+    if (a < 0.15) glow(c, P.x, P.y - 10, 40, '255,240,220', 1 - a / 0.15);
+    const al = 1 - seg(a, 0.5, 1);
+    for (let i = 0; i < 14; i++) {
+      const an = rnd(s, i) * TAU, d = eOut(seg(a, 0, 0.6)) * (40 + rnd(s, i + 2) * 60), r = 12 + eOut(a) * 16 * rnd(s, i + 7);
+      disc(c, P.x + Math.cos(an) * d, P.y - 8 + Math.sin(an) * d * 0.45 - a * 10, r, i % 3 ? '120,110,140' : '150,130,180', al * 0.55, r * 0.75);
+    }
+  } },
+  lotus: { life: 1000, self: 1, draw(c, a, P, T, s) { // Death Lotus: a blooming lotus of red blades, then a burst of petals
+    const p = eOut(seg(a, 0, 0.45)), al = 1 - seg(a, 0.6, 1);
+    for (let k = 0; k < 2; k++) for (let i = 0; i < 8; i++) {
+      const an = (i * TAU) / 8 + k * 0.4 + a * 3 * (k ? -1 : 1), l = (40 + k * 30) * p;
+      c.save(); c.translate(P.x, P.y - 6); c.scale(1, 0.5); c.rotate(an); c.fillStyle = rgba(k ? '255,90,120' : '200,30,70', al * 0.8);
+      c.beginPath(); c.moveTo(0, 0); c.quadraticCurveTo(l * 0.5, -10, l, 0); c.quadraticCurveTo(l * 0.5, 10, 0, 0); c.fill(); c.restore();
+    }
+    if (a > 0.4) sparks(c, P.x, P.y - 20, 16, 120 * seg(a, 0.4, 1), '255,120,150', al, s, 2.4);
+  } },
+  backstab: { life: 620, melee: 1, draw(c, a, P, T, s) { // Backstab: the caster blinks behind and a single red thrust pierces through
+    const p = eOut(seg(a, 0, 0.35)), al = 1 - seg(a, 0.45, 1);
+    disc(c, T.x + 22, T.y - 24, 10 * (1 - p), '60,30,80', al * 0.6, 20 * (1 - p));
+    c.strokeStyle = rgba('255,60,80', al); c.lineWidth = 5 * (1 - a * 0.5); c.lineCap = 'round';
+    c.beginPath(); c.moveTo(T.x + 30, T.y - 24); c.lineTo(T.x + 30 - 70 * p, T.y - 24); c.stroke(); c.lineCap = 'butt';
+    rays(c, T.x, T.y - 24, 6, 6, 10 + p * 26, '255,200,200', al, a * 3, 2);
+  } },
+  bloodlust: { life: 1000, self: 1, draw(c, a, P, T, s) { // Bloodlust: glowing red eyes and a dark crimson aura
+    const al = 1 - seg(a, 0.55, 1);
+    glow(c, P.x, P.y - 30, 46, '160,0,30', al * 0.45);
+    for (let i = 0; i < 12; i++) { const an = rnd(s, i) * TAU, d = 18 + ((a * 60 + rnd(s, i + 1) * 30) % 30); disc(c, P.x + Math.cos(an) * d, P.y - 30 + Math.sin(an) * d * 0.7, 2.2, '255,40,70', al, 2.2); }
+    if (a < 0.6) { disc(c, P.x - 3, P.y - 38, 2.2, '255,60,60', 1 - a / 0.6, 1.2); disc(c, P.x + 3, P.y - 38, 2.2, '255,60,60', 1 - a / 0.6, 1.2); }
+  } },
+  execute: { life: 800, melee: 1, draw(c, a, P, T, s) { // Execution: three heavy black-red slashes and a skull mark
+    const al = 1 - seg(a, 0.6, 1);
+    for (let i = 0; i < 3; i++) { const q = eOut(seg(a, i * 0.12, i * 0.12 + 0.25)); crescent(c, T.x, T.y - 26, 30 + i * 4, -2.8 + i * 1.6, -2.8 + i * 1.6 + q * 2.6, i === 2 ? '255,255,255' : '180,20,40', al, 5); }
+    if (a > 0.35) { const q = seg(a, 0.35, 1); disc(c, T.x, T.y - 62 - q * 10, 7, '240,230,230', al, 7); disc(c, T.x - 2.5, T.y - 63 - q * 10, 1.6, '40,0,10', al, 1.8); disc(c, T.x + 2.5, T.y - 63 - q * 10, 1.6, '40,0,10', al, 1.8); }
+  } },
 };
 // a melee skill cuts the air: show the move's own swing at arm's length
 export const MELEE_SKILLS = new Set(Object.keys(SKILL_FX).filter((k) => SKILL_FX[k].melee));

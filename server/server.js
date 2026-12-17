@@ -152,9 +152,9 @@ function stats(p, steady = false) { // steady: leave out what comes and goes (bu
   const st = p.stp || {}, rb = runeBonus(p.runes), rf = relicFx(p.eq), rm = 1 + REBIRTH.bonus * (p.rb || 0);
   const str = st.str || 0, agi = st.agi || 0, vit = st.vit || 0, int = st.int || 0, dex = st.dex || 0;
   const pv = passiveFx(p);
-  // magic jobs (staff, mace) draw their attack from INT; DEX steadies the spell. Fighters use STR.
-  const mag = j.weapon === 'staff' || j.weapon === 'mace';
-  const atkStat = mag ? 1 + 0.01 * int + 0.004 * dex + 0.004 * str : 1 + 0.01 * str;
+  // mages draw their attack from INT; DEX steadies the spell. Fighters use STR; assassins also a little AGI.
+  const mag = j.weapon === 'staff';
+  const atkStat = mag ? 1 + 0.01 * int + 0.004 * dex + 0.004 * str : 1 + 0.01 * str + (j.weapon === 'mace' ? 0.003 * agi : 0);
   return {
     maxHp: Math.round(((j.hp + j.grow.hp * l) * r.hp * tm + e.hp) * (d.hp || 1) * (1 + 0.015 * vit) * sb.hp * (1 + rb.hp) * (1 + (au.hp || 0)) * (1 + (pv.hp || 0)) * rm),
     maxMp: Math.round(((j.mp + j.grow.mp * l) * r.mp * tm + e.mp) * (1 + 0.02 * int) * (1 + rb.mp) * (1 + (rf.mp || 0)) * (1 + (au.mp || 0)) * (1 + (pv.mp || 0)) * (1 + (sf.mp || 0)) * rm),
@@ -2857,7 +2857,7 @@ function guildCommand(p, args) {
     if (!p.guild) return sysMsg(p, `คุณยังไม่มีกิลด์ สร้างได้ด้วย: /guild create <ชื่อ> (${GUILD_COST} gold)`);
     flushSaves();
     const g = db.getGuild(p.guild);
-    const members = db.guildMembers(p.guild).map((m) => ({ ...m, online: !!findPlayer(m.name) }));
+    const members = db.guildMembers(p.guild).map((m) => ({ ...m, job: m.job === 'cleric' ? 'assassin' : m.job, online: !!findPlayer(m.name) }));
     send(p, { t: 'guild', name: p.guild, leader: g ? db.getAccount(g.leader)?.name : '', members });
   }
 }
@@ -3610,6 +3610,8 @@ function login(conn, msg, gsub = null) {
   const x = c.extra || {};
   const eq = { weapon: null, armor: null, acc: null, cos: null, fit: null, relic: null };
   for (const [k, v] of Object.entries(c.eq || {})) if (k in eq && ITEMS[fixId(v)]) eq[k] = fixId(v);
+  const wasCleric = c.job === 'cleric'; // the Cleric job became the Assassin: skill points come back
+  if (wasCleric) c.job = 'assassin';
   let kin = null;
   if (c.kin && KINS[c.kin.type]) {
     const oldMode = c.kin.mode === 'follow' ? 'follow' : 'assist';
@@ -3648,6 +3650,7 @@ function login(conn, msg, gsub = null) {
   p.tp = x.tp ? 1 : 0; // the training diamonds were paid (once per character, also for older characters who train later)
   p.sk = {};
   if (x.sk && typeof x.sk === 'object') for (const [id, n] of Object.entries(x.sk)) { const v = Math.floor(Number(n)); if (v > 0 && /^[a-z_]{1,24}$/.test(id)) p.sk[id] = Math.min(SKILL_MAX, v); }
+  if (wasCleric) { p.sk = {}; p.skVer = (p.skVer || 0) + 1; setTimeout(() => { if (players.has(p.id)) sysMsg(p, '🔪 อาชีพนักบวชเปลี่ยนเป็น นักฆ่า (Assassin) แล้ว: ตีเร็วมาก คริแรง คืนแต้มสกิลและแต้มพาสซีฟให้ทั้งหมด เลือกใหม่ได้เลย · Cleric is now Assassin: all skill points refunded'); }, 3000); }
   delete p.sk.p_swift; // Swift Step (walk speed) was taken out: its points come back
   p.sart = SUPER_KIN.arts[x.sart] ? x.sart : null;
   p.refM = Array.isArray(x.refM) ? x.refM.filter((n) => REFERRAL.milestones.some((m) => m.n === n)) : []; p.ref20 = x.ref20 ? 1 : 0;

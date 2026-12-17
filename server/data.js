@@ -60,7 +60,7 @@ export const JOBS = {
       { id: 'starfall', name: 'Starfall Volley', lvl: 40, tier: 3, mp: 55, cd: 12, kind: 'aoe', mult: 6.8, radius: 3.3 },
     ],
     pathA: 'สายควบคุม: ยิงทะลุ วางกับดัก โจมตีวงกว้าง · Control: piercing shots, traps, area damage',
-    alt: { names: ['Stalker', 'Nightshade'], path: 'สายสังหาร: ยิงรัวเป้าเดียว ดาเมจสูงมาก · Assassin: rapid single-target damage', skills: [
+    alt: { names: ['Stalker', 'Nightshade'], path: 'สายสไนเปอร์: ยิงรัวเป้าเดียว ดาเมจสูงมาก · Sniper: rapid single-target damage', skills: [
       { id: 'volley', name: 'Rapid Volley', lvl: 20, tier: 2, mp: 20, cd: 5, kind: 'hit', mult: 1.25, hits: 4 },
       { id: 'deadeye', name: 'Deadeye', lvl: 25, tier: 2, mp: 26, cd: 30, kind: 'buff', buff: { atk: 1.3, aspd: 0.7 }, dur: 15 },
       { id: 'eclipse', name: 'Eclipse Shot', lvl: 40, tier: 3, mp: 55, cd: 12, kind: 'hit', mult: 9.5, hits: 1 },
@@ -84,22 +84,23 @@ export const JOBS = {
       { id: 'zero', name: 'Absolute Zero', lvl: 40, tier: 3, mp: 70, cd: 16, kind: 'aoeSelf', mult: 5.2, radius: 4, slow: 0.2, slowDur: 4 },
     ] },
   },
-  cleric: {
-    names: ['Cleric', 'Priest', 'Saint'], weapon: 'mace', hp: 90, mp: 60, atk: 9, def: 4, range: 3.5, aspd: 1.2,
-    grow: { hp: 11, mp: 6, atk: 2.1, def: 1.3 },
+  // Assassin: the fastest hands in the game. Light hits, very fast swings, high crits, thin armour.
+  assassin: {
+    names: ['Assassin', 'Shadow', 'Phantom'], weapon: 'mace', hp: 85, mp: 40, atk: 8, def: 3, range: 1.3, aspd: 0.62,
+    grow: { hp: 11, mp: 3.5, atk: 1.75, def: 1.15 },
     skills: [
-      { id: 'heal', name: 'Bless Heal', lvl: 1, mp: 12, cd: 6, kind: 'heal', pct: 0.4, radius: 4 },
-      { id: 'holy', name: 'Holy Light', lvl: 4, mp: 10, cd: 3, kind: 'aoe', mult: 2.4, radius: 1.8, slow: 0.7, slowDur: 2 },
-      { id: 'bless', name: 'Blessing', lvl: 8, mp: 20, cd: 25, kind: 'pbuff', buff: { atk: 1.25, def: 1.25 }, dur: 20, radius: 5 },
-      { id: 'sanctuary', name: 'Sanctuary', lvl: 20, tier: 2, mp: 35, cd: 12, kind: 'heal', pct: 0.6, radius: 6 },
-      { id: 'smite', name: 'Smite', lvl: 25, tier: 2, mp: 20, cd: 4, kind: 'hit', mult: 3.6, hits: 1 },
-      { id: 'revive', name: 'Miracle', lvl: 40, tier: 3, mp: 60, cd: 60, kind: 'revive', radius: 6 },
+      { id: 'twinfang', name: 'Twin Fang', lvl: 1, mp: 8, cd: 2.5, kind: 'hit', mult: 1.2, hits: 3 },
+      { id: 'flurry', name: 'Blade Flurry', lvl: 4, mp: 14, cd: 5, kind: 'aoeSelf', mult: 3, radius: 2.4 },
+      { id: 'haste', name: 'Shadow Haste', lvl: 8, mp: 16, cd: 25, kind: 'buff', buff: { aspd: 0.62, atk: 1.1 }, dur: 10 },
+      { id: 'venom', name: 'Venom Blade', lvl: 20, tier: 2, mp: 20, cd: 5, kind: 'hit', mult: 1.4, hits: 5, slow: 0.25, slowDur: 3 },
+      { id: 'smoke', name: 'Smoke Bomb', lvl: 25, tier: 2, mp: 26, cd: 9, kind: 'aoeSelf', mult: 3.8, radius: 3, slow: 0.35, slowDur: 4 },
+      { id: 'lotus', name: 'Death Lotus', lvl: 40, tier: 3, mp: 55, cd: 12, kind: 'aoeSelf', mult: 9.5, radius: 3.3 },
     ],
-    pathA: 'สายสนับสนุน: ฮีลแรง ชุบชีวิตเพื่อน · Support: strong heals, revive',
-    alt: { names: ['Inquisitor', 'Templar'], path: 'สายต่อสู้: โจมตีด้วยแสง ฮีลตัวเอง · Battle: holy damage, self-heal', skills: [
-      { id: 'verdict', name: 'Verdict', lvl: 20, tier: 2, mp: 20, cd: 4, kind: 'hit', mult: 3.9, hits: 1 },
-      { id: 'zeal', name: 'Zeal', lvl: 25, tier: 2, mp: 28, cd: 30, kind: 'buff', buff: { atk: 1.4, aspd: 0.8 }, dur: 15 },
-      { id: 'wrath', name: 'Divine Wrath', lvl: 40, tier: 3, mp: 60, cd: 12, kind: 'aoeSelf', mult: 6.5, radius: 3.4, healSelf: 0.25 },
+    pathA: 'สายเงา: พิษ ระเบิดควัน ฟันรอบตัว · Shadow: poison, smoke, spinning blades',
+    alt: { names: ['Nightblade', 'Reaper'], path: 'สายสังหาร: แทงเป้าเดียวแรงมาก ตีรัวสุดขีด · Killer: huge single-target hits, frantic speed', skills: [
+      { id: 'backstab', name: 'Backstab', lvl: 20, tier: 2, mp: 20, cd: 5, kind: 'hit', mult: 6.5, hits: 1 },
+      { id: 'bloodlust', name: 'Bloodlust', lvl: 25, tier: 2, mp: 28, cd: 30, kind: 'buff', buff: { atk: 1.3, aspd: 0.7, def: 0.85 }, dur: 15 },
+      { id: 'execute', name: 'Execution', lvl: 40, tier: 3, mp: 55, cd: 12, kind: 'hit', mult: 4.6, hits: 3 },
     ] },
   },
 };
@@ -226,7 +227,8 @@ const WEAPON_TYPES = {
   sword: { icon: '🗡️', names: ['Wooden Sword', 'Iron Sword', 'Crystal Blade', 'Silver Saber', 'Tidal Edge', 'Starforged Sword', 'Drakefang Sword'] },
   bow:   { icon: '🏹', names: ['Short Bow', 'Hunter Bow', 'Crystal Bow', 'Silver Longbow', 'Tidal Bow', 'Starforged Bow', 'Drakefang Bow'] },
   staff: { icon: '🪄', names: ['Oak Staff', 'Sage Staff', 'Crystal Staff', 'Silver Rod', 'Tidal Staff', 'Starforged Staff', 'Drakefang Staff'] },
-  mace:  { icon: '🔨', names: ['Light Mace', 'Holy Mace', 'Crystal Mace', 'Silver Mace', 'Tidal Mace', 'Starforged Mace', 'Drakefang Mace'] },
+  // 'mace' is the assassin's dagger line (item ids kept from the old cleric maces so saved bags still load)
+  mace:  { icon: '🔪', names: ['Wooden Dagger', 'Iron Dagger', 'Crystal Dagger', 'Silver Kris', 'Tidal Dagger', 'Starforged Dagger', 'Drakefang Dagger'] },
 };
 const WEAPON_LINE = [ // tier, lvl, atk, mp, price|sell
   ['wood', 1, 1, 4, 5, { price: 60 }], ['iron', 2, 5, 11, 20, { price: 300 }], ['crystal', 3, 10, 22, 40, { price: 1200, sell: 400 }],
@@ -240,7 +242,7 @@ ZONES.forEach((z, i) => {
   ITEMS[g.bossMat[0]] = { name: g.bossMat[1], type: 'mat', icon: g.bossMat[2], sell: 2500 + i * 2500, keep: true, desc: `ได้จาก ${z.boss[1]} บอสของ ${z.name}` };
   ITEMS[g.armor[0]] = { name: g.armor[1], type: 'equip', slot: 'armor', tier: Z.tier[i], lvl, def: Z.aDef[i], hp: Z.aHp[i], sell: Z.sell[i], icon: g.armor[2] };
   ITEMS[g.acc[0]] = { name: g.acc[1], type: 'equip', slot: 'acc', tier: Z.tier[i], lvl: lvl + 2, atk: Z.cAtk[i], def: Z.cDef[i], hp: Z.cHp[i], mp: Z.cMp[i], sell: Z.sell[i], icon: g.acc[2] };
-  for (const [wtype, noun] of [['sword', 'Sword'], ['bow', 'Bow'], ['staff', 'Staff'], ['mace', 'Mace']]) WEAPON_TYPES[wtype].names.push(`${g.prefix} ${noun}`);
+  for (const [wtype, noun] of [['sword', 'Sword'], ['bow', 'Bow'], ['staff', 'Staff'], ['mace', 'Dagger']]) WEAPON_TYPES[wtype].names.push(`${g.prefix} ${noun}`);
   WEAPON_LINE.push([g.key, Z.tier[i], lvl, Z.wAtk[i], Z.wMp[i], { sell: Z.sell[i] }]);
 });
 export const WEAPON_IDS = {}; // e.g. WEAPON_IDS.sword.iron = 'iron_sword'
@@ -249,8 +251,9 @@ for (const [wtype, w] of Object.entries(WEAPON_TYPES)) {
   WEAPON_LINE.forEach(([key, tier, lvl, atk, mp, cost], i) => {
     const id = `${key}_${wtype}`;
     WEAPON_IDS[wtype][key] = id;
-    const caster = wtype === 'staff' || wtype === 'mace';
-    ITEMS[id] = { name: w.names[i], type: 'equip', slot: 'weapon', wtype, tier, lvl, atk: wtype === 'mace' ? Math.round(atk * 0.9) : atk, ...(caster ? { mp: wtype === 'staff' ? mp : Math.round(mp * 0.8) } : {}), icon: w.icon, ...cost };
+    const caster = wtype === 'staff';
+    // daggers hit about 1.6× as often, so each hit carries less of the weapon's attack
+    ITEMS[id] = { name: w.names[i], type: 'equip', slot: 'weapon', wtype, tier, lvl, atk: wtype === 'mace' ? Math.max(1, Math.round(atk * 0.62)) : atk, ...(caster ? { mp } : {}), icon: w.icon, ...cost };
   });
 }
 for (const it of Object.values(ITEMS)) if (it.sell === undefined) it.sell = Math.floor((it.price || 0) * 0.4);
@@ -374,7 +377,7 @@ export const SOUL_RESET_COST = 20000;
 // a reborn character below its old peak level earns EXP faster: +50% per rebirth, at most ×3
 export const CATCHUP = { per: 0.5, max: 3 };
 
-export const STARTER_WEAPON = { swordsman: 'wood_sword', archer: 'wood_bow', mage: 'wood_staff', cleric: 'wood_mace' };
+export const STARTER_WEAPON = { swordsman: 'wood_sword', archer: 'wood_bow', mage: 'wood_staff', assassin: 'wood_mace' };
 
 // ---------------------------------------------------------------- crafting
 // [result, count, craft level, ingredients]
@@ -898,10 +901,10 @@ export const PASSIVES = {
     { id: 'p_mind', name: 'Arcane Mind', th: 'จิตเวท', icon: '🔮', lvl: 12, fx: { power: 0.025 }, about: 'พลังสกิล +2.5% ต่อเลเวล' },
     { id: 'p_ward', name: 'Spell Ward', th: 'ม่านเวท', icon: '🛡️', lvl: 30, fx: { hp: 0.02, def: 0.02 }, about: 'HP และ DEF +2% ต่อเลเวล' },
   ],
-  cleric: [
-    { id: 'p_faith', name: 'Faith', th: 'ศรัทธา', icon: '💧', lvl: 5, fx: { mp: 0.03, hp: 0.01 }, about: 'MP +3% และ HP +1% ต่อเลเวล' },
-    { id: 'p_grace', name: 'Grace', th: 'พระคุณ', icon: '✨', lvl: 12, fx: { power: 0.025 }, about: 'พลังรักษาและสกิล +2.5% ต่อเลเวล' },
-    { id: 'p_holy', name: 'Holy Armor', th: 'เกราะศักดิ์สิทธิ์', icon: '🛡️', lvl: 30, fx: { def: 0.025, hp: 0.015 }, about: 'DEF +2.5% และ HP +1.5% ต่อเลเวล' },
+  assassin: [
+    { id: 'p_twin', name: 'Twin Blades', th: 'สองคมดาบ', icon: '🔪', lvl: 5, fx: { aspd: 0.015 }, about: 'ตีเร็วขึ้น 1.5% ต่อเลเวล' },
+    { id: 'p_lethal', name: 'Lethal Edge', th: 'คมมรณะ', icon: '🎯', lvl: 12, fx: { crit: 0.006 }, about: 'คริติคอล +0.6% ต่อเลเวล' },
+    { id: 'p_veil', name: 'Shadow Veil', th: 'ม่านเงา', icon: '🌑', lvl: 30, fx: { hp: 0.02, def: 0.015 }, about: 'HP +2% และ DEF +1.5% ต่อเลเวล' },
   ],
 };
 // passives every job can learn: tricks that make levelling and farming faster

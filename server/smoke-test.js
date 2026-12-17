@@ -188,7 +188,7 @@ try {
 
   section('save migration');
   const old = await bot('Oldie', 'mage', 'oldpass');
-  check(old.snap.me.lvl === 4 && old.welcome.job === 'cleric' && count(old, 'hp_potion') >= 2, 'Phase 0 character migrated (level, job, potions)');
+  check(old.snap.me.lvl === 4 && old.welcome.job === 'assassin' && count(old, 'hp_potion') >= 2, 'Phase 0 character migrated (level, potions; the old Cleric is now an Assassin)');
   old.ws.close();
   const k = await bot('Kira', 'mage', 'kirapass');
   check(k.eq.weapon === 'iron_staff' && count(k, 'wood_staff') === 1, 'Phase 1 item ids converted (Sage Staff, Oak Staff)');
@@ -367,8 +367,10 @@ try {
   if (!(b.snap.me.life.herb.e > 0)) console.log('debug herb', JSON.stringify(meOf(b)), b.chats.slice(-4).map((c) => c.text));
 
   section('GM tools');
-  const g = await bot('Gmo', 'cleric');
+  const g = await bot('Gmo', 'assassin');
   check(g.welcome.gm === true, 'GM flag from GM_NAMES');
+  check(g.welcome.jobNames[0] === 'Assassin' && g.welcome.skills?.[0]?.id === 'twinfang', 'the new Assassin job starts with Twin Fang');
+  check(g.snap.me.aspd > 0 && g.snap.me.aspd < b.snap.me.aspd * 0.7, `the Assassin attacks much faster than a Swordsman (${g.snap.me.aspd} s vs ${b.snap.me.aspd} s)`);
   b.send({ t: 'chat', text: '/gold 99999' });
   await sleep(800);
   check(said(b, /ไม่รู้จักคำสั่ง/), 'normal players cannot use GM commands');
@@ -497,7 +499,7 @@ try {
   b.send({ t: 'vbuy', owner: 'gmo', k: 0, n: 5 });
   await sleep(300);
   check(count(b, 'boar_tusk') === 2, 'cannot buy more than the stall has');
-  const g2 = await bot('Gmo', 'cleric');
+  const g2 = await bot('Gmo', 'assassin');
   g2.send({ t: 'vopen', owner: 'gmo' });
   await wait(() => g2.last.vshop);
   check(g2.last.vshop.mine && g2.last.vshop.earnings === 40, 'owner sees 40 gold earnings');
@@ -543,21 +545,21 @@ try {
   await sleep(600);
   check(g2.snap.me.tier === 1, 'the trial cannot be handed in without choosing a path');
   await opt(g2, 'n6', 'br:b');
-  check(await wait(() => g2.last.job && g2.last.job.tier === 2 && g2.last.job.name === 'Inquisitor' && g2.last.job.skills[3].id === 'verdict'), `became an ${g2.last.job && g2.last.job.name} with path B skills`);
+  check(await wait(() => g2.last.job && g2.last.job.tier === 2 && g2.last.job.name === 'Nightblade' && g2.last.job.skills[3].id === 'backstab'), `became an ${g2.last.job && g2.last.job.name} with path B skills`);
   check(await wait(() => count(g2, 'adept_garb') === 1), "received Adept's Garb");
   check(await wait(() => meOf(g2).tr === 2), 'job tier visible to others');
   const mh1 = g2.snap.me.mh;
   check(mh1 > 0, `tier 2 max HP ${mh1}`);
-  g2.send({ t: 'skill', i: 4 }); // Zeal (self buff)
+  g2.send({ t: 'skill', i: 4 }); // Bloodlust (self buff)
   await sleep(300);
-  check(g2.snap.me.cds[4] > 0 && g2.snap.me.buffs.some((x) => x.name === 'Zeal'), 'path B skill works');
+  check(g2.snap.me.cds[4] > 0 && g2.snap.me.buffs.some((x) => x.name === 'Bloodlust'), 'path B skill works');
   await talk(g2, 'n6');
   check(lastDialog(g2).opts.some((o) => o.k === 'sw') && !lastDialog(g2).opts.some((o) => o.k === 'qa:adv2_1'), 'advanced characters can switch path and are not offered the trials again');
   { const gold = g2.snap.me.gold; await opt(g2, 'n6', 'sw');
-    check(await wait(() => g2.last.job.name === 'Priest' && g2.last.job.skills[3].id === 'sanctuary' && g2.snap.me.gold === gold - 2000), 'switched to the Priest path for 2000 gold'); }
-  g2.send({ t: 'skill', i: 3 }); // Sanctuary (heal, no target)
+    check(await wait(() => g2.last.job.name === 'Shadow' && g2.last.job.skills[3].id === 'venom' && g2.snap.me.gold === gold - 2000), 'switched to the Shadow path for 2000 gold'); }
+  g2.send({ t: 'skill', i: 4 }); // Smoke Bomb: bursts around the caster, so it is spent even with nothing near
   await sleep(300);
-  check(g2.snap.me.cds[3] > 0, 'tier 2 skill unlocked');
+  check(g2.snap.me.cds[4] > 0 && g2.snap.me.cds[4] <= 9, 'tier 2 skill unlocked');
   await gm(g2, '/level 20');
 
   section('instanced dungeon');
@@ -1167,9 +1169,9 @@ try {
   const b2 = await bot('Bob', 'mage');
   check(b2.welcome.job === 'swordsman' && b2.snap.me.life.mining.e > 0 && quest(b2, 'c1_2'), 'job, life skills and quests kept on re-login');
   check(b2.last.daily && b2.last.daily.can && b2.last.daily.slot === 0, 'an unclaimed day is still waiting on re-login');
-  const g3 = await bot('Gmo', 'cleric');
+  const g3 = await bot('Gmo', 'assassin');
   check(g3.snap.me.tier === 2 && g3.snap.me.guild === 'Starlight' && g3.snap.me.kin.evo, 'job tier, guild and evolved Kin kept on re-login');
-  let g4 = await bot('Gmo', 'cleric');
+  let g4 = await bot('Gmo', 'assassin');
   await sleep(300);
   check(g4.snap.me.lvl === g3.snap.me.lvl, 'second login from another device keeps progress');
   const bad = await bot('Alice', 'mage', 'nope1234').then(() => 'ok', (e) => e.message);
@@ -1319,7 +1321,7 @@ try {
     const s10 = { atk: g4.snap.me.atk, mh: g4.snap.me.mh };
     console.log('   rebirth stats at Lv 10:', JSON.stringify(s10), 'Lv 1 before:', JSON.stringify(base1));
     g4.ws.close(); await sleep(400);
-    const g5 = await bot('Gmo', 'cleric');
+    const g5 = await bot('Gmo', 'assassin');
     check(g5.eq.relic === 'relic_heart', 'the worn relic is kept after logging in again');
     check(g5.snap.me.rb === 1 && g5.snap.me.elv === 60, 'rebirth is kept after logging in again');
     g5.send({ t: 'npc', id: 'n8' }); await sleep(800); g5.send({ t: 'opt', npc: 'n8', k: 'bank' });
@@ -1849,7 +1851,7 @@ try {
 
   section('town and UI art, story video');
   for (const f of ['town/stone.jpg', 'town/house1.png', 'town/house2.png', 'town/fountain.png', 'town/lamp.png', 'town/board.png',
-    'ui/p_swordsman.png', 'ui/p_archer.png', 'ui/p_mage.png', 'ui/p_cleric.png', 'ui/podium.png', 'ui/parchment.jpg', 'ui/wood.jpg', 'ui/select-bg.jpg', 'ui/story1.jpg']) {
+    'ui/p_swordsman.png', 'ui/p_archer.png', 'ui/p_mage.png', 'ui/podium.png', 'ui/parchment.jpg', 'ui/wood.jpg', 'ui/select-bg.jpg', 'ui/story1.jpg']) {
     const r = await fetch(`http://localhost:${PORT}/art/${f}`);
     check(r.status === 200 && /image\//.test(r.headers.get('content-type') || ''), `art/${f} served as an image`);
   }

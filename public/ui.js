@@ -5,8 +5,8 @@ import { ACTIONS, getBinds, setBind, resetBinds, keyLabel } from './keys.js';
 import { getSound, setSound } from './sound.js';
 
 const $ = (id) => document.getElementById(id);
-const WEAPON_JOB = { sword: 'นักดาบ', bow: 'นักธนู', staff: 'นักเวท', mace: 'นักบวช' };
-const JOB_WEAPON = { swordsman: 'sword', archer: 'bow', mage: 'staff', cleric: 'mace' };
+const WEAPON_JOB = { sword: 'นักดาบ', bow: 'นักธนู', staff: 'นักเวท', mace: 'นักฆ่า' };
+const JOB_WEAPON = { swordsman: 'sword', archer: 'bow', mage: 'staff', assassin: 'mace' };
 const SLOT_SHORT = { weapon: 'อาวุธ', armor: 'เกราะ', acc: 'ประดับ', cos: 'หมวก', fit: 'ชุด', relic: 'เรลิก' }; // fits the small slot boxes
 const SLOT_NAME = { weapon: 'อาวุธ', armor: 'ชุดเกราะ', acc: 'เครื่องประดับ', cos: 'หมวกแฟชั่น', fit: 'ชุดแฟชั่น', relic: 'เรลิก' };
 const INV_SLOTS = 40;
@@ -48,7 +48,7 @@ const plusStat = (v, plus) => (v && plus ? v + Math.max(plus, Math.ceil(v * 0.08
 const ENH_RATE = [100, 95, 90, 80, 70, 60, 50, 40, 30, 20];
 const enhStones = (plus) => (plus < 4 ? 1 : plus < 7 ? 2 : 3);
 const enhGold = (it, plus) => 40 * (plus + 1) * Math.max(1, it.tier || 1);
-const MAGIC_JOB = () => S.job === 'mage' || S.job === 'cleric';
+const MAGIC_JOB = () => S.job === 'mage';
 const plusName = (it, plus) => `${it.name}${plus ? ` +${plus}` : ''}`;
 function statText(it, plus = 0) {
   const parts = [];
@@ -684,7 +684,7 @@ const GUIDE = [
   ]],
   ['💪 อัปสเตตัส', [
     'ได้ 3 แต้มทุกเลเวล กดปุ่ม 💪 ข้างทอง (หรือ 🧝 Character) เพื่อเพิ่มแต้ม',
-    'STR = พลังโจมตี (สายนักรบ) · INT = พลังเวท MP และสกิล/ฮีล (นักเวท นักบวช ใช้ INT แทน STR) · AGI = ตีเร็ว · VIT = HP และ DEF · DEX = คริติคอล (สายเวทได้พลังเวทด้วย)',
+    'STR = พลังโจมตี (สายนักรบ) · INT = พลังเวท MP และสกิล/ฮีล (นักเวทใช้ INT แทน STR) · AGI = ตีเร็ว (นักฆ่าได้ ATK เพิ่มด้วย) · VIT = HP และ DEF · DEX = คริติคอล (สายเวทได้พลังเวทด้วย)',
     'รีเซ็ตแต้มฟรีก่อน Lv 10 หลังจากนั้น 200 ทอง',
   ]],
   ['🗺️ แผนที่', [
@@ -1117,7 +1117,7 @@ const RENDER = {
     g.restore();
     // status points
     const STATS = [
-      ['str', 'STR', MAGIC_JOB() ? 'พลังโจมตี +0.4% (สายเวทใช้ INT เป็นหลัก)' : 'พลังโจมตี +1%'], ['agi', 'AGI', 'ตีเร็วขึ้น +1.5%'], ['vit', 'VIT', 'HP +1.5% · DEF +0.5%'],
+      ['str', 'STR', MAGIC_JOB() ? 'พลังโจมตี +0.4% (สายเวทใช้ INT เป็นหลัก)' : 'พลังโจมตี +1%'], ['agi', 'AGI', S.job === 'assassin' ? 'ตีเร็วขึ้น +1.5% · ATK +0.3%' : 'ตีเร็วขึ้น +1.5%'], ['vit', 'VIT', 'HP +1.5% · DEF +0.5%'],
       ['int', 'INT', MAGIC_JOB() ? 'พลังเวท (โจมตี) +1% · สกิล/ฮีล +1.5% · MP +2%' : 'MP +2% · สกิล/ฮีลแรงขึ้น +1%'], ['dex', 'DEX', MAGIC_JOB() ? 'คริติคอล +0.4% · พลังเวท +0.4% · สกิล +0.3%' : 'โอกาสคริติคอล +0.4%'],
     ];
     // points are placed here first and only spent when the player confirms: nothing is sent (or waited for) per tap
@@ -1126,7 +1126,7 @@ const RENDER = {
     body.append(el('h4', { textContent: `💪 Status — เหลือ ${left} แต้ม${pendN ? ` (เลือกไว้ ${pendN} รอยืนยัน)` : ''} · ได้ 3 แต้มต่อเลเวล` }));
     // a suggested build for the job, and one tap to spread the free points along it (still confirmed below)
     const REC = { swordsman: { str: 0.5, vit: 0.3, agi: 0.2 }, archer: { str: 0.45, agi: 0.3, vit: 0.15, dex: 0.1 },
-      mage: { int: 0.6, dex: 0.2, vit: 0.2 }, cleric: { int: 0.4, vit: 0.4, dex: 0.2 } }[S.job];
+      mage: { int: 0.6, dex: 0.2, vit: 0.2 }, assassin: { agi: 0.4, str: 0.35, dex: 0.15, vit: 0.1 } }[S.job];
     if (REC) {
       const recText = Object.entries(REC).map(([k, v]) => `${k.toUpperCase()} ${Math.round(v * 100)}%`).join(' · ');
       const spread = () => {

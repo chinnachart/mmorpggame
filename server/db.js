@@ -175,7 +175,7 @@ export function openDb(dir) {
     },
     saveCharacter(key, c) {
       q.putChar.run({
-        account: key, race: c.race, job: c.job, lvl: c.lvl, exp: c.exp, gold: c.gold, map: c.map,
+        account: key, race: c.race, job: c.job === 'cleric' ? 'assassin' : c.job, lvl: c.lvl, exp: c.exp, gold: c.gold, map: c.map,
         x: c.x, y: c.y, hp: c.hp, mp: c.mp, inv: JSON.stringify(c.inv), eq: JSON.stringify(c.eq),
         kin: c.kin ? JSON.stringify(c.kin) : null, extra: JSON.stringify(c.extra || {}), updated: Date.now(),
       });
@@ -203,8 +203,8 @@ export function openDb(dir) {
     deleteVendor: (owner) => q.delVendor.run(owner),
     log: (kind, actor, data) => q.log.run(Date.now(), kind, actor, JSON.stringify(data)),
     getLogs: (kind, n = 50) => q.logs.all(kind, n).map((r) => ({ ...r, data: JSON.parse(r.data) })),
-    ranking: (n = 20) => q.ranking.all(n).map((r) => ({ name: r.name, race: r.race, job: r.job, lvl: r.lvl, exp: r.exp, tier: JSON.parse(r.extra || '{}').tier || 1 })),
-    rankingCp: (n = 20) => q.rankingCp.all(n).map((r) => { const x = JSON.parse(r.extra || '{}'); return { name: r.name, race: r.race, job: r.job, lvl: r.lvl, tier: x.tier || 1, cp: x.cp || 0 }; }),
+    ranking: (n = 20) => q.ranking.all(n).map((r) => ({ name: r.name, race: r.race, job: r.job === 'cleric' ? 'assassin' : r.job, lvl: r.lvl, exp: r.exp, tier: JSON.parse(r.extra || '{}').tier || 1 })),
+    rankingCp: (n = 20) => q.rankingCp.all(n).map((r) => { const x = JSON.parse(r.extra || '{}'); return { name: r.name, race: r.race, job: r.job === 'cleric' ? 'assassin' : r.job, lvl: r.lvl, tier: x.tier || 1, cp: x.cp || 0 }; }),
     raw: db,
     close: () => db.close(),
   };
@@ -226,7 +226,7 @@ function migratePhase0(dir, api) {
     const c = acc.char;
     if (c) {
       api.saveCharacter(key, {
-        race: c.race, job: c.job, lvl: c.lvl, exp: c.exp, gold: c.gold, map: c.map || 'town', x: c.x || 16.5, y: c.y || 19.5,
+        race: c.race, job: c.job === 'cleric' ? 'assassin' : c.job, lvl: c.lvl, exp: c.exp, gold: c.gold, map: c.map || 'town', x: c.x || 16.5, y: c.y || 19.5,
         hp: c.hp || 1, mp: c.mp || 0, inv: c.pots ? [{ id: 'hp_potion', n: c.pots }] : [], eq: { weapon: null, armor: null, acc: null }, kin: null,
       });
     }

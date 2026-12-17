@@ -60,7 +60,7 @@ export const JOB_LOOK = {
   swordsman: { body: '#c8463f', trim: '#f3c86b', label: 'Swordsman', icon: '⚔️', info: 'นักสู้ระยะประชิด HP สูง · สกิล: Power Slash' },
   archer:    { body: '#4f9a4a', trim: '#d9b27a', label: 'Archer',    icon: '🏹', info: 'โจมตีระยะไกล · สกิล: Double Shot' },
   mage:      { body: '#4a5bc0', trim: '#ffd36b', label: 'Mage',      icon: '🔥', info: 'ตัวบาง แต่ดาเมจสูงมาก · สกิล: Fireball (ระเบิดเป็นวง)' },
-  cleric:    { body: '#f2ead2', trim: '#d9a836', label: 'Cleric',    icon: '✨', info: 'สายซัพพอร์ต · สกิล: Bless Heal (ฮีลตัวเองและเพื่อน)' },
+  assassin:  { body: '#3a3350', trim: '#d0384a', label: 'Assassin',  icon: '🔪', info: 'ตีเร็วที่สุดในเกม คริแรง แต่ตัวบาง · สกิล: Twin Fang (แทงรัว 3 ที)' },
 };
 export const SKILL_ICON = {
   slash: '⚔️', whirl: '🌀', guard: '🛡️', double: '🏹', rain: '🌧️', swift: '💨',
@@ -69,6 +69,7 @@ export const SKILL_ICON = {
   chain: '⚡', focus: '🔮', nova: '💫', sanctuary: '⛪', smite: '🔆', revive: '🕊️',
   cleave: '🪓', frenzy: '🩸', quake: '🌋', volley: '🎯', deadeye: '👁️', eclipse: '🌑',
   icelance: '🧊', blizzard: '🌨️', zero: '💠', verdict: '⚡', zeal: '🔥', wrath: '☀️',
+  twinfang: '🔪', flurry: '🌪️', haste: '💨', venom: '🐍', smoke: '💣', lotus: '🪷', backstab: '🗡️', bloodlust: '🩸', execute: '💀',
   doll: '🎭', link: '💞',
 };
 // weapon blade/tip colour by tier (0 = bare hands, 1 starter, 2 steel, 3 crystal)
@@ -236,6 +237,17 @@ function drawSword(ctx, line, plus, crit, t) {
   ctx.fillStyle = line === 7 ? '#2a1010' : '#6a4022'; ctx.fillRect(-1.2, 0, 2.4, 5);
   if (line >= 3) ellipse(ctx, 0, 6, 1.8, 1.8, L.blade);
 }
+// a short dagger pointing up from the hand (0,0)
+function drawDagger(ctx, line, crit, small = 1) {
+  const L = WLINE[line] || WLINE[2], len = (9 + Math.min(7, line) * 0.7) * small;
+  if (L.glow) { ctx.shadowColor = `rgba(${L.glow},.9)`; ctx.shadowBlur = 5; }
+  ctx.fillStyle = crit ? '#fff2c0' : L.blade;
+  ctx.beginPath(); ctx.moveTo(-1.6 * small, -2); ctx.lineTo(0, -2 - len); ctx.lineTo(1.6 * small, -2); ctx.closePath(); ctx.fill();
+  ctx.fillStyle = L.edge; ctx.beginPath(); ctx.moveTo(0, -2.5); ctx.lineTo(0, -1.5 - len); ctx.lineTo(1.2 * small, -2.5); ctx.closePath(); ctx.fill();
+  ctx.shadowBlur = 0;
+  ctx.fillStyle = line >= 6 ? '#e8b030' : '#5a3a4a'; ctx.fillRect(-3 * small, -2.6, 6 * small, 1.6); // guard
+  ctx.fillStyle = '#2a1a2a'; ctx.fillRect(-1 * small, -1, 2 * small, 4.5);                     // grip
+}
 function drawMaceHead(ctx, line, plus, glowP, t) {
   const L = WLINE[line] || WLINE[1];
   plusGlow(ctx, plus, t, 0, -18, 16);
@@ -341,7 +353,7 @@ const seg = (p, a, b) => clamp01((p - a) / (b - a));
 const eOut = (v) => 1 - (1 - v) ** 3;
 const eIn = (v) => v * v;
 const lerp = (a, b, v) => a + (b - a) * v;
-export const ATK_RELEASE = { archer: 0.55, mage: 0.42, cleric: 0.5, swordsman: 0.45 }; // when the hit / shot lands
+export const ATK_RELEASE = { archer: 0.55, mage: 0.42, cleric: 0.5, swordsman: 0.45, assassin: 0.4 }; // when the hit / shot lands
 export function attackPose(job, a) {
   const P = { lean: 0, lift: 0, wa: 0, wx: 0, wy: 0, pull: 0, glow: 0, arm: 0, trail: 0 };
   if (!a) return P;
@@ -378,7 +390,19 @@ export function attackPose(job, a) {
       P.wa = lerp(lerp(0, -0.5, wind), 1.25, push) * keep; P.wx = 7 * push * keep;
       P.glow = (wind + push) * keep; P.lean = (0.12 * push - 0.05 * wind) * keep;
     }
-  } else { // cleric: mace smash / jumping slam on critical
+  } else if (job === 'assassin') { // quick alternating stabs; on a critical, a dash and a spinning slash
+    if (a.c) {
+      const dash = eOut(seg(p, 0, 0.3)), spin = eOut(seg(p, 0.25, 0.65));
+      P.wx = (10 * dash - 4 * spin) * keep; P.lean = (0.3 * dash * (1 - spin) + 0.1 * spin) * keep; P.lift = 5 * Math.sin(spin * Math.PI) * keep;
+      P.wa = (spin * Math.PI * 2 - 0.4 * dash) * keep; P.trail = spin > 0 && spin < 1 ? 1 : 0; P.glow = dash * keep;
+    } else {
+      const jab = eOut(seg(p, 0, ATK_RELEASE.assassin)), back = seg(p, ATK_RELEASE.assassin, 0.9);
+      const side = a.n % 2;
+      P.wx = (side ? 4 : 9) * jab * (1 - back) * keep; P.wy = (side ? -5 : 1) * jab * (1 - back) * keep;
+      P.wa = (side ? -0.6 : 1.45) * jab * (1 - back) * keep; P.lean = 0.14 * jab * (1 - back) * keep;
+      P.off = side; P.trail = jab > 0.3 && back < 0.4 ? 1 : 0;
+    }
+  } else { // cleric (NPCs only now): mace smash / jumping slam on critical
     if (a.c) {
       const up = eOut(seg(p, 0, 0.4)), slam = eIn(seg(p, 0.4, 0.55));
       P.lift = (20 * up) * (1 - slam) * keep; P.wa = lerp(lerp(0, -2.6, up), 2.1, slam) * keep;
@@ -570,6 +594,13 @@ function drawCharRaw(ctx, x, y, o, t) {
       ctx.fillStyle = g; ctx.beginPath(); ctx.arc(0, -24, r * (2 + P.glow * 2), 0, Math.PI * 2); ctx.fill();
     }
     ellipse(ctx, 0, -24, r, r, orb); ellipse(ctx, -1, -25, 1.5, 1.5, '#fff');
+  } else if (o.job === 'assassin') {
+    const ang = 0.35 + (o.swing || 0) + P.wa;
+    if (P.trail) { ctx.strokeStyle = crit ? 'rgba(255,90,110,.6)' : 'rgba(210,190,255,.45)'; ctx.lineWidth = crit ? 6 : 3.5;
+      ctx.beginPath(); ctx.arc(0, 0, 14, ang - Math.PI / 2 - (crit ? 1.6 : 0.7), ang - Math.PI / 2); ctx.stroke(); }
+    if (P.glow) { ctx.shadowColor = '#ff4a6a'; ctx.shadowBlur = 10 * P.glow; }
+    plusGlow(ctx, o.wp, t, 0, -10, 12);
+    ctx.rotate(ang); drawDagger(wctx, wline || 1, crit);
   } else {
     const ang = (o.swing || 0) + P.wa;
     if (P.trail) {
@@ -582,6 +613,8 @@ function drawCharRaw(ctx, x, y, o, t) {
   ctx.restore(); }
   // arms: the back arm pulls the bowstring, the front hand grips the weapon
   const armSw = o.atk ? 0 : stride * 3.2 * wk; // free arm swings against the legs
+  if (o.job === 'assassin') { const bx = -8 + P.wx * 0.3 + armSw - 2 * chUp + (P.off ? 6 * (P.wx / 4) : 0), by = -16 - Math.abs(armSw) * 0.25 - 15 * chUp + 3;
+    wctx.save(); wctx.translate(bx, by); wctx.rotate(Math.PI - 0.5 - (P.off ? 0.8 : 0)); drawDagger(wctx, wline || 1, crit, 0.85); wctx.restore(); }
   ellipse(ctx, (o.job === 'archer' ? -8 + (hx - 9) - P.pull * 9 : -8 + P.wx * 0.3 + armSw) - 2 * chUp, -16 + (o.job === 'archer' ? -P.pull * 2 : 0) - Math.abs(armSw) * 0.25 - 15 * chUp, 3, 4, skin);
   ellipse(ctx, hx - 1, hy - 1, 3, 4, skin);
   };
@@ -733,6 +766,12 @@ function drawCharRaw(ctx, x, y, o, t) {
     ctx.fillStyle = body;
     ctx.beginPath(); ctx.moveTo(-15, -44); ctx.lineTo(15, -44); ctx.lineTo(2, -66); ctx.lineTo(-6, -60); ctx.closePath(); ctx.fill();
     ctx.fillStyle = trim; ctx.fillRect(-14, -46, 28, 3);
+  } else if (o.job === 'assassin') { // a dark bandana with tails that flutter behind
+    ctx.fillStyle = '#2a2438'; ctx.beginPath(); ctx.ellipse(0, -44.5, 13.6, 4.2, 0, Math.PI, 0); ctx.lineTo(13.6, -42.6); ctx.lineTo(-13.6, -42.6); ctx.closePath(); ctx.fill();
+    ctx.fillStyle = trim; ctx.fillRect(-13.4, -44, 26.8, 1.6);
+    const fl = Math.sin(t * 7) * 1.8;
+    ctx.fillStyle = '#2a2438'; ctx.beginPath(); ctx.moveTo(-12, -44); ctx.quadraticCurveTo(-20, -45 + fl, -25, -40 + fl); ctx.lineTo(-22, -38 + fl); ctx.quadraticCurveTo(-18, -41, -12, -42); ctx.fill();
+    ctx.beginPath(); ctx.moveTo(-12, -43); ctx.quadraticCurveTo(-18, -38 - fl, -21, -33 - fl); ctx.lineTo(-18, -33 - fl); ctx.quadraticCurveTo(-16, -38, -12, -41.5); ctx.fill();
   } else if (o.job === 'cleric') {
     ctx.fillStyle = '#fff'; ctx.fillRect(-12, -49, 24, 4); ctx.fillStyle = trim; ctx.fillRect(-1, -53, 2, 6);
   } else if (o.job === 'archer') {

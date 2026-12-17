@@ -157,3 +157,11 @@ Night-shift rounds 05:20–08:20 (Bangkok) were queued while the day session abo
 - Bigger head, bigger two-tone amber eyes, back hair with pointed tips, side locks, fringe shadow, cuffed boots.
 - Menu › 🔊 เสียงและภาพ › 🎨 ภาพ: toggle the outline. Turns itself off if the frame rate stays low for 4 s (unless the player chose a setting).
 - Cost: about 2–2.5× per character in headless software rendering (0.3–0.8 ms); much less on a GPU.
+
+## 2026-12-17 (3) — Cleric replaced by Assassin
+- New job Assassin (นักฆ่า): twin daggers, base attack interval 0.62 (Swordsman 1.0), lower HP/DEF, ATK from STR plus a little AGI.
+- Paths: Shadow → Phantom (poison, smoke, spinning blades) or Nightblade → Reaper (huge single hits, Bloodlust).
+- Dagger weapons keep the old mace item ids (saved bags still load); each hit carries 62% of the weapon's ATK so a fast job does not get 1.6× weapon value.
+- Existing Cleric characters load as Assassins with every skill and passive point refunded, and a chat message explains it.
+- 9 new code-drawn skill effects, a drawn portrait on the job picker and a new home page card (art-assassin.jpg).
+- NPCs that wore the Cleric outfit keep it (looks only).
