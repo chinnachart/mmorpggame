@@ -179,10 +179,19 @@ Night-shift rounds 05:20–08:20 (Bangkok) were queued while the day session abo
 - Tests: ui-audit on 5 screen sizes TOTAL PROBLEMS 1 (the allowed Craft option under the sticky "ปิด" button, small landscape); smoke 1077/1077; story 227/227. Screenshots looked at by eye for i13, and, sel.
 - Not checked: real iOS Safari / Android Chrome (headless Chromium only); tablet sizes for the bigger button sizes.
 
-## 2026-12-17 22:40 UTC — Owner asleep: link Gmail in game, voiced opening, endgame plan
+## 2026-12-17 20:40 UTC — Owner asleep: link Gmail in game, voiced opening, endgame plan
 - **Link Gmail while playing:** ☰ menu › 📧 ผูก Gmail กันบัญชีหาย. Shows whether the character is linked; the Google button links it on the spot (no log-out, no password typed again). One Gmail = one character; a linked character cannot take a second Gmail. Works for guests too. Needs GOOGLE_CLIENT_ID on the host (docs/GOOGLE-LOGIN-SETUP.md) — it is still empty on the live site, so the window says "ยังไม่เปิดใช้" there.
 - **Opening scene fully voiced** (ElevenLabs, Thai): 3 narrator lines, 2 Elder Tomo lines, plus Tomo's line for each race (Sylvan, Nocturne, Automa), and his lines in "รอยเท้าในทุ่ง" and "ต้องแข็งแกร่งกว่านี้". The two older opening clips were re-recorded so one voice reads the whole scene.
 - **New-player tips are read aloud** by trainer Garrick's voice: 13 tips + the closing line (art/voice/tip_N.mp3). A tip waits while a story scene, the training ring, an NPC dialog or a window is open, and follows the 🔔 effects switch.
 - **Plan:** docs/ENDGAME-PLAN.md — Ultra Reborn, Paragon levels, extreme stages, Mythic ✦ drops with a pity counter, and nine other systems in order of value. Plan only, nothing built.
 - Tests: smoke 1086/1086 (new: Gmail link in game ×7, tip voices on disk, opening scene voiced); story 227/227; ui-audit 5 screens TOTAL PROBLEMS 1 (the allowed one), now also covers the Gmail window. A timing-only smoke check ("iron sword changes the weapon look") now waits for the next snapshot.
 - Not checked: I cannot listen to audio, so the new clips were not heard (file sizes and playback requests only); the real Google button (Google's script is blocked in the test sandbox; linking was tested with test tokens).
+
+## 2026-12-17 21:27 UTC — Night round: every 320 px phone screenshot checked by eye
+- Looked at all 71 screenshots of the smallest phone (320 px wide), not only the script's report. Three problems the script cannot see:
+  - **Guild window stuck at "กำลังโหลด…"** for anyone without a guild (☰ › 🏰 กิลด์): the server only answered in chat, so the form to found a guild never showed. The server now answers, and the form appears.
+  - **Auto-hunt window:** the "💧 กินยา MP เมื่อ" label was squeezed to one word per line beside its slider. The label now sits on its own line on narrow phones.
+  - **Rune window:** the rune's name was squeezed into a thin column beside the "ใส่" and "หลอม" buttons. On narrow phones the fuse button drops under the name.
+- Picture: docs/screens/night-phone-320-guild-rune-auto.png
+- Tests: smoke 1087/1087 (new: guild window gets an answer for a player with no guild); story 227/227; ui-audit 5 screens TOTAL PROBLEMS 1 (the allowed Craft option under the sticky "ปิด" button).
+- Not checked: real iOS Safari / Android Chrome; the other four screen sizes were checked by the script only this round, not by eye.

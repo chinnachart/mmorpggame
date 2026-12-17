@@ -777,3 +777,11 @@ img.runeic { width: 88%; height: 88%; object-fit: contain; pointer-events: none;
 .runesum { color: #7dffcf; } html.cream .runesum { color: #1f7a5a; font-weight: 600; }
 /* windows now come to the front when touched (z 10+): invites, the player menu and the cast bar must stay above them */
 #inviteBox { z-index: 42; } #pmenu { z-index: 41; } #duelBar { z-index: 40; }
+/* narrow phones: the auto-potion label gets its own line, and rune buttons drop under the rune's name, so no text is squeezed to one word per line */
+@media (max-width: 430px) {
+  #gwBody .acrow { grid-template-columns: 1fr auto; }
+  #gwBody .acrow > span { grid-column: 1 / -1; }
+  #gwBody .runerow { flex-wrap: wrap; }
+  #gwBody .runerow .nm { flex: 1 1 60%; min-width: 0; }
+  #gwBody .runerow button { flex: 1 1 auto; }
+}

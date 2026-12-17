@@ -3506,7 +3506,7 @@ function handle(conn, msg) {
       send(p, { t: 'inspect', id: o.id, n: o.name, l: o.lvl, race: o.race, job: o.job, tier: o.tier, jobName: pJob(o), guild: o.guild, eq: o.eq, eqp: o.eqp, cp: cpOf(o) });
       break;
     }
-    case 'guild': guildCommand(p, [msg.a]); break;
+    case 'guild': if (msg.a === 'info' && !p.guild) send(p, { t: 'guild' }); else guildCommand(p, [msg.a]); break; // no guild yet: still answer, so the window can show its create form
     // vendors
     case 'vcreate': createVendor(p, msg); break;
     case 'vopen': if (typeof msg.owner === 'string') vendorView(p, msg.owner); break;

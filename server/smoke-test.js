@@ -395,6 +395,8 @@ try {
   check(said(g, /Crafting Lv/), 'high-level recipe is locked');
 
   section('guilds');
+  b.last.guild = null; b.send({ t: 'guild', a: 'info' });
+  check(await wait(() => b.last.guild && !b.last.guild.name, 2000), 'guild window gets an answer for a player with no guild');
   b.send({ t: 'chat', text: '/guild create Starlight' });
   await sleep(800);
   check(said(b, /ต้องใช้ 500 gold/), 'guild needs 500 gold');
