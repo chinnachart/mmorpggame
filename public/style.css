@@ -48,7 +48,7 @@ input { width: 100%; padding: 10px 12px; border-radius: 10px; border: 1px solid 
 
 #actions { position: fixed; right: calc(10px + env(safe-area-inset-right)); bottom: calc(10px + env(safe-area-inset-bottom)); display: grid; grid-template-columns: repeat(3, auto); gap: 8px; align-items: center; justify-items: center; }
 .act { position: relative; width: 60px; height: 60px; border-radius: 50%; border: 2px solid rgba(255,255,255,.35); background: rgba(40,28,66,.82); color: #fff; font-size: 22px; display: flex; flex-direction: column; align-items: center; justify-content: center; line-height: 1; overflow: hidden; touch-action: manipulation; user-select: none; -webkit-user-select: none; padding: 0; }
-.act small { font-size: 9px; margin-top: 3px; max-width: 56px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.act small { font-size: 9px; margin-top: 3px; max-width: 80%; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .act.small { width: 42px; height: 42px; font-size: 17px; }
 .act.big { width: 78px; height: 78px; font-size: 30px; border-color: #ffd36b; }
 .act.skill { border-color: #b9a2ff; } .act.skill.big { border-color: #ffd36b; }
@@ -775,3 +775,5 @@ img.runeic { width: 88%; height: 88%; object-fit: contain; pointer-events: none;
 .runeslot .ic img.runeic { width: 54px; height: 54px; } .runerow .ic { flex: none; width: 38px; height: 38px; display: flex; align-items: center; justify-content: center; } .runerow .ic img.runeic { width: 38px; height: 38px; }
 .runebig { float: left; width: 58px; height: 58px; margin: 0 8px 2px 0; } .runebig img.runeic { width: 100%; height: 100%; }
 .runesum { color: #7dffcf; } html.cream .runesum { color: #1f7a5a; font-weight: 600; }
+/* windows now come to the front when touched (z 10+): invites, the player menu and the cast bar must stay above them */
+#inviteBox { z-index: 42; } #pmenu { z-index: 41; } #duelBar { z-index: 40; }

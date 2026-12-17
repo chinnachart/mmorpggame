@@ -90,7 +90,7 @@
   .online { display: inline-flex; align-items: center; gap: 8px; color: #c9ffe0; font-weight: 600; }
   .dot { width: 9px; height: 9px; border-radius: 50%; background: #6be38a; box-shadow: 0 0 8px #6be38a; animation: blink 1.6s infinite; }
   .scrollhint { position: absolute; z-index: 2; bottom: 14px; left: 50%; transform: translateX(-50%); color: rgba(255,255,255,.6); font-size: 22px; animation: bob 1.8s ease-in-out infinite; text-decoration: none; }
-  @media (max-height: 640px) { .scrollhint { display: none; } }
+  @media (max-height: 640px), (max-width: 360px) { .scrollhint { display: none; } }
   @keyframes bob { 50% { transform: translate(-50%, 6px); } }
 
   /* stats strip */

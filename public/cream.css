@@ -51,6 +51,14 @@ html.cream .bar i { border-radius: 99px; }
 html.cream .bar span { color: #fff; text-shadow: 0 1px 1px rgba(0, 0, 0, .55) !important; }
 html.cream #sLine { color: var(--cr-mute); }
 html.cream #status .row.small .pts { box-shadow: 0 1px 3px rgba(70, 40, 10, .4) !important; }
+/* the cream card has no wide left border, so the stat / skill point chips sit on the foot of the portrait ring (they used to land off screen) */
+html.cream #status .row.small .pts { top: calc(var(--ph) * .78) !important; line-height: 17px; z-index: 3; }
+html.cream #status .row.small { opacity: 1 !important; } /* a faded row is its own layer and would slide the chips under the portrait */
+html.cream #status .row.small #sPts { left: calc(var(--ph) * -.04) !important; }
+html.cream #status .row.small #sSp { left: calc(var(--ph) * .40) !important; }
+html.cream #status .row.small #sPts.hidden + #sSp { left: calc(var(--ph) * .18) !important; }
+/* the party panel starts under the stat capsule, not on its 👁 🎛 buttons */
+@media (max-width: 700px), (max-height: 500px) { html.cream #party { top: calc(142px + env(safe-area-inset-top)); } }
 
 /* minimap: a circle in a wooden ring with an N mark; the map name becomes a capsule chip */
 html.cream #miniFrame { display: none !important; }

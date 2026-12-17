@@ -104,6 +104,7 @@ function audit(scope) {
     if (await p.isVisible('#train')) {
       await p.evaluate(() => window.__dbg.send({ t: 'train', a: 'go' })); await p.waitForTimeout(1200);
       await rec('training-wave1');
+      if (await p.isVisible('#trainFold')) { await click('#trainFold'); await rec('training-folded'); await click('#trainFold'); }
       await p.evaluate(() => window.__dbg.send({ t: 'train', a: 'skip' })); await p.waitForTimeout(1800);
       await rec('login-calendar');
       await p.evaluate(() => window.__dbg.send({ t: 'daily', a: 'claim' })); await p.waitForTimeout(700);
@@ -111,7 +112,7 @@ function audit(scope) {
       for (let i = 0; i < 3; i++) { if (await p.isVisible('#gwClose')) await click('#gwClose'); await p.waitForTimeout(200); }
     }
     const gm = async (t) => { await p.evaluate((m) => window.__dbg.send({ t: 'chat', text: m }), t); await p.waitForTimeout(350); };
-    for (const cmd of ['/level 60', '/tier 2 a', '/gold 50000', '/dia 3000', '/give hp_potion 20', '/give upgrade_stone 5', '/give seal_crystal 3', '/god']) await gm(cmd);
+    for (const cmd of ['/level 60', '/tier 2 a', '/gold 50000', '/dia 3000', '/give hp_potion 20', '/give upgrade_stone 5', '/give seal_crystal 3', '/give rune_atk_3 3', '/give rune_gold_5 1', '/give rune_aspd_1 1', '/give iron_sword 1', '/god']) await gm(cmd);
     await p.waitForTimeout(800);
     for (let i = 0; i < 3; i++) { if (await p.isVisible('#gwClose')) await click('#gwClose'); await p.waitForTimeout(200); }
     await rec('hud-lv60');
@@ -135,6 +136,24 @@ function audit(scope) {
       await p.evaluate(() => window.__dbg?.closeAll?.());
       await p.keyboard.press('Escape'); await p.waitForTimeout(200);
     }
+    // the player's own screen layout: biggest buttons, then skills and chat hidden, then back to the default
+    await click('#btnHudEdit'); await p.waitForTimeout(400); await rec('hud-edit-window');
+    // pick the biggest size this screen offers for every group
+    for (let i = 0; i < 3; i++) await p.evaluate((n) => { const b = [...document.querySelectorAll('#gwBody .sizes')[n].querySelectorAll('button:not([disabled])')]; b[b.length - 1].click(); }, i);
+    await p.waitForTimeout(300);
+    await p.keyboard.press('Escape'); await rec('hud-biggest');
+    await click('#btnHudEdit'); await p.waitForTimeout(300);
+    await p.evaluate(() => { for (const id of ['hh_skills', 'hh_chat', 'hh_tracker']) document.getElementById(id)?.click(); }); await p.waitForTimeout(300);
+    await p.keyboard.press('Escape'); await rec('hud-hidden-skills-chat');
+    await click('#btnHudEdit'); await p.waitForTimeout(300);
+    await p.evaluate(() => [...document.querySelectorAll('#gwBody .btns button')].find((x) => /คืนค่า/.test(x.textContent))?.click()); await p.waitForTimeout(300);
+    { const left = await p.evaluate(() => { const v = JSON.parse(localStorage.getItem('lt.hud2') || '{}'); return Object.keys(v.size || {}).length + Object.keys(v.hide || {}).filter((k) => v.hide[k]).length; }); if (left) (report[`${dk} hud-reset`] ||= []).push(`RESET did not clear the layout (${left} left)`); }
+    await p.keyboard.press('Escape'); await p.evaluate(() => window.__dbg?.closeAll?.());
+    // a rune and a weapon selected in the bag (painted rune, compare arrows)
+    await click('#btnBag'); await p.waitForTimeout(300);
+    await p.evaluate(() => [...document.querySelectorAll('#bagGrid .cell')].find((x) => x.querySelector('img.runeic'))?.click()); await rec('bag-rune');
+    await p.evaluate(() => [...document.querySelectorAll('#bagGrid .cell')].find((x) => /Sword|Blade|Bow|Staff|Dagger/.test(x.title))?.click()); await rec('bag-compare');
+    await p.keyboard.press('Escape'); await p.evaluate(() => window.__dbg?.closeAll?.());
     // bag with an item selected
     await click('#btnBag'); await p.waitForTimeout(300);
     await p.evaluate(() => document.querySelector('#bagGrid .slot.full')?.click());

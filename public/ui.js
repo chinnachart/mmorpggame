@@ -4,7 +4,7 @@ import { drawKin, drawChar, charOutline, setCharOutline, SKILL_ICON, JOB_LOOK, H
 import { ACTIONS, getBinds, setBind, resetBinds, keyLabel } from './keys.js';
 import { getSound, setSound } from './sound.js';
 import { runeIcon } from './runeart.js';
-import { hudCfg, setHide, setSize, resetHud, HUD_HIDE, HUD_SIZE, SIZES } from './hudedit.js';
+import { hudCfg, setHide, setSize, resetHud, HUD_HIDE, HUD_SIZE, SIZES, maxScale } from './hudedit.js';
 
 const $ = (id) => document.getElementById(id);
 const WEAPON_JOB = { sword: 'นักดาบ', bow: 'นักธนู', staff: 'นักเวท', mace: 'นักฆ่า' };
@@ -1025,10 +1025,12 @@ const RENDER = {
     body.append(el('h4', { textContent: 'แสดง / ซ่อน' }));
     for (const [k, lab] of HUD_HIDE) body.append(el('div', { class: 'toggle' }, el('button', { id: 'hh_' + k, class: c.hide[k] ? '' : 'on', textContent: c.hide[k] ? 'ซ่อน' : 'แสดง', onclick: () => { setHide(k, !c.hide[k]); renderWin(); } }), lab));
     body.append(el('h4', { textContent: 'ขนาด' }));
+    const cap = maxScale();
+    if (cap < 1.29) body.append(el('p', { class: 'muted', style: 'font-size:11px', textContent: 'จอมือถือใช้ได้ถึงขนาดที่ปุ่มไม่ทับกัน ขนาดที่ใหญ่กว่านั้นใช้ได้บนแท็บเล็ตและคอมพิวเตอร์' }));
     for (const [k, lab] of HUD_SIZE) {
       const row = el('div', { class: 'sizes' }, el('span', { textContent: lab }));
       row.append(el('button', { class: c.size[k] ? '' : 'on', textContent: 'อัตโนมัติ', onclick: () => { setSize(k, 0); renderWin(); } }));
-      for (const [name, z] of SIZES) row.append(el('button', { class: c.size[k] === z ? 'on' : '', textContent: name, onclick: () => { setSize(k, z); renderWin(); } }));
+      for (const [name, z] of SIZES) { const big = z > cap + 0.01; row.append(el('button', { class: c.size[k] === z && !big ? 'on' : '', disabled: big, title: big ? 'จอนี้เล็กเกินไปสำหรับขนาดนี้' : '', textContent: name, onclick: () => { setSize(k, z); renderWin(); } })); }
       body.append(row);
     }
     body.append(el('div', { class: 'btns', style: 'margin-top:10px' }, btn('↺ คืนค่าเริ่มต้นทั้งหมด', () => { resetHud(); renderWin(); })));

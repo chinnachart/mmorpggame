@@ -165,3 +165,16 @@ Night-shift rounds 05:20–08:20 (Bangkok) were queued while the day session abo
 - Existing Cleric characters load as Assassins with every skill and passive point refunded, and a chat message explains it.
 - 9 new code-drawn skill effects, a drawn portrait on the job picker and a new home page card (art-assassin.jpg).
 - NPCs that wore the Cleric outfit keep it (looks only).
+
+## 2026-12-17 19:30 UTC — Night round: phone UI audit after the arrange-your-screen HUD
+- Live before the round: /version a196965ce835, /diag clean (tick avg 0.2 ms, no errors); login as test/test fine on iPhone portrait, landscape and desktop 1280x720.
+- Found by the audit (1,490 reports, a handful of causes):
+  - Cream look: the 💪 stat-point and 📘 skill-point chips sat off the left edge of the screen, so a player could not see or tap them. Now on the foot of the portrait ring.
+  - Skill button names spilled out of the round buttons on phones ("moke Bo.."); they now shorten with "…".
+  - The party panel covered the 👁 and 🎛 buttons under the status card on phones; it starts lower now.
+  - Sizes "ใหญ่" and "ใหญ่มาก" made buttons overlap or leave the screen on phones; phones now stop at "ปกติ" (bigger sizes need a short side of 430 px or more) and the window says so.
+  - Windows that come to the front covered the invite box, the player menu and the duel bar; those stay on top.
+  - Home page on 320 px wide phones: the "⌄" scroll hint was cut off; hidden there.
+- tools/ui-audit.cjs now also covers: folded training panel, the 🎛 window, biggest sizes, hidden skills/chat, reset (checked), a rune and a weapon compare in the bag.
+- Tests: ui-audit on 5 screen sizes TOTAL PROBLEMS 1 (the allowed Craft option under the sticky "ปิด" button, small landscape); smoke 1077/1077; story 227/227. Screenshots looked at by eye for i13, and, sel.
+- Not checked: real iOS Safari / Android Chrome (headless Chromium only); tablet sizes for the bigger button sizes.

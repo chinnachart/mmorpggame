@@ -22,6 +22,8 @@ const SIZE_SEL = { actions: '#actions', side: '#sideBtns', chat: '#chat' };
 
 // small phones get smaller buttons unless the player picked a size
 const autoScale = () => Math.max(0.78, Math.min(1, Math.min(innerWidth, innerHeight * 1.5) / 390));
+// big sizes need room: phones stop at "normal", tablets and desktops go up to the biggest
+export const maxScale = () => Math.max(1, Math.min(1.3, Math.min(innerWidth, innerHeight) / 430));
 export const hudCfg = () => cfg;
 export function applyHud() {
   const b = document.body;
@@ -29,7 +31,7 @@ export function applyHud() {
   const a = autoScale();
   for (const k in SIZE_SEL) {
     const e = document.querySelector(SIZE_SEL[k]); if (!e) continue;
-    const z = cfg.size[k] || (k === 'chat' ? 1 : a);
+    const z = Math.min(cfg.size[k] || (k === 'chat' ? 1 : a), maxScale());
     e.style.zoom = Math.abs(z - 1) < 0.01 ? '' : z;
   }
   const tr = $('train'); if (tr) cls(tr, 'folded', cfg.fold.train);
