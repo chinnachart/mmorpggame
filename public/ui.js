@@ -1281,7 +1281,7 @@ const RENDER = {
       const free = S.runes.findIndex((x, i) => i < S.rslots && !x);
       const slot = same >= 0 ? same : free;
       const better = same < 0 || S.items[S.runes[same]].rune.lv < r.lv;
-      body.append(el('div', { class: 'runerow' }, el('span', { class: 'ic' }, iconOf(it)),
+      body.append(el('div', { class: 'runerow rfuse' }, el('span', { class: 'ic' }, iconOf(it)),
         el('span', { class: 'nm' }, `${it.name} ×${n}`, el('small', { textContent: runeText(it) })),
         el('button', { textContent: same >= 0 ? 'ใส่แทน' : 'ใส่', disabled: slot < 0 || !better, title: slot < 0 ? 'ไม่มีช่องว่าง' : '',
           onclick: () => S.send({ t: 'rune', a: 'set', slot, i: S.inv.findIndex((x) => x.id === id) }) }),

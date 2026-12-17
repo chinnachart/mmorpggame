@@ -205,3 +205,13 @@ Night-shift rounds 05:20–08:20 (Bangkok) were queued while the day session abo
 - Pictures: docs/screens/night-landscape-fixes.png, docs/screens/night-landscape-frame-and-chip.png
 - Tests: smoke 1087/1087; story 227/227; ui-audit 5 screens TOTAL PROBLEMS 1 (the allowed Craft option under the sticky "ปิด" button).
 - Not checked: real iOS Safari / Android Chrome; the outline's rounded corners on Safari older than 16.4 (it would show square corners there, nothing else changes).
+
+## 2026-12-17 23:00 UTC — Night round: iPhone 13 landscape and iPhone SE portrait checked by eye
+
+- Looked at every iPhone 13 landscape screenshot and most iPhone SE portrait ones (login/select sheet not opened).
+- Fixed my own regression from the 21:27 round: the rune-row wrap rule also hit the storage window on phones up to 430 px, so "ฝากหมด" dropped to its own full-width row (live about 1.5 h, still usable). The rule now applies to rune rows only (`.runerow.rfuse`).
+- The "talk to the elder" banner sat on the duel bar on landscape phones: hidden while a duel runs.
+- Pale yellow headings in the Kin window (Super Kin, Kin box) were hard to read on cream: now brown.
+- Tests on this tree: smoke 1087/1087, story 227/227, ui-audit 5 sizes TOTAL PROBLEMS 1 (the allowed Craft-under-"ปิด" one).
+- Screenshot: docs/screens/night-storage-kin-duel.png
+- Not checked: iPhone 13 portrait by eye, real iOS/Android devices.

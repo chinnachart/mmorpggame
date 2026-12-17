@@ -156,3 +156,5 @@ html.cream #help { left: max(50%, calc(min(380px, 50vw) + 20px + env(safe-area-i
 html.cream .cmp b { background: rgba(120, 85, 40, .12); color: var(--cr-ink, #5a3d1e); }
 html.cream .cmp b.up { color: #1f7a3c; background: rgba(60, 170, 90, .2); } html.cream .cmp b.down { color: #b3261e; background: rgba(210, 70, 60, .16); }
 html.cream #btnHudEdit { font-size: 12px; }
+/* headings written in pale yellow for the old dark windows (Kin box, Super Kin, Kin AI, inspect power): readable brown on cream */
+html.cream #kinBody h4, html.cream .panel [style*="color:#ffe48a"], html.cream .panel [style*="color:#ffd24a"] { color: #8a5210 !important; }
