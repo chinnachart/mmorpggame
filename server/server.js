@@ -12,7 +12,7 @@ import {
   ELEMENTS, elMult, SETS, setBonus, GRADES, GRADE_INFO, BAG_STEP, BAG_COSTS, KIN_BOX, DEX_GROUPS, RARE_KINS, starMult, STAR_MAX, GACHA, DIAMONDS, SHINY_RATE, MISSIONS, MISSION_BONUS, MISSION_IDS, BOUNTY, WORLD_BOSS,
   RECIPES, LIFE, lifeExpToNext, NODES, FISHING, MOBS, DOLLS, DOLL_TIME, KINS, KIN_EVOLVE, KIN_AI_DEFAULT,
   expToNext, kinExpToNext, MOB_VARIANTS, dungeonStats, EVENTS, DAILY, ITEM_ALIASES, WEAPON_IDS, WEAPON_LOOK, ARMOR_LOOK,
-  SKILL_MAX, SKILL_RESET_COST, PASSIVES, PASSIVE_MAX, skillAt, skillPoints, passivesOf, SUPER_KIN, REFERRAL,
+  SKILL_MAX, SKILL_RESET_COST, PASSIVES, PASSIVE_MAX, skillAt, skillPoints, passivesOf, SUPER_KIN, REFERRAL, HALF_DROP,
 } from './data.js';
 import { G, O, buildMaps, buildRuins, buildArena, buildTraining, addBlocked } from './maps.js';
 import { ZONES, WINGS, DUNGEONS, DG_FLOOR_MULT, DG_RANKS } from './endgame.js';
@@ -392,7 +392,7 @@ function charRecord(p) {
       dia: p.dia || 0, diaLv: p.diaLv, pity: p.pity || 0, cp: p.cp || 0,
       branch: p.branch, bagX: p.bagX, kins: p.kins, dex: p.dex, dexR: p.dexR, dm: p.dm,
       tier: p.tier, life: p.life, quests: p.quests, qdone: p.qdone, guild: p.guild, isle: p.isle, bty: p.bty,
-      daily: p.daily, muteUntil: p.muteUntil, stp: p.stp, eqp: p.eqp, look: p.look, runes: p.runes, as: p.as, rb: p.rb, peak: p.peak, bank: p.bank, dg: p.dg, soul: p.soul, ta: p.ta, tp: p.tp, dc: p.dc, autoCfg: p.autoCfg, sart: p.sart, refM: p.refM, ref20: p.ref20, sk: p.sk, seen: p.seen,
+      daily: p.daily, muteUntil: p.muteUntil, stp: p.stp, eqp: p.eqp, look: p.look, runes: p.runes, as: p.as, rb: p.rb, peak: p.peak, bank: p.bank, dg: p.dg, soul: p.soul, ta: p.ta, tp: p.tp, dc: p.dc, autoCfg: p.autoCfg, sart: p.sart, refM: p.refM, ref20: p.ref20, ref400: p.ref400, sk: p.sk, seen: p.seen,
     },
   };
 }
@@ -923,7 +923,7 @@ function killMob(p, m) {
     if (id.startsWith('@w:')) id = WEAPON_IDS[JOBS[p.job].weapon]?.[id.slice(3)]; // weapon for the killer's job
     if (!ITEMS[id]) continue;
     const gr = ITEMS[id].grade; // rarer grades drop less often
-    if (Math.random() >= chance * (gr ? GRADE_INFO[gr].drop : 1) * rate('drop') * (1 + (pvk.drop || 0) + (sa.drop || 0) + (sfx.drop || 0))) continue;
+    if (Math.random() >= chance * (HALF_DROP.has(id) && !def.boss ? 0.5 : 1) * (gr ? GRADE_INFO[gr].drop : 1) * rate('drop') * (1 + (pvk.drop || 0) + (sa.drop || 0) + (sfx.drop || 0))) continue;
     if (autoSellable(p, id)) { soldN++; soldGold += ITEMS[id].sell; continue; }
     if (addItem(p, id, 1, 0, 'mob')) {
       loot.push(`${ITEMS[id].icon} ${gr ? `[${gr}] ` : ''}${ITEMS[id].name}`); drops.push(gr ? [ITEMS[id].icon, gr] : ITEMS[id].icon);
@@ -931,8 +931,8 @@ function killMob(p, m) {
     }
     else sysMsg(p, `กระเป๋าเต็ม! ${ITEMS[id].name} หล่นหายไป`);
   }
-  // upgrade stones: ~6% from normal monsters (more from stronger ones), 2–4 guaranteed from bosses
-  const stones = def.boss ? randi(2, 4) : Math.random() < Math.min(0.14, 0.05 + def.lvl * 0.003) ? 1 : 0;
+  // upgrade stones: ~3% from normal monsters (more from stronger ones, at most 7%), 2–4 guaranteed from bosses
+  const stones = def.boss ? randi(2, 4) : Math.random() < Math.min(0.07, 0.025 + def.lvl * 0.0015) ? 1 : 0;
   if (stones) {
     if (addItem(p, 'upgrade_stone', stones, 0, 'mob')) { loot.push(`💠 Upgrade Stone ×${stones}`); drops.push('💠'); }
     else sysMsg(p, 'กระเป๋าเต็ม! Upgrade Stone หล่นหายไป');
@@ -3674,7 +3674,7 @@ function login(conn, msg, gsub = null) {
   if (wasCleric) { p.sk = {}; p.skVer = (p.skVer || 0) + 1; setTimeout(() => { if (players.has(p.id)) sysMsg(p, '🔪 อาชีพนักบวชเปลี่ยนเป็น นักฆ่า (Assassin) แล้ว: ตีเร็วมาก คริแรง คืนแต้มสกิลและแต้มพาสซีฟให้ทั้งหมด เลือกใหม่ได้เลย · Cleric is now Assassin: all skill points refunded'); }, 3000); }
   delete p.sk.p_swift; // Swift Step (walk speed) was taken out: its points come back
   p.sart = SUPER_KIN.arts[x.sart] ? x.sart : null;
-  p.refM = Array.isArray(x.refM) ? x.refM.filter((n) => REFERRAL.milestones.some((m) => m.n === n)) : []; p.ref20 = x.ref20 ? 1 : 0;
+  p.refM = Array.isArray(x.refM) ? x.refM.filter((n) => REFERRAL.milestones.some((m) => m.n === n)) : []; p.ref20 = x.ref20 ? 1 : 0; p.ref400 = x.ref400 ? 1 : 0;
   p.refBy = db.getReferral(key)?.inviter || null;
   db.setDevice(key, dev);
   p.soul = Object.fromEntries(Object.entries(SOUL_PERKS).map(([k, perk]) => [k, Math.max(0, Math.min(perk.max, Math.floor(x.soul?.[k]) || 0))]));
@@ -3864,6 +3864,15 @@ function refEnter(p, raw, quiet = false) {
 // rewards for the inviter: each friend's steps, then the milestones
 function refClaim(p) {
   const rows = db.referralsBy(p.key), got = [];
+  // one time only: the first friend to reach Lv 20 pays the big bonus, in place of that friend's step rewards
+  if (!p.ref400) {
+    const r = rows.find((x) => refBest(x) >= 20);
+    if (r) {
+      p.ref400 = 1; refGive(p, REFERRAL.first, `ชวนเพื่อนคนแรก: ${r.name}`); got.push(`${r.name} เพื่อนคนแรกถึง Lv 20 (💎 ${REFERRAL.first.dia})`);
+      for (const st of REFERRAL.steps) r.paid[st.k] = 1;
+      db.setReferralPaid(r.invitee, r.paid);
+    }
+  }
   for (const r of rows) {
     const best = refBest(r);
     let changed = false;
@@ -3892,9 +3901,10 @@ function sendRef(p, quiet = false) {
   const active = rows.filter((r) => refBest(r) >= 20).length;
   const by = p.refBy ? db.getAccount(p.refBy)?.name : null;
   send(p, { t: 'ref', quiet: quiet ? 1 : 0, code: refCode(p), by, can: !p.refBy && !p.rb && p.lvl <= REFERRAL.maxLvl, maxLvl: REFERRAL.maxLvl, buddy: REFERRAL.buddyExp,
+    first: { dia: REFERRAL.first.dia, done: p.ref400 ? 1 : 0, ready: !p.ref400 && rows.some((r) => refBest(r) >= 20) ? 1 : 0 },
     newbie: rewardText(REFERRAL.newbie), newbie20: REFERRAL.newbie20.dia, steps: REFERRAL.steps.map((st) => ({ th: st.th, r: rewardText(st) })),
     friends, active, miles: REFERRAL.milestones.map((m) => ({ n: m.n, r: rewardText(m), done: (p.refM || []).includes(m.n) ? 1 : 0 })),
-    claim: friends.some((f) => f.steps.includes(1)) || REFERRAL.milestones.some((m) => active >= m.n && !(p.refM || []).includes(m.n)) });
+    claim: (!p.ref400 && rows.some((r) => refBest(r) >= 20)) || friends.some((f) => f.steps.includes(1)) || REFERRAL.milestones.some((m) => active >= m.n && !(p.refM || []).includes(m.n)) });
 }
 function kinAwaken(p) {
   const k = p.kin, S = SUPER_KIN;

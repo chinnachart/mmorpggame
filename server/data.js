@@ -493,7 +493,7 @@ for (const [id, name, base, hue, lvl, el, x] of [...CLOUD, CLOUD_CHIEF]) {
     ...(chief ? { chief: true, respawn: 90 } : {}),
     drops: chief
       ? [['star_fragment', 1], ['star_fragment', 0.6], ['upgrade_stone', 0.6], ['hi_hp_potion', 0.5], ['@w:star', 0.04], ['drake_armor', 0.01]]
-      : [['star_fragment', 0.4], ['silver_ore', 0.2], ['hi_hp_potion', 0.08], ['hi_mp_potion', 0.06], ['@w:star', 0.008], ['upgrade_stone', 0.01]],
+      : [['star_fragment', 0.4], ['silver_ore', 0.2], ['hi_hp_potion', 0.08], ['hi_mp_potion', 0.06], ['@w:star', 0.008], ['upgrade_stone', 0.005]],
   };
 }
 
@@ -723,9 +723,13 @@ export const STAR_MAX = 5, STAR_STEP = 0.2;
 export const starMult = (st) => 1 + STAR_STEP * (Math.max(1, Math.min(STAR_MAX, st || 1)) - 1);
 // Diamonds: earned by playing (bosses, dungeons, daily missions, milestones). They cannot be traded or bought.
 // Invite a friend: the new player enters their friend's code (or opens the friend's link) once, before Lv 30
+// Drops that are only ever sold (no recipe, no quest): they fall half as often from normal monsters
+// so bags fill more slowly. Boss drops are untouched.
+export const HALF_DROP = new Set(['hp_potion', 'mp_potion', 'hi_hp_potion', 'hi_mp_potion', 'crab_shell']);
 export const REFERRAL = {
   maxLvl: 30, buddyExp: 0.15, // EXP bonus while partied with the friend who invited you (or whom you invited)
-  newbie: { dia: 100, gold: 5000, items: [['kin_treat', 5], ['hp_potion', 20], ['upgrade_stone', 5]] },
+  first: { dia: 400 }, // one time only: the inviter's first friend to reach Lv 20 pays this instead of that friend's step rewards
+  newbie: { dia: 200, gold: 5000, items: [['kin_treat', 5], ['hp_potion', 20], ['upgrade_stone', 5]] },
   newbie20: { dia: 100 }, // the new player again at Lv 20
   // what the inviter gets for each friend: when they join, reach Lv 20, reach Lv 50
   steps: [

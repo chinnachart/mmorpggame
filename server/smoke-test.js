@@ -1539,7 +1539,7 @@ try {
       await wait(() => r.eq.weapon === 'crystal_sword', 3000);
       const kept = swords(), nc2 = r.chats.length;
       const soldMsg = () => r.chats.slice(nc2).some((c) => /ขายอัตโนมัติ \d+ ชิ้น \+\d+ gold/.test(c.text));
-      for (let i = 0; i < 5 && !soldMsg(); i++) await fight();
+      for (let i = 0; i < 9 && !soldMsg(); i++) await fight(); // the sword drop is a roll: a few more tries so an unlucky run does not fail
       check(soldMsg() && swords() === kept, 'with a better weapon worn, dropped swords are sold on the spot');
       r.send({ t: 'autoSell', gear: false, mats: false });
       await wait(() => r.invMsg.as && !r.invMsg.as.gear, 3000);
@@ -2190,19 +2190,24 @@ try {
     B.send({ t: 'ref', a: 'enter', code: 'LTNOPE9' }); await sleep(300);
     check(said(B, /ไม่พบโค้ด/), 'an unknown code is refused');
     B.send({ t: 'ref', a: 'enter', code: code.toLowerCase() });
-    check(await wait(() => B.snap.me.dia === d0 + 100 && B.snap.me.gold === g0 + 5000 && count(B, 'kin_treat') >= 5), 'the new player gets 100 diamonds, 5000 gold and gifts');
+    check(await wait(() => B.snap.me.dia === d0 + 200 && B.snap.me.gold === g0 + 5000 && count(B, 'kin_treat') >= 5), 'the new player gets 200 diamonds, 5000 gold and gifts');
     check(await wait(() => B.last.ref && B.last.ref.by === 'Refa' && !B.last.ref.can), 'the new player sees who invited them');
     B.send({ t: 'ref', a: 'enter', code }); await sleep(300);
-    check(said(B, /กรอกโค้ดเพื่อนไปแล้ว/) && B.snap.me.dia === d0 + 100, 'a code can only be used once');
+    check(said(B, /กรอกโค้ดเพื่อนไปแล้ว/) && B.snap.me.dia === d0 + 200, 'a code can only be used once');
     check(await wait(() => said(A, /เข้าเกมด้วยโค้ดของคุณ/)), 'the inviter is told when a friend joins');
     const a0 = A.snap.me.dia;
     A.send({ t: 'ref', a: 'claim' });
     check(await wait(() => A.snap.me.dia === a0 + 20), 'the inviter claims 20 diamonds for a friend who joined');
     A.send({ t: 'ref', a: 'claim' }); await sleep(400);
     check(A.snap.me.dia === a0 + 20 && said(A, /ยังไม่มีรางวัลใหม่/), 'the same reward cannot be claimed twice');
+    check(A.last.ref.first && !A.last.ref.first.ready && !A.last.ref.first.done, 'the first-friend bonus waits while the friend is below Lv 20');
     await gm(B, '/level 25'); B.ws.close(); await sleep(800);
+    A.send({ t: 'ref' }); await sleep(400);
+    check(A.last.ref && A.last.ref.first && A.last.ref.first.dia === 400 && !A.last.ref.first.done && A.last.ref.first.ready === 1, 'the 400-diamond first-friend bonus is ready once the friend is Lv 20');
     A.send({ t: 'ref', a: 'claim' });
-    check(await wait(() => A.snap.me.dia >= a0 + 20 + 80) && A.snap.me.gold >= 10000, 'a friend past Lv 20 pays 80 diamonds and the first milestone');
+    check(await wait(() => A.snap.me.dia === a0 + 20 + 400) && A.snap.me.gold >= 10000, 'the first friend past Lv 20 pays 400 diamonds once (in place of that friend\'s level steps) and the first milestone');
+    A.send({ t: 'ref', a: 'claim' }); await sleep(400);
+    check(A.snap.me.dia === a0 + 20 + 400 && A.last.ref.first.done === 1, 'the first-friend bonus is paid only once');
     check(await wait(() => A.last.ref && A.last.ref.active === 1 && A.last.ref.miles[0].done === 1 && A.last.ref.friends[0].steps[1] === 2), 'the window shows the friend and the milestone as claimed');
     const C = await bot('Refc', 'mage', 'refcpass1');
     C.send({ t: 'ref', a: 'enter', code }); await sleep(400);

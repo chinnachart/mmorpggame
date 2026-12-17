@@ -3,6 +3,8 @@ import { playSummon } from './summon.js';
 import { drawKin, drawChar, charOutline, setCharOutline, SKILL_ICON, JOB_LOOK, HAIR_STYLES, HAIR_COLS, EYE_COLS, OUTFIT_COLS, ARMOR_LOOK_IDS } from './art.js';
 import { ACTIONS, getBinds, setBind, resetBinds, keyLabel } from './keys.js';
 import { getSound, setSound } from './sound.js';
+import { runeIcon } from './runeart.js';
+import { hudCfg, setHide, setSize, resetHud, HUD_HIDE, HUD_SIZE, SIZES } from './hudedit.js';
 
 const $ = (id) => document.getElementById(id);
 const WEAPON_JOB = { sword: 'นักดาบ', bow: 'นักธนู', staff: 'นักเวท', mace: 'นักฆ่า' };
@@ -76,6 +78,22 @@ function describe(it, plus = 0) {
   if (it.type === 'equip') return el('span', {}, `${SLOT_NAME[it.slot]}${statText(it, plus) ? ' · ' + statText(it, plus) : ''} · `, ...reqText(it), setNote(it), it.desc ? ` · ${it.desc}` : '');
   return it.desc || '';
 }
+// how this piece compares with the one worn in the same slot: green ▲ better, red ▼ worse
+function compareRow(it, plus = 0) {
+  if (!it || it.type !== 'equip' || it.slot === 'cos' || it.slot === 'fit') return '';
+  const curId = S.eq[it.slot], cur = S.items[curId], cp = S.eqp[it.slot] || 0;
+  const row = el('div', { class: 'cmp' }, el('i', { textContent: cur ? `เทียบกับที่ใส่อยู่ (${plusName(cur, cp)}):` : 'ช่องนี้ยังว่าง:' }));
+  let n = 0;
+  for (const [k, lab] of [['atk', 'ATK'], ['def', 'DEF'], ['hp', 'HP'], ['mp', 'MP']]) {
+    const a = it[k] ? plusStat(it[k], plus) : 0, b = cur && cur[k] ? plusStat(cur[k], cp) : 0, d = a - b;
+    if (!a && !b) continue;
+    n++;
+    row.append(el('b', { class: d > 0 ? 'up' : d < 0 ? 'down' : 'same', textContent: `${lab} ${a} ${d > 0 ? '▲' + d : d < 0 ? '▼' + -d : '='}` }));
+  }
+  return n ? row : '';
+}
+// what to show for an item: its painted picture when it has one, else its emoji
+const iconOf = (it) => runeIcon(it) || it.icon;
 const tierClass = (it) => (it.tier ? 't' + Math.min(6, it.tier) : '');
 // rarity grade badge: C B A S SSS UR
 const gradeBadge = (it) => (it && it.grade ? el('i', { class: 'grade g' + it.grade, textContent: it.grade, title: S.grades[it.grade]?.th || '' }) : '');
@@ -98,6 +116,7 @@ export function initUI(send, hooks) {
   $('btnQuest').onclick = () => toggleWin('quests');
   $('btnMenu').onclick = () => toggleWin('menu');
   $('sPts').onclick = () => openWin('char');
+  $('btnHudEdit').onclick = (e) => { e.stopPropagation(); toggleWin('hud'); };
   $('btnAuto').onclick = () => send(S.me && S.me.auto ? { t: 'auto', q: null } : { t: 'auto' });
   $('btnHunt').onclick = () => (S.me && S.me.auto && S.me.auto.startsWith('hunt:') ? send({ t: 'auto', q: null }) : toggleWin('hunt'));
   $('btnHp').onclick = () => send({ t: 'use', id: bestPotion('hp') });
@@ -427,7 +446,7 @@ function renderBag() {
     const s = S.inv[i], it = s && S.items[s.id];
     const c = el('div', { class: 'cell' + (it ? ' ' + tierClass(it) : '') + (S.sel && S.sel.i === i ? ' sel' : '') });
     if (it) {
-      c.append(it.icon, gradeBadge(it));
+      c.append(iconOf(it), gradeBadge(it));
       if (it.grade) c.classList.add('gr' + it.grade);
       if (s.n > 1) c.append(el('b', { textContent: s.n }));
       if (s.p) c.append(el('span', { class: 'plus', textContent: '+' + s.p }));
@@ -484,7 +503,7 @@ function renderItemInfo() {
       S.send({ t: 'discard', i }); S.sel = null; S.confirmDiscard = false;
     },
   }));
-  box.append(el('b', { textContent: `${it.icon} ${plusName(it, s.p)}${s.n > 1 ? ' ×' + s.n : ''}`, style: gradeCol(it) ? `color:${gradeCol(it)}` : '' }, ' ', gradeBadge(it)), it.grade ? el('div', { class: 'muted', textContent: `ระดับ ${it.grade} · ${S.grades[it.grade]?.th || ''}` }) : '', el('div', {}, describe(it, s.p)),
+  box.append(it.rune ? el('span', { class: 'runebig' }, iconOf(it)) : '', el('b', { textContent: `${it.rune ? '' : it.icon + ' '}${plusName(it, s.p)}${s.n > 1 ? ' ×' + s.n : ''}`, style: gradeCol(it) ? `color:${gradeCol(it)}` : '' }, ' ', gradeBadge(it)), it.grade ? el('div', { class: 'muted', textContent: `ระดับ ${it.grade} · ${S.grades[it.grade]?.th || ''}` }) : '', el('div', {}, describe(it, s.p)), compareRow(it, s.p),
     el('div', { textContent: it.sell ? `ขายได้ ${it.sell} ทอง` : 'ขายให้ร้านค้าไม่ได้', style: 'opacity:.6;font-size:11px' }), btns);
 }
 
@@ -512,7 +531,7 @@ function renderShop() {
       const btns = [btn(it.dprice ? `💎${it.dprice}` : `${it.price}g`, () => S.send({ t: 'buy', id, n: 1 }))];
       if ((it.type === 'use' && !it.use.kin && !it.use.vendor) || it.type === 'seed') btns.push(btn('×5', () => S.send({ t: 'buy', id, n: 5 })));
       list.append(el('div', { class: 'item' }, el('span', { class: 'ic', textContent: it.icon }),
-        el('span', { class: 'nm' }, it.name, el('small', {}, describe(it))), ...btns));
+        el('span', { class: 'nm' }, it.name, el('small', {}, describe(it)), compareRow(it)), ...btns));
     }
   } else {
     if (!S.inv.length) list.append(el('p', { textContent: 'กระเป๋าว่างเปล่า' }));
@@ -930,7 +949,7 @@ const RENDER = {
       btn('🎒 กระเป๋า', () => { closeWin(); toggleBag(); }), L(btn('🐾 คิน', () => { closeWin(); toggleKin(); })),
       L(btn('🏰 กิลด์', () => { S.send({ t: 'guild', a: 'info' }); openWin('guild', { pending: true }); })),
       L(btn('🏆 อันดับ', () => { S.send({ t: 'rank' }); openWin('rank', { pending: true }); })),
-      btn('📖 คู่มือเกม', go('guide')), btn('⌨️ ตั้งค่าปุ่ม', go('keys')), btn('🔊 เสียงและภาพ', go('sound')), btn('💡 เริ่มคำแนะนำใหม่', () => { closeWin(); S.hooks.restartTips?.(); }),
+      btn('📖 คู่มือเกม', go('guide')), btn('⌨️ ตั้งค่าปุ่ม', go('keys')), btn('🔊 เสียงและภาพ', go('sound')), btn('🎛 ปรับปุ่มและหน้าจอ', go('hud')), btn('💡 เริ่มคำแนะนำใหม่', () => { closeWin(); S.hooks.restartTips?.(); }),
       btn('❓ วิธีเล่น', go('help')),
       btn('🚪 ออกจากระบบ · Log out', () => { if (confirm('ออกจากระบบ? · Log out?')) { try { window.google?.accounts?.id?.disableAutoSelect(); } catch {} window.__logout?.(); location.replace('/play?nointro'); } })));
   },
@@ -998,6 +1017,22 @@ const RENDER = {
       '🔨 ช่างตีเหล็กกาโร่ ตีบวกอุปกรณ์ด้วย 💠 หินตีบวก · 👗 ☰ → แต่งตัว · 🎯 G ออโต้ล่ามอนที่เลือก · ⚔️ แตะผู้เล่นเพื่อท้าดวล',
     ];
     for (const l of lines) body.append(el('p', { textContent: l }));
+  },
+  hud(body, d, title) {
+    title('🎛 ปรับปุ่มและหน้าจอ');
+    const c = hudCfg();
+    body.append(el('p', { class: 'muted', textContent: 'ลากหน้าต่างได้ที่แถบชื่อด้านบน (กระเป๋า ร้านค้า เมนู ลานประลอง คำแนะนำ) หน้าต่างที่ถูกบังจะจางลง กดปิดได้ทีละอัน' }));
+    body.append(el('h4', { textContent: 'แสดง / ซ่อน' }));
+    for (const [k, lab] of HUD_HIDE) body.append(el('div', { class: 'toggle' }, el('button', { id: 'hh_' + k, class: c.hide[k] ? '' : 'on', textContent: c.hide[k] ? 'ซ่อน' : 'แสดง', onclick: () => { setHide(k, !c.hide[k]); renderWin(); } }), lab));
+    body.append(el('h4', { textContent: 'ขนาด' }));
+    for (const [k, lab] of HUD_SIZE) {
+      const row = el('div', { class: 'sizes' }, el('span', { textContent: lab }));
+      row.append(el('button', { class: c.size[k] ? '' : 'on', textContent: 'อัตโนมัติ', onclick: () => { setSize(k, 0); renderWin(); } }));
+      for (const [name, z] of SIZES) row.append(el('button', { class: c.size[k] === z ? 'on' : '', textContent: name, onclick: () => { setSize(k, z); renderWin(); } }));
+      body.append(row);
+    }
+    body.append(el('div', { class: 'btns', style: 'margin-top:10px' }, btn('↺ คืนค่าเริ่มต้นทั้งหมด', () => { resetHud(); renderWin(); })));
+    body.append(el('p', { class: 'muted', style: 'font-size:11px', textContent: 'ซ่อนปุ่มสกิลแล้วยังแตะมอนสเตอร์เพื่อโจมตีได้ และกดปุ่ม 🎛 ใต้ชื่อตัวละครเพื่อกลับมาหน้านี้ได้เสมอ' }));
   },
   sound(body, d, title) {
     title('🔊 เสียงและภาพ');
@@ -1228,12 +1263,12 @@ const RENDER = {
     R.slots.forEach((lv, i) => {
       const id = S.runes[i], it = id && S.items[id], open = i < S.rslots;
       slots.append(el('div', { class: 'runeslot' + (it ? ' on' : '') + (open ? '' : ' lock') },
-        el('span', { class: 'ic', textContent: it ? it.icon : open ? '➕' : '🔒' }),
+        el('span', { class: 'ic' }, it ? iconOf(it) : open ? '➕' : '🔒'),
         it ? el('b', { textContent: it.name }) : el('span', { textContent: open ? 'ช่องว่าง' : `เปิดที่ Lv ${lv}` }),
         it ? el('div', {}, el('small', { textContent: runeText(it) })) : '',
         it ? btn('ถอด', () => S.send({ t: 'rune', a: 'off', slot: i })) : ''));
     });
-    body.append(slots, el('p', { textContent: runeSummary() ? `โบนัสรวม: ${runeSummary()}` : 'ยังไม่มีโบนัสจากรูน', style: 'color:#7dffcf' }));
+    body.append(slots, el('p', { textContent: runeSummary() ? `โบนัสรวม: ${runeSummary()}` : 'ยังไม่มีโบนัสจากรูน', class: 'runesum' }));
     body.append(el('h4', { textContent: 'รูนในกระเป๋า' }));
     const kinds = [...new Set(S.inv.filter((x) => S.items[x.id]?.type === 'rune').map((x) => x.id))].sort();
     if (!kinds.length) body.append(el('p', { class: 'muted', textContent: 'ยังไม่มีรูน ออกไปล่ามอนสเตอร์ดูสิ!' }));
@@ -1243,7 +1278,7 @@ const RENDER = {
       const free = S.runes.findIndex((x, i) => i < S.rslots && !x);
       const slot = same >= 0 ? same : free;
       const better = same < 0 || S.items[S.runes[same]].rune.lv < r.lv;
-      body.append(el('div', { class: 'runerow' }, el('span', { textContent: it.icon }),
+      body.append(el('div', { class: 'runerow' }, el('span', { class: 'ic' }, iconOf(it)),
         el('span', { class: 'nm' }, `${it.name} ×${n}`, el('small', { textContent: runeText(it) })),
         el('button', { textContent: same >= 0 ? 'ใส่แทน' : 'ใส่', disabled: slot < 0 || !better, title: slot < 0 ? 'ไม่มีช่องว่าง' : '',
           onclick: () => S.send({ t: 'rune', a: 'set', slot, i: S.inv.findIndex((x) => x.id === id) }) }),
@@ -1340,7 +1375,9 @@ const RENDER = {
     body.append(el('div', { class: 'refcode' }, el('small', { textContent: 'โค้ดชวนเพื่อนของคุณ' }), el('b', { textContent: d.code })),
       el('div', { class: 'btns' }, cBtn, navigator.share ? btn('📤 แชร์', () => navigator.share({ title: 'Lumina Tales Online', text: msg, url: link }).catch(() => {})) : ''),
       el('p', { class: 'muted', textContent: `เพื่อนใหม่ได้ ${d.newbie} ทันที และ 💎 ${d.newbie20} เมื่อถึง Lv 20 · เล่นปาร์ตี้ด้วยกันได้ EXP +${Math.round(d.buddy * 100)}% ทั้งคู่` }));
-    body.append(el('h4', { textContent: '🎁 คุณได้ต่อเพื่อน 1 คน' }));
+    if (d.first) body.append(el('div', { class: 'refmile' + (d.first.done ? ' done' : d.first.ready ? ' ready' : '') },
+      el('b', { textContent: `${d.first.done ? '✅' : d.first.ready ? '🎁' : '⭐'} เพื่อนคนแรกถึง Lv 20` }), el('small', { textContent: `💎 ${d.first.dia} (ครั้งเดียว)` })));
+    body.append(el('h4', { textContent: d.first && !d.first.done ? '🎁 เพื่อนคนถัดไป ได้ต่อ 1 คน' : '🎁 คุณได้ต่อเพื่อน 1 คน' }));
     body.append(el('div', { class: 'refsteps' }, ...d.steps.map((st) => el('div', {}, el('b', { textContent: st.th }), el('small', { textContent: st.r })))));
     body.append(el('h4', { textContent: `🏆 รางวัลสะสม (เพื่อนถึง Lv 20 แล้ว ${d.active} คน)` }));
     for (const m of d.miles) body.append(el('div', { class: 'refmile' + (m.done ? ' done' : d.active >= m.n ? ' ready' : '') },
@@ -1530,7 +1567,7 @@ const RENDER = {
     S.inv.forEach((s) => {
       const it = S.items[s.id];
       const key = kindKey(s), picked = d.picks.find((p) => p.key === key);
-      const c = el('div', { class: 'cell' + (picked ? ' picked' : '') }, it.icon, s.n > 1 ? el('b', { textContent: s.n }) : '', s.p ? el('span', { class: 'plus', textContent: '+' + s.p }) : '');
+      const c = el('div', { class: 'cell' + (picked ? ' picked' : '') }, iconOf(it), s.n > 1 ? el('b', { textContent: s.n }) : '', s.p ? el('span', { class: 'plus', textContent: '+' + s.p }) : '');
       c.title = plusName(it, s.p);
       c.onclick = () => {
         if (picked) d.picks = d.picks.filter((p) => p !== picked); else if (d.picks.length < 8) d.picks.push({ key, id: s.id, n: countKind(key) });
@@ -1560,7 +1597,7 @@ const RENDER = {
       const it = S.items[s.id];
       if (s.id === 'shop_puppet') return;
       const key = kindKey(s);
-      const c = el('div', { class: 'cell' + (d.rows.some((r) => r.key === key) ? ' picked' : '') }, it.icon, s.n > 1 ? el('b', { textContent: s.n }) : '', s.p ? el('span', { class: 'plus', textContent: '+' + s.p }) : '');
+      const c = el('div', { class: 'cell' + (d.rows.some((r) => r.key === key) ? ' picked' : '') }, iconOf(it), s.n > 1 ? el('b', { textContent: s.n }) : '', s.p ? el('span', { class: 'plus', textContent: '+' + s.p }) : '');
       c.title = plusName(it, s.p);
       c.onclick = () => { if (!d.rows.some((r) => r.key === key) && d.rows.length < 8) { d.rows.push({ key, id: s.id, p: s.p || 0, n: countKind(key), price: Math.max(1, (it.sell || 5) * 2 * (1 + (s.p || 0))) }); renderWin(); } };
       grid.append(c);

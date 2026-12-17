@@ -17,6 +17,7 @@ import { actionOf } from './keys.js';
 import { SKILL_FX } from './skillfx.js';
 import { unlock, sfx, setMusicMood, setBossMusic, musicNow, setMusicTrack } from './sound.js';
 import { playScene } from './story.js';
+import { initHudEdit, closeTop } from './hudedit.js';
 // audio may only start after the player interacts with the page
 for (const ev of ['pointerdown', 'keydown']) window.addEventListener(ev, unlock, { passive: true });
 document.addEventListener('click', (e) => { if (e.target.closest('button')) sfx('click'); });
@@ -421,7 +422,7 @@ function onMsg(m) {
       setGameData(m); setWb(m.wb);
       initTips($('name').value.trim());
       { const g = guestRec(); if (g && g.name.toLowerCase() === $('name').value.trim().toLowerCase()) { if (g.fresh) { delete g.fresh; localStorage.setItem('lt.guest', JSON.stringify(g)); } S_guest = g; } }
-      initAdvice();
+      initAdvice(); initHudEdit();
       setTimeout(() => $('help').classList.add('hidden'), 12000);
       break;
     case 'train': trainingMsg(m, sendMsg); break;
@@ -814,6 +815,7 @@ function updateHud() {
   showPower(me);
   $('sPts').classList.toggle('hidden', !me.sfree);
   if (me.sfree) $("sPts").textContent = `💪${me.sfree}`;
+  $('btnMenu').dataset.n = (me.spf > 0 && me.lvl >= 3) || me.sfree > 0 ? '!' : ''; // a small dot: points are waiting
   $('sSp').classList.toggle('hidden', !me.spf || me.lvl < 3);
   if (me.spf) $("sSp").textContent = `📘${me.spf}`;
   $('bXp').parentElement.title = `EXP ${me.exp}/${me.need}`;
@@ -1020,7 +1022,7 @@ window.addEventListener('keydown', (e) => {
   if (!myId) return;
   const typing = document.activeElement === $('chatInput');
   if (e.key === 'Enter' && !typing) { e.preventDefault(); $('chat').classList.add('open'); $('chatInput').focus(); return; }
-  if (e.key === 'Escape') { closeDialog(); closeWindows(); cancelPlace(); $('chatInput').blur(); return; }
+  if (e.key === 'Escape') { if (!closeTop()) { closeDialog(); closeWindows(); } cancelPlace(); $('chatInput').blur(); return; } // one panel at a time, the top one first
   if (typing || document.activeElement.tagName === 'INPUT' || document.activeElement.tagName === 'SELECT') return;
   const a = actionOf(e.code);
   if (!a) return;

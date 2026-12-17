@@ -142,3 +142,8 @@ html.cream #btnStory { background: var(--cr-bg) !important; color: var(--cr-ink)
 html.cream #tracker > * { padding: 5px 10px 6px; box-shadow: 0 2px 6px rgba(70, 40, 10, .18); overflow-wrap: anywhere; }
 html.cream #sPing { opacity: 1; font-weight: 700; } html.cream #sPing.ok { color: #2a8a4a; } html.cream #sPing.mid { color: #b07a10; } html.cream #sPing.bad { color: #c0392b; }
 html.cream #help { left: max(50%, calc(min(380px, 50vw) + 20px + env(safe-area-inset-left))); transform: translateX(max(-50%, calc(-1 * (50vw - min(380px, 50vw) - 20px)))); max-width: calc(100vw - min(380px, 50vw) - 300px); overflow: hidden; text-overflow: ellipsis; }
+
+/* arranging the screen: compare chips on cream, the fold button, faint panels */
+html.cream .cmp b { background: rgba(120, 85, 40, .12); color: var(--cr-ink, #5a3d1e); }
+html.cream .cmp b.up { color: #1f7a3c; background: rgba(60, 170, 90, .2); } html.cream .cmp b.down { color: #b3261e; background: rgba(210, 70, 60, .16); }
+html.cream #btnHudEdit { font-size: 12px; }

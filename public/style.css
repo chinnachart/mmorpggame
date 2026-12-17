@@ -742,3 +742,36 @@ ul.unlock { margin: 4px 0 8px 18px; padding: 0; line-height: 1.7; }
 #gwBody .skconfirm { position: sticky; bottom: -2px; z-index: 3; margin: 8px -4px 0; padding: 8px 4px; background: linear-gradient(180deg, rgba(40,18,58,.85), #2a1240 40%); border-top: 1px solid rgba(255,220,140,.35); box-shadow: 0 -6px 12px rgba(0,0,0,.35); }
 /* gacha cards on phones: long names wrap to two lines without pushing the "new" tag out */
 @media (max-width: 520px) { #summon .smcard { aspect-ratio: 3 / 4.6; } #summon .smfront { gap: 1px; padding-bottom: 3px; } #summon .smfront canvas { width: 84%; } #summon .smfront i { line-height: 1.1; } }
+
+/* ---- the player arranges the screen (hudedit.js) */
+.moved { margin: 0 !important; } #train.moved { width: min(360px, calc(100vw - 16px)); }
+.dragging { opacity: .92; cursor: grabbing; user-select: none; -webkit-user-select: none; }
+.window .wtitle, #train .trow:first-child { cursor: grab; touch-action: none; }
+#tip, #advice { touch-action: none; }
+.behind { opacity: .55; transition: opacity .2s; } .behind:hover { opacity: .8; }
+#btnHudEdit { margin-left: 3px; }
+#btnMenu { position: relative; }
+#btnMenu::after { content: attr(data-n); position: absolute; top: -2px; right: -2px; min-width: 14px; height: 14px; line-height: 14px; font-size: 10px; font-weight: 700; background: #e0454f; color: #fff; border-radius: 8px; text-align: center; }
+#btnMenu[data-n=""]::after, #btnMenu:not([data-n])::after { display: none; }
+#trainFold { margin-left: 6px; padding: 0 8px; min-width: 30px; height: 24px; border-radius: 8px; font-size: 13px; }
+#train.folded > :not(.trow:first-child) { display: none; } #train.folded { padding-top: 5px; padding-bottom: 5px; width: auto; right: auto; }
+#train.folded #trainDevice { display: none; }
+body.hh-chat #chat, body.hh-chatBtn #btnChat, body.hh-skills #actions .skill, body.hh-pots #btnHp, body.hh-pots #btnMp, body.hh-target #btnTarget,
+body.hh-side #sideBtns > :not(#btnMenu), body.hh-zoom #btnZoomIn, body.hh-zoom #btnZoomOut, body.hh-mini #minimap, body.hh-mini #miniFrame, body.hh-mini #btnRotate,
+body.hh-tracker #tracker, body.hh-advice #advice, body.hh-advice #help { display: none !important; }
+.cmp { display: flex; flex-wrap: wrap; gap: 4px 6px; align-items: center; margin: 4px 0 2px; font-size: 12px; }
+.cmp i { font-style: normal; opacity: .75; flex-basis: 100%; font-size: 11px; }
+.cmp b { padding: 1px 7px; border-radius: 9px; font-weight: 700; background: rgba(255,255,255,.12); white-space: nowrap; }
+.cmp b.up { color: #7dffa0; background: rgba(40,160,80,.28); } .cmp b.down { color: #ff8a8a; background: rgba(200,50,50,.28); } .cmp b.same { opacity: .7; }
+.item .nm .cmp { margin: 2px 0 0; font-size: 11px; } .item .nm .cmp i { display: none; }
+#gwBody .sizes { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; margin: 5px 0; } #gwBody .sizes span { flex-basis: 100%; font-size: 12.5px; }
+#gwBody .sizes button { padding: 4px 9px; font-size: 12px; }
+/* phones held upright: the training panel is shorter so the field stays in view */
+@media (max-width: 700px) and (min-height: 501px) { #train { font-size: 12.5px; line-height: 1.38; padding: 6px 10px; } #train #trainDevice { display: none; } #trainText .tface { font-size: 24px; } }
+#btnHudEdit { flex: none; width: 22px; height: 18px; padding: 0; margin: -1px 2px -1px 0; border-radius: 9px; border: 1px solid #c88f3c; background: linear-gradient(#ffe39a, #e9a13a); color: #3b2412; font-size: 10px; line-height: 16px; cursor: pointer; }
+
+/* painted rune stones (runeart.js) */
+img.runeic { width: 88%; height: 88%; object-fit: contain; pointer-events: none; user-select: none; -webkit-user-drag: none; }
+.runeslot .ic img.runeic { width: 54px; height: 54px; } .runerow .ic { flex: none; width: 38px; height: 38px; display: flex; align-items: center; justify-content: center; } .runerow .ic img.runeic { width: 38px; height: 38px; }
+.runebig { float: left; width: 58px; height: 58px; margin: 0 8px 2px 0; } .runebig img.runeic { width: 100%; height: 100%; }
+.runesum { color: #7dffcf; } html.cream .runesum { color: #1f7a5a; font-weight: 600; }
