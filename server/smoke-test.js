@@ -97,12 +97,13 @@ fs.writeFileSync(path.join(DATA_DIR, 'players.json'), JSON.stringify({
   raw.close();
 }
 const srv = spawn(process.execPath, ['--disable-warning=ExperimentalWarning', 'server/server.js'], {
-  env: { ...process.env, PORT, DATA_DIR, GM_NAMES: 'storya,wingo,clouder,urie,fashia,tutor,gmo,smithy,duela,kira,betty,relica,gemma,autor,wanda,skilla,refa,refb,magi,fighta', MOD_NAMES: 'modsy', GOOGLE_CLIENT_ID: '123-test.apps.googleusercontent.com', GOOGLE_TEST_TOKENS: '1', RELIC_RATE: '1000', EXP_RATE: '1' }, stdio: ['ignore', 'pipe', 'inherit'],
+  env: { ...process.env, PORT, DATA_DIR, GM_NAMES: 'trainee,autorun,storya,wingo,clouder,urie,fashia,tutor,gmo,smithy,duela,kira,betty,relica,gemma,autor,wanda,skilla,refa,refb,magi,fighta', MOD_NAMES: 'modsy', GOOGLE_CLIENT_ID: '123-test.apps.googleusercontent.com', GOOGLE_TEST_TOKENS: '1', RELIC_RATE: '1000', EXP_RATE: '1' }, stdio: ['ignore', 'pipe', 'inherit'],
 });
 
 // ------------------------------------------------------------------ bot helpers
 const LISTEN = ['scene', 'scenes', 'rename', 'ref', 'bank', 'bosses', 'runes', 'enhanced', 'duel', 'quests', 'invite', 'trade', 'vsetup', 'vshop', 'rank', 'guild', 'daily', 'cast', 'dep', 'tile', 'job', 'craft', 'vendors', 'npcs', 'inspect', 'kins', 'junk', 'wb', 'gacha', 'online', 'world'];
-function bot(name, job, pass = 'secret1', race = 'sylvan', look) {
+// new characters start in the Training Grounds; most tests skip it (keepTraining = stay inside)
+function bot(name, job, pass = 'secret1', race = 'sylvan', look, keepTraining = false) {
   return new Promise((resolve, reject) => {
     const ws = new WebSocket(`ws://localhost:${PORT}/ws`);
     const b = { ws, name, snap: null, map: null, chats: [], dialogs: [], shop: null, inv: null, eq: null, id: null, last: {}, send: (m) => ws.send(JSON.stringify(m)) };
@@ -110,7 +111,12 @@ function bot(name, job, pass = 'secret1', race = 'sylvan', look) {
     ws.on('message', (raw) => {
       const m = JSON.parse(raw);
       if (m.t === 'welcome') { b.id = m.id; b.welcome = m; }
-      if (m.t === 'map') { b.map = m.map; if (!b.ready) { b.ready = true; setTimeout(() => resolve(b), 300); } }
+      if (m.t === 'train') (b.train ||= []).push(m);
+      if (m.t === 'map') {
+        b.map = m.map;
+        if (!b.ready && !keepTraining && String(m.map.id).startsWith('train#')) { b.send({ t: 'train', a: 'skip' }); return; }
+        if (!b.ready) { b.ready = true; setTimeout(() => resolve(b), 300); }
+      }
       if (m.t === 's') { b.snap = m; if (m.me.party !== undefined) b.party = m.me.party; for (const f of m.fx) if (f.k === 'skill') (b.skillFx ||= []).push(f); }
       if (m.t === 'inv') { b.inv = m.inv; b.eq = m.eq; b.eqp = m.eqp; b.invMsg = m; }
       if (m.t === 's') for (const f of m.fx) if (f.k === 'dmg' && f.e) (b.elFx ||= []).push(f);
@@ -192,8 +198,17 @@ try {
   const b = await bot('Bob', 'swordsman');
   check(a.map.id === 'town', 'new player spawns in town');
   check(a.eq.weapon === 'wood_bow' && a.eq.armor === 'cloth_tunic', 'starter equipment is worn');
-  check(a.last.daily && a.last.daily.day === 1, 'daily login reward (day 1) given');
-  check(a.snap.me.gold === 30 + DAILY[0].gold && count(a, 'hp_potion') === 5 + 3, 'daily reward added gold and potions');
+  check(a.last.daily && a.last.daily.day === 1 && a.last.daily.can && a.last.daily.slot === 0 && a.last.daily.open, 'the 7-day calendar opens at login with day 1 ready');
+  check(a.snap.me.gold === 30 && count(a, 'hp_potion') === 5, 'nothing is given before the claim button');
+  { const dia = a.snap.me.dia;
+    a.send({ t: 'daily', a: 'claim' });
+    check(await wait(() => a.last.daily.got === 0 && a.snap.me.gold === 30 + DAILY[0].gold && a.snap.me.dia === dia + 100), `claiming day 1 pays 💎100 and gold (dia ${dia} → ${a.snap.me.dia})`);
+    check(count(a, 'hp_potion') === 5 + 3 && !a.last.daily.can, 'and its potions; the day cannot be claimed twice');
+    a.send({ t: 'daily', a: 'claim' }); await sleep(400);
+    check(a.snap.me.dia === dia + 100, 'a second claim the same day gives nothing');
+    a.send({ t: 'daily' });
+    check(await wait(() => a.last.daily.open && !a.last.daily.can), 'the calendar can be opened again from the menu'); }
+  check(DAILY.length === 7 && DAILY.every((d) => d.dia === 100) && DAILY[6].items.some(([id]) => id === 'astral_ticket'), 'every day gives 💎100 and day 7 adds the Astral Kin SR+ ticket');
   check(a.welcome.skills.length === 6, 'job has 6 skills');
   check(a.welcome.events.includes('lantern'), 'Lantern Festival is active in December');
   check(a.snap.p.some((p) => p.n === 'Bob'), 'Alice sees Bob');
@@ -460,7 +475,7 @@ try {
   await walk(g, 6.5, 20.5);
   g.send({ t: 'use', id: 'shop_puppet' });
   check(await wait(() => g.last.vsetup), 'Shop Puppet opens the stall setup');
-  g.send({ t: 'vcreate', title: 'Tusk shop', items: [{ i: slot(g, 'boar_tusk'), n: 3, price: 25 }] });
+  g.send({ t: 'vcreate', title: 'Tusk shop', items: [{ i: slot(g, 'boar_tusk'), n: 3, price: 20 }] });
   check(await wait(() => g.last.vendors && g.last.vendors.list.some((v) => v.id === 'gmo')), 'stall appears in town');
   check(await wait(() => count(g, 'boar_tusk') === 2 && count(g, 'shop_puppet') === 0, 3000), 'items and puppet moved into the stall');
   g.ws.close();
@@ -473,20 +488,20 @@ try {
   await gm(b, '/guild leave');
   const bg = b.snap.me.gold, bt0 = count(b, 'boar_tusk');
   b.send({ t: 'vbuy', owner: 'gmo', k: 0, n: 2 });
-  await wait(() => count(b, 'boar_tusk') === bt0 + 2 && b.snap.me.gold === bg - 50);
-  check(count(b, 'boar_tusk') === bt0 + 2 && b.snap.me.gold === bg - 50, `bought 2 tusks from the stall (tusks ${bt0} -> ${count(b, 'boar_tusk')}, gold ${bg} -> ${b.snap.me.gold})`);
+  await wait(() => count(b, 'boar_tusk') === bt0 + 2 && b.snap.me.gold === bg - 40);
+  check(count(b, 'boar_tusk') === bt0 + 2 && b.snap.me.gold === bg - 40, `bought 2 tusks from the stall (tusks ${bt0} -> ${count(b, 'boar_tusk')}, gold ${bg} -> ${b.snap.me.gold})`);
   b.send({ t: 'vbuy', owner: 'gmo', k: 0, n: 5 });
   await sleep(300);
   check(count(b, 'boar_tusk') === 2, 'cannot buy more than the stall has');
   const g2 = await bot('Gmo', 'cleric');
   g2.send({ t: 'vopen', owner: 'gmo' });
   await wait(() => g2.last.vshop);
-  check(g2.last.vshop.mine && g2.last.vshop.earnings === 50, 'owner sees 50 gold earnings');
+  check(g2.last.vshop.mine && g2.last.vshop.earnings === 40, 'owner sees 40 gold earnings');
   const gg = g2.snap.me.gold;
   g2.send({ t: 'vclose' });
   await wait(() => count(g2, 'shop_puppet') === 1);
   await sleep(200);
-  check(g2.snap.me.gold === gg + 50 && count(g2, 'boar_tusk') === 3, 'closing the stall returns gold, unsold goods and the puppet');
+  check(g2.snap.me.gold === gg + 40 && count(g2, 'boar_tusk') === 3, 'closing the stall returns gold, unsold goods and the puppet');
   check(await wait(() => said(g2, /ปิดระบบ Sky Isle.*120 gold/), 6000) && count(g2, 'wood_chair') === 0 && count(g2, 'sky_seed') === 0, 'old furniture and seeds come back as the gold they cost (80 + 2 x 20)');
 
   section('job advancement: three trials and two paths');
@@ -552,6 +567,11 @@ try {
   await goMap(k2, 35.5, 16.5, 'ruins#', 6000);
   if (!said(k2, /Lv 16/)) console.log('debug lock', k2.map.id, JSON.stringify(meOf(k2)), k2.chats.slice(-5).map((c) => c.text));
   check(k2.map.id === 'cave' && said(k2, /Lv 16/), 'level lock keeps low levels out of the dungeon');
+  if (g2.snap.me.dead) { // a cave monster may have caught Gmo while Kira was being turned away
+    g2.send({ t: 'respawn' }); await wait(() => !g2.snap.me.dead, 3000);
+    await gm(g2, '/tp cave 33.5 16.5'); await wait(() => g2.map.id === 'cave', 3000);
+  }
+  await gm(g2, '/heal');
   await goMap(g2, 35.5, 16.5, 'ruins#');
   if (!g2.map.id.startsWith('ruins#')) console.log('debug dungeon', g2.map.id, JSON.stringify(meOf(g2)), JSON.stringify({ dead: g2.snap.me.dead, hp: g2.snap.me.hp, lvl: g2.snap.me.lvl }), g2.chats.slice(-6).map((c) => c.text));
   check(g2.map.id.startsWith('ruins#') && g2.map.instance, `entered instance ${g2.map.id}`);
@@ -587,8 +607,63 @@ try {
   g2.send({ t: 'equip', i: slot(g2, 'lantern_hat') });
   check(await wait(() => meOf(g2).cs === 'lantern_hat'), 'cosmetic hat is worn and visible');
 
+  section('training grounds');
+  {
+    const tb = await bot('trainee', 'swordsman', 'secret1', 'human', undefined, true);
+    check(tb.map.id.startsWith('train#') && tb.map.instance, 'a new character starts in the Training Grounds');
+    check(await wait(() => tb.train?.length), 'the arena card arrives');
+    const t0 = tb.train[tb.train.length - 1];
+    check(t0.wave === 0 && t0.total === 10 && t0.dia === 10 && !t0.done, `no monsters until the first step is walked, 10 to beat, 💎10 (${JSON.stringify(t0)})`);
+    check(tb.map.npcs.some((n) => n.id === 'tr_garrick'), 'instructor Garrick stands in the ring');
+    tb.send({ t: 'auto' }); await sleep(500);
+    check(!tb.snap.me.auto && said(tb, /ปลดล็อกที่ Lv 10/), 'auto quest is locked below Lv 10');
+    tb.send({ t: 'goto', map: 'meadow' }); await sleep(400);
+    check(!tb.snap.me.auto, 'world-map auto walk is locked below Lv 10');
+    const dia0 = tb.snap.me.dia;
+    tb.send({ t: 'train', a: 'go' });
+    check(await wait(() => tb.snap.m.length === 3 && tb.snap.m.every((m) => m.k === 'jellopop'), 4000), 'wave 1: three soft jellies');
+    const waves = [];
+    for (let i = 0; i < 40 && !tb.train[tb.train.length - 1].done; i++) {
+      if (!tb.snap.m.length) { await sleep(400); continue; }
+      const w = tb.train[tb.train.length - 1].wave;
+      if (!waves.includes(w)) waves.push(w);
+      const k = tb.snap.m[0].k;
+      if (k === 'jelly_king') check2(tb.snap.m.length === 1, 'the King Jelly comes alone');
+      tb.send({ t: 'chat', text: '/heal' });
+      await killNearest(tb, k, 30000);
+    }
+    const tl = tb.train[tb.train.length - 1];
+    check(tl.done && tl.left === 0, `all 10 monsters beaten in waves (${waves.join(',')})`);
+    check(waves.join(',') === '1,2,3,4', 'four waves: 3, 3, 3, then the King Jelly');
+    check(await wait(() => tb.snap.me.dia === dia0 + 10), `clearing pays 💎10 (${dia0} → ${tb.snap.me.dia})`);
+    check(meOf(tb).lvl >= 2 || tb.snap.me.lvl >= 2, 'clearing reaches Lv 2');
+    check(await wait(() => tb.map.id === 'town', 9000), 'then Garrick sends you to Brightwell Village');
+    // train again from the village: no second reward
+    const g = tb.map.npcs.find((n) => n.id === 'n_garrick');
+    check(!!g, 'Garrick also teaches in the village');
+    await walk(tb, g.x + 1, g.y);
+    await talk(tb, 'n_garrick');
+    const op = lastDialog(tb).opts.find((o) => o.k === 'train');
+    check(op && /ไม่มีรางวัลซ้ำ/.test(op.label), 'his option says there is no second reward');
+    tb.send({ t: 'opt', npc: 'n_garrick', k: 'train' });
+    check(await wait(() => tb.map.id.startsWith('train#')), 'talking to Garrick opens the ring again');
+    check(await wait(() => tb.train[tb.train.length - 1].dia === 0), 'the second visit pays nothing');
+    tb.send({ t: 'train', a: 'skip' });
+    check(await wait(() => tb.map.id === 'town') && tb.snap.me.dia === dia0 + 10, 'leaving early keeps the diamonds as they were');
+    // skipping on a new character: no reward, and not sent back next login
+    const sk = await bot('skipper', 'mage', 'secret1', 'human', undefined, true);
+    const sd = sk.snap?.me?.dia;
+    sk.send({ t: 'train', a: 'skip' });
+    check(await wait(() => sk.map.id === 'town') && sk.snap.me.dia === sd, 'skipping gives no diamonds');
+    sk.ws.close(); await sleep(600);
+    const sk2 = await bot('skipper', 'mage', 'secret1', 'human', undefined, true);
+    check(sk2.map.id === 'town', 'a skipped character logs in to the village afterwards');
+    sk2.ws.close(); tb.ws.close();
+  }
+
   section('auto quest');
   const au = await bot('autorun', 'swordsman');
+  await gm(au, '/level 10');
   au.send({ t: 'auto' });
   check(await wait(() => au.snap.me && au.snap.me.auto, 3000), 'auto quest starts and picks a quest');
   check(await wait(() => au.snap.me.auto === 'c1_2', 40000), 'auto walks to NPCs, finishes the first quest and chains to the next');
@@ -867,7 +942,7 @@ try {
     const my = Object.entries(D.ITEMS).filter(([, i]) => i.mythic);
     check(my.length === 16 && my.every(([id, i]) => D.MOBS[i.mythic].drops.some(([d]) => d === id) && ['SSS', 'UR'].includes(i.grade)), '8 mythic sets (16 pieces) drop from their bosses, grade SSS/UR');
     const sb = D.setBonus({ armor: 'tempest_aegis', acc: 'tempest_circlet' });
-    check(sb.n === 2 && sb.max === 2 && sb.fx.aspd > 0 && sb.fx.speed > 0, 'a 2-piece mythic set is complete with 2 pieces');
+    check(sb.n === 2 && sb.max === 2 && sb.fx.aspd > 0 && !sb.fx.speed, 'a 2-piece mythic set is complete with 2 pieces (and gives no walk speed)');
   }
 
   section('open beta: capture, Kin box, Kin Dex, elements');
@@ -1054,11 +1129,15 @@ try {
   const banned = await bot('Troll', 'mage').then(() => 'ok', (e) => e.message);
   check(/แบน/.test(banned), 'banned accounts cannot log in');
   t1.ws.close();
-  b.ws.close(); a.ws.close(); g2.ws.close();
+  b.ws.close(); g2.ws.close();
+  const a2c = a.last.daily; a.ws.close();
   await sleep(500);
+  const a2 = await bot('Alice', 'archer');
+  check(!a2.last.daily && a2c && !a2c.can, 'a claimed day does not pop the calendar again on re-login');
+  a2.ws.close();
   const b2 = await bot('Bob', 'mage');
   check(b2.welcome.job === 'swordsman' && b2.snap.me.life.mining.e > 0 && quest(b2, 'c1_2'), 'job, life skills and quests kept on re-login');
-  check(!b2.last.daily, 'daily reward is only given once per day');
+  check(b2.last.daily && b2.last.daily.can && b2.last.daily.slot === 0, 'an unclaimed day is still waiting on re-login');
   const g3 = await bot('Gmo', 'cleric');
   check(g3.snap.me.tier === 2 && g3.snap.me.guild === 'Starlight' && g3.snap.me.kin.evo, 'job tier, guild and evolved Kin kept on re-login');
   let g4 = await bot('Gmo', 'cleric');
@@ -1072,7 +1151,7 @@ try {
     section('runes, auto-sell, merged villagers');
     const R = g4.welcome.runes;
     check(R && R.slots.length === 3 && R.fuse === 3 && g4.welcome.items.rune_atk_1.rune.k === 'atk' && g4.welcome.items.rune_exp_5, 'rune data is sent to the client');
-    check(g4.map.npcs.filter((n) => n.kind !== 'sign').length === 6 && ['n1', 'n3', 'n6', 'n8', 'n10', 'n11'].every((id) => g4.map.npcs.some((n) => n.id === id)) && g4.map.npcs.some((n) => n.id === 'n9' && n.kind === 'sign'), 'the village has six villagers (Huntmaster Rook and Tailor Mira included) and the Notice Board');
+    check(g4.map.npcs.filter((n) => n.kind !== 'sign').length === 7 && ['n1', 'n3', 'n6', 'n8', 'n10', 'n11', 'n_garrick'].every((id) => g4.map.npcs.some((n) => n.id === id)) && g4.map.npcs.some((n) => n.id === 'n9' && n.kind === 'sign'), 'the village has seven villagers (Huntmaster Rook, Tailor Mira and trainer Garrick included) and the Notice Board');
     await gm(g4, '/level 30');
     await gm(g4, '/give rune_atk_1 7'); await gm(g4, '/give rune_hp_1 1'); await gm(g4, '/give rune_atk_2 1');
     const slotOf = (b, id) => b.inv.findIndex((x) => x.id === id);
@@ -1462,24 +1541,24 @@ try {
     const g = await bot('Gemma', 'swordsman', 'gemmapass');
     const dia = () => g.snap.me.dia;
     await wait(() => dia() > 0, 3000);
-    check(dia() === 105, `a new character starts with 100 diamonds and 5 for the first login (${dia()})`);
+    check(dia() === 100, `a new character starts with 100 diamonds; the login prize waits for the calendar claim (${dia()})`);
     const cp1 = g.snap.me.cp;
     check(cp1 > 0 && meOf(g).cp === cp1, `Combat Power is shown to the player and to others (${cp1})`);
     await gm(g, '/level 30'); await wait(() => g.snap.me.cp > cp1, 5000);
     const cp30 = g.snap.me.cp;
     check(cp30 > cp1 * 3, `Combat Power grows with level (${cp1} -> ${cp30} at Lv 30)`);
-    check(dia() === 165, `every 10 levels reached pay 20 diamonds, once (${dia()})`);
+    check(dia() === 160, `every 10 levels reached pay 20 diamonds, once (${dia()})`);
     g.send({ t: 'gacha', n: 10 }); await sleep(400);
     check(!g.last.gacha && said(g, /Not enough diamonds/), 'a 10-call is refused without 900 diamonds');
     g.send({ t: 'gacha', n: 1 }); await wait(() => g.last.gacha, 3000);
     const first = g.last.gacha?.res?.[0];
-    await wait(() => first && dia() === 65 && g.snap.me.kin?.type === first.type, 3000); // the snapshot follows the result
-    check(first && first.new === 1 && first.st === 1 && dia() === 65 && g.snap.me.kin?.type === first.type, `one call costs 100 diamonds and the first Astral Kin walks beside you (${first?.g} ${first?.type})`);
+    await wait(() => first && dia() === 60 && g.snap.me.kin?.type === first.type, 3000); // the snapshot follows the result
+    check(first && first.new === 1 && first.st === 1 && dia() === 60 && g.snap.me.kin?.type === first.type, `one call costs 100 diamonds and the first Astral Kin walks beside you (${first?.g} ${first?.type})`);
     check(g.snap.me.kin?.st === 1 && KINS[first.type].rare === first.g, 'the Astral Kin has one star and its grade');
-    await gm(g, '/dia 20000'); await wait(() => dia() === 20065, 3000);
+    await gm(g, '/dia 20000'); await wait(() => dia() === 20060, 3000);
     g.last.gacha = null; g.send({ t: 'gacha', n: 10 }); await wait(() => g.last.gacha, 3000);
     const ten = g.last.gacha.res;
-    check(ten.length === 10 && ten.some((r) => r.g !== 'R') && g.last.gacha.dia === 20065 - 900 + ten.reduce((a, r) => a + (r.back || 0), 0), `a 10-call gives ten Kin with at least one SR or better for 900 (${ten.map((r) => r.g).join(' ')})`);
+    check(ten.length === 10 && ten.some((r) => r.g !== 'R') && g.last.gacha.dia === 20060 - 900 + ten.reduce((a, r) => a + (r.back || 0), 0), `a 10-call gives ten Kin with at least one SR or better for 900 (${ten.map((r) => r.g).join(' ')})`);
     await gm(g, '/pity 59');
     g.last.gacha = null; g.send({ t: 'gacha', n: 1 }); await wait(() => g.last.gacha, 3000);
     const ssr = g.last.gacha.res[0];
@@ -1685,7 +1764,7 @@ try {
     let k = await bot('Skilla', 'swordsman', 'skillapass');
     await gm(k, '/level 30');
     check(await wait(() => k.snap.me.spf === 15 && k.snap.me.spt === 15), `a level-30 character has 15 skill points, one every two levels (${k.snap.me.spf})`);
-    check(k.welcome.passives.length === 10 && k.welcome.skillMax === 10 && k.welcome.passives.some((x) => x.id === 'p_scholar'), 'job passives and the shared farming passives come with the welcome');
+    check(k.welcome.passives.length === 9 && !k.welcome.passives.some((x) => x.id === 'p_swift') && k.welcome.skillMax === 10 && k.welcome.passives.some((x) => x.id === 'p_scholar'), 'job passives and the shared farming passives come with the welcome');
     { // even at the very top (Lv 200, 10 rebirths) there are more levels to buy than points
       const all = k.welcome.skills.length * 9 + k.welcome.passives.length * k.welcome.passiveMax;
       check(Math.floor(200 / 2) + 2 * 10 < all, `points never cover everything (${Math.floor(200 / 2) + 20} points < ${all} levels)`);

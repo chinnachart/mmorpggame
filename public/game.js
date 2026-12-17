@@ -9,9 +9,10 @@ import {
   setQuests, questMarks, setSceneList, onTrade, onWin, openPlayerMenu, showInvite, setBanner, bestPotion, el, onEnhanced, setJob, setKins, setGacha, onJunk, setWb, initAdvice, placeBanner,
 } from './ui.js';
 import { initTips, updateTips, restartTips } from './guide.js';
+import { trainingMsg, trainingOff, trainingActive, updateTraining } from './training.js';
 import { actionOf } from './keys.js';
 import { SKILL_FX } from './skillfx.js';
-import { unlock, sfx, setMusicMood, setBossMusic, musicNow } from './sound.js';
+import { unlock, sfx, setMusicMood, setBossMusic, musicNow, setMusicTrack } from './sound.js';
 import { playScene } from './story.js';
 // audio may only start after the player interacts with the page
 for (const ev of ['pointerdown', 'keydown']) window.addEventListener(ev, unlock, { passive: true });
@@ -403,7 +404,9 @@ function onMsg(m) {
       initAdvice();
       setTimeout(() => $('help').classList.add('hidden'), 12000);
       break;
+    case 'train': trainingMsg(m, sendMsg); break;
     case 'map':
+      if (!String(m.map.id).startsWith('train#')) trainingOff();
       map = m.map; recenter(); setView(viewTurn, map.w, map.h); ground = prerenderGround(map); mini = prerenderMini(map);
       players.clear(); mobs.clear(); effects = []; clickMark = null; cast = null; $('castBar').classList.add('hidden');
       vendors = map.vendors || []; dep = new Set(map.dep || []);
@@ -413,6 +416,7 @@ function onMsg(m) {
       setMap(map, $('name').value.trim());
       addChat(null, `เข้าสู่ ${map.name}`, true);
       sfx('portal'); setMusicMood(map.id);
+      setMusicTrack(String(map.id).startsWith('train#') ? '/art/arena_theme.mp3' : null); // the arena has its own recorded theme
       break;
     case 's': onSnap(m); break;
     case 'chat':
@@ -432,7 +436,7 @@ function onMsg(m) {
     case 'shop': closeDialog(); openShop(m); break;
     case 'inv': invCache = m.inv; setInv(m.inv, m.eq, m.eqp, m); break;
     case 'kins': setKins(m); break;
-    case 'gacha': setGacha(m); sfx(m.res.some((r) => r.g === 'SSR' || r.g === 'UR') ? 'lvl' : 'hatch'); if (m.res.some((r) => r.g === 'UR')) sfx('boss'); break;
+    case 'gacha': setGacha(m); break; // the summoning scene plays its own sounds
     case 'junk': onJunk(m); break;
     case 'wb': setWb(m); break;
     case 'enhanced': sfx(m.ok ? 'quest' : 'fail'); onEnhanced(m); break;
@@ -457,7 +461,12 @@ function onMsg(m) {
     case 'rank': if (winKind() === 'rank') openWin('rank', m); break;
     case 'guild': if (winKind() === 'guild' || winKind() === 'menu') openWin('guild', m); else openWin('guild', m); break;
     case 'inspect': openWin('inspect', m); break;
-    case 'daily': setTimeout(() => openWin('daily', m), 800); break;
+    case 'daily': { // the 7-day calendar: refreshed in place after a claim; at login it never opens over the training arena
+      if (m.got !== undefined) { sfx('lvl'); sfx('coin'); openWin('daily', m); break; }
+      const show = () => (trainingActive() ? setTimeout(show, 2000) : openWin('daily', m));
+      if (m.open) setTimeout(show, 800);
+      break;
+    }
     case 'job':
       myJobNames = m.names; setJob(m);
       if (!m.quiet) addChat(null, `🎖️ คุณเปลี่ยนอาชีพเป็น ${m.name} แล้ว! สกิลใหม่อยู่ที่แถบสกิล`, true);
@@ -571,7 +580,8 @@ function onSnap(s) {
   updateHud();
   setMe(me);
   const mine = players.get(myId);
-  updateTips({ me, pos: mine && { x: mine.x, y: mine.y }, win: winKind(), quests: questCount });
+  const tipState = { me, pos: mine && { x: mine.x, y: mine.y }, win: winKind(), quests: questCount };
+  if (trainingActive()) { updateTraining(tipState); $('tip').classList.add('hidden'); } else updateTips(tipState);
 }
 let questCount = 0;
 
@@ -1192,6 +1202,27 @@ function render(dt, t, now) {
     ctx.beginPath(); ctx.ellipse(s.x, s.y, 18 + Math.sin(t * 6) * 2, 8, 0, 0, Math.PI * 2); ctx.stroke();
   }
 
+  // Lv 1–9 have no auto: a gold ring marks the next story step and an arrow at your feet points to it
+  const gd = me && me.gd, meP = players.get(myId);
+  if (gd && meP) {
+    const st = iso(gd.x, gd.y), sp = iso(meP.dx, meP.dy), pulse = 0.5 + Math.sin(t * 4) * 0.5;
+    ctx.strokeStyle = `rgba(255,214,90,${0.55 + pulse * 0.4})`; ctx.lineWidth = 3;
+    ctx.beginPath(); ctx.ellipse(st.x, st.y, 20 + pulse * 6, 10 + pulse * 3, 0, 0, Math.PI * 2); ctx.stroke();
+    const dx = st.x - sp.x, dy = st.y - sp.y, d = Math.hypot(dx, dy);
+    if (d > 70) {
+      const ux = dx / d, uy = dy / d, r = 44 + pulse * 6, ax = sp.x + ux * r, ay = sp.y + uy * r * 0.8;
+      ctx.save(); ctx.translate(ax, ay); ctx.rotate(Math.atan2(uy, ux));
+      ctx.fillStyle = 'rgba(255,214,90,.95)'; ctx.strokeStyle = 'rgba(90,50,0,.9)'; ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.moveTo(16, 0); ctx.lineTo(-8, -11); ctx.lineTo(-3, 0); ctx.lineTo(-8, 11); ctx.closePath(); ctx.fill(); ctx.stroke();
+      ctx.restore();
+    }
+    if (gd.t) {
+      ctx.font = 'bold 12px sans-serif'; ctx.textAlign = 'center'; ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(0,0,0,.75)'; ctx.fillStyle = '#ffe07a';
+      const ly = st.y + (gd.npc ? 18 : -16);
+      ctx.strokeText('➜ ' + gd.t, st.x, ly); ctx.fillText('➜ ' + gd.t, st.x, ly);
+    }
+  }
+
   // depth-sorted drawables
   const list = [];
   for (const o of statics) if (o.o !== 26 && vis(o.x, o.y)) list.push({ z: o.o === 'house' ? houseDepth(o) : depthOf(o.x, o.y), o });
@@ -1514,7 +1545,7 @@ function drawEffects(now) {
   }
 }
 
-const NPC_ICON = { sign: '📋', healer: '💗', shop: '💰', craft: '🔨', isle: '⛵', job: '🎖️', event: '🏮', bounty: '🎯' };
+const NPC_ICON = { sign: '📋', healer: '💗', shop: '💰', craft: '🔨', isle: '⛵', job: '🎖️', event: '🏮', bounty: '🎯', trainer: '⚔️' };
 const mm = $('minimap'), mmx = mm.getContext('2d');
 function drawMinimap() {
   if (!mini) return;

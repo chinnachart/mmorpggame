@@ -43,7 +43,7 @@ function audit(scope) {
       // a label wrapping an input, or a bigger clickable parent, is fine
       if (top.closest('label') && top.closest('label').contains(e)) continue;
       // an open window on top of the HUD is expected; only report it when the button is inside that window, or the cover is not a window
-      const MODAL = '#shop, #bag, #kinPanel, #gwin, #dialog, #scene, #deadBox, #inviteBox, #pmenu';
+      const MODAL = '#shop, #bag, #kinPanel, #gwin, #dialog, #scene, #deadBox, #inviteBox, #pmenu, #summon';
       const mt = top.closest(MODAL), me = e.closest(MODAL);
       if (mt && mt !== me && (!me || getComputedStyle(mt).zIndex >= getComputedStyle(me).zIndex)) continue;
       probs.push(`COVERED ${name(e)} by ${name(top)}${top.closest('.panel') && top.closest('.panel').id ? ' (in #' + top.closest('.panel').id + ')' : ''} at ${Math.round(x)},${Math.round(y)}`);
@@ -100,6 +100,16 @@ function audit(scope) {
     for (let i = 0; i < 4; i++) { if (await p.isVisible('#scene')) await p.keyboard.press('Escape'); if (await p.isVisible('#gwClose')) await click('#gwClose'); await p.waitForTimeout(250); }
     if (await p.isVisible('#btnRespawn')) { await p.click('#btnRespawn'); await p.waitForTimeout(1200); } // left dead by an earlier run
     await rec('hud-new-player');
+    // a new character starts in the Training Grounds: walk once to call the first wave, then leave
+    if (await p.isVisible('#train')) {
+      await p.evaluate(() => window.__dbg.send({ t: 'train', a: 'go' })); await p.waitForTimeout(1200);
+      await rec('training-wave1');
+      await p.evaluate(() => window.__dbg.send({ t: 'train', a: 'skip' })); await p.waitForTimeout(1800);
+      await rec('login-calendar');
+      await p.evaluate(() => window.__dbg.send({ t: 'daily', a: 'claim' })); await p.waitForTimeout(700);
+      await rec('login-calendar-claimed');
+      for (let i = 0; i < 3; i++) { if (await p.isVisible('#gwClose')) await click('#gwClose'); await p.waitForTimeout(200); }
+    }
     const gm = async (t) => { await p.evaluate((m) => window.__dbg.send({ t: 'chat', text: m }), t); await p.waitForTimeout(350); };
     for (const cmd of ['/level 60', '/tier 2 a', '/gold 50000', '/dia 3000', '/give hp_potion 20', '/give upgrade_stone 5', '/give seal_crystal 3', '/god']) await gm(cmd);
     await p.waitForTimeout(800);
@@ -182,7 +192,15 @@ function audit(scope) {
     } else (report[`${dk} BLOCKED TAPS`] ||= []).push('could not find the second player for invite checks');
     await c2.close();
     // ---- gacha result and the Kin panel with a Kin
-    await p.evaluate(() => window.__dbg.send({ t: 'gacha', n: 10 })); await p.waitForTimeout(1500);
+    await p.evaluate(() => window.__dbg.send({ t: 'gacha', n: 10 })); await p.waitForTimeout(2000);
+    await rec('gacha_star');
+    if (await p.isVisible('#summon')) {
+      { const vp = p.viewportSize(); await p.mouse.click(Math.round(vp.width / 2), Math.round(vp.height * 0.46)); } await p.waitForTimeout(1100);
+      await rec('gacha_cards');
+      await click('#summon .smbar .small'); await p.waitForTimeout(1800);
+      await rec('gacha_open');
+      await click('#summon .smok'); await p.waitForTimeout(600);
+    }
     await rec('gacha_x10');
     await p.keyboard.press('Escape'); await p.evaluate(() => window.__dbg?.closeAll?.());
     await gm('/give kin_egg 1'); await p.evaluate(() => window.__dbg.send({ t: 'use', id: 'kin_egg' })); await p.waitForTimeout(900);

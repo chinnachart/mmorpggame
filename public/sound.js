@@ -10,6 +10,7 @@ const saveCfg = () => { try { localStorage.setItem(STORE, JSON.stringify(cfg)); 
 let ac = null, master = null, sfxBus = null, musicBus = null, noiseBuf = null;
 
 export function unlock() {
+  if (playWhenUnlocked && track?.paused) playWhenUnlocked();
   if (ac) { if (ac.state === 'suspended') ac.resume(); return; }
   const AC = window.AudioContext || window.webkitAudioContext;
   if (!AC) return;
@@ -29,6 +30,7 @@ function applyCfg() {
   master.gain.value = cfg.vol;
   sfxBus.gain.value = cfg.sfx ? 0.55 : 0;
   musicBus.gain.value = cfg.music ? 0.16 : 0;
+  trackVol();
 }
 export const getSound = () => ({ ...cfg });
 export function setSound(patch) { Object.assign(cfg, patch); saveCfg(); applyCfg(); }
@@ -173,7 +175,7 @@ function hit(kind, at) { // soft drums on the music bus
 function startMusic() {
   nextT = ac.currentTime + 0.2;
   musicTimer = setInterval(() => {
-    if (!cfg.music) { nextT = ac.currentTime + 0.2; return; }
+    if (!cfg.music || track) { nextT = ac.currentTime + 0.2; return; }
     const beat = 60 / song.bpm / 2; // one eighth note
     if (nextT < ac.currentTime - 1) nextT = ac.currentTime + 0.05; // the tab was asleep
     while (nextT < ac.currentTime + 0.4) {
@@ -197,6 +199,21 @@ function startMusic() {
     }
   }, 120);
 }
+
+// a recorded music track (the Training Grounds theme) replaces the composed songs while it is set
+let track = null, trackUrl = '';
+function trackVol() { if (track) track.volume = Math.min(1, cfg.vol * 0.5); if (track) track.muted = !cfg.music; }
+export function setMusicTrack(url) {
+  if ((url || '') === trackUrl) return;
+  trackUrl = url || '';
+  if (track) { track.pause(); track = null; }
+  if (!url) return;
+  track = new Audio(url); track.loop = true; trackVol();
+  const go = () => track && track.play().catch(() => { /* waits for the first tap */ });
+  go(); playWhenUnlocked = go;
+}
+let playWhenUnlocked = null;
+export const musicTrackNow = () => trackUrl;
 
 // story voice lines follow the effects switch and the master volume
 export function voiceOn() { return { on: cfg.sfx, vol: cfg.vol }; }

@@ -10,10 +10,10 @@ export const PARTY_MAX = 4;
 export const GUILD_COST = 500;
 
 export const RACES = {
-  human:    { name: 'Human',    hp: 1.0,  mp: 1.0,  atk: 1.0,  def: 1.0,  aspd: 1.0,  speed: 1.0 },
-  sylvan:   { name: 'Sylvan',   hp: 0.95, mp: 1.2,  atk: 1.0,  def: 0.95, aspd: 0.92, speed: 1.05 },
-  nocturne: { name: 'Nocturne', hp: 0.95, mp: 1.05, atk: 1.12, def: 0.9,  aspd: 1.0,  speed: 1.0 },
-  automa:   { name: 'Automa',   hp: 1.1,  mp: 0.9,  atk: 1.0,  def: 1.2,  aspd: 1.05, speed: 0.95 },
+  human:    { name: 'Human',    hp: 1.0,  mp: 1.0,  atk: 1.0,  def: 1.0,  aspd: 1.0 },
+  sylvan:   { name: 'Sylvan',   hp: 0.95, mp: 1.2,  atk: 1.0,  def: 0.95, aspd: 0.92 },
+  nocturne: { name: 'Nocturne', hp: 0.95, mp: 1.05, atk: 1.12, def: 0.9,  aspd: 1.0 },
+  automa:   { name: 'Automa',   hp: 1.1,  mp: 0.9,  atk: 1.0,  def: 1.2,  aspd: 1.05 },
 };
 
 // Job tiers: 1 = base job, 2 = advanced (Lv 20 + quest), 3 = master (Lv 40 + quest).
@@ -54,7 +54,7 @@ export const JOBS = {
     skills: [
       { id: 'double', name: 'Double Shot', lvl: 1, mp: 8, cd: 3, kind: 'hit', mult: 1.4, hits: 2 },
       { id: 'rain', name: 'Arrow Rain', lvl: 4, mp: 16, cd: 6, kind: 'aoe', mult: 2.2, radius: 2.6 },
-      { id: 'swift', name: 'Swift Wind', lvl: 8, mp: 14, cd: 20, kind: 'buff', buff: { aspd: 0.6, speed: 1.3 }, dur: 10 },
+      { id: 'swift', name: 'Swift Wind', lvl: 8, mp: 14, cd: 20, kind: 'buff', buff: { aspd: 0.6 }, dur: 10 },
       { id: 'pierce', name: 'Piercing Arrow', lvl: 20, tier: 2, mp: 22, cd: 5, kind: 'hit', mult: 4.2, hits: 1 },
       { id: 'snare', name: 'Snare Trap', lvl: 25, tier: 2, mp: 26, cd: 9, kind: 'aoe', mult: 3, radius: 2.8, slow: 0.3, slowDur: 5 },
       { id: 'starfall', name: 'Starfall Volley', lvl: 40, tier: 3, mp: 55, cd: 12, kind: 'aoe', mult: 6.8, radius: 3.3 },
@@ -140,7 +140,7 @@ export const ITEMS = {
   shop_puppet:  { name: 'Shop Puppet', type: 'use', icon: '🎎', price: 800, use: { vendor: true }, desc: 'ตั้งแผงหุ่นขายของในหมู่บ้าน Brightwell ขายของให้แม้คุณออฟไลน์อยู่' },
   jelly_doll:   { name: 'Jelly Doll', type: 'use', icon: '🫧', sell: 30, use: { doll: 'jellopop' }, desc: 'แปลงร่างเป็น Jellopop 5 นาที · HP +40%, DEF +30%, เดินช้าลง' },
   boar_doll:    { name: 'Boar Doll', type: 'use', icon: '🐗', sell: 60, use: { doll: 'thornboar' }, desc: 'แปลงร่างเป็น Thornboar 5 นาที · ATK +25%, เร็วขึ้น' },
-  bat_doll:     { name: 'Bat Doll', type: 'use', icon: '🦇', sell: 80, use: { doll: 'duskwing' }, desc: 'แปลงร่างเป็น Duskwing 5 นาที · เดินเร็วขึ้นมาก ตีไวขึ้น' },
+  bat_doll:     { name: 'Bat Doll', type: 'use', icon: '🦇', sell: 80, use: { doll: 'duskwing' }, desc: 'แปลงร่างเป็น Duskwing 5 นาที · ตีไวขึ้น' },
   crystal_doll: { name: 'Crystal Doll', type: 'use', icon: '💠', sell: 300, use: { doll: 'warden' }, desc: 'แปลงร่างเป็น Crystal Warden 5 นาที · ค่าสถานะทั้งหมด +20%' },
   sky_seed:     { name: 'Sky Seed', type: 'seed', icon: '🌱', price: 20, desc: 'ปลูกในแปลงสวนบนเกาะลอยฟ้า โตเป็นสมุนไพรใน 5 นาที' },
 
@@ -321,7 +321,7 @@ export const SET_FX = {
   ember:    { th: 'เปลวเพลิง',    two: { atk: 0.12 },               three: { aspd: 0.08 } },
   frost:    { th: 'น้ำแข็ง',       two: { def: 0.14 },               three: { hp: 0.12 } },
   gloom:    { th: 'เงามืด',       two: { crit: 0.06 },              three: { atk: 0.10 } },
-  storm:    { th: 'พายุ',         two: { aspd: 0.10 },              three: { speed: 0.06, atk: 0.05 } },
+  storm:    { th: 'พายุ',         two: { aspd: 0.10 },              three: { aspd: 0.06, atk: 0.05 } },
   abyss:    { th: 'ห้วงลึก',      two: { hp: 0.15 },                three: { atk: 0.08 } },
   astral:   { th: 'ดวงดาว',       two: { power: 0.15 },             three: { mp: 0.15, atk: 0.05 } },
   void:     { th: 'ความว่างเปล่า', two: { atk: 0.12, crit: 0.03 },   three: { aspd: 0.06 } },
@@ -329,11 +329,11 @@ export const SET_FX = {
   glacier:  { th: 'ธารน้ำแข็ง',   two: { def: 0.16 },               three: { hp: 0.15 } },
   elder:    { th: 'ต้นไม้โบราณ',  two: { gold: 0.15, drop: 0.08 },  three: { exp: 0.10, hp: 0.08 } },
   eternity: { th: 'นิรันดร์',      two: { atk: 0.10, def: 0.10 },    three: { hp: 0.10, crit: 0.05, power: 0.10 } },
-  moonfall:   { th: 'จันทราตก',     two: { hp: 0.12, mp: 0.15, speed: 0.06 } },
+  moonfall:   { th: 'จันทราตก',     two: { hp: 0.12, mp: 0.15, aspd: 0.06 } },
   ashguard:   { th: 'ทรราชเถ้า',     two: { atk: 0.16, aspd: 0.08 } },
   rime:       { th: 'ราชันน้ำแข็ง',   two: { def: 0.2, hp: 0.12 } },
   thornqueen: { th: 'ราชินีหนาม',    two: { crit: 0.08, atk: 0.08 } },
-  tempest:    { th: 'มงกุฎพายุ',     two: { aspd: 0.14, speed: 0.08, atk: 0.06 } },
+  tempest:    { th: 'มงกุฎพายุ',     two: { aspd: 0.2, atk: 0.06 } },
   aeon:       { th: 'กาลเวลา',       two: { power: 0.18, atk: 0.10, hp: 0.10 } },
   sovereign:  { th: 'ราชันว่างเปล่า', two: { atk: 0.15, crit: 0.08 } },
   timeless:   { th: 'ราชาไร้กาล',     two: { atk: 0.15, def: 0.15, hp: 0.15, crit: 0.05 } },
@@ -557,6 +557,11 @@ for (const [id, name, base, hue, el, x] of DUNGEON_MOBS) {
   MOBS[id].exp = Math.round(MOBS[id].exp * (x.expM || 1));
 }
 
+// Training Grounds mini-boss: a big crowned jelly for a brand-new character. Its real numbers are set where it spawns.
+MOB_VARIANTS.jelly_king = { base: 'gelatus', hue: -95, sat: 1.1, light: 1.1 };
+MOBS.jelly_king = { name: 'King Jelly', el: 'water', lvl: 1, hp: 150, atk: 5, def: 0, exp: 10, gold: [5, 10], speed: 1.2, aggro: true, aspd: 1.9, range: 1.6,
+  scale: 1.8, dungeon: true, training: true, drops: [] };
+
 // Manual balance overrides: server/monsters.json (made from docs/monsters.xlsx by tools/monsters_xlsx.py import)
 // Each entry may replace any base stat, and its drop list. Values are BEFORE the difficulty scaling below.
 try {
@@ -657,7 +662,7 @@ export const RARE_KINS = {
   brookjelly:   { rare: 'R', name: 'Brookjelly', th: 'บรู๊คเจลลี่', el: 'water', look: { base: 'jellopop', hue: -35, sat: 1.2, light: 1.15 }, skill: aoeSk('Bubble Pop'),
     aura: { mp: 0.06 }, spell: { name: 'Clear Spring', th: 'น้ำพุใส', mp: 0.15, cd: 24 } },
   glimhop:      { rare: 'R', name: 'Glimhop', th: 'กลิมฮอป', el: 'light', look: { base: 'hopkin', hue: 150, sat: 1.1, light: 1.1 }, skill: hitSk('Star Kick'),
-    aura: { gold: 0.06 }, spell: { name: 'Lucky Step', th: 'ก้าวนำโชค', mod: { speed: 1.12 }, dur: 15, cd: 32 } },
+    aura: { gold: 0.06 }, spell: { name: 'Lucky Step', th: 'ก้าวนำโชค', mod: { aspd: 0.9 }, dur: 15, cd: 32 } },
   shellby:      { rare: 'R', name: 'Shellby', th: 'เชลบี้', el: 'water', look: { base: 'ruin_crab', hue: 120, sat: 1.1, light: 1.15 }, skill: hitSk('Pincer'),
     aura: { def: 0.05 }, spell: { name: 'Shell Guard', th: 'เกราะเปลือกหอย', mod: { def: 1.2 }, dur: 12, cd: 30 } },
   duskpip:      { rare: 'R', name: 'Duskpip', th: 'ดัสก์พิพ', el: 'dark', look: { base: 'duskwing', hue: 60, sat: 1.3, light: 1.2 }, range: 3, skill: hitSk('Night Dive'),
@@ -676,7 +681,7 @@ export const RARE_KINS = {
   frostveil:    { rare: 'SR', name: 'Frostveil Wyvern', th: 'ไวเวิร์นม่านน้ำแข็ง', el: 'water', look: { base: 'sky_wyvern', hue: 185, sat: 1, light: 1.2 }, range: 3, skill: aoeSk('Frost Breath'),
     aura: { crit: 0.04 }, spell: { name: 'Frost Focus', th: 'สมาธิเยือกแข็ง', mod: { aspd: 0.85 }, dur: 12, cd: 30 } },
   gilded_sprite: { rare: 'SR', name: 'Gilded Sprite', th: 'ภูตทองคำ', el: 'light', look: { base: 'star_sprite', hue: 45, sat: 1.4, light: 1.15 }, range: 3, skill: hitSk('Coin Toss'),
-    aura: { gold: 0.12, exp: 0.06 }, spell: { name: 'Fortune Wind', th: 'ลมนำลาภ', mod: { speed: 1.18 }, dur: 15, cd: 30 } },
+    aura: { gold: 0.12, exp: 0.06 }, spell: { name: 'Fortune Wind', th: 'ลมนำลาภ', mod: { aspd: 0.86 }, dur: 15, cd: 30 } },
   obsidian_knight: { rare: 'SR', name: 'Obsidian Knight', th: 'อัศวินออบซิเดียน', el: 'dark', look: { base: 'drowned_knight', hue: 250, sat: 0.9, light: 0.75 }, skill: hitSk('Black Edge'),
     aura: { def: 0.1 }, spell: { name: 'Iron Oath', th: 'คำสัตย์เหล็ก', mod: { def: 1.35 }, dur: 12, cd: 30 } },
   verdant_golem: { rare: 'SR', name: 'Verdant Golem', th: 'โกเลมพฤกษา', el: 'plant', look: { base: 'cliff_golem', hue: 95, sat: 1.3, light: 1.1 }, skill: hitSk('Root Slam'),
@@ -737,7 +742,7 @@ export const GACHA = {
   refund: { R: 20, SR: 60, SSR: 200, UR: 600 }, // a duplicate of a 5-star Kin turns back into diamonds
 };
 export const DIAMONDS = {
-  start: 100, daily: 5, perTen: 20, rebirth: 100, mission: 5, missionBonus: 15, worldBoss: 15, dex: 15,
+  start: 100, perTen: 20, rebirth: 100, mission: 5, missionBonus: 15, worldBoss: 15, dex: 15,
   dungeon: { boss: 12, gold: 6, rune: 6 }, mobChance: 0.003, mobMinLvl: 20, gap: 25, // a monster more than 25 levels below you gives none
   boss: (lvl) => 2 + Math.floor(lvl / 20),
 };
@@ -797,15 +802,19 @@ export const EVENTS = {
 };
 
 // daily login rewards by streak day (1..7, then repeats)
+// 7-day login calendar: 💎100 every day (claimed with a button), missing a day starts again at day 1.
+// Day 7 is the big one: an Astral Kin SR+ ticket (one free call that is SR or better) plus more gold.
 export const DAILY = [
-  { gold: 50, items: [['hp_potion', 3]] },
-  { gold: 80, items: [['mp_potion', 3]] },
-  { gold: 120, items: [['kin_treat', 1]] },
-  { gold: 150, items: [['hi_hp_potion', 2]] },
-  { gold: 200, items: [['return_scroll', 2]] },
-  { gold: 250, items: [['hi_mp_potion', 2]] },
-  { gold: 500, items: [['kin_egg', 1]] },
+  { dia: 100, gold: 50, items: [['hp_potion', 3]] },
+  { dia: 100, gold: 80, items: [['mp_potion', 3]] },
+  { dia: 100, gold: 120, items: [['kin_treat', 1]] },
+  { dia: 100, gold: 150, items: [['hi_hp_potion', 2]] },
+  { dia: 100, gold: 200, items: [['return_scroll', 2]] },
+  { dia: 100, gold: 250, items: [['hi_mp_potion', 2]] },
+  { dia: 100, gold: 1000, items: [['astral_ticket', 1], ['kin_egg', 1]], big: true },
 ];
+ITEMS.astral_ticket = { name: 'Astral Kin SR+ Ticket', type: 'use', icon: '🎫', sell: 0, use: { ticket: 'sr' },
+  desc: 'ตั๋วอัญเชิญ Astral Kin ฟรี 1 ครั้ง การันตีระดับ SR ขึ้นไป (มีลุ้น SSR และ UR) · One free call, SR or better' };
 
 // Item ids renamed in Phase 2+ (old saves are converted on load)
 export const ITEM_ALIASES = {
@@ -901,7 +910,6 @@ export const COMMON_PASSIVES = [
   { id: 'p_fortune', name: 'Fortune Finder', th: 'นักหาทอง', icon: '💰', lvl: 15, fx: { gold: 0.03 }, about: 'ทองจากมอนสเตอร์ +3% ต่อเลเวล' },
   { id: 'p_second', name: 'Second Wind', th: 'ลมหายใจที่สอง', icon: '🍃', lvl: 20, fx: { kHeal: 0.006 }, about: 'ฆ่ามอนสเตอร์แล้วฟื้น HP/MP 0.6% ต่อเลเวล' },
   { id: 'p_treasure', name: 'Treasure Sense', th: 'จมูกสมบัติ', icon: '🎁', lvl: 25, fx: { drop: 0.025 }, about: 'โอกาสดรอปของ +2.5% ต่อเลเวล' },
-  { id: 'p_swift', name: 'Swift Step', th: 'ก้าวไว', icon: '👟', lvl: 30, fx: { speed: 0.012 }, about: 'เดินเร็วขึ้น 1.2% ต่อเลเวล' },
   { id: 'p_echo', name: 'Mana Echo', th: 'เสียงสะท้อนมานา', icon: '🔁', lvl: 40, fx: { echo: 0.015 }, about: 'มีโอกาส 1.5% ต่อเลเวลที่สกิลไม่กิน MP' },
   { id: 'p_combo', name: 'Hunting Spree', th: 'ล่าต่อเนื่อง', icon: '🔥', lvl: 50, fx: { combo: 0.004 }, about: 'ฆ่าต่อเนื่องภายใน 5 วิ ได้ ATK +0.4% ต่อเลเวลต่อสแตก (สูงสุด 5 สแตก)' },
 ];

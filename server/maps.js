@@ -62,6 +62,8 @@ function makeTown() {
         text: 'ฮ่า! อาวุธ ชุดเกราะ คราฟต์ ตีบวก และรูน — อะไรที่ทำจากโลหะหรือหินต้องผ่านมือข้า ข้ารับซื้อของดรอปด้วย' },
       { id: 'n8', name: 'Keeper Nori', kind: 'bank', roles: ['bank'], x: 12.5, y: 16.5, look: { job: 'cleric', hair: '#3a5a8a', body: '#2f6f6a' },
         text: 'ฝากของไว้กับฉันได้ คลังของคุณปลอดภัยเสมอ · I keep your things safe in storage.' },
+      { id: 'n_garrick', name: 'ครูฝึก Garrick', kind: 'trainer', roles: ['trainer'], x: 9.5, y: 16.5, look: { job: 'swordsman', hair: '#8a5a2a', body: '#6a4a2a' },
+        text: 'อยากซ้อมมืออีกรอบไหม? ลานประลองของข้าเปิดให้ฝึกได้ทุกเมื่อ · Want to train again? My ring is always open.' },
       { id: 'n10', name: 'Huntmaster Rook', kind: 'bounty', roles: ['bounty'], x: 19.5, y: 16.5, look: { job: 'archer', hair: '#6a4a2a', body: '#3f5a2a' },
         text: 'อยากได้ทองกับเพชรใช่ไหม? รับงานล่ามอนสเตอร์จากข้าไป ล้มให้ครบ 50 ตัวแล้วกลับมาส่ง วันละ 10 งาน' },
       { id: 'n11', name: 'Tailor Mira', kind: 'shop', roles: ['shop'], shop: 'tailor', x: 22.5, y: 13.5, look: { job: 'cleric', hair: '#ff9ac0', body: '#c05a8a' },
@@ -451,6 +453,22 @@ export function buildArena(instId, d, exit) {
     spawn: { x: 14, y: 24.5 },
     portals: portal2(13, h - 1, 1, 0, 'town', exit.x, exit.y, 0.6, 0),
     npcs: [], spawns: [],
+  });
+}
+
+// the first stage for a new character: a small walled training ring with no way out until it is cleared
+export function buildTraining(instId) {
+  const w = 16, h = 16;
+  const ground = grid(w, h, G.SAND), obj = grid(w, h, O.NONE);
+  rect(ground, 1, 1, w - 2, 1, G.STONE); rect(ground, 1, h - 2, w - 2, 1, G.STONE);
+  rect(ground, 1, 1, 1, h - 2, G.STONE); rect(ground, w - 2, 1, 1, h - 2, G.STONE);
+  rect(ground, 6, 6, 4, 4, G.DIRT);
+  border(obj, w, h, [], O.WALL);
+  for (const [x, y] of [[2, 2], [13, 2], [2, 13], [13, 13]]) obj[y][x] = O.LAMP;
+  for (const [x, y] of [[4, 7], [11, 8]]) obj[y][x] = O.PILLAR;
+  return addBlocked({
+    id: instId, name: 'ลานประลอง · Training Grounds', w, h, ground, obj, safe: false, instance: true, training: true,
+    spawn: { x: 8, y: 12.5 }, portals: [], npcs: [], spawns: [],
   });
 }
 

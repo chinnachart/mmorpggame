@@ -120,3 +120,16 @@ UI audit now also opens: Smith Garo's crafting window, Keeper Nori's storage, th
 Fixed:
 - **Crafting window on 320 px phones:** the "คราฟต์" and "×5" buttons took half the row, so recipe names broke mid-word ("ต้องการครา / ฟต์"). On narrow phones the buttons now drop under the recipe, and the name and materials keep the full width.
 - **Glimmer Hollow (Lv 14–16) was the next-hardest zone:** even in the Lv 10 crystal gear from the shop, a Lv 15 player died 0–4 times in 90 s and drank 15–21 potions a minute (Starfall Highlands: no deaths). Small step: Geode Brute base ATK 54 → 48 (−11%). Re-measured: deaths 1/2/1/0 (Swordsman/Archer/Mage/Cleric) instead of 2/4/1/0. Potion use is still high; worth watching. `docs/monsters.xlsx` regenerated.
+
+## Day session (2026-12-17) — Training Grounds, 7-day login calendar, gacha scene, skill confirm
+
+Owner's requests, built after the question rounds:
+- **Training Grounds (ลานประลอง)** is the first stage for every new character: a small ring with trainer Garrick, Thai voice lines (ElevenLabs, separate lines for phone and PC), a 60 s orchestral loop (ElevenLabs music), waves 3 + 3 + 3 and King Jelly as the 10th monster. First clear: 💎10 and enough EXP for Lv 2, once per character. A skip button leaves with no reward. Garrick also stands in Brightwell Village to train again (no second reward).
+- **Auto quest, auto hunt and world-map walking unlock at Lv 10**; below that a gold arrow points to the next quest step.
+- **7-day login calendar**: 💎100 every day plus gold; day 7 gives an Astral Kin SR+ ticket (free call, SR or better), a Kin egg and 1,000 gold. Missing a day starts again at day 1. The calendar opens at login (not over the Training Grounds) and from the menu; a claim button pays out with a coin burst.
+- **Astral Kin summoning scene**: the screen darkens, a meteor falls in the colour of the best result (blue R, purple SR, gold SSR, rainbow UR with screen shake), tap the star, light burst, cards flip one by one or all at once, then a summary and "summon again". Tapping during the fall skips ahead.
+- **Walk speed removed** from AGI, passives (Swift Step removed, points refunded), set bonuses, Swift Wind, Kin spells and races.
+- **Skill points now wait for a confirm button** (like stat points): +1 / − picks, then "✅ ยืนยันอัปสกิล N แต้ม" (sticky at the bottom of the window) or "ยกเลิก".
+- Daily missions (300 kills 30💎, 5 quests 20💎, 10 bosses 20💎, all three 30💎) and Huntmaster Rook were already done; they went live with this session's first push.
+
+Tests: smoke 1061/1061 (new: training grounds, login calendar, re-login). Smoke tests updated for the owner's changes (no automatic login diamonds, no walk speed on sets, 9 passives, seven villagers) and two timing fixes (stall price fits Bob's gold; the dungeon bot is revived and healed before walking in).

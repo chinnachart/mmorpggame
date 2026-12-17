@@ -1,4 +1,5 @@
 // HUD windows: hotbar, bag/equipment, shop, Kin, quests, crafting, social, trading, vendors, ranking.
+import { playSummon } from './summon.js';
 import { drawKin, drawChar, SKILL_ICON, JOB_LOOK, HAIR_STYLES, HAIR_COLS, EYE_COLS, OUTFIT_COLS, ARMOR_LOOK_IDS } from './art.js';
 import { ACTIONS, getBinds, setBind, resetBinds, keyLabel } from './keys.js';
 import { getSound, setSound } from './sound.js';
@@ -28,6 +29,19 @@ export function el(tag, props = {}, ...kids) {
   return e;
 }
 const btn = (text, onclick, cls = '') => el('button', { textContent: text, onclick, class: cls });
+// a burst of coins and diamonds flying up from a window (claiming a reward)
+function coinBurst(host) {
+  const box = el('div', { class: 'coinfx' });
+  for (let k = 0; k < 18; k++) {
+    const c = el('i', { textContent: k % 3 ? '💰' : '💎' });
+    c.style.left = 20 + Math.random() * 60 + '%';
+    c.style.setProperty('--dx', (Math.random() * 160 - 80).toFixed(0) + 'px');
+    c.style.animationDelay = (Math.random() * 0.25).toFixed(2) + 's';
+    box.append(c);
+  }
+  host.append(box);
+  setTimeout(() => box.remove(), 1600);
+}
 
 // enhancement: each + adds 8% of the item's stat (at least +1); mirrors the server
 const plusStat = (v, plus) => (v && plus ? v + Math.max(plus, Math.ceil(v * 0.08 * plus)) : v);
@@ -119,7 +133,10 @@ export function setJob(m) {
 export function setGacha(m) {
   S.pity = m.pity || 0;
   if (S.me) S.me.dia = m.dia;
-  if (S.win && S.win.kind === 'gacha') { S.win.data = { res: m.res }; renderWin(); } else openWin('gacha', { res: m.res });
+  // the meteor scene first; the gacha window with the result list follows when it closes
+  const show = () => { if (S.win && S.win.kind === 'gacha') { S.win.data = { res: m.res }; renderWin(); } else openWin('gacha', { res: m.res }); };
+  closeWin();
+  playSummon(m.res, S.kins, show, m.ticket ? null : () => S.send({ t: 'gacha', n: m.res.length === 10 ? 10 : 1 }));
 }
 // Astral Kin: what the aura and the spell do, in words (stronger with every star)
 const starMult = (st) => 1 + 0.2 * (Math.max(1, st || 1) - 1);
@@ -317,11 +334,12 @@ export function setBanner(text, label, onclick, kind = 'link') {
 export const NEWBIE_LVL = 10;
 export const newbie = () => !!(S.me && S.me.lvl < NEWBIE_LVL && !S.me.rb);
 // shown once per character, the first time a new player is in the game
+const inTraining = () => !!(S.map && String(S.map.id).startsWith('train#'));
 function questIntro() {
-  if (S.win || !S.myName) return;
+  if (S.win || !S.myName || inTraining()) return; // the training ring has its own lesson card
   const k = 'lt.qintro.' + S.myName.toLowerCase();
   try { if (localStorage.getItem(k)) return; localStorage.setItem(k, '1'); } catch { return; }
-  setTimeout(() => { if (!S.win) openWin('qintro'); }, 2500);
+  setTimeout(() => { if (!S.win && !inTraining()) openWin('qintro'); }, 2500);
 }
 export function placeBanner() {
   const above = ['status', 'sStats'];
@@ -630,6 +648,7 @@ export function openWin(kind, data) {
 }
 export function closeWin() {
   if (S.win && S.win.kind === 'trade' && S.win.data && !S.win.data.closed) S.send({ t: 'tcancel' });
+  if (S.win && S.win.kind === 'skills') S.skPend = {}; // closing without confirming keeps the points
   S.win = null; hide('gwin');
 }
 function toggleWin(kind) {
@@ -665,7 +684,7 @@ const GUIDE = [
   ]],
   ['💪 อัปสเตตัส', [
     'ได้ 3 แต้มทุกเลเวล กดปุ่ม 💪 ข้างทอง (หรือ 🧝 Character) เพื่อเพิ่มแต้ม',
-    'STR = พลังโจมตี (สายนักรบ) · INT = พลังเวท MP และสกิล/ฮีล (นักเวท นักบวช ใช้ INT แทน STR) · AGI = ตีเร็ว เดินเร็ว · VIT = HP และ DEF · DEX = คริติคอล (สายเวทได้พลังเวทด้วย)',
+    'STR = พลังโจมตี (สายนักรบ) · INT = พลังเวท MP และสกิล/ฮีล (นักเวท นักบวช ใช้ INT แทน STR) · AGI = ตีเร็ว · VIT = HP และ DEF · DEX = คริติคอล (สายเวทได้พลังเวทด้วย)',
     'รีเซ็ตแต้มฟรีก่อน Lv 10 หลังจากนั้น 200 ทอง',
   ]],
   ['🗺️ แผนที่', [
@@ -771,7 +790,7 @@ function findAdvice() {
   else if (runes.some((x) => count(x.id) >= S.runeInfo.fuse && S.items[x.id].rune.lv < S.runeInfo.max && me.gold >= (S.runeInfo.costs[S.items[x.id].rune.lv] || 0))) add('fuse', '🔮 มีรูนซ้ำพอหลอมรวมเป็นระดับสูงขึ้น', () => openWin('runes'), 'หลอมรูน');
   const q = S.quests && S.quests.list ? S.quests.list : [];
   const ready = q.find((x) => x.ready);
-  if (ready) add('qready:' + ready.id, `✅ เควส "${ready.name}" พร้อมส่งแล้ว`, () => S.send({ t: 'auto' }), 'ไปส่งเควส');
+  if (ready) add('qready:' + ready.id, newbie() ? `✅ เควส "${ready.name}" พร้อมส่ง — เดินตามลูกศรสีทองไปส่งได้เลย` : `✅ เควส "${ready.name}" พร้อมส่งแล้ว`, newbie() ? null : () => S.send({ t: 'auto' }), 'ไปส่งเควส');
   if (me.lvl >= 20 && (me.tier || 1) < 2 && !q.some((x) => x.job)) add('job', '🎖️ Lv 20 แล้ว! ไปหา Master Kael ในหมู่บ้านเพื่อเปลี่ยนอาชีพ', S.map && S.map.id === 'town' ? () => S.send({ t: 'npc', id: 'n6' }) : null, 'พาไป');
   const cap = S.cap || 30;
   if (S.inv.length >= cap - 3) add('bag', S.as && (S.as.gear || S.as.mats) ? `🎒 กระเป๋าใกล้เต็ม (${S.inv.length}/${cap})` : `🎒 กระเป๋าใกล้เต็ม (${S.inv.length}/${cap}) เปิด "ขายอัตโนมัติ" ในกระเป๋าได้`, () => toggleBag(), 'เปิดกระเป๋า');
@@ -779,7 +798,7 @@ function findAdvice() {
   const dl = S.quests && S.quests.daily;
   if (dl && dl.list && dl.list.some((m) => m.c >= m.n && !m.got)) add('daily', '🎁 ภารกิจรายวันสำเร็จแล้ว กดรับรางวัล', () => openWin('quests'), 'รับรางวัล');
   const marks = S.quests && S.quests.marks ? Object.values(S.quests.marks) : [];
-  if (!q.length && marks.includes('!')) add('qnew', '❗ มีเควสใหม่ให้รับ กด 🧭 ให้ตัวละครเดินไปเอง', () => S.send({ t: 'auto' }), 'พาไป');
+  if (!q.length && marks.includes('!')) add('qnew', newbie() ? '❗ มีเควสใหม่ให้รับ — เดินตามลูกศรสีทองไปหา NPC ที่มี ❗' : '❗ มีเควสใหม่ให้รับ กด 🧭 ให้ตัวละครเดินไปเอง', newbie() ? null : () => S.send({ t: 'auto' }), 'พาไป');
   if (!q.length && !marks.includes('!') && S.map && S.map.safe) { const spot = [...HUNT_SPOTS].reverse().find(([l]) => me.lvl >= l); add('hunt:' + spot[0], `⚔️ ที่เก็บเลเวลแนะนำสำหรับ Lv ${me.lvl}: ${spot[1]}`, null); }
   const now = Date.now();
   // Lv 1–9: only advice about the story quests (and a full bag, which would lose quest items)
@@ -790,7 +809,7 @@ function updateAdvice(force) {
   const now = Date.now(), box = $('advice');
   if (!box || (!force && now - adviceAt < 600)) return;
   adviceAt = now;
-  const tipOn = !$('tip').classList.contains('hidden'), busy = ['duelBar', 'dialog', 'bag', 'shop', 'gwin', 'kinPanel'].some((id) => $(id) && !$(id).classList.contains('hidden')) || (S.me && S.me.dead);
+  const tipOn = !$('tip').classList.contains('hidden') || !$('train').classList.contains('hidden'), busy = ['duelBar', 'dialog', 'bag', 'shop', 'gwin', 'kinPanel', 'summon'].some((id) => $(id) && !$(id).classList.contains('hidden')) || (S.me && S.me.dead);
   const a = tipOn || busy ? null : findAdvice();
   adviceCur = a;
   if (!a) return box.classList.add('hidden');
@@ -862,17 +881,17 @@ const RENDER = {
       el('p', { textContent: 'ยินดีต้อนรับสู่ Lumina! ช่วงแรกให้ทำ "เควสเนื้อเรื่อง" ก่อน — ได้ EXP เยอะที่สุด ได้ของ และพาไปรู้จักทุกระบบ' }),
       el('ol', {},
         el('li', { textContent: 'คุยกับ NPC ที่มี ❗ เหนือหัว (เริ่มที่ Elder Tomo) เพื่อรับเควส' }),
-        el('li', { textContent: 'กด 🧭 ให้ตัวละครเดินไปทำเควสเอง หรือกด 📜 ดูรายละเอียด' }),
+        el('li', { textContent: 'เดินตาม ➜ ลูกศรสีทองที่เท้าตัวละคร มันชี้ไปยังเควสถัดไปเสมอ (กด 📜 ดูรายละเอียด)' }),
         el('li', { textContent: 'ทำเสร็จแล้วกลับไปส่งที่ NPC ที่มี ❓ เหนือหัว' })),
       el('p', { class: 'muted', textContent: `🔒 เมนูอื่น (กาชา Kin, กิลด์, อันดับ, ออโต้ล่า, งานล่ารายวัน ฯลฯ) จะเปิดเมื่อถึง Lv ${NEWBIE_LVL}` })),
-      el('div', { class: 'btns' }, btn('🧭 เริ่มทำเควสเลย', () => { S.send({ t: 'auto' }); closeWin(); }, 'primary'), btn('📜 ดูเควส', () => openWin('quests'))));
+      el('div', { class: 'btns' }, btn('👍 เข้าใจแล้ว ไปกันเลย', () => closeWin(), 'primary'), btn('📜 ดูเควส', () => openWin('quests'))));
   },
   unlock(body, d, title) {
     title(`🎉 ถึง Lv ${NEWBIE_LVL} แล้ว! ปลดล็อกระบบใหม่`);
     body.append(el('ul', { class: 'unlock' },
       el('li', { textContent: '📅 เควสประจำวัน: ภารกิจรายวัน + งานล่าจาก Huntmaster Rook (วันละ 10 งาน ได้ 💎)' }),
       el('li', { textContent: '🐾 Kin คู่หู และ 💎 กาชา Astral Kin' }),
-      el('li', { textContent: '🎯 ออโต้ล่ามอน · 🗺️ แผนที่โลก · 🔮 รูน · 👑 บอส & ดรอป' }),
+      el('li', { textContent: '🧭 ออโต้เควส · 🎯 ออโต้ล่ามอน · 🗺️ เดินอัตโนมัติจากแผนที่โลก · 🔮 รูน · 👑 บอส & ดรอป' }),
       el('li', { textContent: '🏰 กิลด์ · 🏆 อันดับ · 👥 คนออนไลน์ · 🤝 ชวนเพื่อน' })),
       el('p', { class: 'muted', textContent: 'เควสเนื้อเรื่องยังเป็นทางเก็บเลเวลที่ดีที่สุด เล่นต่อได้เลย!' }),
       el('div', { class: 'btns' }, btn('📅 ดูเควสประจำวัน', () => { S.qTab = 'daily'; openWin('quests'); }, 'primary'), btn('ปิด', () => closeWin())));
@@ -884,7 +903,7 @@ const RENDER = {
     const lock = newbie(), L = (x) => (lock ? '' : x);
     if (lock) body.append(el('p', { class: 'muted newbie-note', textContent: `🔒 เมนูอื่นๆ (กาชา กิลด์ อันดับ รูน ออโต้ล่า แผนที่โลก ฯลฯ) จะเปิดที่ Lv ${NEWBIE_LVL} — ตอนนี้ทำเควสเนื้อเรื่องก่อนนะ` }));
     body.append(el('div', { class: 'menu' },
-      btn('📜 เควส', go('quests')), btn('🧝 ตัวละคร', go('char')), btn('👗 แต่งตัว', go('look')), L(btn('🎯 ออโต้ล่ามอน', go('hunt'))), L(btn('🔮 รูน', go('runes'))),
+      btn('📜 เควส', go('quests')), btn('📅 ล็อกอิน 7 วัน', () => S.send({ t: 'daily' })), btn('🧝 ตัวละคร', go('char')), btn('👗 แต่งตัว', go('look')), L(btn('🎯 ออโต้ล่ามอน', go('hunt'))), L(btn('🔮 รูน', go('runes'))),
       btn('📘 ตารางสกิล', go('skills')),
       L(btn('👑 บอส & ดรอป', () => { S.send({ t: 'bossInfo' }); openWin('bosses', { pending: true }); })),
       L(btn('🗺️ แผนที่โลก', () => { S.send({ t: 'world' }); openWin('world', { pending: true }); })),
@@ -1001,14 +1020,14 @@ const RENDER = {
       btn('📖 เควสเนื้อเรื่อง', () => { S.qTab = 'story'; renderWin(); }, tab === 'story' ? 'on' : ''),
       btn(`📅 เควสประจำวัน${claim ? ' 🎁' : ''}`, () => { S.qTab = 'daily'; renderWin(); }, tab === 'daily' ? 'on' : '')));
     if (tab === 'story') {
-      body.append(el('p', { class: 'muted', textContent: 'เควสเนื้อเรื่องพาคุณเดินเรื่องและให้ EXP มากที่สุด กด 🧭 ทำเควสอัตโนมัติ แล้วตัวละครจะเดินไปทำเอง' }));
-      if (!q.list.length) body.append(el('p', { textContent: 'ยังไม่มีเควส มองหา NPC ที่มี ❗ สีเหลืองบนหัว หรือกด 🧭 ให้ตัวละครเดินไปรับเอง' }),
-        btn('🧭 หาเควสให้หน่อย', () => { S.send({ t: 'auto' }); closeWin(); }));
+      body.append(el('p', { class: 'muted', textContent: newbie() ? 'เควสเนื้อเรื่องพาคุณเดินเรื่องและให้ EXP มากที่สุด เดินตาม ➜ ลูกศรสีทองที่เท้าตัวละครได้เลย' : 'เควสเนื้อเรื่องพาคุณเดินเรื่องและให้ EXP มากที่สุด กด 🧭 ทำเควสอัตโนมัติ แล้วตัวละครจะเดินไปทำเอง' }));
+      if (!q.list.length) body.append(el('p', { textContent: newbie() ? 'ยังไม่มีเควส มองหา NPC ที่มี ❗ สีเหลืองบนหัว (ลูกศรสีทองชี้ทางให้)' : 'ยังไม่มีเควส มองหา NPC ที่มี ❗ สีเหลืองบนหัว หรือกด 🧭 ให้ตัวละครเดินไปรับเอง' }),
+        newbie() ? '' : btn('🧭 หาเควสให้หน่อย', () => { S.send({ t: 'auto' }); closeWin(); }));
       const card = (x) => el('div', { class: 'q' },
         el('b', { textContent: `${x.ch ? `Ch.${x.ch} · ` : x.job ? '🎖️ ' : '⭐ '}${x.name}` }),
         el('div', { class: x.ready ? 'ok' : '', textContent: x.ready ? `✅ เสร็จแล้ว! กลับไปส่งที่ ${x.to}` : objText(x) }),
         el('small', { textContent: x.text }),
-        el('div', {}, el('button', { class: 'auto', textContent: S.me && S.me.auto === x.id ? '⏹ หยุดออโต้' : '🧭 ทำเควสอัตโนมัติ',
+        newbie() ? el('div', { class: 'muted', textContent: `➜ เดินตามลูกศรสีทอง · 🧭 ออโต้เปิดที่ Lv ${NEWBIE_LVL}` }) : el('div', {}, el('button', { class: 'auto', textContent: S.me && S.me.auto === x.id ? '⏹ หยุดออโต้' : '🧭 ทำเควสอัตโนมัติ',
           onclick: () => { S.send(S.me && S.me.auto === x.id ? { t: 'auto', q: null } : { t: 'auto', q: x.id }); closeWin(); } })));
       const groups = [['📖 เนื้อเรื่องหลัก', q.list.filter((x) => x.ch)], ['🎖️ เปลี่ยนอาชีพ', q.list.filter((x) => !x.ch && x.job)], ['⭐ เควสเสริม', q.list.filter((x) => !x.ch && !x.job)]];
       for (const [h, xs] of groups) if (xs.length) { body.append(el('h4', { textContent: h })); for (const x of xs) body.append(card(x)); }
@@ -1095,7 +1114,7 @@ const RENDER = {
     g.restore();
     // status points
     const STATS = [
-      ['str', 'STR', MAGIC_JOB() ? 'พลังโจมตี +0.4% (สายเวทใช้ INT เป็นหลัก)' : 'พลังโจมตี +1%'], ['agi', 'AGI', 'ตีเร็วขึ้น +1.5% · เดินเร็วขึ้นเล็กน้อย'], ['vit', 'VIT', 'HP +1.5% · DEF +0.5%'],
+      ['str', 'STR', MAGIC_JOB() ? 'พลังโจมตี +0.4% (สายเวทใช้ INT เป็นหลัก)' : 'พลังโจมตี +1%'], ['agi', 'AGI', 'ตีเร็วขึ้น +1.5%'], ['vit', 'VIT', 'HP +1.5% · DEF +0.5%'],
       ['int', 'INT', MAGIC_JOB() ? 'พลังเวท (โจมตี) +1% · สกิล/ฮีล +1.5% · MP +2%' : 'MP +2% · สกิล/ฮีลแรงขึ้น +1%'], ['dex', 'DEX', MAGIC_JOB() ? 'คริติคอล +0.4% · พลังเวท +0.4% · สกิล +0.3%' : 'โอกาสคริติคอล +0.4%'],
     ];
     // points are placed here first and only spent when the player confirms: nothing is sent (or waited for) per tap
@@ -1130,7 +1149,7 @@ const RENDER = {
         el('small', { textContent: desc }), step(-1, '−', 'plus minus'), step(1, '+1', 'plus'), step(5, '+5', 'plus')));
     }
     body.append(box);
-    if (pendN) body.append(el('div', { class: 'btns sconfirm' },
+    if (pendN) body.append(el('div', { class: 'btns sconfirm skconfirm' },
       el('button', { class: 'ok', textContent: `✅ ยืนยันอัป ${pendN} แต้ม`, onclick: () => {
         const cur = S.me; // the newest state: updates keep arriving while the window is open
         for (const [k, n] of Object.entries(pend)) { S.send({ t: 'stat', k, n }); cur.stp[k] = (cur.stp[k] || 0) + n; } // shown at once; the server's next update confirms it
@@ -1213,9 +1232,16 @@ const RENDER = {
   },
   skills(body, d, title) {
     title('📘 ตารางสกิล · Skills');
-    const me = S.me || {}, sk = me.sk || {}, lvl = me.lvl || 1, tier = me.tier || 1, free = me.spf || 0;
+    const me = S.me || {}, sk = me.sk || {}, lvl = me.lvl || 1, tier = me.tier || 1;
+    // points are chosen first (+1 / −) and only sent when the player presses confirm, like the status points
+    const pend = S.skPend || (S.skPend = {}), pendN = Object.values(pend).reduce((a, b) => a + b, 0);
+    const free = Math.max(0, (me.spf || 0) - pendN);
+    const pick = (id, maxLv, curLv) => el('span', { class: 'skpick' },
+      pend[id] ? btn('−', () => { pend[id]--; if (!pend[id]) delete pend[id]; renderWin(); }, 'minus') : '',
+      pend[id] ? el('i', { class: 'spend', textContent: `+${pend[id]}` }) : '',
+      curLv + (pend[id] || 0) >= maxLv ? '' : btn('+1', () => { if (free > 0) { pend[id] = (pend[id] || 0) + 1; renderWin(); } }, free ? 'primary' : ''));
     body.append(el('div', { class: 'sphead' },
-      el('b', { class: free ? 'ok' : '', textContent: `แต้มสกิล ${free}` }),
+      el('b', { class: free ? 'ok' : '', textContent: `แต้มสกิล ${free}${pendN ? ` (เลือกไว้ ${pendN} รอยืนยัน)` : ''}` }),
       el('small', { textContent: `ได้ 1 แต้มทุก 2 เลเวล (+2 ต่อการจุติ) · แต้มมีไม่พออัปทุกอย่าง เลือกสายที่ชอบ · ใช้ไป ${me.spu ?? '?'} / ${me.spt ?? '?'}` })));
     const pct = (x) => `${Math.round(x * 100)}%`;
     const what = (x) => x.kind === 'heal' ? `ฟื้น ${pct(x.pct)} HP` : x.kind === 'revive' ? 'ชุบชีวิตเพื่อน'
@@ -1228,7 +1254,7 @@ const RENDER = {
         el('span', { class: 'ic', textContent: SKILL_ICON[x.id] || '⭐' }),
         el('div', { class: 'sknm' }, el('b', { textContent: `${x.name} ` }), el('span', { class: 'sklv', textContent: `Lv ${lv}/${S.skillMax}` }),
           el('small', { textContent: locked ? (needJob ? `เปิดเมื่อเปลี่ยนอาชีพเป็น ${S.jobNames[(x.tier || 1) - 1]}` : `เปิดที่ Lv ${x.lvl}`) : `${what(x)} · ${x.mp} MP · คูลดาวน์ ${x.cd}s` })),
-        locked || max ? el('span', { class: 'skmax', textContent: max ? 'MAX' : '🔒' }) : btn('+1', () => S.send({ t: 'skup', id: x.id }), free ? 'primary' : '')));
+        locked || max ? el('span', { class: 'skmax', textContent: max ? 'MAX' : '🔒' }) : pick(x.id, S.skillMax, lv)));
     });
     body.append(el('h4', { textContent: '🌿 สกิลติดตัว (Passive) · ทำงานตลอดเวลา' }));
     for (const pv of S.passives) {
@@ -1237,11 +1263,17 @@ const RENDER = {
         el('span', { class: 'ic', textContent: pv.icon }),
         el('div', { class: 'sknm' }, el('b', { textContent: `${pv.th} · ${pv.name} ` }), el('span', { class: 'sklv', textContent: `Lv ${n}/${S.passiveMax}` }),
           el('small', { textContent: locked ? `เปิดที่ Lv ${pv.lvl} · ${pv.about}` : pv.about })),
-        locked || max ? el('span', { class: 'skmax', textContent: max ? 'MAX' : '🔒' }) : btn('+1', () => S.send({ t: 'skup', id: pv.id }), free ? 'primary' : '')));
+        locked || max ? el('span', { class: 'skmax', textContent: max ? 'MAX' : '🔒' }) : pick(pv.id, S.passiveMax, n)));
     }
+    if (pendN) body.append(el('div', { class: 'btns sconfirm skconfirm' },
+      el('button', { class: 'ok', textContent: `✅ ยืนยันอัปสกิล ${pendN} แต้ม`, onclick: () => {
+        for (const [id, n] of Object.entries(pend)) for (let i = 0; i < n; i++) S.send({ t: 'skup', id });
+        S.skPend = {}; renderWin();
+      } }),
+      btn('ยกเลิก', () => { S.skPend = {}; renderWin(); })));
     const spent = S.skills.reduce((a, x) => a + ((x.lv || 1) - 1), 0) + S.passives.reduce((a, pv) => a + (sk[pv.id] || 0), 0);
     if (spent) body.append(el('div', { class: 'btns' }, btn(`↩️ คืนแต้มทั้งหมด${lvl >= 10 ? ` (${S.skillReset} gold)` : ' (ฟรีก่อน Lv 10)'}`, () => {
-      if (confirm('คืนแต้มสกิลทั้งหมดแล้วเลือกใหม่?')) S.send({ t: 'skreset' });
+      if (confirm('คืนแต้มสกิลทั้งหมดแล้วเลือกใหม่?')) { S.skPend = {}; S.send({ t: 'skreset' }); }
     })));
   },
   guest(body, d, title) {
@@ -1316,8 +1348,8 @@ const RENDER = {
           el('b', { textContent: `${m.safe ? '🏠' : m.ok || m.here ? '⚔️' : '🔒'} ${m.name}${m.here ? ' · 📍 คุณอยู่ที่นี่' : ''}` }),
           el('small', { textContent: [m.lv ? `มอน Lv ${m.lv[0]}–${m.lv[1]}` : 'เขตปลอดภัย', m.boss.length ? '👑 ' + m.boss.join(', ') : '', m.pop ? `👥 ${m.pop}` : '', fit ? '⭐ เหมาะกับคุณ' : '', m.need ? `ต้อง Lv ${m.need}` : ''].filter(Boolean).join(' · ') })),
         el('div', { class: 'wmbtns' },
-          m.here || !m.ok ? '' : btn('🚶 เดินไป', () => { S.send({ t: 'goto', map: m.id }); closeWin(); }),
-          (m.ok || m.here) && !m.safe ? btn('🎯 ไปล่า', () => { S.send({ t: 'goto', map: m.id, hunt: 1 }); closeWin(); }, 'primary') : '')));
+          newbie() ? (m.here ? '' : el('small', { class: 'muted', textContent: `🔒 เดินอัตโนมัติเปิดที่ Lv ${NEWBIE_LVL}` })) : m.here || !m.ok ? '' : btn('🚶 เดินไป', () => { S.send({ t: 'goto', map: m.id }); closeWin(); }),
+          !newbie() && (m.ok || m.here) && !m.safe ? btn('🎯 ไปล่า', () => { S.send({ t: 'goto', map: m.id, hunt: 1 }); closeWin(); }, 'primary') : '')));
     }
   },
   bosses(body, d, title) {
@@ -1423,14 +1455,30 @@ const RENDER = {
     for (const [slot, id] of Object.entries(d.eq)) if (id && S.items[id]) body.append(el('p', { textContent: `${SLOT_NAME[slot]}: ${S.items[id].icon} ${plusName(S.items[id], d.eqp?.[slot])}` }));
   },
   daily(body, d, title) {
-    title('🎁 รางวัลล็อกอินรายวัน');
-    body.append(el('p', { textContent: `ล็อกอินติดต่อกันวันที่ ${d.day}! คุณได้รับ:` }),
-      el('p', { style: 'font-size:16px' }, `💰 ${d.gold} ทอง`, ...d.items.map(([id, n]) => ` · ${S.items[id].icon} ${S.items[id].name} ×${n}`)));
-    const row = el('div', { style: 'display:grid;grid-template-columns:repeat(7,1fr);gap:4px;margin-top:8px' });
-    d.week.forEach((r, i) => row.append(el('div', {
-      style: `text-align:center;padding:6px 2px;border-radius:8px;font-size:11px;background:${(d.day - 1) % 7 === i ? 'rgba(255,211,107,.35)' : 'rgba(255,255,255,.07)'}`,
-    }, `Day ${i + 1}`, el('br'), S.items[r.items[0][0]].icon, el('br'), `${r.gold}g`)));
-    body.append(row, el('p', { textContent: 'ล็อกอินทุกวันเพื่อรักษาสถิติต่อเนื่อง!', style: 'opacity:.7;font-size:12px' }), btn('ขอบคุณ!', closeWin));
+    title('📅 รางวัลล็อกอิน 7 วัน');
+    const rIcons = (r) => [`💎${r.dia}`, ...r.items.map(([id]) => S.items[id]?.icon || '🎁')];
+    body.append(el('p', { style: 'margin:0 0 6px', textContent: d.can
+      ? `วันนี้เป็นวันที่ ${d.slot + 1} ของสัปดาห์ — กดรับรางวัลได้เลย!`
+      : `รับรางวัลวันที่ ${d.slot + 1} แล้ว · กลับมาพรุ่งนี้เพื่อรับวันที่ ${d.slot === 6 ? 1 : d.slot + 2}` }));
+    const grid = el('div', { class: 'dcal' });
+    d.week.forEach((r, i) => {
+      const got = i < d.slot || (i === d.slot && !d.can);
+      const today = i === d.slot && d.can;
+      grid.append(el('div', { class: `dday${got ? ' got' : ''}${today ? ' today' : ''}${r.big ? ' big' : ''}${d.got === i ? ' pop' : ''}` },
+        el('b', { textContent: r.big ? '🌟 วันที่ 7' : `วันที่ ${i + 1}` }),
+        el('div', { class: 'dico', textContent: r.big ? '🎫' : '💎' }),
+        el('div', { class: 'dtxt', textContent: rIcons(r).join(' ') }),
+        el('div', { class: 'dtxt', textContent: `💰 ${r.gold}` }),
+        got ? el('i', { class: 'dok', textContent: '✔' }) : ''));
+    });
+    body.append(grid);
+    const big = d.week[6];
+    body.append(el('p', { class: 'dnote', textContent: `วันที่ 7: ตั๋ว Astral Kin SR+ (สุ่มฟรี การันตี SR ขึ้นไป) + ไข่ Kin + 💰 ${big.gold}` }),
+      el('p', { class: 'dnote', textContent: '⚠️ ขาดล็อกอิน 1 วัน จะเริ่มนับวันที่ 1 ใหม่' }));
+    if (d.got !== undefined) coinBurst(body);
+    body.append(el('div', { class: 'btns' }, d.can
+      ? btn(`🎁 รับรางวัลวันที่ ${d.slot + 1}`, () => S.send({ t: 'daily', a: 'claim' }), 'primary')
+      : btn('ปิด', closeWin)));
   },
   trade(body, d, title) {
     title(`🤝 แลกของกับ ${d.with}`);

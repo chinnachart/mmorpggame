@@ -54,7 +54,7 @@ export const RACE_LOOK = {
   human:    { skin: '#ffdcc0', hair: '#7a4a2a', label: 'Human',    info: 'สมดุลทุกด้าน' },
   sylvan:   { skin: '#fff0dc', hair: '#a8e07a', label: 'Sylvan',   info: 'เผ่ามีปีกแห่งแสง MP มากกว่า โจมตีเร็วกว่า' },
   nocturne: { skin: '#eedaf4', hair: '#4a3270', label: 'Nocturne', info: 'เผ่ามีเขาแห่งสนธยา โจมตีแรงกว่า แต่ป้องกันน้อยกว่า' },
-  automa:   { skin: '#d4dde6', hair: '#4fd0dc', label: 'Automa',   info: 'ชาวกลไก ทนทาน แต่ช้าลงเล็กน้อย' },
+  automa:   { skin: '#d4dde6', hair: '#4fd0dc', label: 'Automa',   info: 'ชาวกลไก ทนทาน แต่ตีช้าลงเล็กน้อย' },
 };
 export const JOB_LOOK = {
   swordsman: { body: '#c8463f', trim: '#f3c86b', label: 'Swordsman', icon: '⚔️', info: 'นักสู้ระยะประชิด HP สูง · สกิล: Power Slash' },

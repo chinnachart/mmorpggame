@@ -14,7 +14,7 @@ import {
   expToNext, kinExpToNext, MOB_VARIANTS, dungeonStats, EVENTS, DAILY, ITEM_ALIASES, WEAPON_IDS, WEAPON_LOOK, ARMOR_LOOK,
   SKILL_MAX, SKILL_RESET_COST, PASSIVES, PASSIVE_MAX, skillAt, skillPoints, passivesOf, SUPER_KIN, REFERRAL,
 } from './data.js';
-import { G, O, buildMaps, buildRuins, buildArena, addBlocked } from './maps.js';
+import { G, O, buildMaps, buildRuins, buildArena, buildTraining, addBlocked } from './maps.js';
 import { ZONES, WINGS, DUNGEONS, DG_FLOOR_MULT, DG_RANKS } from './endgame.js';
 import { QUESTS, questState, questReady, questProgress, countItem } from './quests.js';
 import { SCENE_ON, SCENES, sceneFor } from './story.js';
@@ -128,7 +128,7 @@ function cleanLook(v) {
 }
 
 // ---------------------------------------------------------------- status points
-// 3 points per level. STR attack · AGI attack/move speed · VIT HP/DEF · INT MP/skill power · DEX critical hits
+// 3 points per level. STR attack · AGI attack speed · VIT HP/DEF · INT MP/skill power · DEX critical hits
 const STAT_KEYS = ['str', 'agi', 'vit', 'int', 'dex'];
 const STAT_PER_LVL = 3, STAT_RESET_COST = 200;
 const statTotal = (p) => (p.lvl - 1) * STAT_PER_LVL;
@@ -162,7 +162,7 @@ function stats(p, steady = false) { // steady: leave out what comes and goes (bu
     def: Math.round(((j.def + j.grow.def * l) * r.def * tm + e.def) * bm('def') * (d.def || 1) * link * (1 + 0.005 * vit) * sb.def * (1 + rb.def) * (1 + (au.def || 0)) * (1 + (pv.def || 0)) * rm),
     range: j.range,
     aspd: j.aspd * r.aspd * bm('aspd') * (d.aspd || 1) / (1 + 0.015 * agi) / (1 + rb.aspd) / (1 + (pv.aspd || 0)) / (1 + (sf.aspd || 0)),
-    speed: 3.6 * r.speed * bm('speed') * (d.speed || 1) * Math.min(1.2, 1 + 0.002 * agi) * (1 + (pv.speed || 0)) * (1 + (sf.speed || 0)),
+    speed: 3.6 * Math.min(1, bm('speed')), // everyone walks at the same pace; only slowing effects change it (gear may add speed later)
     crit: Math.min(0.6, 0.08 + 0.004 * dex + rb.crit + (rf.crit || 0) + (au.crit || 0) + (pv.crit || 0) + (sf.crit || 0)),
     critM: (rf.critM || 1.6) + SOUL_PERKS.crit.per * (p.soul?.crit || 0),
     power: 1 + (mag ? 0.015 * int + 0.003 * dex : 0.01 * int) + (rf.power || 0) + (pv.power || 0) + (sf.power || 0), // skills and heals
@@ -392,7 +392,7 @@ function charRecord(p) {
       dia: p.dia || 0, diaLv: p.diaLv, pity: p.pity || 0, cp: p.cp || 0,
       branch: p.branch, bagX: p.bagX, kins: p.kins, dex: p.dex, dexR: p.dexR, dm: p.dm,
       tier: p.tier, life: p.life, quests: p.quests, qdone: p.qdone, guild: p.guild, isle: p.isle, bty: p.bty,
-      daily: p.daily, muteUntil: p.muteUntil, stp: p.stp, eqp: p.eqp, look: p.look, runes: p.runes, as: p.as, rb: p.rb, peak: p.peak, bank: p.bank, dg: p.dg, soul: p.soul, autoCfg: p.autoCfg, sart: p.sart, refM: p.refM, ref20: p.ref20, sk: p.sk, seen: p.seen,
+      daily: p.daily, muteUntil: p.muteUntil, stp: p.stp, eqp: p.eqp, look: p.look, runes: p.runes, as: p.as, rb: p.rb, peak: p.peak, bank: p.bank, dg: p.dg, soul: p.soul, ta: p.ta, tp: p.tp, autoCfg: p.autoCfg, sart: p.sart, refM: p.refM, ref20: p.ref20, sk: p.sk, seen: p.seen,
     },
   };
 }
@@ -551,6 +551,67 @@ function getRuins(p) {
   if (!maps[id]) { maps[id] = buildRuins(id); spawnAll(maps[id]); }
   return maps[id];
 }
+// ---------------------------------------------------------------- training grounds: a new character's first fight
+// a private walled ring with ten soft monsters; clearing it pays diamonds once and opens the village
+// waves: 3 + 3 + 3 soft jellies, then the King Jelly (10 monsters). Each wave teaches one thing:
+// wave 1 attacking, wave 2 skills, wave 3 potions, then everything together on the mini-boss.
+const TRAIN_MOBS = 10, TRAIN_DIA = 10, TRAIN_WAVES = [3, 3, 3, 1];
+const TRAIN_SP = { type: 'jellopop', count: 1, area: [4, 3, 8, 5], noRespawn: true, st: { hp: 30, atk: 4, def: 0, aggro: false, drops: [['hp_potion', 0.15]] } };
+const TRAIN_BOSS = { type: 'jelly_king', count: 1, area: [7, 4, 2, 2], noRespawn: true, st: { hp: 150, atk: 5, def: 0, aggro: true, drops: [['hp_potion', 1]] } };
+const TRAIN_NPC = { id: 'tr_garrick', name: 'ครูฝึก Garrick', kind: 'trainer', roles: [], x: 4.5, y: 12.5, look: { job: 'swordsman', hair: '#8a5a2a', body: '#6a4a2a' },
+  text: 'ปราบมอนสเตอร์ให้ครบทุกระลอก แล้วข้าจะพาไปหมู่บ้าน · Clear every wave and I will take you to the village.' };
+function enterTraining(p) {
+  const id = 'train#' + p.id;
+  if (maps[id]) closeDungeon(id);
+  const map = maps[id] = buildTraining(id);
+  map.npcs.push(TRAIN_NPC);
+  map.tr = { left: TRAIN_MOBS, wave: 0, done: false, paid: !!p.tp };
+  enterMap(p, id);
+  trainSend(p, map);
+}
+const trainSend = (p, map) => send(p, { t: 'train', left: map.tr.left, total: TRAIN_MOBS, wave: map.tr.wave, waves: TRAIN_WAVES.length, done: map.tr.done, dia: map.tr.paid ? 0 : TRAIN_DIA });
+// the player has walked once: the first wave comes in (the client asks, so the lesson keeps its pace)
+function trainingWave(p, map) {
+  if (!map?.tr || map.tr.done || map.tr.wave >= TRAIN_WAVES.length) return;
+  if ([...mobs.values()].some((m) => m.map === map.id)) return; // finish this wave first
+  const n = TRAIN_WAVES[map.tr.wave++];
+  const boss = map.tr.wave === TRAIN_WAVES.length;
+  for (let i = 0; i < n; i++) spawnMob(map, boss ? TRAIN_BOSS : TRAIN_SP);
+    trainSend(p, map);
+}
+function trainingKill(map) {
+  if (map.tr.done) return;
+  const p = [...players.values()].find((o) => o.map === map.id);
+  if (!p) return;
+  const alive = [...mobs.values()].filter((m) => m.map === map.id).length;
+  map.tr.left = TRAIN_WAVES.slice(map.tr.wave).reduce((a, b) => a + b, 0) + alive;
+  if (map.tr.left > 0) {
+    trainSend(p, map);
+    if (!alive) setTimeout(() => { if (players.get(p.id) === p && p.map === map.id) trainingWave(p, map); }, 2200);
+    return;
+  }
+  map.tr.done = true;
+  p.ta = 1;
+  if (!p.tp) {
+    p.tp = 1;
+    addDia(p, TRAIN_DIA, 'ลานประลอง', false);
+    if (p.lvl < 2) gainExp(p, Math.max(1, expToNext(p.lvl) - (p.exp || 0)));
+    sysMsg(p, `🏆 ผ่านลานประลองแล้ว! ได้ 💎 ${TRAIN_DIA} — กำลังพาไปหมู่บ้าน Brightwell... · Training cleared!`);
+    audit.add('training_clear', p.key, { amount: TRAIN_DIA });
+  } else sysMsg(p, '🏆 ฝึกครบแล้ว! (รับรางวัลไปแล้วก่อนหน้านี้) · Training done.');
+  fx(map.id, { k: 'lvl', id: p.id });
+  trainSend(p, map);
+  markSave(p);
+  setTimeout(() => { if (players.get(p.id) === p && p.map === map.id) leaveTraining(p); }, 6500);
+}
+function leaveTraining(p, skipped) {
+  const id = p.map;
+  if (!maps[id]?.training) return;
+  if (skipped && !p.ta) { p.ta = 1; markSave(p); sysMsg(p, '⏭️ ข้ามลานประลองแล้ว (ไม่ได้รับรางวัล) · Training skipped.'); }
+  enterMap(p, 'town');
+  closeDungeon(id);
+}
+
 // ---------------------------------------------------------------- dungeons (endgame.js): waves in a private arena
 const dgToday = (p) => { const d = dayStr(new Date()); if (!p.dg || p.dg.d !== d) p.dg = { d, n: {} }; return p.dg; };
 const dgLeft = (p, kind) => Math.max(0, DUNGEONS[kind].daily - (dgToday(p).n[kind] || 0));
@@ -924,6 +985,7 @@ function killMob(p, m) {
   markSave(p);
   mobGone(m);
   if (maps[m.map]?.dg) dungeonKill(maps[m.map]);
+  if (maps[m.map]?.tr) trainingKill(maps[m.map]);
 }
 // forget a monster that died or was captured, and bring a new one back later
 function mobGone(m) {
@@ -1602,6 +1664,12 @@ function useItem(p, i) {
     enterMap(p, 'town');
     return;
   }
+  if (u.ticket === 'sr') { // day-7 login prize: a free Astral Kin call, SR or better
+    if (p.dead || p.trade || p.link) return;
+    takeFromSlot(p, i);
+    gacha(p, 1, true);
+    return;
+  }
   if (u.cache === 'rune') {
     if (invFull(p)) return sysMsg(p, 'กระเป๋าเต็ม · Your bag is full.');
     takeFromSlot(p, i);
@@ -1654,15 +1722,15 @@ function gachaRoll(p, atLeastSR) {
   const pool = Object.keys(RARE_KINS).filter((id) => RARE_KINS[id].rare === grade);
   return pool[randi(0, pool.length - 1)];
 }
-function gacha(p, n) {
+function gacha(p, n, ticket = false) {
   if (p.dead || p.trade || p.link) return;
-  const cost = n === 10 ? GACHA.cost10 : GACHA.cost;
+  const cost = ticket ? 0 : n === 10 ? GACHA.cost10 : GACHA.cost;
   if ((p.dia || 0) < cost) return sysMsg(p, `💎 เพชรไม่พอ ต้องใช้ ${cost} (มี ${p.dia || 0}) · Not enough diamonds.`);
-  addDia(p, -cost, 'gacha');
+  if (cost) addDia(p, -cost, 'gacha');
   const res = [];
   let good = false;
   for (let i = 0; i < n; i++) {
-    const type = gachaRoll(p, n === 10 && i === 9 && !good), def = RARE_KINS[type];
+    const type = gachaRoll(p, ticket || (n === 10 && i === 9 && !good)), def = RARE_KINS[type];
     if (def.rare !== 'R') good = true;
     const own = p.kin?.type === type ? p.kin : p.kins.find((k) => k.type === type);
     const r = { type, g: def.rare };
@@ -1676,7 +1744,7 @@ function gacha(p, n) {
   }
   p.kDirty = true; p.cpT = undefined; markSave(p);
   questEvent(p, 'gacha');
-  send(p, { t: 'gacha', res, dia: p.dia, pity: p.pity });
+  send(p, { t: 'gacha', res, dia: p.dia, pity: p.pity, ...(ticket ? { ticket: 1 } : {}) });
 }
 // the magic an Astral Kin casts on its owner
 function kinSpell(p, k, def, s) {
@@ -1900,6 +1968,7 @@ function talkNpc(p, npc, quiet = false) {
   if (does(npc, 'event')) opts.push({ k: 'event', label: '🏮 แลก Lantern Token · Exchange tokens' });
   if (does(npc, 'guide')) opts.push({ k: 'guide', label: '📖 คู่มือเกมฉบับเต็ม · Game guide' });
   if (does(npc, 'bank')) opts.push({ k: 'bank', label: '📦 เปิดคลังเก็บของ · Open storage' });
+  if (does(npc, 'trainer')) opts.push({ k: 'train', label: p.tp ? '⚔️ เข้าลานประลองฝึกซ้อม (ไม่มีรางวัลซ้ำ) · Train again' : `⚔️ เข้าลานประลอง — ผ่านครั้งแรกได้ 💎 ${TRAIN_DIA} · Training Grounds` });
   if (does(npc, 'travel') && effLvl(p) >= ZONES[0].minLvl) opts.push({ k: 'tv', label: '🧭 เดินทางไปโซนระดับสูง · Travel' });
   if (does(npc, 'travel') && countItem(p, 'tyrant_seal') > 0) opts.push({ k: 'seal', label: `🔱 แลก Tyrant Seal (มี ${countItem(p, 'tyrant_seal')}) · Trade seals` });
   if (does(npc, 'travel') && effLvl(p) >= 20) opts.push({ k: 'dg', label: '🏰 ดันเจี้ยน (ล่าบอส / หาเงิน / หารูน) · Dungeons' });
@@ -1977,6 +2046,7 @@ function npcOption(p, nid, k) {
     return enterMap(p, d.id);
   }
   if (k === 'bank' && does(npc, 'bank')) { p.bankAt = npc.id; return sendBank(p); }
+  if (k === 'train' && does(npc, 'trainer') && p.map === 'town' && !p.dead) return enterTraining(p); // the diamonds are paid once
   if (k === 'rb' && does(npc, 'job')) {
     if (p.lvl < rebirthLvl(p.rb)) return send(p, { t: 'dialog', npc: npc.name, nid: npc.id, text: `จุติครั้งที่ ${(p.rb || 0) + 1} ทำได้เมื่อถึง Lv ${rebirthLvl(p.rb)} (ตอนนี้ Lv ${p.lvl}) แต่ละครั้งต้องเลเวลสูงขึ้น ${REBIRTH.step} · Come back at level ${rebirthLvl(p.rb)}.`, opts: [] });
     const pct = Math.round(REBIRTH.bonus * 100);
@@ -2100,8 +2170,53 @@ function pickAutoQuest(p) {
   const avail = ids.filter((id) => questState(p, id) === 'available' && QUESTS[id].obj.visit !== 'isle' && !QUESTS[id].tut).sort((a, b) => rank(a) - rank(b) || QUESTS[a].lvl - QUESTS[b].lvl);
   return avail[0] || null;
 }
+// ---------------------------------------------------------------- Lv 1–9: no auto, a pointer to the next story step instead
+const AUTO_LVL = 10;
+function autoLocked(p) {
+  if (p.lvl >= AUTO_LVL || p.rb > 0) return false;
+  sysMsg(p, `🔒 ระบบออโต้ปลดล็อกที่ Lv ${AUTO_LVL} — ช่วงแรกลองเดินและสู้เองก่อน ลูกศรสีทองจะชี้ทางไปเควสให้ · Auto unlocks at Lv ${AUTO_LVL}.`);
+  return true;
+}
+// a spot on the map the player is on: the target itself, or the exit that leads toward it
+function guideSpot(p, mapId, here) {
+  if (baseMap(p.map) !== mapId) {
+    const r = routeTo(p, mapId);
+    return r && r.pt ? { x: r.pt.x + 0.5, y: r.pt.y + 0.5, t: '🚪 ' + (maps[mapId]?.name || 'ทางออก') } : null;
+  }
+  return here();
+}
+function guideOf(p) {
+  if (p.lvl >= AUTO_LVL || p.rb > 0 || p.dead || maps[p.map]?.instance) return null;
+  const id = pickAutoQuest(p);
+  const q = id && QUESTS[id];
+  if (!q) return null;
+  const st = questState(p, id), o = q.obj;
+  const npcAt = (nid) => { const h = npcHome(nid); return h ? guideSpot(p, h.map.id, () => ({ x: h.npc.x, y: h.npc.y, t: h.npc.name, npc: 1 })) : null; };
+  const huntAt = (type) => {
+    const dest = mapWith((mid) => spawnsOf(mid).some((sp) => sp.type === type && !sp.event));
+    if (!dest) return null;
+    return guideSpot(p, dest, () => {
+      const sp = spawnsOf(dest).find((x) => x.type === type);
+      return sp && sp.area ? { x: sp.area[0] + sp.area[2] / 2, y: sp.area[1] + sp.area[3] / 2, t: MOBS[type].name } : null;
+    });
+  };
+  if (st === 'available') return npcAt(q.giver);
+  if (st === 'ready') return npcAt(q.turnin);
+  if (st !== 'active') return null;
+  if (o.kill && MOBS[o.kill]?.trial) return npcAt(q.giver);
+  if (o.talk) return npcAt(o.talk);
+  if (o.kill) return huntAt(o.kill);
+  if (o.visit) return guideSpot(p, o.visit, () => null);
+  if (o.collect) { const src = itemSource(p, o.collect); if (src?.kill) return huntAt(src.kill); }
+  return null;
+}
+
+function guideNow(p, t) {
+  if (!p.gdT || t - p.gdT > 1) { p.gdT = t; p.gd = guideOf(p); }
+  return p.gd;
+}
 function startAuto(p, id) {
-  if (p.dead || p.link) return;
+  if (p.dead || p.link || autoLocked(p)) return;
   if (!id) id = pickAutoQuest(p);
   const st = id && questState(p, id);
   if (!id || !QUESTS[id] || st === 'done' || st === 'none') return startTraining(p);
@@ -2202,7 +2317,7 @@ function sendWorld(p) {
   send(p, { t: 'world', list });
 }
 function startGo(p, dest, hunt) {
-  if (p.dead || p.link || !WORLD_ORDER.includes(dest)) return;
+  if (p.dead || p.link || !WORLD_ORDER.includes(dest) || autoLocked(p)) return;
   if (baseMap(p.map) === dest) { if (hunt && !maps[p.map].safe) startHunt(p, typeof hunt === 'string' ? hunt : '*'); else sysMsg(p, '🗺️ คุณอยู่ที่นี่แล้ว · You are already here.'); return; }
   const r = routeTo(p, dest);
   if (!r) return sysMsg(p, '🗺️ หาทางไปไม่เจอ · No way there.');
@@ -2215,7 +2330,7 @@ function startGo(p, dest, hunt) {
 // auto-hunt: keep fighting one chosen monster type on the current map
 const huntTypes = (mapId) => [...new Set(spawnsOf(baseMap(mapId)).filter((sp) => !sp.event || eventActive(sp.event)).map((sp) => sp.type))];
 function startHunt(p, type) {
-  if (p.dead || p.link) return;
+  if (p.dead || p.link || autoLocked(p)) return;
   if (maps[p.map].safe) return sysMsg(p, '🎯 ที่นี่ไม่มีมอนสเตอร์ ออกไปที่ทุ่งก่อน');
   const types = huntTypes(p.map);
   if (type === '*') type = null;
@@ -3224,7 +3339,7 @@ function handle(conn, msg) {
       else startAuto(p, typeof msg.q === 'string' ? msg.q : null);
       break;
     case 'bounty': // from the quest window: walk to Huntmaster Rook, or to where the job's monster lives
-      if (p.dead || p.link) break;
+      if (p.dead || p.link || autoLocked(p)) break;
       if (msg.a === 'go') bountyOpt(p, null, 'go');
       else if (msg.a === 'npc') { p.auto = { q: null, npc: 'n10', t: 0, wait: 0 }; p.path = []; }
       break;
@@ -3243,6 +3358,10 @@ function handle(conn, msg) {
     case 'soulReset': soulReset(p); break;
     case 'bank': bankAct(p, msg); break;
     case 'bossInfo': bossInfo(p); break;
+    case 'train':
+      if (msg.a === 'skip') leaveTraining(p, true);
+      else if (msg.a === 'go' && maps[p.map]?.tr && maps[p.map].tr.wave === 0) trainingWave(p, maps[p.map]);
+      break;
     case 'online': sendOnline(p); break;
     case 'ref': if (msg.a === 'enter') refEnter(p, msg.code); else if (msg.a === 'claim') refClaim(p); else sendRef(p); break;
     case 'world': sendWorld(p); break;
@@ -3255,6 +3374,7 @@ function handle(conn, msg) {
     case 'feedback': if (msg.a === 'list') send(p, { t: 'feedback', mine: audit.fbMine(p.key) }); else feedback(p, msg); break;
     case 'goto': if (typeof msg.map === 'string') startGo(p, msg.map, !!msg.hunt); break;
     case 'gacha': gacha(p, msg.n === 10 ? 10 : 1); break;
+    case 'daily': if (msg.a === 'claim') dailyClaim(p); else dailySend(p, true); break;
     case 'mclaim': missionClaim(p, msg.k); break;
     case 'dexClaim': if (typeof msg.g === 'string') dexClaim(p, msg.g); break;
     case 'kin': {
@@ -3294,6 +3414,7 @@ function handle(conn, msg) {
       if (!p.dead) return;
       const s = stats(p);
       p.dead = false; p.hp = Math.round(s.maxHp * 0.6); p.mp = Math.round(s.maxMp * 0.6);
+      if (maps[p.map]?.training) { p.hp = s.maxHp; enterMap(p, p.map); trainSend(p, maps[p.map]); break; } // the training ring keeps you in
       enterMap(p, 'town');
       break;
     }
@@ -3472,7 +3593,7 @@ function login(conn, msg, gsub = null) {
     c = {
       race: msg.race, job: msg.job, lvl: 1, exp: 0, gold: 30, map: 'town',
       inv: [{ id: 'hp_potion', n: 5 }, { id: 'mp_potion', n: 3 }], eq: { weapon: STARTER_WEAPON[msg.job], armor: 'cloth_tunic', acc: null, cos: null, fit: null, relic: null }, kin: null,
-      extra: cleanLook(msg.look) ? { look: cleanLook(msg.look) } : {}, // the look chosen on the character screen
+      extra: { ta: 0, ...(cleanLook(msg.look) ? { look: cleanLook(msg.look) } : {}) }, // the look chosen on the character screen; ta 0 = training grounds not done
     };
   }
   const x = c.extra || {};
@@ -3512,8 +3633,11 @@ function login(conn, msg, gsub = null) {
   if (BASE_EXP !== 1) setTimeout(() => { if (players.has(p.id)) sysMsg(p, `🎉 Open Beta: EXP ×${BASE_EXP} ตลอดช่วงเบต้า!`); }, 2500);
   p.rb = Math.max(0, Math.min(REBIRTH.max, Math.floor(x.rb) || 0)); p.peak = Math.max(0, Math.floor(x.peak) || 0);
   p.autoCfg = autoCfgOf(x.autoCfg);
+  p.ta = x.ta === 0 ? 0 : 1; // only characters made since the training grounds start there
+  p.tp = x.tp ? 1 : 0; // the training diamonds were paid (once per character, also for older characters who train later)
   p.sk = {};
   if (x.sk && typeof x.sk === 'object') for (const [id, n] of Object.entries(x.sk)) { const v = Math.floor(Number(n)); if (v > 0 && /^[a-z_]{1,24}$/.test(id)) p.sk[id] = Math.min(SKILL_MAX, v); }
+  delete p.sk.p_swift; // Swift Step (walk speed) was taken out: its points come back
   p.sart = SUPER_KIN.arts[x.sart] ? x.sart : null;
   p.refM = Array.isArray(x.refM) ? x.refM.filter((n) => REFERRAL.milestones.some((m) => m.n === n)) : []; p.ref20 = x.ref20 ? 1 : 0;
   p.refBy = db.getReferral(key)?.inviter || null;
@@ -3557,7 +3681,8 @@ function login(conn, msg, gsub = null) {
     runes: { kinds: RUNE_KINDS, slots: RUNE_SLOT_LVL, fuse: RUNE_FUSE, max: RUNE_MAX, costs: Array.from({ length: RUNE_MAX }, (_, i) => runeFuseCost(i)) },
     mobs: Object.fromEntries(Object.entries(MOBS).map(([k, v]) => [k, { name: v.name, lvl: v.lvl, boss: !!v.boss, scale: v.scale || 1, flying: !!v.flying, el: v.el || null, tame: !!KINS[k], ...(MOB_VARIANTS[k] || {}) }])),
   });
-  enterMap(p, okPos ? c.map : 'town', okPos ? c.x : undefined, okPos ? c.y : undefined);
+  if (!p.ta) enterTraining(p);
+  else enterMap(p, okPos ? c.map : 'town', okPos ? c.x : undefined, okPos ? c.y : undefined);
   if (!gmHidden(p)) broadcast({ t: 'chat', sys: true, text: `${p.name} เข้าสู่โลกแล้ว` });
   for (const ev of activeEvents()) sysMsg(p, `🏮 ${EVENTS[ev].name}: ${EVENTS[ev].desc}`);
   dailyReward(p);
@@ -3565,18 +3690,32 @@ function login(conn, msg, gsub = null) {
   if (p.guild) guildMsg(p.guild, `🏰 ${p.name} ออนไลน์แล้ว`);
 }
 
-function dailyReward(p) {
+// 7-day login calendar. Logging in makes today's reward ready; the player claims it with a button.
+// p.daily.last = the last day claimed, p.daily.streak = days claimed in a row (a missed day starts again at 1).
+function dailyState(p) {
   const now = new Date(), today = dayStr(now);
-  if (p.daily.last === today) return;
   const y = new Date(now); y.setDate(y.getDate() - 1);
-  p.daily.streak = p.daily.last === dayStr(y) ? p.daily.streak + 1 : 1;
-  p.daily.last = today;
-  addDia(p, DIAMONDS.daily, 'ล็อกอินรายวัน');
-  const r = DAILY[(p.daily.streak - 1) % DAILY.length];
+  const can = p.daily.last !== today;
+  const next = can ? (p.daily.last === dayStr(y) ? (p.daily.streak || 0) + 1 : 1) : p.daily.streak || 1;
+  const slot = (next - 1) % DAILY.length; // today's square (0-6)
+  return { can, next, slot };
+}
+function dailySend(p, open) {
+  const d = dailyState(p);
+  send(p, { t: 'daily', can: d.can, slot: d.slot, day: d.next, week: DAILY, open: !!open });
+}
+function dailyReward(p) { if (dailyState(p).can) dailySend(p, true); } // at login: show the calendar if today is not claimed yet
+function dailyClaim(p) {
+  const d = dailyState(p);
+  if (!d.can) return dailySend(p);
+  const r = DAILY[d.slot];
+  p.daily.streak = d.next; p.daily.last = dayStr(new Date());
+  addDia(p, r.dia, 'ล็อกอินรายวัน', false);
   addGold(p, r.gold, 'login_reward');
   for (const [id, n] of r.items) giveOrDrop(p, id, n, 'login_reward');
   markSave(p);
-  send(p, { t: 'daily', day: p.daily.streak, gold: r.gold, items: r.items, week: DAILY });
+  send(p, { t: 'daily', can: false, slot: d.slot, day: d.next, week: DAILY, got: d.slot });
+  if (r.big) broadcast({ t: 'chat', sys: true, text: `🎫 ${p.name} ล็อกอินครบ 7 วัน ได้ตั๋ว Astral Kin SR+! · claimed the 7-day login prize!` });
 }
 
 // tidy up all the social state a player holds (disconnect or kick)
@@ -4080,7 +4219,7 @@ function tickInner() {
           hp: p.hp, mh: s.maxHp, mp: p.mp, mm: s.maxMp, lvl: p.lvl, exp: p.exp, need: expToNext(p.lvl), gold: p.gold, tier: p.tier,
           rb: p.rb || 0, ac: p.autoCfg, elv: effLvl(p), soul: p.soul || {}, sof: soulFree(p), rbn: rebirthLvl(p.rb), cu: catchUp(p), stp: p.stp, sfree: statFree(p), sk: p.sk, spf: spFree(p), spu: spSpent(p), spt: spTotal(p), crit: Math.round(s.crit * 100), aspd: r1(s.aspd * BASIC_SPEED), tg: p.target, auto: p.auto ? (p.auto.hunt ? 'hunt:' + p.auto.hunt : p.auto.go ? 'go:' + p.auto.go : p.auto.npc ? 'npc:' + p.auto.npc : p.auto.q || 'train') : null, look: p.look, cds: p.skillCds.map(r1), pcd: r1(p.potCd), dead: p.dead ? 1 : 0, atk: s.atk, def: s.def, buffs,
           kin: p.kin ? { type: p.kin.type, lvl: p.kin.lvl, exp: p.kin.exp, need: kinExpToNext(p.kin.lvl), out: p.kin.out, evo: p.kin.evo, ai: p.kin.ai, sh: p.kin.sh ? 1 : 0, ...(p.kin.st ? { st: p.kin.st } : {}), ...(p.kin.sup ? { sup: 1 } : {}) } : null, sart: p.sart || null,
-          el: playerEl(p), dia: p.dia || 0, cp: cpOf(p), cpl: liveCp(p),
+          el: playerEl(p), dia: p.dia || 0, cp: cpOf(p), cpl: liveCp(p), gd: guideNow(p, t),
           life: p.life, guild: p.guild, link: p.link ? players.get(p.link)?.name : null, linked: p.linkedBy ? players.get(p.linkedBy)?.name : null,
           party: sendParty ? partyInfo(p) : undefined, gm: isGm(p) ? 1 : 0, vendor: vendors.has(p.key) ? 1 : 0,
         },
