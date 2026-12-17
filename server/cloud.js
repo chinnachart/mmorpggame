@@ -10,7 +10,11 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
+import zlib from 'node:zlib';
+import { promisify } from 'node:util';
+const gzip = promisify(zlib.gzip);
 import pg from 'pg';
+import * as sqlite from 'node:sqlite';
 
 const SAVE_EVERY = 30;    // seconds between backups
 const STALE_AFTER = 90;   // a server that has been silent this long is gone
@@ -30,6 +34,7 @@ export function createCloud(url, dir, log = console.log) {
   });
   pool.on('error', (e) => log('cloud db error: ' + e.message));
   let owner = true, timer = null, saving = false;
+  const stat = { copyMs: 0, totalMs: 0, kb: 0, at: 0 }; // last backup, shown on /diag
   const file = path.join(dir, 'game.db');
 
   async function ensure() {
@@ -56,7 +61,8 @@ export function createCloud(url, dir, log = console.log) {
     fs.mkdirSync(dir, { recursive: true });
     if (r.data && r.data.length) {
       for (const ext of ['', '-wal', '-shm']) fs.rmSync(file + ext, { force: true });
-      fs.writeFileSync(file, r.data);
+      const raw = r.data[0] === 0x1f && r.data[1] === 0x8b ? zlib.gunzipSync(r.data) : r.data; // older copies were stored raw
+      fs.writeFileSync(file, raw);
       log(`cloud: restored ${(r.data.length / 1024).toFixed(0)} KB saved ${new Date(Number(r.saved)).toISOString()}`);
     } else log('cloud: no saved data yet, starting fresh');
   }
@@ -68,11 +74,18 @@ export function createCloud(url, dir, log = console.log) {
     const tmp = path.join(dir, `snapshot-${process.pid}.db`);
     try {
       fs.rmSync(tmp, { force: true });
-      db.exec(`VACUUM INTO '${tmp.replace(/'/g, "''")}'`); // consistent copy, even mid-game
-      const data = fs.readFileSync(tmp);
+      const t0 = Date.now();
+      // copy in small steps that yield to the game between them, so players never feel a freeze;
+      // older Node without sqlite.backup falls back to the one-shot VACUUM INTO
+      if (typeof sqlite.backup === 'function') await sqlite.backup(db, tmp, { rate: 64 });
+      else db.exec(`VACUUM INTO '${tmp.replace(/'/g, "''")}'`);
+      // gzip off the main thread: a smaller row is quicker to send and to encode for Postgres
+      const data = await gzip(await fs.promises.readFile(tmp), { level: 6 });
+      stat.copyMs = Date.now() - t0; stat.kb = Math.round(data.length / 1024);
       const res = await pool.query(
         'UPDATE lto_snapshot SET data = $1, saved = $2, beat = $2, released = $3 WHERE id = 1 AND owner = $4',
         [data, Date.now(), release, me]);
+      stat.totalMs = Date.now() - t0; stat.at = Date.now();
       if (!res.rowCount) { owner = false; log('cloud: another server took over; this one stops saving'); }
     } catch (e) {
       log('cloud: save failed: ' + e.message);
@@ -83,7 +96,7 @@ export function createCloud(url, dir, log = console.log) {
   }
 
   return {
-    restore,
+    restore, stat,
     start(db, before) { timer = setInterval(() => { before?.(); save(db); }, SAVE_EVERY * 1000); },
     async finish(db) {
       clearInterval(timer);

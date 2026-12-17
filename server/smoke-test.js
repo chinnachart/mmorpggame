@@ -968,7 +968,7 @@ try {
   check(await wait(() => bt.last.junk && bt.last.junk.n === 4), `spare gear found: ${bt.last.junk && bt.last.junk.names.join(', ')}`);
   check(count(bt, 'wood_sword') === 3, 'a dry run sells nothing');
   { const gold = bt.snap.me.gold, expect = bt.last.junk.gold; bt.send({ t: 'sellJunk' });
-    check(await wait(() => count(bt, 'wood_sword') === 0 && count(bt, 'iron_bow') === 0) && bt.snap.me.gold === gold + expect && count(bt, 'iron_sword') === 1, 'sold spare gear, kept the better sword'); }
+    check(await wait(() => count(bt, 'wood_sword') === 0 && count(bt, 'iron_bow') === 0 && bt.snap.me.gold === gold + expect) && count(bt, 'iron_sword') === 1, 'sold spare gear, kept the better sword'); }
   check(bt.invMsg.cap === 40, 'bag starts with 40 slots');
   bt.send({ t: 'bagup' });
   check(await wait(() => bt.invMsg.cap === 50 && bt.invMsg.bagX === 1), 'bag expanded to 50 slots');

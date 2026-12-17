@@ -400,7 +400,9 @@ function flushSaves() {
   if (!toSave.size || !db) return;
   const list = [...toSave].map((p) => [p.key, charRecord(p)]);
   toSave.clear();
+  const t0 = performance.now();
   try { db.saveMany(list); } catch (e) { console.error('save failed', e); }
+  perf.saveMs = Math.round(performance.now() - t0); perf.saveN = list.length;
 }
 setInterval(flushSaves, 20000);
 const log = (kind, actor, data) => audit.add(kind, actor, { target: data.with || data.from || data.key || '', item: data.id || '', amount: data.cost || data.to || 0, data });
@@ -4210,6 +4212,7 @@ function lagReport() {
     event_loop_delay_ms: { p99: r(perf.loop.percentile(99) / 1e6), max: r(perf.loop.max / 1e6) },
     cpu_percent: perf.cpu, rss_mb: Math.round(process.memoryUsage().rss / 1048576),
     players_ping_ms: rtts.length ? { avg: Math.round(rtts.reduce((a, b) => a + b, 0) / rtts.length), max: Math.max(...rtts), n: rtts.length } : null,
+    save_ms: perf.saveMs ?? null, save_n: perf.saveN ?? 0, backup: cloud ? cloud.stat : null,
     region: process.env.RENDER_REGION || null, window_s: Math.round(perf.ticks.length * TICK_MS / 1000), uptime_s: Math.round(process.uptime()),
   };
 }
