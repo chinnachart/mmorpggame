@@ -5,7 +5,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
-import { monitorEventLoopDelay } from 'node:perf_hooks';
+import { monitorEventLoopDelay, PerformanceObserver } from 'node:perf_hooks';
 import { WebSocketServer } from 'ws';
 import {
   TICK_MS, INV_SLOTS, STACK_MAX, PARTY_MAX, GUILD_COST, RACES, JOBS, jobName, jobNames, skillsOf, TIER_MULT, ITEMS, SHOPS, STARTER_WEAPON, RUNE_KINDS, RUNE_MAX, RUNE_FUSE, RUNE_SLOT_LVL, runeFuseCost, runeBonus, relicFx, BANK_SLOTS, REBIRTH, rebirthLvl, SOUL_PERKS, SOUL_RESET_COST, CATCHUP, SEAL_SHOP,
@@ -4198,6 +4198,8 @@ function guard(where, who, fn) { try { return fn(); } catch (e) { noteError(wher
 // ---- lag watch: how long each tick takes, how late timers fire (event loop delay) and CPU use
 const perf = { ticks: [], late: [], loop: monitorEventLoopDelay({ resolution: 20 }), cpu0: process.cpuUsage(), t0: Date.now(), cpu: 0, since: Date.now() };
 perf.loop.enable();
+// garbage-collection pauses, so /diag can tell them apart from slow game code
+try { new PerformanceObserver((list) => { for (const e of list.getEntries()) { perf.gcAt = e.startTime + e.duration; if (e.duration > 20) { (perf.gc ||= []).push({ ms: Math.round(e.duration), at: new Date().toISOString().slice(11, 19), kind: e.detail?.kind }); if (perf.gc.length > 12) perf.gc.shift(); } } }).observe({ entryTypes: ['gc'] }); } catch {}
 setInterval(() => { // CPU share over the last 10 s
   const c = process.cpuUsage(perf.cpu0), ms = Date.now() - perf.t0;
   perf.cpu = Math.round(((c.user + c.system) / 1000 / ms) * 1000) / 10; perf.cpu0 = process.cpuUsage(); perf.t0 = Date.now();
@@ -4212,7 +4214,7 @@ function lagReport() {
     event_loop_delay_ms: { p99: r(perf.loop.percentile(99) / 1e6), max: r(perf.loop.max / 1e6) },
     cpu_percent: perf.cpu, rss_mb: Math.round(process.memoryUsage().rss / 1048576),
     players_ping_ms: rtts.length ? { avg: Math.round(rtts.reduce((a, b) => a + b, 0) / rtts.length), max: Math.max(...rtts), n: rtts.length } : null,
-    save_ms: perf.saveMs ?? null, save_n: perf.saveN ?? 0, backup: cloud ? cloud.stat : null,
+    slow_ticks: perf.slow || [], gc_pauses: perf.gc || [], save_ms: perf.saveMs ?? null, save_n: perf.saveN ?? 0, backup: cloud ? cloud.stat : null,
     region: process.env.RENDER_REGION || null, window_s: Math.round(perf.ticks.length * TICK_MS / 1000), uptime_s: Math.round(process.uptime()),
   };
 }
@@ -4221,16 +4223,22 @@ function tick() {
   const t0 = performance.now();
   if (tickAt) { perf.late.push(Math.max(0, t0 - tickAt - TICK_MS)); if (perf.late.length > 600) perf.late.shift(); }
   tickAt = t0;
+  perf.part = {};
   try { tickInner(); } finally {
-    perf.ticks.push(performance.now() - t0); if (perf.ticks.length > 600) perf.ticks.shift();
+    const ms = performance.now() - t0;
+    perf.ticks.push(ms); if (perf.ticks.length > 600) perf.ticks.shift();
+    if (ms > 40) { (perf.slow ||= []).push({ ms: Math.round(ms), at: new Date().toISOString().slice(11, 19), ...perf.part, mobs: mobs.size, gcAgo: perf.gcAt ? Math.round(performance.now() - perf.gcAt) : null }); if (perf.slow.length > 12) perf.slow.shift(); }
     if (Date.now() - perf.since > 60000) { perf.loop.reset(); perf.since = Date.now(); }
   }
 }
 function tickInner() {
   const now = Date.now(), dt = Math.min(0.25, (now - last) / 1000);
   last = now;
+  let tp = performance.now();
   for (const p of [...players.values()]) guard('tickPlayer', p.name, () => tickPlayer(p, dt));
+  perf.part.players = Math.round(performance.now() - tp); tp = performance.now();
   for (const m of [...mobs.values()]) guard('tickMob', m.type, () => tickMob(m, dt));
+  perf.part.mobAi = Math.round(performance.now() - tp); tp = performance.now();
   const t = clock();
   partyT += dt;
   const sendParty = partyT >= 0.5;
@@ -4282,6 +4290,7 @@ function tickInner() {
       });
     });
   }
+  perf.part.send = Math.round(performance.now() - tp);
 }
 setInterval(tick, TICK_MS);
 
