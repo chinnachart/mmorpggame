@@ -149,6 +149,9 @@ function audit(scope) {
     await p.evaluate(() => [...document.querySelectorAll('#gwBody .btns button')].find((x) => /คืนค่า/.test(x.textContent))?.click()); await p.waitForTimeout(300);
     { const left = await p.evaluate(() => { const v = JSON.parse(localStorage.getItem('lt.hud2') || '{}'); return Object.keys(v.size || {}).length + Object.keys(v.hide || {}).filter((k) => v.hide[k]).length; }); if (left) (report[`${dk} hud-reset`] ||= []).push(`RESET did not clear the layout (${left} left)`); }
     await p.keyboard.press('Escape'); await p.evaluate(() => window.__dbg?.closeAll?.());
+    // link-Gmail window (opened from the menu)
+    await p.evaluate(() => { window.__dbg.send({ t: 'glink', a: 'status' }); window.__dbg.openWin('gmail', { pending: true }); }); await p.waitForTimeout(500); await rec('gmail-link');
+    await p.keyboard.press('Escape'); await p.evaluate(() => window.__dbg?.closeAll?.());
     // a rune and a weapon selected in the bag (painted rune, compare arrows)
     await click('#btnBag'); await p.waitForTimeout(300);
     await p.evaluate(() => [...document.querySelectorAll('#bagGrid .cell')].find((x) => x.querySelector('img.runeic'))?.click()); await rec('bag-rune');

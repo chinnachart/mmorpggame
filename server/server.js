@@ -3402,6 +3402,7 @@ function handle(conn, msg) {
       break;
     }
     case 'dcode': discordCode(p, msg); break;
+    case 'glink': googleLink(p, msg); break;
     case 'feedback': if (msg.a === 'list') send(p, { t: 'feedback', mine: audit.fbMine(p.key) }); else feedback(p, msg); break;
     case 'goto': if (typeof msg.map === 'string') startGo(p, msg.map, !!msg.hunt); break;
     case 'gacha': gacha(p, msg.n === 10 ? 10 : 1); break;
@@ -3757,6 +3758,28 @@ function dailyClaim(p) {
 // A guest (GuestNNNNN) may pick a real name once. The account moves to the new name with its password,
 // the session ends, and the page logs straight back in under the new name.
 const GUEST_RE = /^guest\d{5}$/;
+// ---- link Gmail while playing: the player is already inside their character, so its password is not asked again
+function googleLink(p, msg) {
+  const acc = () => db.getAccount(p.key) || {};
+  const say = (ok, text) => send(p, { t: 'glink', ok, text, linked: !!acc().google, on: !!GOOGLE_ID });
+  if (msg.a === 'status' || typeof msg.g !== 'string') return say(true, '');
+  if (!GOOGLE_ID) return say(false, 'ยังไม่ได้เปิดการเข้าด้วย Gmail');
+  if (acc().google) return say(false, 'ตัวละครนี้ผูกกับ Gmail อยู่แล้ว');
+  const now = Date.now();
+  if (p.gBusy || now - (p.gTry || 0) < 3000) return say(false, 'รอสักครู่แล้วลองใหม่');
+  p.gBusy = true; p.gTry = now;
+  const key = p.key;
+  verifyGoogle(msg.g).then((sub) => {
+    p.gBusy = false;
+    if (p.key !== key || !players.has(p.id)) return;
+    if (!sub) return say(false, 'ยืนยัน Gmail ไม่สำเร็จ กดปุ่ม Google ใหม่อีกครั้ง');
+    const other = db.getAccountByGoogle(sub);
+    if (other && other.key !== key) return say(false, `Gmail นี้ผูกกับตัวละคร ${other.name} อยู่แล้ว (Gmail หนึ่งบัญชีผูกได้หนึ่งตัวละคร)`);
+    if (acc().google) return say(false, 'ตัวละครนี้ผูกกับ Gmail อยู่แล้ว');
+    db.setGoogle(key, sub); audit.add('google_link', key, { data: { ingame: 1 } });
+    say(true, '✅ ผูก Gmail สำเร็จ ครั้งหน้ากดปุ่ม Google เพื่อเข้าตัวละครนี้ได้เลย รหัสผ่านเดิมยังใช้ได้');
+  }).catch(() => { p.gBusy = false; });
+}
 function guestRename(p, msg) {
   const name = String(msg.name || '').trim(), key = name.toLowerCase();
   const no = (text) => send(p, { t: 'rename', err: text });

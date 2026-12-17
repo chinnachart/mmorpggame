@@ -942,6 +942,7 @@ const RENDER = {
       A(btn('🗺️ แผนที่โลก', () => { S.send({ t: 'world' }); openWin('world', { pending: true }); })),
       L(btn('👥 คนออนไลน์', () => { S.send({ t: 'online' }); openWin('online', { pending: true }); })),
       window.__guest?.() ? btn('🔑 บัญชี Guest ของฉัน', go('guest')) : '',
+      btn('📧 ผูก Gmail กันบัญชีหาย', () => { S.send({ t: 'glink', a: 'status' }); openWin('gmail', { pending: true }); }),
       btn('💬 Discord รับ 💎200', () => { S.send({ t: 'dcode', a: 'info' }); openWin('discord', { pending: true }); }, 'primary'),
       btn('🐞 แจ้งบัค / 💡 เสนอไอเดีย', () => { S.send({ t: 'feedback', a: 'list' }); openWin('feedback', {}); }, 'primary'),
       L(btn('🤝 ชวนเพื่อน รับเพชร', () => { S.send({ t: 'ref' }); openWin('ref', { pending: true }); }, 'primary')),
@@ -1347,6 +1348,22 @@ const RENDER = {
       if (confirm('คืนแต้มสกิลทั้งหมดแล้วเลือกใหม่?')) { S.skPend = {}; S.send({ t: 'skreset' }); }
     })));
   },
+  gmail(body, d, title) {
+    title('📧 ผูก Gmail');
+    if (d.pending) { body.append(el('p', { textContent: 'กำลังโหลด…' })); return; }
+    if (d.text) body.append(el('p', { class: d.ok ? 'good' : 'err', id: 'glMsg', textContent: d.text }));
+    if (d.linked) {
+      body.append(el('p', { id: 'glState', textContent: '✅ ตัวละครนี้ผูกกับ Gmail แล้ว' }),
+        el('p', { class: 'muted', textContent: 'เข้าเล่นจากเครื่องไหนก็ได้: ที่หน้าเข้าเกมกดปุ่ม Google แล้วเข้าตัวละครนี้ได้ทันที ไม่ต้องจำรหัสผ่าน (รหัสผ่านเดิมยังใช้ได้)' }));
+      return;
+    }
+    body.append(el('p', { id: 'glState', textContent: 'ตัวละครนี้ยังไม่ได้ผูก Gmail' }),
+      el('p', { class: 'muted', textContent: 'ผูกแล้วจะไม่เสียตัวละครเมื่อลืมรหัสผ่าน เปลี่ยนเครื่อง หรือล้างข้อมูลเบราว์เซอร์ · Gmail หนึ่งบัญชีผูกได้หนึ่งตัวละคร · เกมไม่เห็นรหัสผ่าน Gmail ของคุณ' }));
+    const box = el('div', { id: 'glBtn', style: 'min-height:44px;margin:8px 0' });
+    body.append(box);
+    if (!d.on || !window.__gOn?.()) box.append(el('p', { class: 'muted', id: 'glOff', textContent: 'ระบบ Gmail ยังไม่เปิดใช้ในตอนนี้ จดชื่อและรหัสผ่านไว้ก่อน แล้วกลับมาผูกได้ที่เมนูนี้' }));
+    else if (!window.__gButton?.(box)) box.append(el('p', { class: 'muted', textContent: 'โหลดปุ่ม Google ไม่ได้ ลองปิดตัวบล็อกโฆษณาแล้วรีโหลดหน้าเว็บ' }));
+  },
   guest(body, d, title) {
     title('🔑 บัญชี Guest');
     const g = window.__guest?.();
@@ -1365,7 +1382,7 @@ const RENDER = {
       el('div', { class: 'refcode' }, el('small', { textContent: 'ชื่อ · Name' }), el('b', { textContent: g.name, style: 'font-size:20px' })),
       el('div', { class: 'refcode' }, el('small', { textContent: 'รหัสผ่าน · Password' }), el('b', { textContent: g.pass, style: 'font-size:16px;letter-spacing:1px;overflow-wrap:anywhere' })),
       el('div', { class: 'btns' }, btn('📋 คัดลอกชื่อ + รหัส', async (e) => { try { await navigator.clipboard.writeText(`${g.name} / ${g.pass}`); e.currentTarget.textContent = '✅ คัดลอกแล้ว'; } catch { prompt('คัดลอก', `${g.name} / ${g.pass}`); } })),
-      el('p', { class: 'muted', textContent: 'อยากผูกกับ Gmail: ออกจากระบบ → กด "Sign in with Google" → ใส่ชื่อและรหัสนี้ ระบบจะผูกตัวละครนี้กับ Gmail ให้' }));
+      el('p', { class: 'muted', textContent: 'อยากผูกกับ Gmail: เปิด ☰ เมนู › 📧 ผูก Gmail กันบัญชีหาย แล้วกดปุ่ม Google ได้เลย ไม่ต้องออกจากระบบ' }));
   },
   ref(body, d, title) {
     title('🤝 ชวนเพื่อน · Invite friends');

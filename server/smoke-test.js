@@ -759,6 +759,7 @@ try {
   sm.send({ t: 'equip', i: slot(sm, 'iron_sword') });
   await wait(() => sm.eq.weapon === 'iron_sword');
   check(sm.eq.weapon === 'iron_sword' && sm.eqp.weapon === 1 && sm.inv.some((x) => x.id === 'wood_sword' && x.p === 1), 'swapping weapons keeps each item\'s + level');
+  await wait(() => meOf(sm).wl === 2, 2000); // the look arrives with the next snapshot
   check(meOf(sm).wl === 2, 'iron sword changes the weapon look');
   // natural enhancing to +3 (100% / 95% / 90%), then GM-set levels to test failures
   await gm(sm, '/give upgrade_stone 100');
@@ -1910,6 +1911,22 @@ try {
     check((await raw({ t: 'login', g: 'test:bob22' })).t === 'map', 'after linking, Google alone opens the old character');
     check((await raw({ t: 'login', g: 'test:carol3', name: 'OldLinker', pass: 'linkpass1' })).t === 'loginFail', 'a character linked to one Google account cannot be linked to another');
     check((await raw({ t: 'login', name: 'OldLinker', pass: 'linkpass1' })).t === 'map', 'the old password still works after linking');
+    // link Gmail from inside the game (menu › ผูก Gmail), no log-out needed
+    const lk = await bot('InGameLink', 'archer', 'linkpass2');
+    let gl = null; lk.ws.on('message', (r) => { try { const m = JSON.parse(r); if (m.t === 'glink') gl = m; } catch {} });
+    lk.send({ t: 'glink', a: 'status' }); await sleep(300);
+    check(gl && gl.on && !gl.linked, 'in game: the Gmail window says this character is not linked yet');
+    gl = null; lk.send({ t: 'glink', g: 'forged-token-xyz' }); await sleep(400);
+    check(gl && !gl.ok && !gl.linked, 'in game: a forged Google token links nothing');
+    await sleep(3100); gl = null; lk.send({ t: 'glink', g: 'test:alice1' }); await sleep(400);
+    check(gl && !gl.ok && !gl.linked && /GmailAlice/.test(gl.text), 'in game: a Gmail that already owns another character is refused');
+    await sleep(3100); gl = null; lk.send({ t: 'glink', g: 'test:dave44' }); await sleep(400);
+    check(gl && gl.ok && gl.linked, 'in game: a free Gmail links to the character being played');
+    await sleep(3100); gl = null; lk.send({ t: 'glink', g: 'test:erin55' }); await sleep(400);
+    check(gl && !gl.ok && gl.linked, 'in game: a linked character cannot be linked to a second Gmail');
+    lk.ws.close(); await sleep(300);
+    check((await raw({ t: 'login', g: 'test:dave44' })).t === 'map', 'after linking in game, Google alone opens that character');
+    check((await raw({ t: 'login', name: 'InGameLink', pass: 'linkpass2' })).t === 'map', 'and its password still works');
   }
 
   section('tutorial quests at the ป้ายประกาศ');
@@ -2132,6 +2149,14 @@ try {
     const a = sceneAssets(), pub = path.join(path.dirname(new URL(import.meta.url).pathname), '..', 'public');
     const miss = [...a.bg.map((n) => `art/story/${n}.jpg`), ...a.face.map((n) => `art/story/face_${n}.jpg`), ...a.v.map((n) => `art/voice/${n}.mp3`)].filter((f) => !fs.existsSync(path.join(pub, f)));
     check(!miss.length, `every scene picture and voice line is on disk (${a.bg.length} scenes, ${a.face.length} faces, ${a.v.length} voices)${miss.length ? ' missing: ' + miss.join(' ') : ''}`);
+    { // every new-player tip has its spoken line
+      const gsrc = fs.readFileSync(path.join(pub, 'guide.js'), 'utf8');
+      const nTips = (gsrc.slice(gsrc.indexOf('const STEPS = ['), gsrc.indexOf('];', gsrc.indexOf('const STEPS = ['))).match(/\{ (?:lvl: \d+, )?text: /g) || []).length;
+      const tmiss = [...Array.from({ length: nTips }, (_, i) => `tip_${i}`), 'tip_end'].filter((n) => !fs.existsSync(path.join(pub, 'art/voice', n + '.mp3')));
+      check(nTips >= 10 && !tmiss.length, `every new-player tip has a voice line (${nTips} tips)${tmiss.length ? ' missing: ' + tmiss.join(' ') : ''}`);
+      const pro = sceneFor('prologue', 'human').panels;
+      check(pro.every((x) => x.v), 'every line of the opening scene is voiced');
+    }
     const story = Object.entries(QUESTS).filter(([id]) => /^e\d+_/.test(id));
     const npcIds = new Set(Object.values(maps).flatMap((m) => (m.npcs || []).map((n) => n.id)));
     const qbad = story.filter(([, q]) => !npcIds.has(q.giver) || !npcIds.has(q.turnin) || (q.obj.kill && !MOBS[q.obj.kill]) || (q.obj.collect && !ITEMS[q.obj.collect]) || (q.obj.visit && !mapIds.has(q.obj.visit)) || (q.prev && !QUESTS[q.prev]));
@@ -2142,7 +2167,7 @@ try {
     check(questState({ race: 'nocturne', qdone: ['e7_1'], quests: {}, lvl: 70, tier: 1 }, 'e7_2') === 'done' && questState({ race: 'human', qdone: ['e7_1'], quests: {}, lvl: 70, tier: 1 }, 'e7_2') === 'available',
       'a Nocturne skips ผู้พิทักษ์นิกซ์\'s trust trial; other races take it');
     const noc = sceneFor('prologue', 'nocturne').panels[3], hum = sceneFor('prologue', 'human').panels[3];
-    check(noc.text.includes('Nocturne') && !noc.v && hum.v === 'tomo_prologue', 'race lines swap the words and drop a voice that no longer matches');
+    check(noc.text.includes('Nocturne') && noc.v === 'tomo_pro_nocturne' && hum.v === 'tomo_prologue', 'race lines swap the words and carry their own voice');
     check(sceneFor('gloom', 'nocturne').panels[1].v === 'nyx_kin', 'a race line can carry its own voice');
     void zoneOf;
 

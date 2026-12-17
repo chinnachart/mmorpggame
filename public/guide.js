@@ -1,5 +1,6 @@
 // New-player tips: a short step-by-step tutorial shown as a card at the top of the screen.
 // Each step finishes by itself when the player does the thing; progress is kept per character.
+import { voiceOn } from './sound.js';
 const $ = (id) => document.getElementById(id);
 const visible = (id) => { const e = $(id); return e && !e.classList.contains('hidden'); };
 
@@ -28,20 +29,36 @@ function show(text) {
 }
 function hide() { $('tip').classList.add('hidden'); }
 
+// Trainer Garrick reads each tip aloud once (art/voice/tip_N.mp3). It waits while a story scene or the
+// training ring is talking, follows the sound-effects switch, and stops when the tip is closed.
+let voice = null, spoken = -1;
+function hush() { if (voice) { voice.pause(); voice = null; } }
+function speak(i) {
+  if (spoken === i) return;
+  if (visible('scene') || visible('train') || visible('dialog') || visible('gwin') || visible('login')) return; // somebody else is talking; try again on the next update
+  spoken = i; hush();
+  const v = voiceOn(); if (!v.on) return;
+  const a = voice = new Audio(`/art/voice/tip_${i < 0 ? 'end' : i}.mp3`);
+  a.volume = Math.min(1, v.vol + 0.2);
+  a.onended = () => { if (voice === a) voice = null; };
+  a.play().catch(() => { if (voice === a) voice = null; });
+}
+
 export function initTips(name) {
   T.key = 'lto_tips_' + String(name).toLowerCase();
   let saved = {};
   try { saved = JSON.parse(localStorage.getItem(T.key) || '{}'); } catch { saved = {}; }
   T.step = saved.step || 0; T.off = !!saved.off; T.base = null; T.finishedAt = 0;
   $('tipSkip').onclick = () => next();
-  $('tipOff').onclick = () => { T.off = true; save(); hide(); };
+  $('tipOff').onclick = () => { T.off = true; save(); hide(); hush(); };
+  spoken = -1; hush();
   if (T.off || T.step >= STEPS.length) hide();
 }
 export function restartTips() { T.step = 0; T.off = false; T.base = null; T.finishedAt = 0; save(); }
 
 function next() {
   T.step++; T.base = null; save();
-  if (T.step >= STEPS.length) { T.finishedAt = performance.now(); show('🎉 จบคำแนะนำแล้ว! ดูคู่มือเต็มได้ที่ ☰ → 📖 คู่มือเกม'); }
+  if (T.step >= STEPS.length) { T.finishedAt = performance.now(); show('🎉 จบคำแนะนำแล้ว! ดูคู่มือเต็มได้ที่ ☰ → 📖 คู่มือเกม'); spoken = -2; speak(-1); }
 }
 
 // called with the latest state several times a second
@@ -56,5 +73,6 @@ export function updateTips(s) {
   const step = STEPS[T.step];
   if (step.lvl && s.me.lvl < step.lvl && !s.me.rb) { hide(); T.base = null; return; } // this tip waits for its level
   show(step.text);
+  if (now - T.t0 > 1500) speak(T.step); // a beat after the card appears, so a window that pops up first is not talked over
   if (now - T.t0 > 600 && step.done(s, T.base, (now - T.t0) / 1000)) next();
 }

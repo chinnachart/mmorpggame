@@ -273,6 +273,7 @@ $('pass').addEventListener('keydown', (e) => { if (e.key === 'Enter') connect();
 const GOOGLE_ID = (document.querySelector('meta[name="google-id"]') || {}).content || '';
 let gCred = null;
 function gSignedIn(resp) {
+  if (me && $('login').classList.contains('hidden') && resp && resp.credential) { sendMsg({ t: 'glink', g: resp.credential }); return; } // already playing: link this character to the Gmail
   gCred = resp && resp.credential;
   if (!gCred) return;
   $('gNote').textContent = '✅ ยืนยัน Gmail แล้ว · Google account confirmed';
@@ -293,6 +294,9 @@ if (/^[\w.-]+\.apps\.googleusercontent\.com$/.test(GOOGLE_ID)) {
   document.head.appendChild(sc);
 }
 window.__gLogin = (tok) => gSignedIn({ credential: tok }); // used by automated tests
+// the in-game "link Gmail" window draws the same Google button
+window.__gButton = (box) => { try { if (!window.google) return false; google.accounts.id.renderButton(box, { theme: 'filled_blue', size: 'large', shape: 'pill', text: 'continue_with', width: 240, locale: 'th' }); return true; } catch { return false; } };
+window.__gOn = () => /^[\w.-]+\.apps\.googleusercontent\.com$/.test(GOOGLE_ID);
 
 function connect() {
   const name = $('name').value.trim(), pass = $('pass').value;
@@ -472,6 +476,7 @@ function onMsg(m) {
     case 'bosses': if (winKind() === 'bosses') openWin('bosses', m); break;
     case 'online': if (winKind() === 'online') openWin('online', m); break;
     case 'dcode': if (winKind() === 'discord' || m.msg) openWin('discord', m); break;
+    case 'glink': if (winKind() === 'gmail' || m.text) openWin('gmail', m); break;
     case 'feedback':
       if (m.err) { const e = $('fbErr'); if (e) e.textContent = m.err; break; }
       if (winKind() === 'feedback') openWin('feedback', m);
