@@ -159,6 +159,27 @@ export function ellipse(ctx, x, y, rx, ry, fill) {
 // ---------------------------------------------------------------- appearance & gear looks
 // look = [hairStyle, hairColour, eyeColour, outfitColour]; -1 / missing = the race / job default
 export const HAIR_STYLES = ['Classic', 'Spiky', 'Ponytail', 'Bob', 'Long'];
+// Each NPC gets its own face so they don't all look alike. hs = hair style (0 short … 4 long),
+// eyeS 0 big · 1 sleepy · 2 sharp · 3 happy ^^ · 4 small dots, brow 0 none · 1 thick · 2 stern · 3 worried · 4 bushy,
+// mouth 0 smile · 1 flat · 2 grin · 3 small o · 4 smirk, beard 1 long · 2 moustache · 3 stubble, glasses 1 round · 2 monocle
+export const NPC_FACE = {
+  n1:  { hs: 4, eye: '#5a6a8a', eyeS: 1, brow: 4, mouth: 0, beard: 1, wrinkle: 1, blush: 0 },          // ผู้เฒ่าโทโมะ
+  n3:  { hs: 1, eye: '#5a3424', eyeS: 4, brow: 1, mouth: 2, beard: 3, scar: 1, skin: '#e6b48c', blush: 0 }, // ช่างตีเหล็กกาโร่
+  n8:  { hs: 2, eye: '#3a6ad0', eyeS: 3, brow: 0, mouth: 2, freckles: 1 },                              // แม่ค้าโนริ
+  n_garrick: { hs: 0, eye: '#6a4a2a', eyeS: 2, brow: 2, mouth: 1, beard: 2, skin: '#ecbf98', blush: 0 }, // ครูฝึกแกร์ริก
+  tr_garrick: { hs: 0, eye: '#6a4a2a', eyeS: 2, brow: 2, mouth: 1, beard: 2, skin: '#ecbf98', blush: 0 },
+  n10: { hs: 0, eye: '#2a8a4a', eyeS: 2, brow: 1, mouth: 4, freckles: 1, blush: 0 },                   // นายพรานรุก
+  n11: { hs: 4, eye: '#8a3ad0', eyeS: 0, brow: 0, mouth: 3, glasses: 1 },                              // ช่างตัดชุดมิระ
+  n6:  { hs: 4, eye: '#c0302a', eyeS: 2, brow: 2, mouth: 1, patch: 1, scar: 1, blush: 0 },              // อาจารย์เคล
+  h1:  { hs: 3, eye: '#3a8ad0', eyeS: 1, brow: 3, mouth: 0 },                                         // ผู้เฝ้าฟ้าเรน
+  cp1: { hs: 2, eye: '#d0a020', eyeS: 0, brow: 1, mouth: 2, freckles: 1, skin: '#f0c8a0' },             // นักขี่ลมทาวี
+  z1:  { hs: 1, eye: '#d06020', eyeS: 2, brow: 2, mouth: 4, scar: 1, skin: '#d8a078', blush: 0 },        // นักเดินเถ้าดารา
+  z2:  { hs: 4, eye: '#6a8a9a', eyeS: 1, brow: 4, mouth: 1, beard: 1, wrinkle: 1, glasses: 2, blush: 0 }, // ฤๅษีโซลเวก
+  z3:  { hs: 3, eye: '#8a3ad0', eyeS: 2, brow: 0, mouth: 4, patch: 1 },                                // ผู้พิทักษ์นิกซ์
+  z4:  { hs: 2, eye: '#2a8a4a', eyeS: 3, brow: 1, mouth: 2, freckles: 1 },                              // นักขี่ควิล
+  z5:  { hs: 1, eye: '#40e0ff', eyeS: 4, brow: 0, mouth: 1, skin: '#c8d0d8', blush: 0, visor: 1 },      // หุ่นแกนกลาง 07
+  z6:  { hs: 4, eye: '#d0a020', eyeS: 1, brow: 3, mouth: 3, glasses: 1 },                              // นักพยากรณ์เสนา
+};
 export const HAIR_COLS = ['#7a4a2a', '#2a2228', '#e8c25a', '#d8d8e0', '#c8463f', '#ff9ab8', '#5ab0ff', '#8ad870', '#9a6ae0', '#f08a3a'];
 export const EYE_COLS = ['#5a3424', '#3a6ad0', '#2a8a4a', '#a0402a', '#8a3ad0', '#d0a020'];
 export const OUTFIT_COLS = ['#c8463f', '#4f9a4a', '#4a5bc0', '#f2ead2', '#2a2a3a', '#e07ab0', '#3ab0b0', '#e8a030', '#7a4ab0', '#6a6a72'];
@@ -421,8 +442,9 @@ function drawCharRaw(ctx, x, y, o, t) {
   const race = RACE_LOOK[o.race] || RACE_LOOK.human;
   const job = JOB_LOOK[o.job] || JOB_LOOK.swordsman;
   const lk = o.look || [];
-  const skin = race.skin, hair = o.hair || HAIR_COLS[lk[1]] || race.hair, body = o.body || OUTFIT_COLS[lk[3]] || job.body, trim = job.trim;
-  const eye = EYE_COLS[lk[2]] || EYE_COLS[0];
+  const fc = o.fc || {};
+  const skin = fc.skin || race.skin, hair = o.hair || HAIR_COLS[lk[1]] || race.hair, body = o.body || OUTFIT_COLS[lk[3]] || job.body, trim = job.trim;
+  const eye = fc.eye || EYE_COLS[lk[2]] || EYE_COLS[0], hs = fc.hs ?? (lk[0] || 0);
   const fit = o.fit && FITS[o.fit]; // a fashion outfit over the whole body
   // gear looks: wl = weapon line 1..7 (falls back to the old tier number), al = armour look 1..7
   const wraw = o.wl || [0, 1, 2, 3, 5, 7][o.weapon || 0] || 0, araw = o.al || 0;
@@ -578,7 +600,7 @@ function drawCharRaw(ctx, x, y, o, t) {
   // Face and hair are two halves of that ball, so eyes, mouth and cheeks slide round it together.
   const yaw = (1 - Math.max(-1, Math.min(1, fv))) * Math.PI / 2, HR = 13, HY = -36;
   const cy = Math.cos(yaw), sy = Math.sin(yaw);
-  if ((lk[0] || 0) !== 1) { // fuller hair behind the head, down to the chin
+  if (hs !== 1) { // fuller hair behind the head, down to the chin
     ctx.fillStyle = shade(hair, 0.88);
     ctx.beginPath(); ctx.ellipse(0, HY - 1, HR + 2.6, 14, 0, Math.PI, 0);
     ctx.quadraticCurveTo(HR + 3.4, HY + 10, HR - 0.5, HY + 12.5);
@@ -607,7 +629,13 @@ function drawCharRaw(ctx, x, y, o, t) {
       const p = onFace(a, 9.6);
       if (p.k < 0.12) continue; // this eye has turned out of sight
       const w = 2.5 * (0.35 + 0.65 * p.k);
-      if (blink) { ctx.fillStyle = '#2a1a2a'; ctx.fillRect(p.x - w, -35, w * 2, 1.4); continue; }
+      const es = fc.eyeS || 0;
+      if (blink || es === 3) { // closed, or a happy ^^ arc
+        ctx.strokeStyle = '#2a1a2a'; ctx.lineWidth = 1.4; ctx.lineCap = 'round'; ctx.beginPath();
+        if (es === 3) ctx.arc(p.x, -32.6, w * 1.05, 1.15 * Math.PI, 1.85 * Math.PI); else { ctx.moveTo(p.x - w, -34.2); ctx.lineTo(p.x + w, -34.2); }
+        ctx.stroke(); ctx.lineCap = 'butt'; continue;
+      }
+      if (es === 4) { ellipse(ctx, p.x, -33.6, w * 0.55, 2.3, shade(eye, 0.45)); ellipse(ctx, p.x - w * 0.2, -34.4, 0.6, 0.7, '#fff'); continue; }
       const W2 = w * 1.18, ix = p.x + 0.25 * sy;
       ellipse(ctx, p.x, -33.9, W2, 4.1, '#fff');
       ellipse(ctx, ix, -33.5, W2 * 0.86, 3.75, shade(eye, 0.62)); // iris, darker at the top
@@ -617,14 +645,54 @@ function drawCharRaw(ctx, x, y, o, t) {
       ellipse(ctx, ix - W2 * 0.32, -35.3, Math.max(0.6, W2 * 0.34), 1.25, '#fff');
       ellipse(ctx, ix + W2 * 0.38, -32, Math.max(0.35, W2 * 0.16), 0.6, 'rgba(255,255,255,.85)');
       ctx.strokeStyle = '#2a1a2a'; ctx.lineWidth = 1.5; ctx.lineCap = 'round'; // upper lash
-      ctx.beginPath(); ctx.ellipse(p.x, -33.9, W2 + 0.3, 4.2, 0, Math.PI * 1.06, Math.PI * 1.94); ctx.stroke(); ctx.lineCap = 'butt';
+      if (es !== 2) { ctx.beginPath(); ctx.ellipse(p.x, -33.9, W2 + 0.3, 4.2, 0, Math.PI * 1.06, Math.PI * 1.94); ctx.stroke(); }
+      ctx.lineCap = 'butt';
+      if (es === 1) { ctx.fillStyle = shade(skin, 0.93); ctx.fillRect(p.x - W2 - 0.6, -38.4, W2 * 2 + 1.2, 3.9); // heavy lids
+        ctx.strokeStyle = '#2a1a2a'; ctx.lineWidth = 1.3; ctx.beginPath(); ctx.moveTo(p.x - W2 - 0.3, -34.4); ctx.lineTo(p.x + W2 + 0.3, -34.4); ctx.stroke(); }
+      if (es === 2) { const inn = a < 0 ? 1 : -1; ctx.fillStyle = skin; // a sharp lid sloping down to the nose
+        ctx.beginPath(); ctx.moveTo(p.x - W2 - 0.8, -38.6); ctx.lineTo(p.x + W2 + 0.8, -38.6); ctx.lineTo(p.x + inn * (W2 + 0.8), -33.6); ctx.lineTo(p.x - inn * (W2 + 0.8), -36.4); ctx.closePath(); ctx.fill();
+        ctx.strokeStyle = '#2a1a2a'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(p.x - inn * (W2 + 0.6), -36.3); ctx.lineTo(p.x + inn * (W2 + 0.6), -33.7); ctx.stroke(); }
     }
+    if (fc.brow) for (const a of [-0.48, 0.48]) { // eyebrows
+      const p = onFace(a, 9.6); if (p.k < 0.12) continue;
+      const w = 2.6 * (0.35 + 0.65 * p.k), inn = a < 0 ? 1 : -1, b = fc.brow;
+      ctx.strokeStyle = b === 4 ? '#f4f0e8' : shade(hair, 0.55); ctx.lineCap = 'round';
+      ctx.lineWidth = b === 4 ? 2.4 : b === 1 ? 1.7 : 1.3;
+      const yIn = b === 2 ? -38 : b === 3 ? -40.4 : -39.4, yOut = b === 2 ? -40.4 : b === 3 ? -38.6 : -39.6;
+      ctx.beginPath(); ctx.moveTo(p.x - inn * w, yOut); ctx.lineTo(p.x + inn * w, yIn); ctx.stroke(); ctx.lineCap = 'butt';
+    }
+    if (fc.wrinkle) for (const a of [-0.75, 0.75]) { const p = onFace(a, 10.4); if (p.k > 0.2) { ctx.strokeStyle = 'rgba(120,70,60,.45)'; ctx.lineWidth = 0.6; ctx.beginPath(); ctx.arc(p.x, -31.4, 1.6, 0.3 * Math.PI, 0.9 * Math.PI); ctx.stroke(); } }
+    if (fc.freckles) for (const a of [-0.7, 0.7]) { const p = onFace(a, 10); if (p.k > 0.2) for (const [dx, dy] of [[-1.2, 0], [0.4, -0.5], [1.4, 0.4]]) ellipse(ctx, p.x + dx, -30.6 + dy, 0.45, 0.45, 'rgba(150,80,50,.7)'); }
+    if (fc.scar) { const p = onFace(0.55, 10); if (p.k > 0.2) { ctx.strokeStyle = 'rgba(160,60,60,.8)'; ctx.lineWidth = 0.8; ctx.beginPath(); ctx.moveTo(p.x - 1.5, -37.5); ctx.lineTo(p.x + 1.2, -29.5); ctx.stroke(); } }
+    if (fc.patch) { const p = onFace(0.48, 9.6); if (p.k > 0.12) { ctx.strokeStyle = '#2a1a1a'; ctx.lineWidth = 0.8; ctx.beginPath(); ctx.moveTo(-HR * cy, -38.5); ctx.lineTo(HR * cy, -36.5); ctx.stroke(); ellipse(ctx, p.x, -33.8, 3.4 * (0.4 + 0.6 * p.k), 3.4, '#2a1a1a'); } }
+    if (fc.glasses) {
+      ctx.strokeStyle = fc.glasses === 2 ? '#d0a030' : '#5a3a2a'; ctx.lineWidth = 0.9;
+      const eyes = (fc.glasses === 2 ? [0.48] : [-0.48, 0.48]).map((a) => onFace(a, 9.6)).filter((p) => p.k > 0.12);
+      for (const p of eyes) { ctx.beginPath(); ctx.ellipse(p.x, -33.8, 3.8 * (0.4 + 0.6 * p.k), 3.8, 0, 0, Math.PI * 2); ctx.stroke(); }
+      if (eyes.length === 2) { ctx.beginPath(); ctx.moveTo(eyes[0].x + 3.6 * eyes[0].k, -34.4); ctx.lineTo(eyes[1].x - 3.6 * eyes[1].k, -34.4); ctx.stroke(); }
+      if (fc.glasses === 2 && eyes[0]) { ctx.beginPath(); ctx.moveTo(eyes[0].x, -30); ctx.quadraticCurveTo(eyes[0].x + 1, -25, eyes[0].x - 1, -22); ctx.stroke(); }
+    }
+    if (fc.visor) { ctx.fillStyle = 'rgba(60,220,255,.35)'; ctx.fillRect(-HR * cy - 0.5, -36.4, HR * 2 * cy + 1, 4.4); ctx.fillStyle = '#7a8898'; ctx.fillRect(-HR * cy - 0.5, -37.4, HR * 2 * cy + 1, 1); }
     for (const a of [-0.85, 0.85]) { // cheeks
       const p = onFace(a, 9.4);
-      if (p.k > 0.15) ellipse(ctx, p.x, -29.6, 2.4 * (0.4 + 0.6 * p.k), 1.25, 'rgba(255,120,140,.42)');
+      if (p.k > 0.15 && fc.blush !== 0) ellipse(ctx, p.x, -29.6, 2.4 * (0.4 + 0.6 * p.k), 1.25, 'rgba(255,120,140,.42)');
     }
     const m = onFace(0, 10.6);
-    if (m.k > 0.25) { ctx.strokeStyle = 'rgba(130,55,65,.75)'; ctx.lineWidth = 0.9; ctx.beginPath(); ctx.arc(m.x, -29.6, 1.3 * m.k, 0.2 * Math.PI, 0.8 * Math.PI); ctx.stroke(); }
+    if (m.k > 0.25) {
+      const mo = fc.mouth || 0; ctx.strokeStyle = 'rgba(130,55,65,.85)'; ctx.lineWidth = 0.9; ctx.beginPath();
+      if (mo === 1) { ctx.moveTo(m.x - 1.4 * m.k, -28.6); ctx.lineTo(m.x + 1.4 * m.k, -28.6); ctx.stroke(); }
+      else if (mo === 2) { ctx.fillStyle = '#8a3040'; ctx.arc(m.x, -29.4, 2.1 * m.k, 0, Math.PI); ctx.closePath(); ctx.fill(); ellipse(ctx, m.x, -28.1, 1.1 * m.k, 0.5, '#ff8a9a'); }
+      else if (mo === 3) { ellipse(ctx, m.x, -28.6, 0.9 * m.k, 1, '#8a3040'); }
+      else if (mo === 4) { ctx.moveTo(m.x - 1.4 * m.k, -28.4); ctx.quadraticCurveTo(m.x + 0.4, -28.2, m.x + 1.6 * m.k, -29.6); ctx.stroke(); }
+      else { ctx.arc(m.x, -29.6, 1.3 * m.k, 0.2 * Math.PI, 0.8 * Math.PI); ctx.stroke(); }
+    }
+    if (fc.beard && cy > -0.2) { // beards follow the chin
+      const c = onFace(0, 9.2), bc = fc.beard === 1 ? '#f4f0e8' : shade(hair, 0.85);
+      if (fc.beard === 1) { ctx.fillStyle = bc; ctx.beginPath(); ctx.moveTo(c.x - 8 * cy - 1, -30.5); ctx.quadraticCurveTo(c.x - 7, -20, c.x, -14); ctx.quadraticCurveTo(c.x + 7, -20, c.x + 8 * cy + 1, -30.5); ctx.quadraticCurveTo(c.x, -27, c.x - 8 * cy - 1, -30.5); ctx.fill();
+        ctx.strokeStyle = 'rgba(160,150,140,.6)'; ctx.lineWidth = 0.6; ctx.beginPath(); ctx.moveTo(c.x - 2, -25); ctx.lineTo(c.x - 1, -18); ctx.moveTo(c.x + 2, -25); ctx.lineTo(c.x + 1, -18); ctx.stroke(); }
+      if (fc.beard === 1 || fc.beard === 2) { ctx.fillStyle = fc.beard === 2 ? shade(hair, 0.6) : bc; for (const sd of [-1, 1]) { ctx.beginPath(); ctx.ellipse(c.x + sd * 1.9 * cy, -30.4, 2.1 * cy + 0.4, 0.9, sd * 0.4, 0, Math.PI * 2); ctx.fill(); } }
+      if (fc.beard === 3) { ctx.fillStyle = 'rgba(70,50,40,.16)'; ctx.beginPath(); ctx.ellipse(c.x, -27.8, 5.5 * cy + 1, 2.6, 0, 0, Math.PI); ctx.fill(); }
+    }
     if (yaw > 1.1 && yaw < 2.1) { ellipse(ctx, HR * sy - 0.4, -32.2, 1.1, 1.3, skin); } // a little nose on the profile
   }
   // ears sit at ±90° from the nose; seen side-on the near one shows in the middle of the head
@@ -634,8 +702,8 @@ function drawCharRaw(ctx, x, y, o, t) {
   ctx.save();
   if (yaw > 0.05 && cy > -0.6) ctx.translate(sy * 2.5, 0);
   if (cy > 0.3) { ctx.fillStyle = 'rgba(150,70,60,.2)'; ctx.beginPath(); ctx.ellipse(0, HY - 4.2, HR * 0.86, 2.8, 0, 0, Math.PI * 2); ctx.fill(); }
-  if (cy > -0.6) drawHair(ctx, lk[0] || 0, hair, t);
-  if (cy > 0.15 && (lk[0] || 0) !== 1) for (const sd of [-1, 1]) { // locks hanging beside the cheeks
+  if (cy > -0.6) drawHair(ctx, hs, hair, t);
+  if (cy > 0.15 && hs !== 1) for (const sd of [-1, 1]) { // locks hanging beside the cheeks
     const p = onFace(sd * 1.12, 12.6); if (p.k < 0.05) continue;
     const lx = p.x - sy * 2.5;
     ctx.fillStyle = hair; ctx.beginPath(); ctx.moveTo(lx - 2.6, HY - 7);

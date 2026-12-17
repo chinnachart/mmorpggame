@@ -1,6 +1,6 @@
 // Lumina Tales Online - browser client (desktop + mobile).
 import {
-  TW, TH, iso, RACE_LOOK, JOB_LOOK, ellipse, drawChar, drawBuffFront, drawMob, drawKin, drawShiny, drawTree, drawRock, drawWall, drawLamp,
+  TW, TH, iso, NPC_FACE, RACE_LOOK, JOB_LOOK, ellipse, drawChar, drawBuffFront, drawMob, drawKin, drawShiny, drawTree, drawRock, drawWall, drawLamp,
   drawPortal, drawCrystal, onArtReady, paintedMap, drawHouse, houseBox, drawFountain, drawSign, artImage, drawNode, drawPillar, drawFurn, drawCrop, drawStall, prerenderGround, prerenderMini,
   attackPose, ATK_RELEASE, HAIR_COLS, EYE_COLS, OUTFIT_COLS, setMobVariants, setView, viewRot, setRareKins, unIso, depthOf, screenVec, worldDir, viewMatrix,
   charOutline, setCharOutline, charOutlineAuto,
@@ -903,7 +903,7 @@ function drawDlgFace(nid) {
   cv.classList.remove('hidden');
   c.save();
   if (n.kind === 'sign') { c.translate(48, 92); c.scale(1.2, 1.2); drawSign(c, 0, 0, 0); }
-  else { c.translate(48, 128); c.scale(2.4, 2.4); drawChar(c, 0, 0, { race: 'human', job: n.look?.job || 'cleric', hair: n.look?.hair, body: n.look?.body, dir: 1, face: 1, weapon: 2 }, 0); }
+  else { c.translate(48, 128); c.scale(2.4, 2.4); drawChar(c, 0, 0, { race: 'human', job: n.look?.job || 'cleric', hair: n.look?.hair, body: n.look?.body, fc: NPC_FACE[n.id], dir: 1, face: 1, weapon: 2 }, 0); }
   c.restore();
 }
 function closeDialog() { $('dialog').classList.add('hidden'); }
@@ -1306,7 +1306,7 @@ function render(dt, t, now) {
     } else if (d.npc) {
       const n = d.npc, s = iso(n.x, n.y);
       if (n.kind === 'sign') drawSign(ctx, s.x, s.y, t);
-      else drawChar(ctx, s.x, s.y, { race: 'human', job: n.look?.job || 'cleric', hair: n.look?.hair, body: n.look?.body, dir: -1, face: 1, weapon: 2, cheer: cheerOf(n.x * 31 + n.y, now) }, t);
+      else drawChar(ctx, s.x, s.y, { race: 'human', job: n.look?.job || 'cleric', hair: n.look?.hair, body: n.look?.body, fc: NPC_FACE[n.id], dir: -1, face: 1, weapon: 2, cheer: cheerOf(n.x * 31 + n.y, now) }, t);
       label(ctx, s.x, s.y - 74, n.name, '#ffe48a');
       const bob = Math.sin(t * 3) * 3;
       const mark = questMarks()[n.id];
