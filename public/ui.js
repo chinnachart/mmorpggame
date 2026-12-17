@@ -300,7 +300,9 @@ export function setMe(me) {
     if (pk !== lastPartyKey) { lastPartyKey = pk; renderParty(me.party); }
   }
   if (document.body.classList.contains('newbie') !== newbie()) { document.body.classList.toggle('newbie', newbie()); setTimeout(() => dispatchEvent(new Event('resize')), 0); }
+  if (document.body.classList.contains('noauto') !== noAuto()) document.body.classList.toggle('noauto', noAuto());
   if (newbie()) questIntro();
+  if (prev && prev.lvl < AUTO_LVL && me.lvl >= AUTO_LVL && !me.rb) openWin('autoUnlock');
   if (prev && prev.lvl < NEWBIE_LVL && me.lvl >= NEWBIE_LVL && !me.rb) openWin('unlock');
   const hunting = !!(me.auto && me.auto.startsWith('hunt:'));
   $('btnAuto').classList.toggle('on', !!me.auto && !hunting);
@@ -333,6 +335,9 @@ export function setBanner(text, label, onclick, kind = 'link') {
 // new players (Lv 1–9) see only the story-quest essentials; everything else opens at Lv 10
 export const NEWBIE_LVL = 10;
 export const newbie = () => !!(S.me && S.me.lvl < NEWBIE_LVL && !S.me.rb);
+// the auto systems (🧭 auto quest, 🎯 auto hunt, 🗺️ auto walk) open earlier, at Lv 5
+export const AUTO_LVL = 5;
+export const noAuto = () => !!(S.me && S.me.lvl < AUTO_LVL && !S.me.rb);
 // shown once per character, the first time a new player is in the game
 const inTraining = () => !!(S.map && String(S.map.id).startsWith('train#'));
 function questIntro() {
@@ -883,15 +888,24 @@ const RENDER = {
         el('li', { textContent: 'คุยกับ NPC ที่มี ❗ เหนือหัว (เริ่มที่ ผู้เฒ่าโทโมะ) เพื่อรับเควส' }),
         el('li', { textContent: 'เดินตาม ➜ ลูกศรสีทองที่เท้าตัวละคร มันชี้ไปยังเควสถัดไปเสมอ (กด 📜 ดูรายละเอียด)' }),
         el('li', { textContent: 'ทำเสร็จแล้วกลับไปส่งที่ NPC ที่มี ❓ เหนือหัว' })),
-      el('p', { class: 'muted', textContent: `🔒 เมนูอื่น (กาชา Kin, กิลด์, อันดับ, ออโต้ล่า, งานล่ารายวัน ฯลฯ) จะเปิดเมื่อถึง Lv ${NEWBIE_LVL}` })),
+      el('p', { class: 'muted', textContent: `🔒 เมนูอื่น (กาชา Kin, กิลด์, อันดับ, งานล่ารายวัน ฯลฯ) จะเปิดเมื่อถึง Lv ${NEWBIE_LVL}` })),
       el('div', { class: 'btns' }, btn('👍 เข้าใจแล้ว ไปกันเลย', () => closeWin(), 'primary'), btn('📜 ดูเควส', () => openWin('quests'))));
+  },
+  autoUnlock(body, d, title) {
+    title(`🎉 ถึง Lv ${AUTO_LVL} แล้ว! ปลดล็อกระบบออโต้`);
+    body.append(el('ul', { class: 'unlock' },
+      el('li', { textContent: '🧭 ออโต้เควส: กดแล้วตัวละครเดินไปทำเควสเนื้อเรื่องเอง' }),
+      el('li', { textContent: '🎯 ออโต้ล่ามอน: เลือกมอนแล้วตีให้อัตโนมัติ' }),
+      el('li', { textContent: '🗺️ แผนที่โลก: กดเดินไปแผนที่ไหนก็ได้อัตโนมัติ' })),
+      el('p', { class: 'muted', textContent: 'แตะพื้นเมื่อไหร่ก็หยุดออโต้ได้ · ระบบอื่น (กาชา กิลด์ เควสประจำวัน) เปิดที่ Lv 10' }),
+      el('div', { class: 'btns' }, btn('🧭 ลองออโต้เควส', () => { S.send({ t: 'auto' }); closeWin(); }, 'primary'), btn('ปิด', () => closeWin())));
   },
   unlock(body, d, title) {
     title(`🎉 ถึง Lv ${NEWBIE_LVL} แล้ว! ปลดล็อกระบบใหม่`);
     body.append(el('ul', { class: 'unlock' },
       el('li', { textContent: '📅 เควสประจำวัน: ภารกิจรายวัน + งานล่าจาก นายพรานรุก (วันละ 10 งาน ได้ 💎)' }),
       el('li', { textContent: '🐾 Kin คู่หู และ 💎 กาชา Astral Kin' }),
-      el('li', { textContent: '🧭 ออโต้เควส · 🎯 ออโต้ล่ามอน · 🗺️ เดินอัตโนมัติจากแผนที่โลก · 🔮 รูน · 👑 บอส & ดรอป' }),
+      el('li', { textContent: '🔮 รูน · 👑 บอส & ดรอป' }),
       el('li', { textContent: '🏰 กิลด์ · 🏆 อันดับ · 👥 คนออนไลน์ · 🤝 ชวนเพื่อน' })),
       el('p', { class: 'muted', textContent: 'เควสเนื้อเรื่องยังเป็นทางเก็บเลเวลที่ดีที่สุด เล่นต่อได้เลย!' }),
       el('div', { class: 'btns' }, btn('📅 ดูเควสประจำวัน', () => { S.qTab = 'daily'; openWin('quests'); }, 'primary'), btn('ปิด', () => closeWin())));
@@ -900,13 +914,13 @@ const RENDER = {
     title('☰ เมนู');
     const go = (k) => () => openWin(k);
     // Lv 1–9: only what the story quests need; the rest opens at Lv 10
-    const lock = newbie(), L = (x) => (lock ? '' : x);
-    if (lock) body.append(el('p', { class: 'muted newbie-note', textContent: `🔒 เมนูอื่นๆ (กาชา กิลด์ อันดับ รูน ออโต้ล่า แผนที่โลก ฯลฯ) จะเปิดที่ Lv ${NEWBIE_LVL} — ตอนนี้ทำเควสเนื้อเรื่องก่อนนะ` }));
+    const lock = newbie(), L = (x) => (lock ? '' : x), A = (x) => (noAuto() ? '' : x);
+    if (lock) body.append(el('p', { class: 'muted newbie-note', textContent: `🔒 เมนูอื่นๆ (กาชา กิลด์ อันดับ รูน ฯลฯ) จะเปิดที่ Lv ${NEWBIE_LVL} — ตอนนี้ทำเควสเนื้อเรื่องก่อนนะ` }));
     body.append(el('div', { class: 'menu' },
-      btn('📜 เควส', go('quests')), btn('📅 ล็อกอิน 7 วัน', () => S.send({ t: 'daily' })), btn('🧝 ตัวละคร', go('char')), btn('👗 แต่งตัว', go('look')), L(btn('🎯 ออโต้ล่ามอน', go('hunt'))), L(btn('🔮 รูน', go('runes'))),
+      btn('📜 เควส', go('quests')), btn('📅 ล็อกอิน 7 วัน', () => S.send({ t: 'daily' })), btn('🧝 ตัวละคร', go('char')), btn('👗 แต่งตัว', go('look')), A(btn('🎯 ออโต้ล่ามอน', go('hunt'))), L(btn('🔮 รูน', go('runes'))),
       btn('📘 ตารางสกิล', go('skills')),
       L(btn('👑 บอส & ดรอป', () => { S.send({ t: 'bossInfo' }); openWin('bosses', { pending: true }); })),
-      L(btn('🗺️ แผนที่โลก', () => { S.send({ t: 'world' }); openWin('world', { pending: true }); })),
+      A(btn('🗺️ แผนที่โลก', () => { S.send({ t: 'world' }); openWin('world', { pending: true }); })),
       L(btn('👥 คนออนไลน์', () => { S.send({ t: 'online' }); openWin('online', { pending: true }); })),
       window.__guest?.() ? btn('🔑 บัญชี Guest ของฉัน', go('guest')) : '',
       btn('🐞 แจ้งบัค / 💡 เสนอไอเดีย', () => { S.send({ t: 'feedback', a: 'list' }); openWin('feedback', {}); }, 'primary'),
@@ -1025,12 +1039,12 @@ const RENDER = {
     if (tab === 'story') {
       body.append(el('p', { class: 'muted', textContent: newbie() ? 'เควสเนื้อเรื่องพาคุณเดินเรื่องและให้ EXP มากที่สุด เดินตาม ➜ ลูกศรสีทองที่เท้าตัวละครได้เลย' : 'เควสเนื้อเรื่องพาคุณเดินเรื่องและให้ EXP มากที่สุด กด 🧭 ทำเควสอัตโนมัติ แล้วตัวละครจะเดินไปทำเอง' }));
       if (!q.list.length) body.append(el('p', { textContent: newbie() ? 'ยังไม่มีเควส มองหา NPC ที่มี ❗ สีเหลืองบนหัว (ลูกศรสีทองชี้ทางให้)' : 'ยังไม่มีเควส มองหา NPC ที่มี ❗ สีเหลืองบนหัว หรือกด 🧭 ให้ตัวละครเดินไปรับเอง' }),
-        newbie() ? '' : btn('🧭 หาเควสให้หน่อย', () => { S.send({ t: 'auto' }); closeWin(); }));
+        noAuto() ? '' : btn('🧭 หาเควสให้หน่อย', () => { S.send({ t: 'auto' }); closeWin(); }));
       const card = (x) => el('div', { class: 'q' },
         el('b', { textContent: `${x.ch ? `Ch.${x.ch} · ` : x.job ? '🎖️ ' : '⭐ '}${x.name}` }),
         el('div', { class: x.ready ? 'ok' : '', textContent: x.ready ? `✅ เสร็จแล้ว! กลับไปส่งที่ ${x.to}` : objText(x) }),
         el('small', { textContent: x.text }),
-        newbie() ? el('div', { class: 'muted', textContent: `➜ เดินตามลูกศรสีทอง · 🧭 ออโต้เปิดที่ Lv ${NEWBIE_LVL}` }) : el('div', {}, el('button', { class: 'auto', textContent: S.me && S.me.auto === x.id ? '⏹ หยุดออโต้' : '🧭 ทำเควสอัตโนมัติ',
+        noAuto() ? el('div', { class: 'muted', textContent: `➜ เดินตามลูกศรสีทอง · 🧭 ออโต้เปิดที่ Lv ${AUTO_LVL}` }) : el('div', {}, el('button', { class: 'auto', textContent: S.me && S.me.auto === x.id ? '⏹ หยุดออโต้' : '🧭 ทำเควสอัตโนมัติ',
           onclick: () => { S.send(S.me && S.me.auto === x.id ? { t: 'auto', q: null } : { t: 'auto', q: x.id }); closeWin(); } })));
       const groups = [['📖 เนื้อเรื่องหลัก', q.list.filter((x) => x.ch)], ['🎖️ เปลี่ยนอาชีพ', q.list.filter((x) => !x.ch && x.job)], ['⭐ เควสเสริม', q.list.filter((x) => !x.ch && !x.job)]];
       for (const [h, xs] of groups) if (xs.length) { body.append(el('h4', { textContent: h })); for (const x of xs) body.append(card(x)); }
@@ -1351,8 +1365,8 @@ const RENDER = {
           el('b', { textContent: `${m.safe ? '🏠' : m.ok || m.here ? '⚔️' : '🔒'} ${m.name}${m.here ? ' · 📍 คุณอยู่ที่นี่' : ''}` }),
           el('small', { textContent: [m.lv ? `มอน Lv ${m.lv[0]}–${m.lv[1]}` : 'เขตปลอดภัย', m.boss.length ? '👑 ' + m.boss.join(', ') : '', m.pop ? `👥 ${m.pop}` : '', fit ? '⭐ เหมาะกับคุณ' : '', m.need ? `ต้อง Lv ${m.need}` : ''].filter(Boolean).join(' · ') })),
         el('div', { class: 'wmbtns' },
-          newbie() ? (m.here ? '' : el('small', { class: 'muted', textContent: `🔒 เดินอัตโนมัติเปิดที่ Lv ${NEWBIE_LVL}` })) : m.here || !m.ok ? '' : btn('🚶 เดินไป', () => { S.send({ t: 'goto', map: m.id }); closeWin(); }),
-          !newbie() && (m.ok || m.here) && !m.safe ? btn('🎯 ไปล่า', () => { S.send({ t: 'goto', map: m.id, hunt: 1 }); closeWin(); }, 'primary') : '')));
+          noAuto() ? (m.here ? '' : el('small', { class: 'muted', textContent: `🔒 เดินอัตโนมัติเปิดที่ Lv ${AUTO_LVL}` })) : m.here || !m.ok ? '' : btn('🚶 เดินไป', () => { S.send({ t: 'goto', map: m.id }); closeWin(); }),
+          !noAuto() && (m.ok || m.here) && !m.safe ? btn('🎯 ไปล่า', () => { S.send({ t: 'goto', map: m.id, hunt: 1 }); closeWin(); }, 'primary') : '')));
     }
   },
   bosses(body, d, title) {

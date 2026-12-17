@@ -676,7 +676,7 @@ body.is-dead #tip, body.is-dead #advice { display: none; }
 }
 
 /* Lv 1–9: the side buttons only hold what the story quests need */
-body.newbie #btnKin, body.newbie #btnHunt, body.newbie #btnAuto { display: none; }
+body.newbie #btnKin, body.noauto #btnHunt, body.noauto #btnAuto { display: none; }
 .newbie-note { margin: 0 0 8px; }
 .qintro ol { margin: 6px 0 8px 18px; padding: 0; line-height: 1.6; }
 .qintro p { margin: 4px 0; }

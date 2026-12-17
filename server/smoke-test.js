@@ -622,9 +622,9 @@ try {
     check(t0.wave === 0 && t0.total === 10 && t0.dia === 10 && !t0.done, `no monsters until the first step is walked, 10 to beat, 💎10 (${JSON.stringify(t0)})`);
     check(tb.map.npcs.some((n) => n.id === 'tr_garrick'), 'instructor Garrick stands in the ring');
     tb.send({ t: 'auto' }); await sleep(500);
-    check(!tb.snap.me.auto && said(tb, /ปลดล็อกที่ Lv 10/), 'auto quest is locked below Lv 10');
+    check(!tb.snap.me.auto && said(tb, /ปลดล็อกที่ Lv 5/), 'auto quest is locked below Lv 5');
     tb.send({ t: 'goto', map: 'meadow' }); await sleep(400);
-    check(!tb.snap.me.auto, 'world-map auto walk is locked below Lv 10');
+    check(!tb.snap.me.auto, 'world-map auto walk is locked below Lv 5');
     const dia0 = tb.snap.me.dia;
     tb.send({ t: 'train', a: 'go' });
     check(await wait(() => tb.snap.m.length === 3 && tb.snap.m.every((m) => m.k === 'jellopop'), 4000), 'wave 1: three soft jellies');
@@ -694,7 +694,7 @@ try {
 
   section('auto quest');
   const au = await bot('autorun', 'swordsman');
-  await gm(au, '/level 10');
+  await gm(au, '/level 5');
   au.send({ t: 'auto' });
   check(await wait(() => au.snap.me && au.snap.me.auto, 3000), 'auto quest starts and picks a quest');
   check(await wait(() => au.snap.me.auto === 'c1_2', 40000), 'auto walks to NPCs, finishes the first quest and chains to the next');

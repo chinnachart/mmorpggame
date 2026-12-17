@@ -2174,8 +2174,8 @@ function pickAutoQuest(p) {
   const avail = ids.filter((id) => questState(p, id) === 'available' && QUESTS[id].obj.visit !== 'isle' && !QUESTS[id].tut).sort((a, b) => rank(a) - rank(b) || QUESTS[a].lvl - QUESTS[b].lvl);
   return avail[0] || null;
 }
-// ---------------------------------------------------------------- Lv 1–9: no auto, a pointer to the next story step instead
-const AUTO_LVL = 10;
+// ---------------------------------------------------------------- Lv 1–4: no auto; the gold arrow points to the next story step until Lv 10
+const AUTO_LVL = 5, GUIDE_LVL = 10;
 function autoLocked(p) {
   if (p.lvl >= AUTO_LVL || p.rb > 0) return false;
   sysMsg(p, `🔒 ระบบออโต้ปลดล็อกที่ Lv ${AUTO_LVL} — ช่วงแรกลองเดินและสู้เองก่อน ลูกศรสีทองจะชี้ทางไปเควสให้ · Auto unlocks at Lv ${AUTO_LVL}.`);
@@ -2190,7 +2190,7 @@ function guideSpot(p, mapId, here) {
   return here();
 }
 function guideOf(p) {
-  if (p.lvl >= AUTO_LVL || p.rb > 0 || p.dead || maps[p.map]?.instance) return null;
+  if (p.lvl >= GUIDE_LVL || p.rb > 0 || p.dead || maps[p.map]?.instance) return null;
   const id = pickAutoQuest(p);
   const q = id && QUESTS[id];
   if (!q) return null;
