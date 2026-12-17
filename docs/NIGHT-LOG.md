@@ -195,3 +195,13 @@ Night-shift rounds 05:20–08:20 (Bangkok) were queued while the day session abo
 - Picture: docs/screens/night-phone-320-guild-rune-auto.png
 - Tests: smoke 1087/1087 (new: guild window gets an answer for a player with no guild); story 227/227; ui-audit 5 screens TOTAL PROBLEMS 1 (the allowed Craft option under the sticky "ปิด" button).
 - Not checked: real iOS Safari / Android Chrome; the other four screen sizes were checked by the script only this round, not by eye.
+
+## 2026-12-17 22:08 UTC — Night round: small landscape phone (iPhone SE sideways) checked by eye
+- Looked at all 71 screenshots of the 667×375 landscape screen. Four problems the script cannot see:
+  - **Gold inner line cut across the text** of any long window once it scrolled (runes, quests, bag, guide; every screen size). The line was a box that scrolled with the text; it is now an outline that stays at the window's edge.
+  - **Zoom "−" button sat on "DEF 101"** in the power chip. On short landscape screens the chip now shows the power number only (ATK/DEF are in the stats window).
+  - **Gacha ×10:** the second row of cards covered the "แตะการ์ดเพื่อเปิดทีละใบ" hint and the Kin names were cut at the card's bottom. Cards are a little smaller there, so both rows, the names and the hint all show.
+  - **Training panel title** was squeezed to two lines by the "📱 โหมดมือถือ" tag; the tag is hidden on short landscape screens (as it already was in portrait).
+- Pictures: docs/screens/night-landscape-fixes.png, docs/screens/night-landscape-frame-and-chip.png
+- Tests: smoke 1087/1087; story 227/227; ui-audit 5 screens TOTAL PROBLEMS 1 (the allowed Craft option under the sticky "ปิด" button).
+- Not checked: real iOS Safari / Android Chrome; the outline's rounded corners on Safari older than 16.4 (it would show square corners there, nothing else changes).

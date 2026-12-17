@@ -14,7 +14,8 @@ html.cream #deadBox, html.cream #duelBar, html.cream #castBar, html.cream #train
   border-image: none !important; border-radius: 18px !important; box-shadow: var(--cr-shadow) !important; color: var(--cr-ink) !important;
   text-shadow: none !important; filter: none; }
 html.cream .panel.window { padding: 12px 14px !important; }
-html.cream .panel.window::before { content: ''; position: absolute; inset: 5px; border: 1px solid rgba(201, 164, 106, .45); border-radius: 14px; pointer-events: none; }
+/* inner gold line: an outline, so it stays put when a long window scrolls (a ::before frame scrolled with the text and cut across it) */
+html.cream .panel.window { outline: 1px solid rgba(201, 164, 106, .45); outline-offset: -6px; }
 html.cream .wtitle { color: var(--cr-ink); border-bottom: 1px solid rgba(201, 164, 106, .5); padding-bottom: 7px; }
 html.cream .wtitle .x { color: var(--cr-mute) !important; font-size: 20px; }
 html.cream .panel *:not(.bar):not(.bar *) { text-shadow: none !important; }

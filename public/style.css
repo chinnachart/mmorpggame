@@ -785,3 +785,13 @@ img.runeic { width: 88%; height: 88%; object-fit: contain; pointer-events: none;
   #gwBody .runerow .nm { flex: 1 1 60%; min-width: 0; }
   #gwBody .runerow button { flex: 1 1 auto; }
 }
+/* short landscape phones: the zoom button sits beside the power chip, so drop the ATK/DEF tail there (it is in the stats window) */
+@media (max-height: 500px) { #sLine .ad { display: none; } }
+/* short landscape phones: two rows of gacha cards fit above the hint line, and card names are not cut */
+@media (max-height: 460px) {
+  #summon .smcards { width: min(520px, 62vw); transform: translate(-50%, -60%); }
+  #summon .smfront canvas { width: 62%; } #summon .smfront b { font-size: 11px; }
+  #summon .smfront i { font-size: 9.5px; line-height: 1.1; } #summon .smfront small { font-size: 9px; }
+  #summon.cardsOn .smhint { bottom: calc(58px + env(safe-area-inset-bottom)); font-size: 12px; }
+  #trainDevice { display: none; }
+}
