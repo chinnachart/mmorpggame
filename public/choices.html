@@ -1,0 +1,57 @@
+<!DOCTYPE html><html><head><meta charset="utf-8"><style>body{margin:0;background:#2a2040;font:14px sans-serif;color:#f6e7c4}canvas{display:block}</style></head><body><canvas id="c"></canvas>
+<script type="module">
+// Owner's choice sheet: new job outfits, eye styles and hairstyles (new look test page).
+import { drawChar, onArtReady } from './art.js';
+const m = new URLSearchParams(location.search).get('m') || 'wear';
+const c = document.getElementById('c'), x = c.getContext('2d');
+const jobs = [['swordsman', 'นักดาบ', ['เดิม', 'อัศวินฝึกหัด (เกราะอก+ผ้าคลุม)', 'นักดาบพเนจร (เสื้อคลุมไขว้+ผ้าคาดเอว)']],
+  ['archer', 'นักธนู', ['เดิม', 'เรนเจอร์ (เสื้อกั๊กหนัง+ผ้าคลุมไหล่)', 'หน่วยสอดแนมป่า (เสื้อรัดเชือก+กระโปรงใบไม้)']],
+  ['mage', 'นักเวท', ['เดิม', 'ชุดสถาบันเวท (ชุดยาว+เข็มกลัดดาว)', 'ชุดแม่มด (ปกสูง+โบว์+กระโปรงระบาย)']],
+  ['assassin', 'นักฆ่า', ['เดิม', 'นินจา (ผ้าพันคอ+เข็มขัดไขว้มีดคุไน)', 'โจรรัตติกาล (แจ็กเก็ตฮู้ด+กระเป๋าเข็มขัด)']]];
+const races = ['human', 'sylvan', 'nocturne', 'automa'];
+const fig = (cx, cy, z, o) => { x.save(); x.translate(cx, cy); x.scale(z, z); drawChar(x, 0, 0, { race: 'human', dir: 1, face: 0.5, weapon: 3, wl: 3, seed: 3, look: [0, 0, 0, 0], ...o }, 0.3); x.restore(); };
+const txt = (s, px, py, size = 14, col = '#f6e7c4') => { x.fillStyle = col; x.font = `${size}px sans-serif`; x.textAlign = 'center'; x.fillText(s, px, py); };
+onArtReady(() => {
+  if (m === 'wear') {
+    const CW = 330, CH = 230; c.width = 110 + CW * 3; c.height = 50 + CH * 4;
+    x.fillStyle = '#2a2040'; x.fillRect(0, 0, c.width, c.height);
+    jobs.forEach(([job, th, names], r) => {
+      txt(th, 55, 60 + r * CH + CH / 2, 18);
+      for (let v = 0; v < 3; v++) {
+        const cx = 110 + v * CW, cy = 40 + r * CH;
+        x.fillStyle = v ? '#3a2f58' : '#30284a'; x.fillRect(cx + 6, cy + 6, CW - 12, CH - 12);
+        fig(cx + CW * 0.33, cy + CH - 48, 2.2, { job, ov: v, race: races[r], look: [r % 3, r, r, r] });
+        fig(cx + CW * 0.72, cy + CH - 48, 2.2, { job, ov: v, race: races[r], look: [r % 3, r, r, r], face: -0.5 });
+        txt(`${v + 1}. ${names[v]}`, cx + CW / 2, cy + CH - 16, 13);
+      }
+    });
+    txt('ชุดอาชีพใหม่ (หน้า / หลัง)', c.width / 2, 26, 18, '#ffd56a');
+  } else if (m === 'eyes') {
+    const names = ['0 กลมโต (เดิม)', '1 ง่วง', '2 คม', '3 ยิ้ม ^^', '4 จุดเล็ก', '5 ประกายดาว ✨', '6 ตาแมว', '7 อ่อนโยน', '8 รูม่านตาดาว'];
+    const cols = ['#3a6ad0', '#2a8a4a', '#c04a7a', '#a06a2a'];
+    const CW = 200, CH = 210; c.width = CW * 5; c.height = 50 + CH * 2;
+    x.fillStyle = '#2a2040'; x.fillRect(0, 0, c.width, c.height);
+    names.forEach((n, i) => {
+      const cx = (i % 5) * CW, cy = 40 + Math.floor(i / 5) * CH;
+      x.fillStyle = '#3a2f58'; x.fillRect(cx + 6, cy + 6, CW - 12, CH - 12);
+      x.save(); x.beginPath(); x.rect(cx + 6, cy + 6, CW - 12, CH - 40); x.clip();
+      fig(cx + CW / 2, cy + 300, 5, { job: 'swordsman', es: i, face: 1, fc: { eye: cols[i % 4], eyeS: i }, look: [3, i % 5, 0, 0] });
+      x.restore(); txt(n, cx + CW / 2, cy + CH - 16, 14);
+    });
+    txt('แบบดวงตา (ซูมใกล้)', c.width / 2, 26, 18, '#ffd56a');
+  } else {
+    const names = ['0 คลาสสิก', '1 ผมตั้ง', '2 หางม้า', '3 บ๊อบ', '4 ยาว', '5 ทวินเทล 🎀', '6 ยาวลอนแสกข้าง', '7 ยุ่งเท่ๆ', '8 มวยผม+ปิ่น'];
+    const CW = 200, CH = 230; c.width = CW * 5; c.height = 50 + CH * 2;
+    x.fillStyle = '#2a2040'; x.fillRect(0, 0, c.width, c.height);
+    names.forEach((n, i) => {
+      const cx = (i % 5) * CW, cy = 40 + Math.floor(i / 5) * CH;
+      x.fillStyle = '#3a2f58'; x.fillRect(cx + 6, cy + 6, CW - 12, CH - 12);
+      fig(cx + CW * 0.32, cy + CH - 44, 2, { job: 'swordsman', look: [i, i % 6, 0, 0], face: 0.5 });
+      fig(cx + CW * 0.72, cy + CH - 44, 2, { job: 'swordsman', look: [i, i % 6, 0, 0], face: -0.5 });
+      txt(n, cx + CW / 2, cy + CH - 14, 14);
+    });
+    txt('ทรงผม (หน้า / หลัง)', c.width / 2, 26, 18, '#ffd56a');
+  }
+  window.done = true;
+});
+</script></body></html>

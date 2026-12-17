@@ -2,7 +2,7 @@
 import {
   TW, TH, iso, NPC_FACE, RACE_LOOK, JOB_LOOK, ellipse, drawChar, drawBuffFront, drawMob, drawKin, drawShiny, drawTree, drawRock, drawWall, drawLamp,
   drawPortal, drawCrystal, onArtReady, paintedMap, drawHouse, houseBox, drawFountain, drawSign, artImage, drawNode, drawPillar, drawFurn, drawCrop, drawStall, prerenderGround, prerenderMini,
-  attackPose, ATK_RELEASE, HAIR_COLS, EYE_COLS, OUTFIT_COLS, setMobVariants, setView, viewRot, setRareKins, unIso, depthOf, screenVec, worldDir, viewMatrix,
+  attackPose, ATK_RELEASE, ATK_RELEASE_NL, HAIR_COLS, EYE_COLS, OUTFIT_COLS, setMobVariants, setView, viewRot, setRareKins, unIso, depthOf, screenVec, worldDir, viewMatrix,
   charOutline, setCharOutline, charOutlineAuto,
   NEWLOOK,
 } from './art.js';
@@ -603,11 +603,19 @@ let questCount = 0;
 
 // ---------------------------------------------------------------- attack animation
 const eo = (v) => 1 - (1 - v) ** 3;
+// how far into its swing a character is, 0..1, or null when not attacking. A hit stop holds the
+// strike frame for a moment (new look), so the elapsed time skips the frozen part.
+function atkProg(p, now) {
+  const a = p.atk; if (!a) return null;
+  let el = now - a.t0; if (a.stopAt) el -= Math.max(0, Math.min(now - a.stopAt, a.stopMs));
+  return el >= 0 && el < a.dur ? el / a.dur : null;
+}
 const ATK_DUR = { swordsman: 260, archer: 300, mage: 300, cleric: 280, assassin: 170 };
 function startAttack(p, f, now) {
   // the critical move plays at most about once a second, so fast attacks don't spam it
   const crit = !!f.c && !(p.lastCritMove && now - p.lastCritMove < 1100);
-  const busy = p.atk && now - p.atk.t0 < p.atk.dur * 0.85;
+  const pr = atkProg(p, now), relNow = p.atk ? (NEWLOOK && !p.atk.c ? ATK_RELEASE_NL[p.j] || 0.3 : 0.85) : 0;
+  const busy = pr != null && pr < (NEWLOOK && !p.atk.c ? relNow + 0.12 : 0.85); // new look: the recovery frames can be cut by the next swing
   if (busy && !(crit && !p.atk.c)) return; // finish the current swing; a critical interrupts a normal one
   if (crit) p.lastCritMove = now;
   const job = p.j, mine = p.id === myId;
@@ -615,9 +623,10 @@ function startAttack(p, f, now) {
   const dur = (ATK_DUR[job] || 260) * (crit ? 1.7 : 1);
   const dir = screenVec(f.tx - p.x, f.ty - p.y).x >= 0 ? 1 : -1;
   p.atk = { t0: now, dur, c: crit, n, dir };
-  const rel = crit && job === 'archer' ? 0.6 : (ATK_RELEASE[job] || 0.45);
+  const rel = crit && job === 'archer' ? 0.6 : NEWLOOK && !crit ? (ATK_RELEASE_NL[job] || 0.3) : (ATK_RELEASE[job] || 0.45);
   const hitAt = now + dur * rel;
   const m = f.mid && mobs.get(f.mid);
+  if (NEWLOOK && m && !f.r) { p.atk.stopAt = hitAt; p.atk.stopMs = crit ? 110 : 60; if (mine) setTimeout(() => { shakeT = Math.max(shakeT, crit ? 0.25 : 0.07); }, dur * rel); } // hit stop and a small jolt
   if (m) { const dx = f.tx - p.x, dy = f.ty - p.y, l = Math.hypot(dx, dy) || 1; const sv = screenVec(dx, dy); m.kbx = sv.x / l * 0.7; m.kby = sv.y / l * 0.7; }
   setTimeout(() => sfx(crit ? 'crit' : 'hit', mine), Math.max(0, dur * rel - (f.r ? 0 : 20)));
   if (f.r) { // archer / mage / cleric at range: the projectile leaves at the release frame
@@ -1346,6 +1355,7 @@ function render(dt, t, now) {
     } else {
       const p = d.pl, s = iso(p.dx, p.dy), pd = faceOf(p);
       if (p.ln) continue; // Soul Linked: travelling inside the host
+      if (NEWLOOK && p.atk && !p.atk.c && (p.walkAmt || 0) > 0.35) { const ap = atkProg(p, now); if (ap != null && ap > (ATK_RELEASE_NL[p.j] || 0.3) + 0.08) p.atk = null; } // walking cuts the recovery frames
       const swing = p.swingT > 0 ? Math.sin((p.swingT / 0.3) * Math.PI) * 1.6 : 0;
       { // standing still for a while: sit down on the ground (stand up at once on any action)
         const busy = (p.walkAmt || 0) > 0.05 || p.dead || p.ga || p.swingT > 0 || (p.atk && now - p.atk.t0 < p.atk.dur + 1500) || (p.hurtT || 0) > 0;
@@ -1360,8 +1370,8 @@ function render(dt, t, now) {
       }
       const burst = p.burstT && now - p.burstT < 700 ? (now - p.burstT) / 700 : null;
       if (p.dl) drawMob(ctx, s.x, s.y, p.dl, t + p.seed, pd, 0, p.dl === 'warden' ? 1.2 : 1);
-      else drawChar(ctx, s.x, s.y, { race: p.r, job: p.j, dir: p.atk && now - p.atk.t0 < p.atk.dur ? p.atk.dir : pd, face: p.atk && now - p.atk.t0 < p.atk.dur ? Math.max(-0.5, Math.min(0.5, faceV(p))) : faceV(p), walk: { ph: p.walkPh || 0, amt: p.dead ? 0 : p.walkAmt || 0 }, hurt: (p.hurtT || 0) / 0.25, hurtBig: (p.bigT || 0) / 0.6, low: p.mh ? p.hp / p.mh : null, deadAge: p.fallT0 ? (now - p.fallT0) / 1000 : 9, fall: p.fallT0 ? Math.min(1, (now - p.fallT0) / (NEWLOOK ? 1300 : 420)) : 1, dead: p.dead, swing: swing || (p.ga ? Math.sin(t * 10) * 0.8 : 0),
-        atk: p.atk && now - p.atk.t0 < p.atk.dur ? { p: (now - p.atk.t0) / p.atk.dur, c: p.atk.c, n: p.atk.n } : null, cheer: p.dead ? null : cheerOf(p.seed, now), seed: p.seed, weapon: p.w, armor: p.a, aura: p.b, bf: p.bf, burst, burstBits: p.burstBits, tier: p.tr, cos: p.cs, fit: p.ft, wl: p.wl, wp: p.wp, al: p.al, look: p.lk, sit: p.sitA > 0.02 ? p.sitA : 0 }, t);
+      else drawChar(ctx, s.x, s.y, { race: p.r, job: p.j, dir: atkProg(p, now) != null ? p.atk.dir : pd, face: atkProg(p, now) != null ? Math.max(-0.5, Math.min(0.5, faceV(p))) : faceV(p), walk: { ph: p.walkPh || 0, amt: p.dead ? 0 : p.walkAmt || 0 }, hurt: (p.hurtT || 0) / 0.25, hurtBig: (p.bigT || 0) / 0.6, low: p.mh ? p.hp / p.mh : null, deadAge: p.fallT0 ? (now - p.fallT0) / 1000 : 9, fall: p.fallT0 ? Math.min(1, (now - p.fallT0) / (NEWLOOK ? 1300 : 420)) : 1, dead: p.dead, swing: swing || (p.ga ? Math.sin(t * 10) * 0.8 : 0),
+        atk: atkProg(p, now) != null ? { p: atkProg(p, now), c: p.atk.c, n: p.atk.n } : null, cheer: p.dead ? null : cheerOf(p.seed, now), seed: p.seed, weapon: p.w, armor: p.a, aura: p.b, bf: p.bf, burst, burstBits: p.burstBits, tier: p.tr, cos: p.cs, fit: p.ft, wl: p.wl, wp: p.wp, al: p.al, look: p.lk, sit: p.sitA > 0.02 ? p.sitA : 0 }, t);
       if (!p.dl && !p.dead) drawBuffFront(ctx, s.x, s.y, p.bf || 0, t, p.seed || 0);
       const mineP = players.get(myId);
       const ally = mineP && p.pt && p.pt === mineP.pt && p.id !== myId;
