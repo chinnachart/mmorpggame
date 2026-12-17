@@ -121,7 +121,7 @@ function cleanSlot(id, n, plus) {
   return pl ? { id, n, p: pl } : { id, n };
 }
 // appearance: [hair style, hair colour, eye colour, outfit colour] (indexes into the client's palettes)
-const LOOK_MAX = [5, 10, 6, 10];
+const LOOK_MAX = [6, 10, 6, 10, 2]; // hair style · hair colour · eye colour · outfit colour · eye shape (0 round, 1 gentle)
 function cleanLook(v) {
   if (!Array.isArray(v)) return null;
   return LOOK_MAX.map((m, i) => Math.max(0, Math.min(m - 1, Math.floor(Number(v[i]) || 0))));

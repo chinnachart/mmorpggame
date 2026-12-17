@@ -160,9 +160,10 @@ function buildPicks() {
 }
 buildPicks();
 // the look of a new character: hair style, hair colour, eye colour, outfit colour (kept on this device)
-const HAIR_TH = ['คลาสสิก', 'ผมชี้', 'หางม้า', 'บ๊อบ', 'ผมยาว'];
-let look = [0, 0, 0, 0];
-try { const v = JSON.parse(localStorage.getItem('lt.look') || 'null'); if (Array.isArray(v) && v.length === 4) look = v.map((n) => Math.max(0, Math.floor(Number(n) || 0))); } catch {}
+const HAIR_TH = ['คลาสสิก', 'ผมชี้', 'หางม้า', 'บ๊อบ', 'ผมยาว', ...(NEWLOOK ? ['ทวินเทล'] : [])];
+const EYE_TH = ['ตากลม', 'ตาอ่อนโยน'];
+let look = [0, 0, 0, 0, 0];
+try { const v = JSON.parse(localStorage.getItem('lt.look') || 'null'); if (Array.isArray(v) && v.length >= 4) look = [0, 1, 2, 3, 4].map((i) => Math.max(0, Math.floor(Number(v[i]) || 0))); look[0] %= HAIR_TH.length; look[4] %= EYE_TH.length; } catch {}
 function buildLooks() {
   const box = $('looks'); box.innerHTML = '';
   const save = () => { try { localStorage.setItem('lt.look', JSON.stringify(look)); } catch {} buildLooks(); };
@@ -175,13 +176,18 @@ function buildLooks() {
   next.onclick = () => { look[0] = (look[0] + 1) % HAIR_TH.length; save(); };
   step.append(prev, mk('span', '', HAIR_TH[look[0]] || HAIR_TH[0]), next);
   row('💇 ทรงผม', step);
+  if (NEWLOOK) { // eye shape
+    const es = mk('div', 'sws');
+    EYE_TH.forEach((n, k) => { const b = mk('button', look[4] === k ? 'on' : '', n); b.type = 'button'; b.classList.add('txt'); b.onclick = () => { look[4] = k; save(); }; es.append(b); });
+    row('👀 แบบตา', es);
+  }
   for (const [label, i, cols] of [['🎨 สีผม', 1, HAIR_COLS], ['👁️ สีตา', 2, EYE_COLS], ['👕 สีชุด', 3, OUTFIT_COLS]]) {
     const sws = mk('div', 'sws');
     cols.forEach((c, k) => { const b = mk('button', look[i] === k ? 'on' : ''); b.type = 'button'; b.style.background = c; b.setAttribute('aria-label', `${label} ${k + 1}`); b.onclick = () => { look[i] = k; save(); }; sws.append(b); });
     row(label, sws);
   }
   const rnd = mk('button', 'rnd', '🎲 สุ่มหน้าตา'); rnd.type = 'button';
-  rnd.onclick = () => { look = [HAIR_TH.length, HAIR_COLS.length, EYE_COLS.length, OUTFIT_COLS.length].map((n) => Math.floor(Math.random() * n)); save(); };
+  rnd.onclick = () => { look = [HAIR_TH.length, HAIR_COLS.length, EYE_COLS.length, OUTFIT_COLS.length, NEWLOOK ? EYE_TH.length : 1].map((n) => Math.floor(Math.random() * n)); save(); };
   box.append(rnd);
 }
 buildLooks();

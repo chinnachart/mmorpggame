@@ -831,11 +831,11 @@ try {
 
   section('fashion: ช่างตัดชุดมิระ, hat and outfit slots');
   {
-    const lo = await bot('Lookie', 'archer', 'lookpass', 'human', [3, 6, 4, 5]);
-    check(await wait(() => meOf(lo) && JSON.stringify(meOf(lo).lk) === '[3,6,4,5]'), 'the look chosen on the character screen is kept by a new character');
+    const lo = await bot('Lookie', 'archer', 'lookpass', 'human', [5, 6, 4, 5, 1]);
+    check(await wait(() => meOf(lo) && JSON.stringify(meOf(lo).lk) === '[5,6,4,5,1]'), 'the look chosen on the character screen (twin tails, gentle eyes) is kept by a new character');
     lo.ws.close(); await sleep(300);
     const lo2 = await bot('Lookie', 'archer', 'lookpass', 'human', [0, 0, 0, 0]);
-    check(await wait(() => meOf(lo2) && JSON.stringify(meOf(lo2).lk) === '[3,6,4,5]'), 'logging in again does not change the look');
+    check(await wait(() => meOf(lo2) && JSON.stringify(meOf(lo2).lk) === '[5,6,4,5,1]'), 'logging in again does not change the look');
     lo2.ws.close();
     const fa = await bot('Fashia', 'mage', 'fashiapass');
     await gm(fa, '/gold 20000');

@@ -26,6 +26,22 @@ onArtReady(() => {
       }
     });
     txt('ชุดอาชีพใหม่ (หน้า / หลัง)', c.width / 2, 26, 18, '#ffd56a');
+  } else if (m === 'final') { // chosen outfits as each job's default, from 5 angles, with twin tails + gentle eyes in the mix
+    const views = [[1, 1, 'หน้า'], [1, 0.5, 'เฉียงหน้า'], [1, 0, 'ข้าง'], [1, -0.5, 'เฉียงหลัง'], [1, -1, 'หลัง']];
+    const CW = 190, CH = 230; c.width = 110 + CW * 5; c.height = 50 + CH * 4;
+    x.fillStyle = '#2a2040'; x.fillRect(0, 0, c.width, c.height);
+    const looks = [[5, 7, 1, 0, 1], [4, 3, 1, 1, 0], [5, 6, 4, 2, 1], [1, 1, 2, 3, 0]];
+    jobs.forEach(([job, th], r) => {
+      txt(th, 55, 60 + r * CH + CH / 2, 18);
+      views.forEach(([dir, face, vn], v) => {
+        const cx = 110 + v * CW, cy = 40 + r * CH;
+        x.fillStyle = '#3a2f58'; x.fillRect(cx + 6, cy + 6, CW - 12, CH - 12);
+        x.save(); x.translate(cx + CW / 2, cy + CH - 48); x.scale(2.4, 2.4);
+        drawChar(x, 0, 0, { race: races[r], job, dir, face, weapon: 3, wl: 3, seed: 3, look: looks[r] }, 0.3); x.restore();
+        txt(vn, cx + CW / 2, cy + CH - 16, 13);
+      });
+    });
+    txt('ชุดที่เลือก (ค่าเริ่มต้นของอาชีพ) · นักดาบ+นักเวท: ทวินเทล + ตาอ่อนโยน', c.width / 2, 26, 18, '#ffd56a');
   } else if (m === 'eyes') {
     const names = ['0 กลมโต (เดิม)', '1 ง่วง', '2 คม', '3 ยิ้ม ^^', '4 จุดเล็ก', '5 ประกายดาว ✨', '6 ตาแมว', '7 อ่อนโยน', '8 รูม่านตาดาว'];
     const cols = ['#3a6ad0', '#2a8a4a', '#c04a7a', '#a06a2a'];
