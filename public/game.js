@@ -6,6 +6,7 @@ import {
   charOutline, setCharOutline, charOutlineAuto,
   NEWLOOK,
 } from './art.js';
+if (NEWLOOK) document.documentElement.classList.add('cream'); // cream storybook UI (cream.css) goes with the new look
 import {
   initUI, setGameData, setInv, setMe, setMap, openShop, closeWindows, anyWindowOpen, toggleBag, toggleKin, openWin, closeWin, winKind,
   setQuests, questMarks, setSceneList, onTrade, onWin, openPlayerMenu, showInvite, setBanner, bestPotion, el, onEnhanced, setJob, setKins, setGacha, onJunk, setWb, initAdvice, placeBanner,

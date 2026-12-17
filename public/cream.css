@@ -1,0 +1,139 @@
+/* ---------- cream storybook UI (docs/UI-STYLE.md) ----------
+   On only while html has the "cream" class (the new look, ?newlook=1), so the live game is unchanged until approved.
+   Cream rounded panels, thin gold-brown outlines, soft shadows, round cream buttons, a wooden ring portrait and minimap. */
+html.cream {
+  --cr-bg: #fbf3df; --cr-bg2: #f4e6c8; --cr-tile: #fffaf0; --cr-line: #c9a46a; --cr-line2: #a8804a;
+  --cr-ink: #4a3020; --cr-mute: #8a6a4a; --cr-gold1: #f8dc96; --cr-gold2: #e2b25a; --cr-wood1: #b07a42; --cr-wood2: #7a4e26;
+  --cr-shadow: 0 6px 18px rgba(70, 40, 10, .28), 0 1px 0 rgba(255, 255, 255, .7) inset;
+}
+
+/* panels and windows */
+html.cream .panel, html.cream .panel.window, html.cream #pmenu, html.cream #party, html.cream #targetFrame, html.cream #inviteBox,
+html.cream #deadBox, html.cream #duelBar, html.cream #castBar, html.cream #train, html.cream #dialog, html.cream #tip {
+  background: linear-gradient(180deg, var(--cr-bg), var(--cr-bg2)) !important; border: 1.5px solid var(--cr-line) !important;
+  border-image: none !important; border-radius: 18px !important; box-shadow: var(--cr-shadow) !important; color: var(--cr-ink) !important;
+  text-shadow: none !important; filter: none; }
+html.cream .panel.window { padding: 12px 14px !important; }
+html.cream .panel.window::before { content: ''; position: absolute; inset: 5px; border: 1px solid rgba(201, 164, 106, .45); border-radius: 14px; pointer-events: none; }
+html.cream .wtitle { color: var(--cr-ink); border-bottom: 1px solid rgba(201, 164, 106, .5); padding-bottom: 7px; }
+html.cream .wtitle .x { color: var(--cr-mute) !important; font-size: 20px; }
+html.cream .panel *:not(.bar):not(.bar *) { text-shadow: none !important; }
+html.cream .panel small, html.cream .muted, html.cream .wtitle span { color: var(--cr-mute); opacity: 1; }
+html.cream .panel b, html.cream .panel strong { color: var(--cr-ink); }
+
+/* buttons inside windows: cream pills; the main action: gold */
+html.cream .panel button:not(.x):not(.act):not(.cell):not(.on):not(.primary), html.cream #dialog button, html.cream #dlgOpts button, html.cream #tip button,
+html.cream #banner button, html.cream #advice button, html.cream #train button {
+  color: var(--cr-ink) !important; background: linear-gradient(180deg, #fffaf0, #f1e2c2) !important; border: 1.5px solid var(--cr-line) !important;
+  border-radius: 12px !important; box-shadow: 0 2px 0 rgba(168, 128, 74, .45) !important; text-shadow: none !important; font-weight: 600; }
+html.cream .panel button.primary, html.cream .primary, html.cream #dlgOpts button:first-child, html.cream #tip button:first-child,
+html.cream #banner button:first-child, html.cream #advice button:first-child, html.cream .tabs button.on, html.cream .panel button.on {
+  color: #5a3418 !important; background: linear-gradient(180deg, var(--cr-gold1), var(--cr-gold2)) !important; border: 1.5px solid var(--cr-line2) !important;
+  box-shadow: 0 2px 0 #a0743a, inset 0 1px 0 rgba(255, 255, 255, .6) !important; }
+html.cream #dialog #dlgClose { background: linear-gradient(180deg, #fffaf0, #f1e2c2) !important; box-shadow: 0 0 0 8px var(--cr-bg2) !important; }
+
+/* tiles, cards, slots, list rows */
+html.cream .list .item, html.cream .cell, html.cream .eslot, html.cream .iteminfo, html.cream .card, html.cream .tile, html.cream .day {
+  background: var(--cr-tile) !important; border: 1px solid rgba(201, 164, 106, .7) !important; border-radius: 12px !important; color: var(--cr-ink) !important; }
+html.cream .eslot { border-style: dashed !important; }
+html.cream .eslot.full { border-style: solid !important; border-color: var(--cr-line2) !important; }
+html.cream .eslot i, html.cream .eslot.full i.sl { color: var(--cr-mute) !important; background: none !important; }
+html.cream input, html.cream select, html.cream textarea { background: #fffaf0 !important; color: var(--cr-ink) !important; border: 1.5px solid var(--cr-line) !important; border-radius: 12px !important; }
+html.cream input::placeholder { color: #b0946e; }
+
+/* status: cream card with a round wooden portrait ring and pill bars */
+html.cream #status { border-width: 1.5px !important; padding: 8px 12px 6px calc(var(--ph) * .86) !important; border-radius: 22px !important; overflow: visible; }
+html.cream #sFace { left: calc(var(--ph) * -.12) !important; width: calc(var(--ph) * .96) !important; height: calc(var(--ph) * .96) !important; z-index: 1 !important;
+  background: radial-gradient(#fff6dc, #ead2a2) !important; border: calc(var(--ph) * .06) solid var(--cr-wood1); box-shadow: 0 0 0 2px var(--cr-wood2), 0 4px 10px rgba(70, 40, 10, .35); }
+html.cream #status #sName { color: var(--cr-ink) !important; } html.cream #status #sLvl, html.cream #status .row { color: var(--cr-mute); }
+html.cream #status .bar, html.cream .bar { background: #eadbbd !important; border-radius: 99px !important; box-shadow: inset 0 1px 2px rgba(70, 40, 10, .3) !important; }
+html.cream .bar i { border-radius: 99px; }
+html.cream .bar span { color: #fff; text-shadow: 0 1px 1px rgba(0, 0, 0, .55) !important; }
+html.cream #sLine { color: var(--cr-mute); }
+html.cream #status .row.small .pts { box-shadow: 0 1px 3px rgba(70, 40, 10, .4) !important; }
+
+/* minimap: a circle in a wooden ring with an N mark; the map name becomes a capsule chip */
+html.cream #miniFrame { display: none !important; }
+html.cream #minimap { border-radius: 50% !important; border: 6px solid var(--cr-wood1) !important; box-shadow: 0 0 0 2px var(--cr-wood2), 0 0 0 5px #f4e6c8, 0 6px 14px rgba(70, 40, 10, .35) !important; background: #cfe3a8 !important; }
+html.cream #hud::after { content: 'N'; position: fixed; z-index: 4; pointer-events: none; top: calc(2px + env(safe-area-inset-top)); right: calc(8px + 60px - 8px + env(safe-area-inset-right));
+  width: 16px; height: 16px; border-radius: 50%; background: var(--cr-bg); border: 1.5px solid var(--cr-wood2); color: var(--cr-wood2); font: bold 10px/14px sans-serif; text-align: center; }
+html.cream #hud.hidden::after, html.cream body.hudMin #hud::after { display: none; }
+html.cream #mapName { border-radius: 99px !important; padding: 4px 14px !important; font-weight: 600; }
+html.cream #btnRotate { background: var(--cr-bg) !important; border: 1.5px solid var(--cr-line) !important; color: var(--cr-wood2) !important; box-shadow: 0 2px 6px rgba(70, 40, 10, .3) !important; }
+
+/* round floating buttons */
+html.cream .act { background: radial-gradient(circle at 50% 35%, #fffaf0, #f1e1bf) !important; border: 2px solid var(--cr-line) !important;
+  color: var(--cr-wood2) !important; text-shadow: none !important; box-shadow: 0 4px 10px rgba(70, 40, 10, .3), inset 0 -2px 0 rgba(168, 128, 74, .25) !important; }
+html.cream .act small { color: var(--cr-mute); }
+html.cream .act .key { color: var(--cr-mute); opacity: .8; }
+html.cream .act.big { width: 84px; height: 84px; border: 3px solid var(--cr-wood1) !important; box-shadow: 0 0 0 2px var(--cr-wood2), 0 6px 14px rgba(70, 40, 10, .4) !important;
+  background: radial-gradient(circle at 50% 35%, #fff4d8, #f0d79c) !important; }
+html.cream .act.skill.tier { border-color: #6ab8c8 !important; }
+html.cream .act .cd { background: rgba(90, 60, 30, .45) !important; }
+html.cream .act.small.on { box-shadow: 0 0 0 3px var(--cr-gold2), 0 0 14px var(--cr-gold1) !important; }
+
+/* chat: translucent cream panel with cream tab pills */
+html.cream #chat { padding: 8px 10px; background: rgba(251, 243, 223, .86); border: 1.5px solid var(--cr-line); border-radius: 18px; box-shadow: var(--cr-shadow); pointer-events: auto; }
+html.cream #chat::before { display: none; }
+html.cream #chatLog { color: var(--cr-ink); text-shadow: none; }
+html.cream #chatLog .sys { color: #9a5a10; } html.cream #chatLog b { color: #2a6aa0; }
+html.cream #chatLog .ch-p b { color: #2a8a4a; } html.cream #chatLog .ch-g b { color: #a03a9a; } html.cream #chatLog .ch-w b, html.cream #chatLog .ch-w { color: #b03a6a; }
+html.cream #chatTabs button { background: #fffaf0; color: var(--cr-ink); border: 1.5px solid var(--cr-line); border-radius: 99px; }
+html.cream #chatTabs button.on { background: linear-gradient(180deg, var(--cr-gold1), var(--cr-gold2)); color: #5a3418; }
+
+/* notices: cream ribbons instead of velvet */
+html.cream #banner, html.cream #advice { background: linear-gradient(180deg, var(--cr-bg), var(--cr-bg2)) !important; border: 1.5px solid var(--cr-line) !important;
+  border-radius: 99px !important; color: var(--cr-ink) !important; box-shadow: var(--cr-shadow) !important; padding: 8px 18px !important; min-height: 0; }
+html.cream #help { background: rgba(251, 243, 223, .9) !important; color: var(--cr-ink) !important; border-radius: 99px !important; opacity: .95; }
+html.cream #firstQuest { background: linear-gradient(180deg, var(--cr-bg), var(--cr-bg2)); color: var(--cr-ink); border: 2px solid var(--cr-gold2); text-shadow: none; }
+html.cream #tracker { color: var(--cr-ink); }
+html.cream #tracker > * { background: rgba(251, 243, 223, .9); border: 1.5px solid var(--cr-line); border-radius: 14px; text-shadow: none; }
+
+/* buttons marked primary inside windows win over the cream pill */
+html.cream .panel button.primary:not(.x) { color: #5a3418 !important; background: linear-gradient(180deg, var(--cr-gold1), var(--cr-gold2)) !important;
+  border: 1.5px solid var(--cr-line2) !important; border-radius: 14px !important; box-shadow: 0 2px 0 #a0743a, inset 0 1px 0 rgba(255, 255, 255, .6) !important; }
+html.cream .panel button.off { opacity: .55; }
+
+/* the stat line under the portrait card: a small cream capsule */
+html.cream #sLine { background: var(--cr-bg) !important; color: var(--cr-ink) !important; text-shadow: none !important; border: 1.5px solid var(--cr-line) !important;
+  border-radius: 99px !important; left: calc(var(--ph) * .2) !important; top: calc(100% + 4px) !important; box-shadow: 0 3px 8px rgba(70, 40, 10, .25); }
+html.cream #sLine .cpn { color: #9a5a10; } html.cream #sLine .cpd.up { color: #2a8a4a; } html.cream #sLine .cpd.down { color: #c0392b; }
+html.cream #sDia { color: #2a7ab0 !important; } html.cream #sGold { color: #8a5a10 !important; }
+html.cream #status { margin-left: 10px; }
+
+/* login calendar tiles */
+html.cream .dday { background: var(--cr-tile) !important; border: 1px solid rgba(201, 164, 106, .7) !important; border-radius: 12px !important; color: var(--cr-ink) !important; box-shadow: 0 2px 4px rgba(70, 40, 10, .12); }
+html.cream .dday.today { border: 2px solid var(--cr-gold2) !important; box-shadow: 0 0 0 3px rgba(248, 220, 150, .6) !important; }
+html.cream .dday.big { background: linear-gradient(180deg, #fbe6b0, #f0cf82) !important; border-color: var(--cr-line2) !important; }
+html.cream .dday.got { opacity: .6; }
+html.cream .dnote { color: var(--cr-ink); }
+
+/* text that was light for the old dark windows: darker, warm versions on cream */
+html.cream .qname, html.cream #gwBody h4, html.cream .q b, html.cream .guide h4, html.cream .junk, html.cream #tracker b, html.cream #train .trow b,
+html.cream .droprow b, html.cream .srow .sval, html.cream #firstQuest b { color: #9a5a10 !important; }
+html.cream .kinel { color: #2a6a9a !important; } html.cream .setline.on, html.cream .good, html.cream #tracker .ready { color: #2a8a4a !important; }
+html.cream .bad { color: #c0392b !important; }
+html.cream .droprow.relic span, html.cream .droprow.relic b { color: #b03a9a !important; }
+html.cream .enh-res.ok { background: #e3f4e0 !important; color: #2a7a3a !important; } html.cream .enh-res.bad { background: #f8e0dc !important; color: #b0392b !important; }
+html.cream [style*="#ffe48a"], html.cream [style*="#ffd66e"] { color: #9a5a10 !important; }
+html.cream [style*="#e6d0ff"] { color: #7a3ab0 !important; } html.cream [style*="#bfe8ff"] { color: #2a6a9a !important; } html.cream [style*="#7dffcf"] { color: #1a8a6a !important; }
+html.cream .kslot, html.cream .lookgrid button, html.cream .toggle button, html.cream #party button, html.cream #pmenu button, html.cream #inviteBox button,
+html.cream #duelBar button, html.cream .srow .plus, html.cream .q .auto, html.cream #gwBody button, html.cream #kinBody button {
+  color: var(--cr-ink) !important; background: linear-gradient(180deg, #fffaf0, #f1e2c2) !important; border: 1.5px solid var(--cr-line) !important; text-shadow: none !important; }
+html.cream .kslot.wait, html.cream .lookgrid button.on, html.cream .toggle button.on, html.cream .cell.sel {
+  background: linear-gradient(180deg, var(--cr-gold1), var(--cr-gold2)) !important; border-color: var(--cr-line2) !important; }
+html.cream .pts { color: #5a3418 !important; }
+html.cream #tgSeal { background: #e4f2fa !important; color: #1f4d6b !important; border-color: #6ab0d0 !important; }
+html.cream .panel hr { border: 0; border-top: 1px solid rgba(201, 164, 106, .5); }
+html.cream .panel a { color: #2a6aa0; }
+/* the chosen tab / toggle in any window stays gold */
+html.cream #hud .panel button.on:not(.act), html.cream #hud .panel .tabs button.on, html.cream #gwBody button.on, html.cream #kinBody button.on {
+  color: #5a3418 !important; background: linear-gradient(180deg, var(--cr-gold1), var(--cr-gold2)) !important; border-color: var(--cr-line2) !important; }
+
+/* character screen: the parchment side cards become cream cards too */
+html.cream .parch { background: linear-gradient(180deg, var(--cr-bg), var(--cr-bg2)) !important; border: 1.5px solid var(--cr-line) !important;
+  border-radius: 20px !important; box-shadow: var(--cr-shadow) !important; color: var(--cr-ink) !important; }
+html.cream .pick button { background: var(--cr-tile) !important; border: 1.5px solid rgba(201, 164, 106, .7) !important; color: var(--cr-ink) !important; border-radius: 14px !important; }
+html.cream .pick button.on { background: linear-gradient(180deg, #fff4d8, var(--cr-gold1)) !important; border: 2px solid var(--cr-gold2) !important; }
+html.cream .guest { background: linear-gradient(180deg, #fffaf0, #f1e2c2) !important; border: 1.5px solid var(--cr-line) !important; color: var(--cr-ink) !important; border-radius: 14px !important; }
+html.cream #btnStory { background: var(--cr-bg) !important; color: var(--cr-ink) !important; border: 1.5px solid var(--cr-line) !important; border-radius: 99px !important; }
