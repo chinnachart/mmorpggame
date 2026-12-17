@@ -137,3 +137,8 @@ html.cream .pick button { background: var(--cr-tile) !important; border: 1.5px s
 html.cream .pick button.on { background: linear-gradient(180deg, #fff4d8, var(--cr-gold1)) !important; border: 2px solid var(--cr-gold2) !important; }
 html.cream .guest { background: linear-gradient(180deg, #fffaf0, #f1e2c2) !important; border: 1.5px solid var(--cr-line) !important; color: var(--cr-ink) !important; border-radius: 14px !important; }
 html.cream #btnStory { background: var(--cr-bg) !important; color: var(--cr-ink) !important; border: 1.5px solid var(--cr-line) !important; border-radius: 99px !important; }
+
+/* bug pass: tracker pills get inner room and wrap instead of touching the edge; ping readable on cream; tip bar clears the chat */
+html.cream #tracker > * { padding: 5px 10px 6px; box-shadow: 0 2px 6px rgba(70, 40, 10, .18); overflow-wrap: anywhere; }
+html.cream #sPing { opacity: 1; font-weight: 700; } html.cream #sPing.ok { color: #2a8a4a; } html.cream #sPing.mid { color: #b07a10; } html.cream #sPing.bad { color: #c0392b; }
+html.cream #help { left: max(50%, calc(min(380px, 50vw) + 20px + env(safe-area-inset-left))); transform: translateX(max(-50%, calc(-1 * (50vw - min(380px, 50vw) - 20px)))); max-width: calc(100vw - min(380px, 50vw) - 300px); overflow: hidden; text-overflow: ellipsis; }
