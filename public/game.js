@@ -1249,6 +1249,10 @@ function render(dt, t, now) {
     if (p.kin && vis(p.kin.dx, p.kin.dy)) list.push({ z: depthOf(p.kin.dx, p.kin.dy), kin: p.kin, owner: p });
   }
   list.sort((a, b) => a.z - b.z);
+  // a tree in front of a monster or player turns see-through, so nothing hides behind the leaves
+  const behind = [];
+  for (const d of list) if (d.mob || d.pl) { const e = d.mob || d.pl; behind.push({ z: d.z, s: iso(e.dx, e.dy) }); }
+  const covers = (z, s) => behind.some((b) => b.z < z && Math.abs(b.s.x - s.x) < 28 && b.s.y > s.y - 78 && b.s.y - 34 < s.y);
   for (const d of list) {
     if (d.o) {
       const s = iso(d.o.x, d.o.y);
@@ -1257,7 +1261,12 @@ function render(dt, t, now) {
         if (me && depthOf(me.dx, me.dy) < d.z) { const b = houseBox(d.o.tx, d.o.ty, d.o.w, d.o.h), ps = iso(me.dx, me.dy); if (ps.x > b.l && ps.x < b.r && ps.y - 30 < b.b && ps.y > b.t) fade = 1; }
         drawHouse(ctx, d.o.tx, d.o.ty, d.o.w, d.o.h, d.o.kind, fade);
       } else if (d.o.o === 'fountain') drawFountain(ctx, s.x, s.y, t);
-      else if (d.o.o === 1) drawTree(ctx, s.x, s.y + 4, d.o.tx * 3 + d.o.ty, paintedMap(map.id));
+      else if (d.o.o === 1) {
+        const fade = covers(d.z, s);
+        if (fade) ctx.globalAlpha = 0.42;
+        drawTree(ctx, s.x, s.y + 4, d.o.tx * 3 + d.o.ty, paintedMap(map.id));
+        if (fade) ctx.globalAlpha = 1;
+      }
       else if (d.o.o === 2) drawRock(ctx, s.x, s.y + 4, paintedMap(map.id));
       else if (d.o.o === 3) drawWall(ctx, d.o.tx, d.o.ty);
       else if (d.o.o === 4) drawLamp(ctx, s.x, s.y, t, paintedMap(map.id));
@@ -1605,6 +1614,7 @@ if (location.search.includes('debug')) {
     openWin: (w) => openWin(w),
     mobs: () => [...mobs.values()].map((m) => ({ id: m.id, k: m.k, x: m.x, y: m.y })),
     effects: () => effects.map((f) => ({ k: f.k })),
+    trees: () => statics.filter((o) => o.o === 1).map((o) => ({ x: o.x, y: o.y })),
     fountain: () => { const f = statics.find((o) => o.o === 'fountain'); return f && { x: f.x, y: f.y }; },
     players: () => [...players.values()].map((p) => ({ id: p.id, bf: p.bf, n: p.n, x: p.x, y: p.y, wl: p.wl, wp: p.wp, al: p.al, lk: p.lk, du: p.du })),
     state: () => ({ map: map && map.id, isle: map && map.isle, me, pos: players.get(myId) && { x: players.get(myId).x, y: players.get(myId).y }, npcs: map && map.npcs, mobs: [...mobs.values()].map((m) => ({ id: m.id, k: m.k, x: m.x, y: m.y })), vendors, inv: invCache }),

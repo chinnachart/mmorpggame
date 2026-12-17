@@ -141,3 +141,4 @@ Night-shift rounds 05:20–08:20 (Bangkok) were queued while the day session abo
 - Dying in the Training Grounds costs nothing (no EXP loss); you get up inside the ring with full HP and MP.
 - Name labels and the gold guide arrow/label are drawn after world objects, so the village fountain no longer hides them.
 - Smoke: 6 new checks (warning, timing, ~70% damage, knock-down, no EXP loss, revive in the ring). 1067/1067 passed.
+- Trees standing in front of a monster or player turn see-through (a Jellopop behind a tree looked like the guide arrow pointed at the tree).
