@@ -392,7 +392,7 @@ function charRecord(p) {
       dia: p.dia || 0, diaLv: p.diaLv, pity: p.pity || 0, cp: p.cp || 0,
       branch: p.branch, bagX: p.bagX, kins: p.kins, dex: p.dex, dexR: p.dexR, dm: p.dm,
       tier: p.tier, life: p.life, quests: p.quests, qdone: p.qdone, guild: p.guild, isle: p.isle, bty: p.bty,
-      daily: p.daily, muteUntil: p.muteUntil, stp: p.stp, eqp: p.eqp, look: p.look, runes: p.runes, as: p.as, rb: p.rb, peak: p.peak, bank: p.bank, dg: p.dg, soul: p.soul, ta: p.ta, tp: p.tp, autoCfg: p.autoCfg, sart: p.sart, refM: p.refM, ref20: p.ref20, sk: p.sk, seen: p.seen,
+      daily: p.daily, muteUntil: p.muteUntil, stp: p.stp, eqp: p.eqp, look: p.look, runes: p.runes, as: p.as, rb: p.rb, peak: p.peak, bank: p.bank, dg: p.dg, soul: p.soul, ta: p.ta, tp: p.tp, dc: p.dc, autoCfg: p.autoCfg, sart: p.sart, refM: p.refM, ref20: p.ref20, sk: p.sk, seen: p.seen,
     },
   };
 }
@@ -3014,6 +3014,23 @@ function editChar(key, online, offline) {
   if (!r || !r.err) db.saveCharacter(key, c);
   return r;
 }
+// Discord reward: the code is posted in the Discord announcements; 💎200 once per character
+const DISCORD_URL = 'https://discord.gg/kMUzPZVReU', DISCORD_DIA = 200;
+const discordCodeNow = () => String(process.env.DISCORD_CODE || 'LUMINA200').trim().toUpperCase();
+function discordCode(p, msg) {
+  if (msg.a === 'info') return send(p, { t: 'dcode', done: !!p.dc, dia: DISCORD_DIA, url: DISCORD_URL });
+  if (p.dc) return send(p, { t: 'dcode', done: true, dia: DISCORD_DIA, url: DISCORD_URL, msg: 'รับรางวัล Discord ไปแล้ว' });
+  const now = Date.now();
+  if ((p.dcTry || 0) >= 5 && now - (p.dcAt || 0) < 60000) return send(p, { t: 'dcode', done: false, dia: DISCORD_DIA, url: DISCORD_URL, msg: 'ลองผิดหลายครั้ง รอ 1 นาทีแล้วลองใหม่' });
+  if (now - (p.dcAt || 0) >= 60000) p.dcTry = 0;
+  p.dcAt = now;
+  const code = String(msg.code || '').trim().toUpperCase().slice(0, 40);
+  if (!code || code !== discordCodeNow()) { p.dcTry = (p.dcTry || 0) + 1; return send(p, { t: 'dcode', done: false, dia: DISCORD_DIA, url: DISCORD_URL, msg: 'โค้ดไม่ถูกต้อง ดูโค้ดได้ในห้อง 📣-ประกาศ ของ Discord' }); }
+  p.dc = 1;
+  addDia(p, DISCORD_DIA, 'เข้าร่วม Discord');
+  markSave(p);
+  send(p, { t: 'dcode', done: true, dia: DISCORD_DIA, url: DISCORD_URL, msg: `🎉 ได้รับ 💎${DISCORD_DIA} ขอบคุณที่เข้าร่วม Discord!` });
+}
 // Players send bug reports and ideas; staff read them in /admin (Feedback tab)
 const fbLast = new Map();
 function feedback(p, msg) {
@@ -3382,6 +3399,7 @@ function handle(conn, msg) {
       else send(p, { t: 'scenes', list: p.seen.map((id) => ({ id, title: SCENES[id].title })) });
       break;
     }
+    case 'dcode': discordCode(p, msg); break;
     case 'feedback': if (msg.a === 'list') send(p, { t: 'feedback', mine: audit.fbMine(p.key) }); else feedback(p, msg); break;
     case 'goto': if (typeof msg.map === 'string') startGo(p, msg.map, !!msg.hunt); break;
     case 'gacha': gacha(p, msg.n === 10 ? 10 : 1); break;
@@ -3647,6 +3665,7 @@ function login(conn, msg, gsub = null) {
   p.rb = Math.max(0, Math.min(REBIRTH.max, Math.floor(x.rb) || 0)); p.peak = Math.max(0, Math.floor(x.peak) || 0);
   p.autoCfg = autoCfgOf(x.autoCfg);
   p.ta = x.ta === 0 ? 0 : 1; // only characters made since the training grounds start there
+  p.dc = x.dc ? 1 : 0; // the Discord code reward was claimed (once per character)
   p.tp = x.tp ? 1 : 0; // the training diamonds were paid (once per character, also for older characters who train later)
   p.sk = {};
   if (x.sk && typeof x.sk === 'object') for (const [id, n] of Object.entries(x.sk)) { const v = Math.floor(Number(n)); if (v > 0 && /^[a-z_]{1,24}$/.test(id)) p.sk[id] = Math.min(SKILL_MAX, v); }

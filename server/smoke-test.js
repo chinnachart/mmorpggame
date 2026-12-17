@@ -692,6 +692,20 @@ try {
     sk2.ws.close(); tb.ws.close();
   }
 
+  section('discord reward code');
+  {
+    const dcb = await bot('dcuser', 'archer');
+    let last = null; dcb.ws.on('message', (raw) => { try { const m = JSON.parse(raw); if (m.t === 'dcode') last = m; } catch {} });
+    const d0 = dcb.snap.me.dia;
+    dcb.send({ t: 'dcode', code: 'WRONG' });
+    check(await wait(() => last && last.done === false) && dcb.snap.me.dia === d0, 'a wrong Discord code gives nothing');
+    last = null; dcb.send({ t: 'dcode', code: ' lumina200 ' });
+    check(await wait(() => last && last.done) && await wait(() => dcb.snap.me.dia === d0 + 200), `the Discord code gives 💎200 (${d0} → ${dcb.snap.me.dia})`);
+    last = null; dcb.send({ t: 'dcode', code: 'LUMINA200' }); await sleep(400);
+    check(dcb.snap.me.dia === d0 + 200, 'the Discord reward is paid only once per character');
+    dcb.ws.close();
+  }
+
   section('auto quest');
   const au = await bot('autorun', 'swordsman');
   await gm(au, '/level 5');

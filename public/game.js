@@ -462,6 +462,7 @@ function onMsg(m) {
     case 'bank': closeDialog(); openWin('bank', m); break;
     case 'bosses': if (winKind() === 'bosses') openWin('bosses', m); break;
     case 'online': if (winKind() === 'online') openWin('online', m); break;
+    case 'dcode': if (winKind() === 'discord' || m.msg) openWin('discord', m); break;
     case 'feedback':
       if (m.err) { const e = $('fbErr'); if (e) e.textContent = m.err; break; }
       if (winKind() === 'feedback') openWin('feedback', m);

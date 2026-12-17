@@ -923,7 +923,7 @@ const RENDER = {
       A(btn('🗺️ แผนที่โลก', () => { S.send({ t: 'world' }); openWin('world', { pending: true }); })),
       L(btn('👥 คนออนไลน์', () => { S.send({ t: 'online' }); openWin('online', { pending: true }); })),
       window.__guest?.() ? btn('🔑 บัญชี Guest ของฉัน', go('guest')) : '',
-      btn('💬 Discord ชุมชน', () => window.open('https://discord.gg/kMUzPZVReU', '_blank', 'noopener')),
+      btn('💬 Discord รับ 💎200', () => { S.send({ t: 'dcode', a: 'info' }); openWin('discord', { pending: true }); }, 'primary'),
       btn('🐞 แจ้งบัค / 💡 เสนอไอเดีย', () => { S.send({ t: 'feedback', a: 'list' }); openWin('feedback', {}); }, 'primary'),
       L(btn('🤝 ชวนเพื่อน รับเพชร', () => { S.send({ t: 'ref' }); openWin('ref', { pending: true }); }, 'primary')),
       L(btn('💎 กาชา Astral Kin', go('gacha'))),
@@ -933,6 +933,22 @@ const RENDER = {
       btn('📖 คู่มือเกม', go('guide')), btn('⌨️ ตั้งค่าปุ่ม', go('keys')), btn('🔊 เสียงและภาพ', go('sound')), btn('💡 เริ่มคำแนะนำใหม่', () => { closeWin(); S.hooks.restartTips?.(); }),
       btn('❓ วิธีเล่น', go('help')),
       btn('🚪 ออกจากระบบ · Log out', () => { if (confirm('ออกจากระบบ? · Log out?')) { try { window.google?.accounts?.id?.disableAutoSelect(); } catch {} window.__logout?.(); location.replace('/play?nointro'); } })));
+  },
+  discord(body, d, title) {
+    title('💬 Discord ชุมชน Lumina Tales');
+    if (d.pending) return body.append(el('p', { class: 'muted', textContent: 'กำลังโหลด…' }));
+    const url = d.url || 'https://discord.gg/kMUzPZVReU';
+    body.append(el('p', { textContent: 'เข้าร่วม Discord เพื่อคุยกับผู้เล่นคนอื่น หาปาร์ตี้ หากิลด์ และติดตามข่าวอัปเดต' }));
+    body.append(el('div', { class: 'btns' }, btn('💬 เปิด Discord', () => window.open(url, '_blank', 'noopener'), 'primary')));
+    if (d.done) body.append(el('p', { textContent: d.msg || `✅ รับรางวัล 💎${d.dia || 200} แล้ว ขอบคุณที่เข้าร่วม!` }));
+    else {
+      body.append(el('p', { textContent: `🎁 รางวัลเข้า Discord: 💎${d.dia || 200} (ครั้งเดียวต่อตัวละคร) — ดูโค้ดลับในห้อง 📣-ประกาศ แล้วนำมาใส่ที่นี่` }));
+      const inp = el('input', { type: 'text', maxLength: 40, placeholder: 'ใส่โค้ดจาก Discord', style: 'width:100%;padding:6px;font-size:16px' });
+      const claim = () => { const c = inp.value.trim(); if (c) S.send({ t: 'dcode', code: c }); };
+      inp.addEventListener('keydown', (e) => { e.stopPropagation(); if (e.key === 'Enter') claim(); });
+      body.append(inp, el('div', { class: 'btns' }, btn('🎁 รับรางวัล', claim, 'primary')));
+    }
+    if (d.msg && !d.done) body.append(el('p', { class: 'muted', textContent: d.msg }));
   },
   feedback(body, d, title) {
     title('🐞 แจ้งบัค / 💡 เสนอไอเดีย');
