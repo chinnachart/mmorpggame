@@ -4237,7 +4237,10 @@ function tickInner() {
   let tp = performance.now();
   for (const p of [...players.values()]) guard('tickPlayer', p.name, () => tickPlayer(p, dt));
   perf.part.players = Math.round(performance.now() - tp); tp = performance.now();
-  for (const m of [...mobs.values()]) guard('tickMob', m.type, () => tickMob(m, dt));
+  // monsters only think on maps someone is on: an empty map's monsters wait where they are
+  // (1,400+ monsters ticking for nobody was most of the work and the garbage behind the lag spikes)
+  const liveMaps = new Set(); for (const p of players.values()) liveMaps.add(p.map);
+  for (const m of mobs.values()) if (!maps[m.map] || liveMaps.has(m.map)) guard('tickMob', m.type, () => tickMob(m, dt));
   perf.part.mobAi = Math.round(performance.now() - tp); tp = performance.now();
   const t = clock();
   partyT += dt;
