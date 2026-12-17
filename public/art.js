@@ -353,25 +353,35 @@ const clamp01 = (v) => Math.max(0, Math.min(1, v));
 const seg = (p, a, b) => clamp01((p - a) / (b - a));
 const eOut = (v) => 1 - (1 - v) ** 3;
 const eIn = (v) => v * v;
+const sm = (v) => v * v * (3 - 2 * v); // smoothstep
+const eBack = (v) => 1 + 2.4 * (v - 1) ** 3 + 1.4 * (v - 1) ** 2; // overshoots a little, then settles
 const lerp = (a, b, v) => a + (b - a) * v;
 export const ATK_RELEASE = { archer: 0.55, mage: 0.42, cleric: 0.5, swordsman: 0.45, assassin: 0.4 }; // when the hit / shot lands
 export function attackPose(job, a) {
-  const P = { lean: 0, lift: 0, wa: 0, wx: 0, wy: 0, pull: 0, glow: 0, arm: 0, trail: 0 };
+  const P = { lean: 0, lift: 0, wa: 0, wx: 0, wy: 0, pull: 0, glow: 0, arm: 0, trail: 0, step: 0, sq: 0, spin: 0 };
   if (!a) return P;
-  const p = clamp01(a.p), back = eIn(seg(p, 0.72, 1)), keep = 1 - back;
+  const p = clamp01(a.p), back = sm(seg(p, 0.66, 1)), keep = 1 - back;
   if (job === 'swordsman') {
     if (a.c) { // Rising Cross: leap, full spin of the blade, slam down
       const up = seg(p, 0, 0.45), spin = eOut(seg(p, 0.08, 0.6)), slam = eIn(seg(p, 0.45, 0.62));
-      P.lift = Math.sin(up * Math.PI * 0.5) * 18 * (1 - slam) * keep;
+      P.lift = Math.sin(up * Math.PI * 0.5) * (NEWLOOK ? 38 : 18) * (1 - slam) * keep;
+      if (NEWLOOK) P.spin = -Math.PI * 2 * sm(seg(p, 0.1, 0.44)); // a front flip at the top of the leap
       P.wa = (-1.4 * seg(p, 0, 0.08) + spin * Math.PI * 2 + slam * 1.9) * keep;
       P.lean = (0.12 * spin + 0.18 * slam) * keep; P.wx = 6 * slam * keep; P.trail = 1;
+      P.sq = (-0.09 * (1 - sm(seg(p, 0, 0.1))) * seg(p, 0, 0.04) + 0.06 * Math.sin(up * Math.PI) * (1 - slam) - 0.1 * Math.sin(seg(p, 0.6, 0.78) * Math.PI)) * keep; // crouch, stretch in the air, squash on landing
     } else {
-      const wind = eOut(seg(p, 0, 0.28)), hit = eOut(seg(p, 0.28, 0.55));
-      const step = a.n % 3;
-      if (step === 0) { P.wa = lerp(lerp(0, -0.6, wind), 2.3, hit) * keep; P.wy = -4 * wind * (1 - hit) * keep; P.lean = (0.16 * hit - 0.06 * wind) * keep; }
-      else if (step === 1) { P.wa = lerp(lerp(0, 2.3, wind), -0.3, hit) * keep; P.lean = (0.1 * hit) * keep; P.wy = -3 * hit * keep; }
-      else { P.wa = lerp(0, 2.07, wind) * keep; P.wx = lerp(-4 * wind, 7, hit) * keep; P.wy = 3 * wind * keep; P.lean = 0.2 * hit * keep; }
-      P.wx += (step === 2 ? 0 : 3 * hit) * keep; P.trail = hit > 0 && hit < 1 ? 1 : 0;
+      // anticipation (crouch, blade drawn back) → a fast strike that overshoots → a held follow-through → ease home
+      const wind = sm(seg(p, 0, 0.3)), hit = eBack(seg(p, 0.3, 0.5)), fol = sm(seg(p, 0.5, 0.66));
+      const step = a.n % 3; P.sw = step === 1 ? -1 : 1;
+      if (step === 0) { P.wa = lerp(lerp(0, -0.9, wind), 2.3 + 0.15 * fol, hit) * keep; P.wy = (-5 * wind * (1 - hit) + 1.5 * hit) * keep; }
+      else if (step === 1) { P.wa = lerp(lerp(0, 2.5, wind), -0.45 - 0.1 * fol, hit) * keep; P.wy = (-2 * wind - 3 * hit) * keep; }
+      else { P.wa = lerp(lerp(0, 0.6, wind), 1.6, hit) * keep; P.wx = lerp(-5 * wind, 9, hit) * keep; P.wy = (3 * wind - 1 * hit) * keep; }
+      P.wx += (step === 2 ? 0 : 3.5 * hit) * keep;
+      P.lean = (-0.1 * wind * (1 - hit) + (step === 2 ? 0.24 : 0.18) * hit - 0.04 * fol) * keep;
+      P.step = (-1.5 * wind + 5 * hit) * keep;                 // a lunge into the swing
+      P.sq = (-0.07 * wind * (1 - hit) + 0.05 * hit * (1 - fol)) * keep; // squash while winding, stretch on the hit
+      P.lift = 1.5 * Math.sin(seg(p, 0.3, 0.6) * Math.PI) * keep;
+      P.trail = hit > 0.02 && fol < 0.6 ? 1 : 0;
     }
   } else if (job === 'archer') {
     const rel = a.c ? 0.6 : ATK_RELEASE.archer;
@@ -379,28 +389,32 @@ export function attackPose(job, a) {
     P.pull = draw * (1 - after) * (a.c ? 1.35 : 1);
     P.wa = -0.12 * draw * keep - (a.n % 2 ? 0.1 : 0) * keep;
     P.lean = (-0.07 * draw + 0.1 * after * (1 - back)) * (a.c ? 1.8 : 1) * (p < rel ? 1 : keep);
-    if (a.c) { P.lift = Math.sin(seg(p, 0, 0.5) * Math.PI) * 8; P.glow = draw; }
+    if (a.c) { P.lift = Math.sin(seg(p, 0, 0.5) * Math.PI) * (NEWLOOK ? 26 : 8); P.glow = draw; if (NEWLOOK) { P.spin = Math.PI * 2 * sm(seg(p, 0.02, 0.4)); P.step = -8 * Math.sin(seg(p, 0, 0.55) * Math.PI); } } // a back flip, shot from the air
     P.wx = -3 * after * keep;
+    P.sq = (-0.04 * draw * (1 - after) + 0.04 * Math.sin(after * Math.PI)) * (p < rel ? 1 : keep); // brace, then a recoil
+    P.step = (-1.2 * draw * (1 - after) - 2.5 * Math.sin(after * Math.PI)) * (p < rel ? 1 : keep);
   } else if (job === 'mage') {
     if (a.c) { // staff raised and twirled over the head, then a forward blast
       const raise = eOut(seg(p, 0, 0.35)), blast = eOut(seg(p, 0.45, 0.6));
       P.wa = (lerp(0, -0.6, raise) + Math.sin(seg(p, 0.1, 0.45) * Math.PI * 2) * 0.5 * raise + blast * 1.9) * keep;
-      P.wy = -10 * raise * (1 - blast) * keep; P.lift = 6 * raise * keep; P.glow = 2.2 * raise * keep; P.lean = 0.14 * blast * keep;
+      P.wy = -10 * raise * (1 - blast) * keep; P.lift = (NEWLOOK ? 18 : 6) * raise * keep; P.glow = 2.2 * raise * keep; P.lean = 0.14 * blast * keep;
     } else {
-      const wind = eOut(seg(p, 0, 0.3)), push = eOut(seg(p, 0.3, ATK_RELEASE.mage + 0.05));
-      P.wa = lerp(lerp(0, -0.5, wind), 1.25, push) * keep; P.wx = 7 * push * keep;
-      P.glow = (wind + push) * keep; P.lean = (0.12 * push - 0.05 * wind) * keep;
+      const wind = sm(seg(p, 0, 0.32)), push = eBack(seg(p, 0.32, ATK_RELEASE.mage + 0.08));
+      P.wa = lerp(lerp(0, -0.7, wind), 1.25, push) * keep; P.wx = 7 * push * keep; P.wy = -3 * wind * (1 - push) * keep;
+      P.glow = (wind + push) * keep; P.lean = (0.13 * push - 0.07 * wind) * keep;
+      P.sq = (0.05 * wind * (1 - push) - 0.03 * push) * keep; P.step = (-1 * wind + 3 * push) * keep; // rise while charging, plant on the cast
     }
   } else if (job === 'assassin') { // quick alternating stabs; on a critical, a dash and a spinning slash
     if (a.c) {
       const dash = eOut(seg(p, 0, 0.3)), spin = eOut(seg(p, 0.25, 0.65));
-      P.wx = (10 * dash - 4 * spin) * keep; P.lean = (0.3 * dash * (1 - spin) + 0.1 * spin) * keep; P.lift = 5 * Math.sin(spin * Math.PI) * keep;
+      P.wx = (10 * dash - 4 * spin) * keep; P.lean = (0.3 * dash * (1 - spin) + 0.1 * spin) * keep; P.lift = (NEWLOOK ? 24 : 5) * Math.sin(spin * Math.PI) * keep; if (NEWLOOK) P.spin = -Math.PI * 2 * spin;
       P.wa = (spin * Math.PI * 2 - 0.4 * dash) * keep; P.trail = spin > 0 && spin < 1 ? 1 : 0; P.glow = dash * keep;
     } else {
-      const jab = eOut(seg(p, 0, ATK_RELEASE.assassin)), back = seg(p, ATK_RELEASE.assassin, 0.9);
-      const side = a.n % 2;
-      P.wx = (side ? 4 : 9) * jab * (1 - back) * keep; P.wy = (side ? -5 : 1) * jab * (1 - back) * keep;
-      P.wa = (side ? -0.6 : 1.45) * jab * (1 - back) * keep; P.lean = 0.14 * jab * (1 - back) * keep;
+      const cock = sm(seg(p, 0, 0.15)), jab = eBack(seg(p, 0.12, ATK_RELEASE.assassin + 0.05)), back = sm(seg(p, ATK_RELEASE.assassin + 0.1, 0.9));
+      const side = a.n % 2, out = jab * (1 - back);
+      P.wx = ((side ? 4 : 9) * out - 3 * cock * (1 - jab)) * keep; P.wy = (side ? -5 : 1) * out * keep;
+      P.wa = ((side ? -0.6 : 1.45) * out - 0.3 * cock * (1 - jab)) * keep; P.lean = (0.16 * out - 0.06 * cock * (1 - jab)) * keep;
+      P.step = (4 * out - 1 * cock * (1 - jab)) * keep; P.sq = (-0.05 * cock * (1 - jab) + 0.04 * out) * keep;
       P.off = side; P.trail = jab > 0.3 && back < 0.4 ? 1 : 0;
     }
   } else { // cleric (NPCs only now): mace smash / jumping slam on critical
@@ -423,7 +437,7 @@ export function attackPose(job, a) {
 // The character is drawn once into a small off-screen canvas, then given a dark-brown outline and a
 // soft light-from-the-top-left shading in one go. Every outfit, weapon and hat gets the same clean
 // cartoon edge for free, and nothing has to be redrawn piece by piece.
-const OUT_W = 96, OUT_H = 116, OUT_X = 48, OUT_Y = 100, OUTLINE = '#3a2418';
+const OUT_W = 136, OUT_H = 116, OUT_X = 68, OUT_Y = 100, OUTLINE = '#3a2418';
 let outA = null, outB = null, outC = null, outG = null, outGW = 0;
 const outCanvas = () => (typeof OffscreenCanvas !== 'undefined' ? new OffscreenCanvas(8, 8) : document.createElement('canvas'));
 // the plain drawing stays available for slow devices: '0' off, '1' always on, nothing = on until the game runs slow
@@ -431,6 +445,46 @@ const outlinePref = () => { try { return localStorage.getItem('lt.outline'); } c
 export let charOutline = outlinePref() !== '0';
 export function setCharOutline(on, save = false) { charOutline = !!on; if (save) try { localStorage.setItem('lt.outline', on ? '1' : '0'); } catch {} }
 export function charOutlineAuto() { return outlinePref() == null; }
+// effects round the figure: sweat and a red flicker near death, landing dust on a critical leap,
+// and after a fall a soul wisp that rises and fades
+function lifeFx(ctx, x, y, o, t) {
+  ctx.save();
+  if (o.low != null && !o.dead && o.low < 0.3) {
+    const k = 1 - o.low / 0.3;
+    for (let i = 0; i < 2; i++) { // sweat drops slide off the head
+      const ph = (t * 0.9 + i * 0.5 + (o.seed || 0)) % 1, sd = i ? 1 : -1;
+      ctx.globalAlpha = k * (1 - ph) * 0.9; ctx.fillStyle = '#9fdcff';
+      ctx.beginPath(); ctx.ellipse(x + sd * (12 + ph * 4), y - 50 + ph * 14, 1.6, 2.4, 0, 0, Math.PI * 2); ctx.fill();
+    }
+    if (o.low < 0.12) { ctx.globalAlpha = (0.5 + 0.5 * Math.sin(t * 9)) * 0.8; ctx.font = '12px sans-serif'; ctx.textAlign = 'center'; ctx.fillText('💢', x + 13, y - 62); }
+  }
+  const a = o.atk;
+  if (a && a.c) { // a critical leap lands: a shock ring and dust
+    const land = { swordsman: 0.6, archer: 0.5, assassin: 0.66, mage: 0.45 }[o.job] ?? 0.6, k = (a.p - land) / 0.3;
+    if (k > 0 && k < 1) {
+      ctx.globalAlpha = (1 - k) * 0.8; ctx.strokeStyle = o.job === 'swordsman' ? '#ffd56a' : '#ffffff'; ctx.lineWidth = 3 * (1 - k) + 0.5;
+      ctx.beginPath(); ctx.ellipse(x, y, 10 + 34 * k, 4 + 13 * k, 0, 0, Math.PI * 2); ctx.stroke();
+      ctx.fillStyle = 'rgba(200,180,150,.8)';
+      for (let i = 0; i < 6; i++) { const ang = i / 6 * Math.PI * 2 + 0.3, r = 8 + 26 * Math.sqrt(k); ctx.globalAlpha = (1 - k) * 0.6;
+        ctx.beginPath(); ctx.arc(x + Math.cos(ang) * r, y + Math.sin(ang) * r * 0.4 - 6 * k, 3 + 4 * k, 0, Math.PI * 2); ctx.fill(); }
+    }
+  }
+  if (o.dead && o.deadAge != null) {
+    const da = o.deadAge;
+    if (da > 0.95 && da < 1.5) { // dust where the body hits the ground
+      const k = (da - 0.95) / 0.55; ctx.fillStyle = 'rgba(190,170,140,.7)';
+      for (let i = 0; i < 5; i++) { ctx.globalAlpha = (1 - k) * 0.7; ctx.beginPath(); ctx.arc(x + (i - 2) * 7 * (0.6 + k), y - 2 - 5 * k * (i % 2 + 1), 2.5 + 3 * k, 0, Math.PI * 2); ctx.fill(); }
+    }
+    if (da > 1.2 && da < 4.2) { // a little soul rises and fades
+      const k = (da - 1.2) / 3, sx = x + Math.sin(k * 9) * 4, sy = y - 20 - 46 * k;
+      ctx.globalAlpha = Math.min(1, k * 5) * (1 - k);
+      const g = ctx.createRadialGradient(sx, sy, 0, sx, sy, 10); g.addColorStop(0, 'rgba(255,255,255,1)'); g.addColorStop(0.4, 'rgba(190,225,255,.8)'); g.addColorStop(1, 'rgba(160,200,255,0)');
+      ctx.fillStyle = g; ctx.beginPath(); ctx.arc(sx, sy, 10, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = 'rgba(200,230,255,.7)'; ctx.beginPath(); ctx.moveTo(sx - 4, sy + 2); ctx.quadraticCurveTo(sx - Math.sin(t * 6) * 5, sy + 10, sx + Math.sin(t * 6) * 3, sy + 16); ctx.quadraticCurveTo(sx + 2, sy + 8, sx + 4, sy + 2); ctx.fill();
+    }
+  }
+  ctx.restore();
+}
 // hard light: the figure's own silhouette, nudged, cuts a shadow band and a lit rim out of itself
 function celFinish(ctx, x, y, W, H, sc, a, b, c) {
   if (!outD) outD = outCanvas();
@@ -462,6 +516,11 @@ export function drawChar(ctx, x, y, o, t) {
   const bf = o.bf == null ? (o.aura ? 8 : 0) : o.bf;
   if (bf) buffBack(ctx, x, y, bf, t, o.seed || 0);
   if (o.burst != null && o.burst < 1) buffBurst(ctx, x, y, o.burst, o.burstBits || bf);
+  if (NEWLOOK && o.low != null && !o.dead && o.low < 0.3) { // nearly out of HP: a red pulse on the ground
+    const k = 1 - o.low / 0.3, pu = 0.5 + 0.5 * Math.sin(t * 7);
+    ctx.save(); ctx.globalAlpha = (0.25 + 0.35 * pu) * k; ctx.strokeStyle = '#ff3048'; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.ellipse(x, y, 15 + 4 * pu, 6 + 1.5 * pu, 0, 0, Math.PI * 2); ctx.stroke(); ctx.restore();
+  }
   // render at the screen's real resolution (capped at 2x: sharper than that costs more than it shows)
   const m = ctx.getTransform(), sc = Math.min(4, Math.max(1, Math.hypot(m.a, m.b))); // big close-ups (podium, cards) stay sharp
   const W = Math.ceil(OUT_W * sc), H = Math.ceil(OUT_H * sc);
@@ -472,9 +531,15 @@ export function drawChar(ctx, x, y, o, t) {
   a.setTransform(sc, 0, 0, sc, OUT_X * sc, OUT_Y * sc);
   if (NEWLOOK) { // glows and motion trails would get the thick line round them: leave them off the figure
     if (!a._noBlur) { Object.defineProperty(a, 'shadowBlur', { get: () => 0, set: () => {} }); a._noBlur = 1; }
+    FXQ = []; FXM = ctx.getTransform().translate(x - OUT_X, y - OUT_Y).scale(1 / sc);
     PIXR = true; try { drawCharRaw(a, 0, 0, { ...o, _off: 1 }, t); } finally { PIXR = false; }
   } else drawCharRaw(a, 0, 0, { ...o, _off: 1 }, t);
-  if (NEWLOOK) return celFinish(ctx, x, y, W, H, sc, a, b, c);
+  if (NEWLOOK) {
+    celFinish(ctx, x, y, W, H, sc, a, b, c);
+    const q = FXQ; FXQ = null; for (const f of q) f(ctx);
+    lifeFx(ctx, x, y, o, t);
+    return;
+  }
   // cel shading: a light rim from the top left and a soft shadow toward the bottom right
   a.setTransform(1, 0, 0, 1, 0, 0); a.globalCompositeOperation = 'source-atop';
   if (!outG || outGW !== W) {
@@ -494,8 +559,26 @@ export function drawChar(ctx, x, y, o, t) {
 // The new look (owner's pick "B"): a bold dark line round the figure and hard two-tone light,
 // a lit rim on the top-left edges and a shadow band on the bottom-right. Off on the live site until
 // the owner signs off; on with ?newlook=1 (remembered) or on the test sheet.
+// In the new look the slash arcs and glows go on the main canvas over the outlined figure, in the
+// figure's own coordinates (FXM maps the figure's offscreen canvas onto the screen).
+let FXQ = null, FXM = null;
+function fxDraw(ctx, fn) {
+  if (!FXQ) { ctx.save(); fn(ctx); ctx.restore(); return; }
+  const m = ctx.getTransform(); FXQ.push((c) => { c.save(); c.setTransform(FXM.multiply(m)); fn(c); c.restore(); });
+}
+// a crescent slash: thick in the middle, sharp tips, a bright leading edge
+function slashArc(c, r, a0, a1, col, w) {
+  const n = 16, pt = (a, rr) => [Math.cos(a) * rr, Math.sin(a) * rr];
+  c.beginPath();
+  for (let i = 0; i <= n; i++) { const k = i / n, a = a0 + (a1 - a0) * k; c.lineTo(...pt(a, r + w * 0.5 * Math.sin(Math.PI * k ** 0.7))); }
+  for (let i = n; i >= 0; i--) { const k = i / n, a = a0 + (a1 - a0) * k; c.lineTo(...pt(a, r - w * 0.5 * Math.sin(Math.PI * k ** 0.7))); }
+  c.closePath(); c.fillStyle = col; c.fill();
+  c.strokeStyle = 'rgba(255,255,255,.9)'; c.lineWidth = 1.1; c.beginPath();
+  for (let i = Math.floor(n * 0.35); i <= n; i++) { const k = i / n, a = a0 + (a1 - a0) * k; c.lineTo(...pt(a, r + w * 0.45 * Math.sin(Math.PI * k ** 0.7))); }
+  c.stroke();
+}
 let PIXR = false; // true while the new look draws a figure: glows and motion trails stay off it
-const NEWLOOK = (() => { try { const q = new URLSearchParams(location.search).get('newlook'); if (q != null) localStorage.setItem('newLook', q); return /pixsheet/.test(location.pathname) || localStorage.getItem('newLook') === '1'; } catch { return false; } })();
+export const NEWLOOK = (() => { try { const q = new URLSearchParams(location.search).get('newlook'); if (q != null) localStorage.setItem('newLook', q); return /pixsheet/.test(location.pathname) || localStorage.getItem('newLook') === '1'; } catch { return false; } })();
 const CEL_LINE = '#2f1d36';
 let outD = null;
 function drawCharRaw(ctx, x, y, o, t) {
@@ -525,7 +608,16 @@ function drawCharRaw(ctx, x, y, o, t) {
     if (bf) buffBack(ctx, x, y, bf, t, o.seed || 0);
     if (o.burst != null && o.burst < 1) buffBurst(ctx, x, y, o.burst, o.burstBits || bf);
   }
-  if (o.dead) { // topple over instead of snapping flat
+  let kneel = 0;
+  if (o.dead && NEWLOOK) { // stagger back, drop to the knees, pitch forward, a small bounce, lie still
+    const f = o.fall == null ? 1 : o.fall;
+    const st = sm(seg(f, 0, 0.22)), kn = sm(seg(f, 0.18, 0.48)), tp = eIn(seg(f, 0.5, 0.78)), bo = seg(f, 0.78, 1);
+    const bounce = Math.sin(bo * Math.PI) * (1 - bo) * 3;
+    kneel = kn * (1 - tp * 0.6);
+    ctx.save(); ctx.translate(x, y - 4);
+    ctx.rotate(dir * (-0.28 * st * (1 - kn) + 0.12 * kn * (1 - tp) + Math.PI / 2 * tp));
+    ctx.translate(-x - dir * 3 * st * (1 - tp), -y + 4 + 5 * kn * (1 - tp) - bounce);
+  } else if (o.dead) { // topple over instead of snapping flat
     const f = o.fall == null ? 1 : o.fall, e = f * f * (3 - 2 * f);
     ctx.save(); if (!PIXR) ctx.globalAlpha = 1 - 0.5 * e; ctx.translate(x, y - 6); ctx.rotate(Math.PI / 2 * dir * e + Math.sin(f * Math.PI) * -0.25 * dir); ctx.translate(-x, -y + 6 - Math.sin(f * Math.PI) * 5);
   }
@@ -537,11 +629,21 @@ function drawCharRaw(ctx, x, y, o, t) {
     const hop = Math.abs(Math.sin(Math.min(1, ch / 0.85) * Math.PI * 3));
     P.lift += hop * 20 * (ch < 0.85 ? 1 : 0); P.wy -= 13 * chUp; P.wx -= 2 * chUp; P.wa -= 0.9 * chUp; P.lean += Math.sin(ch * Math.PI * 6) * 0.06;
   }
-  const sit = o.atk || ch != null ? 0 : o.sit || 0; // 0 standing … 1 sitting on the ground, legs out in front
+  // wounds (new look): low = how close to death, big = a heavy hit just landed, crawl when nearly dead and moving
+  const low = NEWLOOK && o.low != null && !o.dead ? clamp01(1 - o.low / 0.3) : 0;
+  const big = NEWLOOK && !o.dead ? clamp01(o.hurtBig || 0) : 0;
+  const crawl = NEWLOOK && !o.dead && !o.atk && o.low != null && o.low < 0.1 && wk > 0.3 ? 1 : 0;
+  if (low && !o.atk) { P.lean += 0.13 * low + 0.03 * Math.sin(t * 7) * low; P.sq += -0.04 * low + 0.025 * Math.sin(t * 7) * low; P.wy += 4 * low; P.wa += 0.5 * low; } // hunched, panting, blade drooping
+  if (big) { const k = Math.sin(big * Math.PI * 0.5); P.lean -= 0.42 * k; P.step -= 7 * k; P.sq -= 0.09 * k; P.lift += 3 * Math.sin(big * Math.PI); }
+  if (crawl) { P.lean += 0.95; P.step -= 10; P.lift -= 2; P.wy += 6; }
+  const sit = o.atk || ch != null ? (kneel || 0) : Math.max(o.sit || 0, kneel || 0, big > 0.4 ? (big - 0.4) * 0.6 : 0); // 0 standing … 1 sitting on the ground, legs out in front
   ctx.save();
   ctx.translate(x - hurt * 2.5 * dir, y - bob - P.lift + sit * 6.5);
   ctx.scale(dir, 1);
+  if (P.step) ctx.translate(P.step, 0);
   ctx.rotate(P.lean + 0.07 * wk - hurt * 0.22);
+  if (P.sq) ctx.scale(1 - P.sq * 0.6, 1 + P.sq); // squash and stretch from the feet
+  if (P.spin) { ctx.translate(0, -24); ctx.rotate(P.spin); ctx.translate(0, 24); } // flips turn round the middle of the body
   if (hurt > 0.5) ctx.filter = 'brightness(1.5) saturate(1.4)';
   const drawBackItems = () => {
   if (fit && fit.back) { ctx.save(); fit.back(ctx, t); ctx.restore(); return; } // wings or a sack replace the cape
@@ -591,7 +693,9 @@ function drawCharRaw(ctx, x, y, o, t) {
   ctx.translate(hx, hy);
   if (o.job === 'swordsman') {
     const ang = (o.atk || !NEWLOOK ? -0.5 : 0.3) + (o.swing || 0) + P.wa; // at rest the blade stands up beside the body
-    if (P.trail && !PIXR) { // motion blur arc behind the blade
+    if (P.trail && FXQ) { const a1 = ang - Math.PI / 2, a0 = a1 - (crit ? 2.2 : 1.5) * (P.sw || 1);
+      fxDraw(ctx, (c) => slashArc(c, crit ? 22 : 19, a0, a1, crit ? 'rgba(255,205,90,.62)' : 'rgba(235,245,255,.5)', crit ? 9 : 6)); }
+    else if (P.trail && !PIXR) { // motion blur arc behind the blade
       ctx.strokeStyle = crit ? 'rgba(255,215,110,.55)' : 'rgba(255,255,255,.35)'; ctx.lineWidth = crit ? 7 : 5;
       ctx.beginPath(); ctx.arc(0, 0, 18, ang - Math.PI / 2 - (crit ? 1.4 : 0.9), ang - Math.PI / 2); ctx.stroke();
     }
@@ -624,15 +728,16 @@ function drawCharRaw(ctx, x, y, o, t) {
     if (wline >= 3) { ctx.strokeStyle = wline >= 6 ? '#fff0a0' : '#e8eef5'; ctx.lineWidth = 1.2; ctx.beginPath(); ctx.arc(0, -24, 6.5, Math.PI * 0.15, Math.PI * 0.85, true); ctx.stroke(); }
     const orb = wline >= 3 ? WLINE[wline].blade : wline === 2 ? '#5ad0ff' : '#ff8a3d';
     const r = 3.6 + wline * 0.55;
-    if (P.glow && !PIXR) {
+    if (P.glow && (!PIXR || FXQ)) fxDraw(ctx, (ctx) => {
       const g = ctx.createRadialGradient(0, -24, 0, 0, -24, r * (2 + P.glow * 2));
       g.addColorStop(0, 'rgba(255,255,255,.9)'); g.addColorStop(0.35, crit ? 'rgba(255,200,90,.7)' : 'rgba(150,190,255,.6)'); g.addColorStop(1, 'rgba(150,190,255,0)');
-      ctx.fillStyle = g; ctx.beginPath(); ctx.arc(0, -24, r * (2 + P.glow * 2), 0, Math.PI * 2); ctx.fill();
-    }
+      if (FXQ) { ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = 0.45; } ctx.fillStyle = g; ctx.beginPath(); ctx.arc(0, -24, r * (FXQ ? 1.6 + P.glow : 2 + P.glow * 2), 0, Math.PI * 2); ctx.fill();
+    });
     ellipse(ctx, 0, -24, r, r, orb); ellipse(ctx, -1, -25, 1.5, 1.5, '#fff');
   } else if (o.job === 'assassin') {
     const ang = 0.35 + (o.swing || 0) + P.wa;
-    if (P.trail && !PIXR) { ctx.strokeStyle = crit ? 'rgba(255,90,110,.6)' : 'rgba(210,190,255,.45)'; ctx.lineWidth = crit ? 6 : 3.5;
+    if (P.trail && FXQ) { const a1 = ang - Math.PI / 2; fxDraw(ctx, (c) => slashArc(c, crit ? 17 : 14, a1 - (crit ? 2.6 : 1), a1, crit ? 'rgba(255,80,110,.6)' : 'rgba(215,195,255,.5)', crit ? 7 : 4.5)); }
+    else if (P.trail && !PIXR) { ctx.strokeStyle = crit ? 'rgba(255,90,110,.6)' : 'rgba(210,190,255,.45)'; ctx.lineWidth = crit ? 6 : 3.5;
       ctx.beginPath(); ctx.arc(0, 0, 14, ang - Math.PI / 2 - (crit ? 1.6 : 0.7), ang - Math.PI / 2); ctx.stroke(); }
     if (P.glow && !PIXR) { ctx.shadowColor = '#ff4a6a'; ctx.shadowBlur = 10 * P.glow; }
     plusGlow(ctx, o.wp, t, 0, -10, 12);

@@ -4,6 +4,7 @@ import {
   drawPortal, drawCrystal, onArtReady, paintedMap, drawHouse, houseBox, drawFountain, drawSign, artImage, drawNode, drawPillar, drawFurn, drawCrop, drawStall, prerenderGround, prerenderMini,
   attackPose, ATK_RELEASE, HAIR_COLS, EYE_COLS, OUTFIT_COLS, setMobVariants, setView, viewRot, setRareKins, unIso, depthOf, screenVec, worldDir, viewMatrix,
   charOutline, setCharOutline, charOutlineAuto,
+  NEWLOOK,
 } from './art.js';
 import {
   initUI, setGameData, setInv, setMe, setMap, openShop, closeWindows, anyWindowOpen, toggleBag, toggleKin, openWin, closeWin, winKind,
@@ -567,7 +568,7 @@ function syncEnt(store, list, fields, ts) {
     let e = store.get(d.id);
     if (!e) { e = { ...d, dx: d.x, dy: d.y, hitT: 0, seed: Math.random() * 40 }; store.set(d.id, e); }
     if (store === players) {
-      if (d.hp < e.hp && !d.dead) e.hurtT = 0.25;
+      if (d.hp < e.hp && !d.dead) { e.hurtT = 0.25; if ((e.hp - d.hp) / (d.mh || e.mh || 1) >= 0.12) e.bigT = 0.6; } // a heavy hit staggers
       if (d.dead && !e.dead) e.fallT0 = performance.now();
     }
     for (const f of fields) e[f] = d[f];
@@ -1189,7 +1190,7 @@ function stride(e, dt, perTile) {
 function render(dt, t, now) {
   const rt = now - (clockOff || 0) - INTERP_MS; // render time on the server's clock
   for (const e of players.values()) {
-    if (e.id === myId) { samplePos(e, now - (clockOff || 0) - SELF_MS); predictSelf(e, now, dt); } else samplePos(e, rt); e.swingT = Math.max(0, (e.swingT || 0) - dt); e.hurtT = Math.max(0, (e.hurtT || 0) - dt);
+    if (e.id === myId) { samplePos(e, now - (clockOff || 0) - SELF_MS); predictSelf(e, now, dt); } else samplePos(e, rt); e.swingT = Math.max(0, (e.swingT || 0) - dt); e.hurtT = Math.max(0, (e.hurtT || 0) - dt); e.bigT = Math.max(0, (e.bigT || 0) - dt);
     if (stride(e, dt, 5.2) && !e.dead && !e.ln) effects.push({ k: 'dust', x: e.dx, y: e.dy, t0: now, life: 380, seed: Math.random() });
     if (e.kin) { samplePos(e.kin, rt); stride(e.kin, dt, 7); }
   }
@@ -1359,7 +1360,7 @@ function render(dt, t, now) {
       }
       const burst = p.burstT && now - p.burstT < 700 ? (now - p.burstT) / 700 : null;
       if (p.dl) drawMob(ctx, s.x, s.y, p.dl, t + p.seed, pd, 0, p.dl === 'warden' ? 1.2 : 1);
-      else drawChar(ctx, s.x, s.y, { race: p.r, job: p.j, dir: p.atk && now - p.atk.t0 < p.atk.dur ? p.atk.dir : pd, face: p.atk && now - p.atk.t0 < p.atk.dur ? Math.max(-0.5, Math.min(0.5, faceV(p))) : faceV(p), walk: { ph: p.walkPh || 0, amt: p.dead ? 0 : p.walkAmt || 0 }, hurt: (p.hurtT || 0) / 0.25, fall: p.fallT0 ? Math.min(1, (now - p.fallT0) / 420) : 1, dead: p.dead, swing: swing || (p.ga ? Math.sin(t * 10) * 0.8 : 0),
+      else drawChar(ctx, s.x, s.y, { race: p.r, job: p.j, dir: p.atk && now - p.atk.t0 < p.atk.dur ? p.atk.dir : pd, face: p.atk && now - p.atk.t0 < p.atk.dur ? Math.max(-0.5, Math.min(0.5, faceV(p))) : faceV(p), walk: { ph: p.walkPh || 0, amt: p.dead ? 0 : p.walkAmt || 0 }, hurt: (p.hurtT || 0) / 0.25, hurtBig: (p.bigT || 0) / 0.6, low: p.mh ? p.hp / p.mh : null, deadAge: p.fallT0 ? (now - p.fallT0) / 1000 : 9, fall: p.fallT0 ? Math.min(1, (now - p.fallT0) / (NEWLOOK ? 1300 : 420)) : 1, dead: p.dead, swing: swing || (p.ga ? Math.sin(t * 10) * 0.8 : 0),
         atk: p.atk && now - p.atk.t0 < p.atk.dur ? { p: (now - p.atk.t0) / p.atk.dur, c: p.atk.c, n: p.atk.n } : null, cheer: p.dead ? null : cheerOf(p.seed, now), seed: p.seed, weapon: p.w, armor: p.a, aura: p.b, bf: p.bf, burst, burstBits: p.burstBits, tier: p.tr, cos: p.cs, fit: p.ft, wl: p.wl, wp: p.wp, al: p.al, look: p.lk, sit: p.sitA > 0.02 ? p.sitA : 0 }, t);
       if (!p.dl && !p.dead) drawBuffFront(ctx, s.x, s.y, p.bf || 0, t, p.seed || 0);
       const mineP = players.get(myId);
