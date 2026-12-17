@@ -8,7 +8,11 @@ services:
   - type: web
     name: lumina-tales-online
     runtime: docker
-    region: singapore # closest to players in Thailand
+    # This Blueprint manages the original Oregon service, which now only redirects
+    # visitors to the Singapore server (see REDIRECT_TO in server/server.js).
+    # Render can't change an existing service's region, so a different region here
+    # makes every Blueprint sync fail. The Singapore service was created separately.
+    region: oregon
     plan: free
     healthCheckPath: /
     envVars:
