@@ -232,35 +232,31 @@ try {
   section('NPC dialog, quests chapter 1, shops');
   await talk(b, 'n1');
   const d1 = lastDialog(b);
-  check(d1.opts.some((o) => o.k === 'qa:c1_1') && d1.opts.some((o) => o.k === 'shop'), 'Elder Tomo offers a quest and his shop');
-  check(b.last.quests && b.last.quests.marks.n1 === '!', 'quest marker shown over Elder Tomo');
-  await opt(b, 'n1', 'qa:c1_1');
-  await opt(b, 'n1', 'qy:c1_1');
-  await wait(() => quest(b, 'c1_1'));
-  check(!!quest(b, 'c1_1'), 'quest "A New Light" accepted');
-  await talk(b, 'n2');
-  check(lastDialog(b).opts.some((o) => o.k === 'qt:c1_1'), 'the first quest is ready as soon as Elder Tomo has explained it');
+  check(d1.opts.some((o) => o.k === 'qa:c1_2') && d1.opts.every((o) => /^q[aty]:/.test(o.k)), `ผู้เฒ่าโทโมะ only gives story quests (${d1.opts.map((o) => o.k).join(' ')})`);
+  check(b.last.quests && b.last.quests.marks.n1 === '!', 'quest marker shown over ผู้เฒ่าโทโมะ');
+  check(b.snap.me.gd && b.snap.me.gd.first === 1 && b.snap.me.gd.t === 'ผู้เฒ่าโทโมะ', 'a new player is pointed at ผู้เฒ่าโทโมะ for the first quest');
+  check(!quest(b, 'c1_1') && !(b.last.quests.list || []).some?.((q) => q.id === 'c1_1'), 'A New Light is gone');
   const pots = count(b, 'hp_potion');
-  await opt(b, 'n2', 'qt:c1_1');
-  await wait(() => count(b, 'hp_potion') === pots + 3 && b.last.quests.done === 1);
-  check(count(b, 'hp_potion') === pots + 3 && b.last.quests.done === 1, 'quest reward received');
-  check(lastDialog(b).opts.length === 0 && /ไม่ได้อ่อนโยน/.test(lastDialog(b).text), 'quest completion text shown');
-  await talk(b, 'n2');
-  check(lastDialog(b).opts.some((o) => o.k === 'qa:c1_2'), 'next quest in the chain unlocked');
-  await opt(b, 'n2', 'qa:c1_2'); await opt(b, 'n2', 'qy:c1_2');
-  await talk(b, 'n1');
-  await opt(b, 'n1', 'shop');
-  check(await wait(() => b.shop && b.shop.npc === 'Elder Tomo'), 'general shop opens from the dialog');
+  await opt(b, 'n1', 'qa:c1_2');
+  check(lastDialog(b).quest === 'จัดการเจ้าเด้งดึ๋ง', `the first quest has a Thai name (${lastDialog(b).quest})`);
+  await opt(b, 'n1', 'qy:c1_2');
+  await wait(() => quest(b, 'c1_2') && count(b, 'hp_potion') === pots + 3);
+  check(!!quest(b, 'c1_2'), 'first quest (Bouncing Trouble) accepted straight away');
+  check(count(b, 'hp_potion') === pots + 3, 'three potions handed over with the first quest');
+  check(await wait(() => !b.snap.me.gd?.first, 3000), 'the first-quest banner goes away once the quest is taken');
+  await talk(b, 'n8');
+  await opt(b, 'n8', 'shop');
+  check(await wait(() => b.shop && b.shop.npc === 'แม่ค้าโนริ'), 'general shop opens from แม่ค้าโนริ');
   const g0 = b.snap.me.gold;
   b.send({ t: 'buy', id: 'kin_egg', n: 1 });
   await sleep(300);
   check(count(b, 'kin_egg') === 0 && b.snap.me.gold === g0, 'cannot buy egg without enough gold');
-  b.send({ t: 'buy', id: 'hp_potion', n: 2 });
-  await wait(() => b.snap.me.gold === g0 - 20);
-  check(b.snap.me.gold === g0 - 20, 'bought 2 potions');
+  b.send({ t: 'buy', id: 'hp_potion', n: 1 }); // the first quest no longer hands out 20 gold, so buy one: the stall test below needs 40
+  await wait(() => b.snap.me.gold === g0 - 10);
+  check(b.snap.me.gold === g0 - 10, 'bought a potion');
   b.send({ t: 'sell', i: slot(b, 'mp_potion'), n: 3 });
   await wait(() => count(b, 'mp_potion') === 0);
-  check(count(b, 'mp_potion') === 0 && b.snap.me.gold === g0 - 20 + 15, 'sold 3 Moon Tea');
+  check(count(b, 'mp_potion') === 0 && b.snap.me.gold === g0 - 10 + 15, 'sold 3 Moon Tea');
   b.send({ t: 'buy', id: 'iron_sword', n: 1 });
   await sleep(250);
   check(count(b, 'iron_sword') === 0, 'cannot buy from a shop that does not sell it');
@@ -384,7 +380,7 @@ try {
 
   section('crafting');
   await talk(g, 'n4');
-  check(['craft', 'rune', 'shop'].every((k) => lastDialog(g).opts.some((o) => o.k === k)) && !lastDialog(g).opts.some((o) => o.k === 'qa:s_craft'), 'Smith Garo offers crafting, runes and his shop (Lv 2 quest hidden at Lv 1)');
+  check(['craft', 'rune', 'shop'].every((k) => lastDialog(g).opts.some((o) => o.k === k)) && !lastDialog(g).opts.some((o) => o.k === 'qa:s_craft'), 'ช่างตีเหล็กกาโร่ offers crafting, runes and his shop (Lv 2 quest hidden at Lv 1)');
   g.send({ t: 'opt', npc: 'n4', k: 'craft' });
   check(await wait(() => g.last.craft), 'craft window opens');
   const potsG = count(g, 'hp_potion');
@@ -467,7 +463,7 @@ try {
   await gm(g, '/level 5');
   await goMap(g, 0.5, 19.5, 'town');
   await talk(g, 'n5');
-  check(lastDialog(g).opts.some((o) => o.k === 'shop') && !lastDialog(g).opts.some((o) => o.k === 'isle' || o.k === 'shop2'), 'Elder Tomo sells potions and eggs only (no Sky Isle, no furniture shop)');
+  check(lastDialog(g).opts.some((o) => o.k === 'shop') && !lastDialog(g).opts.some((o) => o.k === 'isle' || o.k === 'shop2'), 'แม่ค้าโนริ sells potions and eggs only (no Sky Isle, no furniture shop)');
   g.send({ t: 'chat', text: '/isle' });
   await sleep(300);
   check(!String(g.map.id).startsWith('isle'), 'the /isle command no longer flies anywhere');
@@ -492,6 +488,8 @@ try {
   b.send({ t: 'vopen', owner: 'gmo' });
   check(await wait(() => b.last.vshop && b.last.vshop.owner === 'gmo'), 'stall works while the owner is offline');
   await gm(b, '/guild leave');
+  // the first quest no longer pays 20 gold, so sell a potion to afford the two 20-gold tusks
+  if (b.snap.me.gold < 40) { b.send({ t: 'sell', i: slot(b, 'hp_potion'), n: 2 }); await wait(() => b.snap.me.gold >= 40, 3000); }
   const bg = b.snap.me.gold, bt0 = count(b, 'boar_tusk');
   b.send({ t: 'vbuy', owner: 'gmo', k: 0, n: 2 });
   await wait(() => count(b, 'boar_tusk') === bt0 + 2 && b.snap.me.gold === bg - 40);
@@ -513,7 +511,7 @@ try {
   section('job advancement: three trials and two paths');
   await gm(g2, '/level 40');
   await talk(g2, 'n6');
-  check(lastDialog(g2).opts.some((o) => o.k === 'qa:adv2_1') && !lastDialog(g2).opts.some((o) => o.k === 'qa:adv2'), 'Master Kael offers the first trial only');
+  check(lastDialog(g2).opts.some((o) => o.k === 'qa:adv2_1') && !lastDialog(g2).opts.some((o) => o.k === 'qa:adv2'), 'อาจารย์เคล offers the first trial only');
   await opt(g2, 'n6', 'qa:adv2_1'); await opt(g2, 'n6', 'qy:adv2_1');
   check(await wait(() => quest(g2, 'adv2_1')), 'Trial of Might accepted');
   await gm(g2, '/quest adv2_1');
@@ -599,11 +597,11 @@ try {
   check(await wait(() => g2.snap.m.some((m) => m.k === 'starfall_drake'), 4000), 'Starfall Drake boss present');
   await gm(g2, '/tp town');
   await gm(g2, '/event lantern off');
-  await talk(g2, 'n1');
+  await talk(g2, 'n8');
   check(!lastDialog(g2).opts.some((o) => o.k === 'event'), 'festival exchange is hidden when the event is off');
   await gm(g2, '/event lantern on');
-  await talk(g2, 'n1');
-  check(lastDialog(g2).opts.some((o) => o.k === 'event'), 'Elder Tomo runs the festival exchange while the event is on');
+  await talk(g2, 'n8');
+  check(lastDialog(g2).opts.some((o) => o.k === 'event'), 'แม่ค้าโนริ runs the festival exchange while the event is on');
   await gm(g2, '/give event_token 12');
   const tok0 = count(g2, 'event_token');
   await talk(g2, 'n7');
@@ -725,10 +723,10 @@ try {
   await walk(sm, 12.5, 20.5);
   sm.send({ t: 'enhance', eq: 'weapon' });
   await sleep(400);
-  check(!sm.last.enhanced, 'enhancing needs Smith Garo nearby');
+  check(!sm.last.enhanced, 'enhancing needs ช่างตีเหล็กกาโร่ nearby');
   await talk(sm, 'n3');
   sm.send({ t: 'opt', npc: 'n3', k: 'shop' });
-  check(await wait(() => sm.shop && sm.shop.smith), 'Smith Garo shop offers enhancement');
+  check(await wait(() => sm.shop && sm.shop.smith), 'ช่างตีเหล็กกาโร่ shop offers enhancement');
   const atk0 = sm.snap.me.atk, gold0 = sm.snap.me.gold;
   sm.send({ t: 'enhance', eq: 'weapon' });
   check(await wait(() => sm.last.enhanced), 'enhance answers');
@@ -815,7 +813,7 @@ try {
   await sleep(300);
   check(meOf(sm).lk[1] === 4, 'invalid look is ignored');
 
-  section('fashion: Tailor Mira, hat and outfit slots');
+  section('fashion: ช่างตัดชุดมิระ, hat and outfit slots');
   {
     const lo = await bot('Lookie', 'archer', 'lookpass', 'human', [3, 6, 4, 5]);
     check(await wait(() => meOf(lo) && JSON.stringify(meOf(lo).lk) === '[3,6,4,5]'), 'the look chosen on the character screen is kept by a new character');
@@ -826,9 +824,9 @@ try {
     const fa = await bot('Fashia', 'mage', 'fashiapass');
     await gm(fa, '/gold 20000');
     await gm(fa, '/tp town 21.5 13.5'); await wait(() => fa.map.id === 'town');
-    check(fa.map.npcs.some((n) => n.id === 'n11' && n.name === 'Tailor Mira'), 'Tailor Mira stands in the village');
+    check(fa.map.npcs.some((n) => n.id === 'n11' && n.name === 'ช่างตัดชุดมิระ'), 'ช่างตัดชุดมิระ stands in the village');
     fa.send({ t: 'npc', id: 'n11' }); // the tailor has nothing else to say, so the shop opens right away
-    check(await wait(() => fa.shop && fa.shop.npc === 'Tailor Mira' && fa.shop.items.length >= 15), `the tailor sells hats and outfits (${fa.shop && fa.shop.items.length})`);
+    check(await wait(() => fa.shop && fa.shop.npc === 'ช่างตัดชุดมิระ' && fa.shop.items.length >= 15), `the tailor sells hats and outfits (${fa.shop && fa.shop.items.length})`);
     const g0 = fa.snap.me.gold;
     fa.send({ t: 'buy', id: 'santa_suit', n: 1 }); fa.send({ t: 'buy', id: 'witch_hat', n: 1 });
     check(await wait(() => count(fa, 'santa_suit') === 1 && count(fa, 'witch_hat') === 1) && await wait(() => fa.snap.me.gold === g0 - 2500 - 1200), 'outfits and hats are bought with gold');
@@ -1073,7 +1071,7 @@ try {
     check(await wait(() => bt.snap.me.dia >= dia1 + 30), 'the bonus gives 30 diamonds');
     bt.send({ t: 'mclaim', k: 'bonus' }); bt.send({ t: 'mclaim', k: 0 }); await sleep(400);
     check(bt.snap.me.gold < g1 + 1600, 'rewards cannot be claimed twice'); }
-  section('Huntmaster Rook: daily hunting jobs');
+  section('นายพรานรุก: daily hunting jobs');
   {
     await gm(bt, '/god'); // the job can name a strong monster (Betty is Lv 40 here); she must not die while testing it
     await gm(bt, '/tp town 18.5 16.5');
@@ -1083,7 +1081,7 @@ try {
     check(!lastDialog(bt).opts.some((o) => o.k === 'bty:take') && lastDialog(bt).opts.some((o) => o.k === 'bty:none'), 'hunting jobs open at level 10');
     await gm(bt, `/level ${Math.max(12, lv0)}`);
     await talk(bt, 'n10');
-    check(lastDialog(bt).opts.some((o) => o.k === 'bty:take'), 'Huntmaster Rook offers a hunting job');
+    check(lastDialog(bt).opts.some((o) => o.k === 'bty:take'), 'นายพรานรุก offers a hunting job');
     await opt(bt, 'n10', 'bty:take');
     const job = () => bt.last.quests.daily.bounty;
     check(await wait(() => job().type && job().n === 50 && job().c === 0 && job().map), `the job names a monster near your level and where it lives (${job().name} Lv ${job().lvl} at ${job().mapName}, you are Lv ${bt.snap.me.lvl})`);
@@ -1132,7 +1130,7 @@ try {
   await gm(bt, '/quest c1_6');
   await gm(bt, '/tp town 12.5 15.5');
   await talk(bt, 'n1');
-  check(lastDialog(bt).opts.some((o) => o.k === 'qa:d_1'), 'Elder Tomo offers the Glimmer Hollow chain after chapter 1');
+  check(lastDialog(bt).opts.some((o) => o.k === 'qa:d_1'), 'ผู้เฒ่าโทโมะ offers the Glimmer Hollow chain after chapter 1');
   await opt(bt, 'n1', 'qa:d_1'); await opt(bt, 'n1', 'qy:d_1');
   await gm(bt, '/tp cave 3.5 4.5');
   await goMap(bt, 0.5, 4.5, 'depths', 15000);
@@ -1182,7 +1180,7 @@ try {
     section('runes, auto-sell, merged villagers');
     const R = g4.welcome.runes;
     check(R && R.slots.length === 3 && R.fuse === 3 && g4.welcome.items.rune_atk_1.rune.k === 'atk' && g4.welcome.items.rune_exp_5, 'rune data is sent to the client');
-    check(g4.map.npcs.filter((n) => n.kind !== 'sign').length === 7 && ['n1', 'n3', 'n6', 'n8', 'n10', 'n11', 'n_garrick'].every((id) => g4.map.npcs.some((n) => n.id === id)) && g4.map.npcs.some((n) => n.id === 'n9' && n.kind === 'sign'), 'the village has seven villagers (Huntmaster Rook, Tailor Mira and trainer Garrick included) and the Notice Board');
+    check(g4.map.npcs.filter((n) => n.kind !== 'sign').length === 7 && ['n1', 'n3', 'n6', 'n8', 'n10', 'n11', 'n_garrick'].every((id) => g4.map.npcs.some((n) => n.id === id)) && g4.map.npcs.some((n) => n.id === 'n9' && n.kind === 'sign'), 'the village has seven villagers (นายพรานรุก, ช่างตัดชุดมิระ and trainer Garrick included) and the ป้ายประกาศ');
     await gm(g4, '/level 30');
     await gm(g4, '/give rune_atk_1 7'); await gm(g4, '/give rune_hp_1 1'); await gm(g4, '/give rune_atk_2 1');
     const slotOf = (b, id) => b.inv.findIndex((x) => x.id === id);
@@ -1215,13 +1213,15 @@ try {
     check(b2.invMsg.rslots === RUNE_SLOTS(b2.snap.me.lvl), `rune slots follow the level (Lv ${b2.snap.me.lvl}: ${b2.invMsg.rslots})`);
     // villagers
     await gm(g4, '/tp town');
+    await talk(g4, 'n8');
+    check(lastDialog(g4).opts.some((o) => o.k === 'shop') && g4.snap.me.hp === g4.snap.me.mh, 'แม่ค้าโนริ heals and offers the shop');
     await talk(g4, 'n1');
-    check(lastDialog(g4).opts.some((o) => o.k === 'shop') && g4.snap.me.hp === g4.snap.me.mh, 'Elder Tomo heals and offers the shop');
+    check(!lastDialog(g4).opts.some((o) => ['shop', 'event', 'tv', 'dg', 'seal', 'bank'].includes(o.k)), 'ผู้เฒ่าโทโมะ has nothing but story');
     await talk(g4, 'n3');
     g4.send({ t: 'opt', npc: 'n3', k: 'rune' });
-    check(await wait(() => g4.last.runes), 'Smith Garo opens the rune window');
+    check(await wait(() => g4.last.runes), 'ช่างตีเหล็กกาโร่ opens the rune window');
     await talk(g4, 'n4');
-    check(lastDialog(g4).npc === 'Smith Garo', 'an old villager id leads to whoever took over the job');
+    check(lastDialog(g4).npc === 'ช่างตีเหล็กกาโร่', 'an old villager id leads to whoever took over the job');
     // auto-sell
     g4.send({ t: 'autoSell', gear: true, mats: true });
     await wait(() => g4.invMsg.as && g4.invMsg.as.mats);
@@ -1281,10 +1281,10 @@ try {
       check(W.items.cloth_tunic.grade === 'C' && Object.values(W.items).filter((i) => i.slot === 'relic').every((i) => i.grade === 'SSS' || i.grade === 'UR'), 'starter gear is grade C, relics are SSS or UR');
     }
     g4.send({ t: 'bank', a: 'in', i: slot(g4, 'jelly_gel'), n: 'all' });
-    check(await wait(() => g4.chats.some((c) => /Keeper Nori/.test(c.text)), 3000) && !g4.last.bank, 'storage needs Keeper Nori');
+    check(await wait(() => g4.chats.some((c) => /แม่ค้าโนริ/.test(c.text)), 3000) && !g4.last.bank, 'storage needs แม่ค้าโนริ');
     await gm(g4, '/tp town 13.5 16.5');
     g4.send({ t: 'npc', id: 'n8' });
-    check(await wait(() => g4.dialogs.some((d) => d.nid === 'n8' && d.opts.some((o) => o.k === 'bank')), 4000), 'Keeper Nori offers storage');
+    check(await wait(() => g4.dialogs.some((d) => d.nid === 'n8' && d.opts.some((o) => o.k === 'bank')), 4000), 'แม่ค้าโนริ offers storage');
     g4.send({ t: 'opt', npc: 'n8', k: 'bank' });
     check(await wait(() => g4.last.bank && g4.last.bank.cap === 80, 3000), 'the storage window opens');
     const gel = count(g4, 'jelly_gel'), spore = count(g4, 'cap_spore');
@@ -1299,7 +1299,7 @@ try {
     const openKael = async (k) => { const n = g4.dialogs.length; g4.send({ t: 'opt', npc: 'n6', k }); await wait(() => g4.dialogs.length > n, 3000); return g4.dialogs[g4.dialogs.length - 1]; };
     await gm(g4, '/tp town 16.5 12.5');
     g4.send({ t: 'npc', id: 'n6' });
-    check(await wait(() => g4.dialogs.some((d) => d.nid === 'n6'), 4000) && !g4.dialogs.filter((d) => d.nid === 'n6').pop().opts.some((o) => o.k === 'rb'), 'Master Kael hides rebirth below its level');
+    check(await wait(() => g4.dialogs.some((d) => d.nid === 'n6'), 4000) && !g4.dialogs.filter((d) => d.nid === 'n6').pop().opts.some((o) => o.k === 'rb'), 'อาจารย์เคล hides rebirth below its level');
     g4.send({ t: 'opt', npc: 'n6', k: 'rb!' });
     await sleep(600);
     check(g4.snap.me.lvl === 30 && !g4.snap.me.rb, 'no rebirth below level 60');
@@ -1308,7 +1308,7 @@ try {
     const base1 = { atk: g4.snap.me.atk, mh: g4.snap.me.mh }; // level 1, no status points spent is what rebirth gives back
     await gm(g4, '/level 60');
     g4.send({ t: 'npc', id: 'n6' });
-    check(await wait(() => g4.dialogs.filter((d) => d.nid === 'n6').pop().opts.some((o) => o.k === 'rb'), 4000), 'Master Kael offers rebirth at its level');
+    check(await wait(() => g4.dialogs.filter((d) => d.nid === 'n6').pop().opts.some((o) => o.k === 'rb'), 4000), 'อาจารย์เคล offers rebirth at its level');
     check((await openKael('rb')).opts.some((o) => o.k === 'rb!'), 'rebirth asks to confirm first');
     g4.send({ t: 'opt', npc: 'n6', k: 'rb!' });
     check(await wait(() => g4.snap.me.rb === 1 && g4.snap.me.lvl === 1 && g4.snap.me.elv === 60, 4000), 'rebirth returns to level 1 and remembers the best level');
@@ -1335,19 +1335,19 @@ try {
     check(W.items.astral_staff.atk > W.items.drake_staff.atk * 5 && W.items.ember_plate.set === 'ember' && W.items.frost_band.lvl === 57, 'each zone has its own weapon, armor and accessory set');
     await gm(z, '/level 30'); await gm(z, '/gold 5000'); await gm(z, '/tp town 12.5 14.5');
     await wait(() => z.map.id === 'town');
-    await talk(z, 'n1');
+    await talk(z, 'n8');
     check(!z.dialogs.at(-1).opts.some((o) => o.k === 'tv'), 'the travel guide stays hidden below level 40');
     await gm(z, '/level 60');
-    await talk(z, 'n1');
-    check(z.dialogs.at(-1).opts.some((o) => o.k === 'tv'), 'Elder Tomo offers travel from level 40');
-    await opt(z, 'n1', 'tv');
+    await talk(z, 'n8');
+    check(z.dialogs.at(-1).opts.some((o) => o.k === 'tv'), 'แม่ค้าโนริ offers travel from level 40');
+    await opt(z, 'n8', 'tv');
     const dz = z.dialogs.at(-1).opts.map((o) => o.k);
     check(dz.includes('tv:ember') && dz.includes('tv:frost') && !dz.includes('tv:gloom') && !dz.includes('tv:town'), `only zones your level has opened are listed (${dz.join(' ')})`);
     const g0 = z.snap.me.gold;
-    z.send({ t: 'opt', npc: 'n1', k: 'tv:gloom' });
+    z.send({ t: 'opt', npc: 'n8', k: 'tv:gloom' });
     await sleep(500);
     check(z.map.id === 'town' && z.snap.me.gold === g0, 'a locked zone cannot be travelled to');
-    z.send({ t: 'opt', npc: 'n1', k: 'tv:ember' });
+    z.send({ t: 'opt', npc: 'n8', k: 'tv:ember' });
     check(await wait(() => z.map.id === 'ember' && z.snap.me.gold === g0 - 500, 4000), 'travelling costs gold and lands in the zone camp');
     check(z.map.portals.some((pt) => pt.minLvl === 52) && z.map.npcs.some((n) => n.id === 'z1'), 'the zone has a level-locked gate north and a camp keeper');
     await talk(z, 'z1'); await opt(z, 'z1', 'tv');
@@ -1369,16 +1369,16 @@ try {
     const runesOf = (b) => b.inv.filter((x) => x && /^rune_[a-z]+_\d$/.test(x.id)).reduce((n, x) => n + x.n, 0);
     const toTown = async () => { await gm(z, '/tp town 12.5 14.5'); await wait(() => z.map.id === 'town'); await gm(z, '/heal'); };
     await toTown();
-    await talk(z, 'n1');
+    await talk(z, 'n8');
     check(z.dialogs.at(-1).opts.some((o) => o.k === 'dg'), 'travel guides offer the dungeons');
-    await opt(z, 'n1', 'dg');
+    await opt(z, 'n8', 'dg');
     const dl = z.dialogs.at(-1).opts;
     check(dl.length === 3 && dl.every((o) => /2\/2/.test(o.label)), `three dungeons, two entries each per day (${dl.map((o) => o.k).join(' ')})`);
-    z.send({ t: 'opt', npc: 'n1', k: 'dg:rune' });
+    z.send({ t: 'opt', npc: 'n8', k: 'dg:rune' });
     check(await wait(() => z.dialogs.at(-1).opts.some((o) => o.k === 'dg:rune:0'), 3000), 'a dungeon asks for a rank first');
     { const ro = z.dialogs.at(-1).opts;
       check(ro.length === 6 && /⭐/.test(ro[5].label) && !ro.some((o) => /🔒/.test(o.label)), `six ranks, the highest one recommended at level 100 (${ro.map((o) => o.label.slice(0, 12)).join(' | ')})`); }
-    z.send({ t: 'opt', npc: 'n1', k: 'dg:rune:0' });
+    z.send({ t: 'opt', npc: 'n8', k: 'dg:rune:0' });
     check(await wait(() => z.map.id.startsWith('dg:rune#') && z.map.name === 'Rune Sanctum', 4000), 'entered a private Rune Sanctum');
     check(await wait(() => z.snap.m.some((m) => m.k === 'rune_sprite') && z.snap.m.every((m) => m.l === 20), 12000), 'floor 1 of the Normal rank is level 20, whatever the player level');
     const hp1 = z.snap.m[0].mh;
@@ -1396,34 +1396,34 @@ try {
     await gm(z, '/wave');
     check(await wait(() => said(z, /เคลียร์ วิหารรูน/) && runesOf(z) >= r1 + 2, 7000), `clearing the sanctum awards two more runes (${runesOf(z) - r1})`);
     await toTown();
-    z.send({ t: 'opt', npc: 'n1', k: 'dg:rune:5' });
+    z.send({ t: 'opt', npc: 'n8', k: 'dg:rune:5' });
     check(await wait(() => z.map.id.startsWith('dg:rune#'), 4000) && await wait(() => z.snap.m.some((m) => m.k === 'rune_sprite' && m.l === 95), 9000), 'a finished dungeon starts fresh on the second entry, at the chosen rank (Lv 95)');
     await toTown();
     const nc = z.chats.length;
-    z.send({ t: 'opt', npc: 'n1', k: 'dg:rune:0' });
+    z.send({ t: 'opt', npc: 'n8', k: 'dg:rune:0' });
     check(await wait(() => z.chats.slice(nc).some((c) => /ครบ 2 รอบ/.test(c.text)), 3000) && z.map.id === 'town', 'the third entry of the day is refused');
     const gold0 = z.snap.me.gold;
-    z.send({ t: 'opt', npc: 'n1', k: 'dg:gold:5' });
+    z.send({ t: 'opt', npc: 'n8', k: 'dg:gold:5' });
     check(await wait(() => z.map.id.startsWith('dg:gold#'), 4000) && await wait(() => z.snap.m.some((m) => m.k === 'coin_jelly'), 9000), 'entered the Gilded Vault');
     for (const k of ['treasure_wisp', 'gilded_crab', 'coin_jelly', 'vault_keeper']) { await gm(z, '/wave'); await wait(() => z.snap.m.some((m) => m.k === k), 8000); }
     await gm(z, '/wave');
     check(await wait(() => said(z, /เคลียร์ คลังทองคำ/) && z.snap.me.gold > gold0 + 30000, 7000), `the vault pays out a lot of gold (+${z.snap.me.gold - gold0})`);
     await toTown();
     const stB = count(z, 'upgrade_stone');
-    z.send({ t: 'opt', npc: 'n1', k: 'dg:boss:4' });
+    z.send({ t: 'opt', npc: 'n8', k: 'dg:boss:4' });
     check(await wait(() => z.map.id.startsWith('dg:boss#'), 4000) && await wait(() => z.snap.m.some((m) => m.k === 'ashen_tyrant' && m.l === 100), 9000), 'Hall of Tyrants: the Legend rank starts at level 100');
     for (const k of ['iron_matriarch', 'titan_revenant', 'iron_matriarch', 'titan_revenant']) { await gm(z, '/wave'); await wait(() => z.snap.m.some((m) => m.k === k), 8000); }
     check(count(z, 'upgrade_stone') >= stB + 4, `each tyrant floor gives upgrade stones (+${count(z, 'upgrade_stone') - stB})`);
     await gm(z, '/wave');
     check(await wait(() => said(z, /เคลียร์ โถงทรราช/) && count(z, 'tyrant_seal') >= 2, 7000), `five floors down: Tyrant Seals awarded (${count(z, 'tyrant_seal')})`);
     section('rare items: seal trade, rune cache, blessed stone, boss doll');
-    await toTown(); await talk(z, 'n1');
+    await toTown(); await talk(z, 'n8');
     check(z.dialogs.at(-1).opts.some((o) => o.k === 'seal'), 'guides trade Tyrant Seals once you hold some');
     const seals = count(z, 'tyrant_seal');
-    z.send({ t: 'opt', npc: 'n1', k: 'seal:rune_cache' });
+    z.send({ t: 'opt', npc: 'n8', k: 'seal:rune_cache' });
     check(await wait(() => count(z, 'rune_cache') === 1 && count(z, 'tyrant_seal') === seals - 2, 3000), 'two seals buy a Rune Cache');
     const prisms = count(z, 'prism_shard'), sealsLeft = count(z, 'tyrant_seal'); // a shard can also drop in the dungeon
-    z.send({ t: 'opt', npc: 'n1', k: 'seal:prism_shard' });
+    z.send({ t: 'opt', npc: 'n8', k: 'seal:prism_shard' });
     await sleep(400);
     check(count(z, 'prism_shard') === prisms && count(z, 'tyrant_seal') === sealsLeft, 'too few seals: nothing is handed over');
     const rr = runesOf(z);
@@ -1561,7 +1561,7 @@ try {
     const z2 = await bot('Kira', 'mage', 'kirapass');
     check(z2.welcome.soulPerks && await wait(() => z2.snap && z2.snap.me.soul.crit === 1 && z2.snap.me.rb === 2, 3000), 'soul perks are kept after logging in again');
     await gm(z2, '/tp town 12.5 14.5'); await wait(() => z2.map.id === 'town');
-    await talk(z2, 'n1'); await opt(z2, 'n1', 'dg');
+    await talk(z2, 'n8'); await opt(z2, 'n8', 'dg');
     const d2 = z2.dialogs.at(-1).opts;
     check(/0\/2/.test(d2.find((o) => o.k === 'dg:rune').label) && /1\/2/.test(d2.find((o) => o.k === 'dg:gold').label), 'entries used today are remembered after logging in again');
     z2.ws.close();
@@ -1896,13 +1896,13 @@ try {
     check((await raw({ t: 'login', name: 'OldLinker', pass: 'linkpass1' })).t === 'map', 'the old password still works after linking');
   }
 
-  section('tutorial quests at the Notice Board');
+  section('tutorial quests at the ป้ายประกาศ');
   {
     const tu = await bot('tutor', 'swordsman');
     await gm(tu, '/tp town 19.5 20.5');
     await talk(tu, 'n9');
     const d0 = lastDialog(tu);
-    check(d0.opts.some((o) => o.k === 'qa:t_1') && d0.opts.some((o) => o.k === 'guide'), 'Notice Board offers lesson 1 and the game guide');
+    check(d0.opts.some((o) => o.k === 'qa:t_1') && d0.opts.some((o) => o.k === 'guide'), 'ป้ายประกาศ offers lesson 1 and the game guide');
     await opt(tu, 'n9', 'qa:t_1'); await opt(tu, 'n9', 'qy:t_1');
     await wait(() => quest(tu, 't_1'));
     await talk(tu, 'n9');
@@ -2124,7 +2124,7 @@ try {
     const qdrop = story.filter(([, q]) => q.obj.collect).every(([, q]) => Object.values(MOBS).some((m) => (m.drops || []).some(([d]) => d === q.obj.collect)));
     check(qdrop, 'every chapter 5-10 collect quest asks for an item monsters drop');
     check(questState({ race: 'nocturne', qdone: ['e7_1'], quests: {}, lvl: 70, tier: 1 }, 'e7_2') === 'done' && questState({ race: 'human', qdone: ['e7_1'], quests: {}, lvl: 70, tier: 1 }, 'e7_2') === 'available',
-      'a Nocturne skips Warden Nyx\'s trust trial; other races take it');
+      'a Nocturne skips ผู้พิทักษ์นิกซ์\'s trust trial; other races take it');
     const noc = sceneFor('prologue', 'nocturne').panels[3], hum = sceneFor('prologue', 'human').panels[3];
     check(noc.text.includes('Nocturne') && !noc.v && hum.v === 'tomo_prologue', 'race lines swap the words and drop a voice that no longer matches');
     check(sceneFor('gloom', 'nocturne').panels[1].v === 'nyx_kin', 'a race line can carry its own voice');
@@ -2133,10 +2133,10 @@ try {
     // live: accepting a story quest plays its scene once; handing one in plays the next and gives the story item
     const A = await bot('Storya', 'archer', 'storypass1');
     await wait(() => A.snap);
-    await gm(A, '/tp town 12.5 14.5');
+    await gm(A, '/tp town 19.5 20.5'); // ผู้เฒ่าโทโมะ now stands south of the fountain
     A.send({ t: 'npc', id: 'n1' }); await sleep(600);
-    A.send({ t: 'opt', npc: 'n1', k: 'qy:c1_1' });
-    check(await wait(() => A.last.scene && A.last.scene.scene.id === 'prologue'), 'accepting "A New Light" plays the prologue');
+    A.send({ t: 'opt', npc: 'n1', k: 'qy:c1_2' });
+    check(await wait(() => A.last.scene && A.last.scene.scene.id === 'prologue'), 'accepting the first quest plays the prologue');
     check(A.last.scene.scene.panels.length >= 4 && A.last.scene.scene.panels.every((pn) => pn.text), 'the prologue has panels with words');
     A.last.scene = null;
     A.send({ t: 'scene' });

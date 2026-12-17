@@ -4,18 +4,18 @@
 //   visit:   { visit: mapId }
 //   talk:    { talk: npcId }          (done by talking to that NPC)
 //   level:   { level: n }             (reach level n)
-//   enhance: { enhance: 1 }           (try enhancing any gear at Smith Garo)
+//   enhance: { enhance: 1 }           (try enhancing any gear at ช่างตีเหล็กกาโร่)
 //   kin:     { kin: 1 }               (own a Kin companion)
 //   gacha:   { gacha: 1 }             (call Astral Kin with diamonds once)
 // `prev` chains quests; `lvl` is the minimum level; `tier` sets the job tier on completion.
 export const QUESTS = {
-  // ---------------- Tutorial: the Notice Board in Brightwell teaches the main systems, one step at a time
+  // ---------------- Tutorial: the ป้ายประกาศ in Brightwell teaches the main systems, one step at a time
   t_1: { ch: 0, tut: true, name: 'บทเรียน 1: เก็บเลเวล', giver: 'n9', turnin: 'n9', lvl: 1, obj: { level: 3 },
     text: 'ยินดีต้อนรับสู่ Brightwell! ออกประตูตะวันออกไปทุ่ง Whisperleaf แตะมอนสเตอร์เพื่อโจมตี ได้ EXP ทอง และของดรอป · เก็บเลเวลให้ถึง Lv 3 (กด 🧭 ให้ตัวละครเดินทำเควสเองได้)',
     done: 'เก่งมาก! ทุกเลเวลได้แต้มสเตตัส 💪 และแต้มสกิล 📘 อย่าลืมกดอัปด้วยนะ · รับหินตีบวกไปลองบทเรียนต่อไป',
     reward: { exp: 40, gold: 150, items: [['upgrade_stone', 3]] } },
   t_2: { ch: 0, tut: true, name: 'บทเรียน 2: ตีบวกอาวุธ', giver: 'n9', turnin: 'n9', lvl: 1, prev: 't_1', obj: { enhance: 1 },
-    text: 'อาวุธที่ตีบวกแล้วแรงขึ้นมาก! คุยกับ Smith Garo เลือก 🔨 ตีบวก (Enhance) แล้วกดอาวุธที่ใส่อยู่ ใช้ 💠 หินตีบวก (ดรอปจากมอนสเตอร์) กับทองเล็กน้อย',
+    text: 'อาวุธที่ตีบวกแล้วแรงขึ้นมาก! คุยกับ ช่างตีเหล็กกาโร่ เลือก 🔨 ตีบวก (Enhance) แล้วกดอาวุธที่ใส่อยู่ ใช้ 💠 หินตีบวก (ดรอปจากมอนสเตอร์) กับทองเล็กน้อย',
     done: 'เห็นไหม ยิ่งบวกสูงยิ่งแรง แต่ +5 ขึ้นไปพลาดแล้วอาจลดขั้น ใช้ Blessed Stone กันไว้ · รับไข่ Kin ไปเลย!',
     reward: { exp: 60, gold: 100, items: [['kin_egg', 1]] } },
   t_3: { ch: 0, tut: true, name: 'บทเรียน 3: คู่หู Kin', giver: 'n9', turnin: 'n9', lvl: 1, prev: 't_2', obj: { kin: 1 },
@@ -24,17 +24,18 @@ export const QUESTS = {
     reward: { exp: 80, gold: 100, items: [['kin_treat', 2]] } },
   t_4: { ch: 0, tut: true, name: 'บทเรียน 4: เพชรและกาชา', giver: 'n9', turnin: 'n9', lvl: 1, prev: 't_3', obj: { gacha: 1 },
     text: '💎 เพชรคือของมีค่าที่สุด ได้จากภารกิจประจำวัน บอส ดันเจี้ยน และเลเวลครบทุก 10 · ใช้ 100 เพชรอัญเชิญ Astral Kin หายาก (R / SR / SSR) ที่ร่ายเวทบัฟพลังให้คุณ · เปิด ☰ → 💎 กาชา Astral Kin แล้วลองอัญเชิญ 1 ครั้ง',
-    done: 'ยินดีด้วย! คุณผ่านบทเรียนครบแล้ว ต่อจากนี้ตามเรื่องหลักกับ Elder Tomo ได้เลย ขอให้สนุกกับการผจญภัย!',
+    done: 'ยินดีด้วย! คุณผ่านบทเรียนครบแล้ว ต่อจากนี้ตามเรื่องหลักกับ ผู้เฒ่าโทโมะ ได้เลย ขอให้สนุกกับการผจญภัย!',
     reward: { exp: 120, gold: 300, dia: 30 } },
 
   // ---------------- Chapter 1: The Glowing Cavern
-  c1_1: { ch: 1, name: 'A New Light', giver: 'n1', turnin: 'n1', lvl: 1, obj: { talk: 'n1' },
+  // retired: new players start straight at Bouncing Trouble (its potions are handed over on accepting that quest)
+  c1_1: { ch: 1, retired: true, name: 'A New Light', giver: 'n1', turnin: 'n1', lvl: 1, obj: { talk: 'n1' },
     text: 'หมู่บ้านไม่สงบเลยตั้งแต่ถ้ำเริ่มเรืองแสง ข้ารักษาให้นักเดินทางทุกคนฟรี — บาดเจ็บเมื่อไหร่ก็กลับมาหาข้าได้ ก่อนอื่น รับเสบียงพวกนี้ไปก่อน',
     done: 'เอาไปเลย ระวังตัวด้วยนะ ทุ่งหญ้านั่นไม่ได้อ่อนโยนอย่างที่เห็นหรอก',
     reward: { exp: 20, gold: 20, items: [['hp_potion', 3]] } },
-  c1_2: { ch: 1, name: 'Bouncing Trouble', giver: 'n1', turnin: 'n1', lvl: 1, prev: 'c1_1', obj: { kill: 'jellopop', n: 5 },
-    text: 'Jellopop กระโดดเข้ามาในสวนของหมู่บ้านไม่หยุดเลย ช่วยไปจัดการ 5 ตัวที่ Whisperleaf Meadow ได้ไหม?',
-    done: 'ขอบใจมาก! สวนปลอดภัยแล้ว', reward: { exp: 60, gold: 40 } },
+  c1_2: { ch: 1, name: 'Bouncing Trouble', giver: 'n1', turnin: 'n1', lvl: 1, obj: { kill: 'jellopop', n: 5 }, give: [['hp_potion', 3]],
+    text: 'หมู่บ้านไม่สงบเลยตั้งแต่ถ้ำเริ่มเรืองแสง Jellopop กระโดดเข้ามาในสวนไม่หยุด ช่วยไปจัดการ 5 ตัวที่ Whisperleaf Meadow ได้ไหม? เอายา 3 ขวดนี้ไปด้วย ทุ่งหญ้านั่นไม่ได้อ่อนโยนอย่างที่เห็นหรอก',
+    done: 'ขอบใจมาก! สวนปลอดภัยแล้ว', reward: { exp: 80, gold: 60 } },
   c1_3: { ch: 1, name: 'Spores for Medicine', giver: 'n1', turnin: 'n1', lvl: 3, prev: 'c1_2', obj: { collect: 'cap_spore', n: 3 },
     text: 'ยาของข้าต้องใช้ Cap Spore — Capling ในทุ่งหญ้ามีติดตัว เอามาให้ข้า 3 ชิ้นนะ',
     done: 'เยี่ยม พวกนี้ต้มเป็นชาเข้มข้นได้เลย', reward: { exp: 100, gold: 60, items: [['mp_potion', 3]] } },
@@ -46,7 +47,7 @@ export const QUESTS = {
     done: 'เจ้าว่าลึกเข้าไปมีอะไรตัวใหญ่ขยับอยู่งั้นหรือ? งั้นก็คือ Warden แน่นอน', reward: { exp: 700, gold: 200 } },
   c1_6: { chEnd: 'บทที่ 1: The Glowing Cavern', ch: 1, name: 'The Crystal Warden', giver: 'n1', turnin: 'n1', lvl: 12, prev: 'c1_5', obj: { kill: 'warden', n: 1 },
     text: 'ผู้พิทักษ์โบราณตื่นขึ้นกลางถ้ำแล้ว รวบรวมพวกพ้องแล้วไปปราบ Crystal Warden',
-    done: 'แสงสงบลงแล้ว เจ้าช่วย Brightwell ไว้ได้ วีรบุรุษ! Master Kael อยากพบเจ้า',
+    done: 'แสงสงบลงแล้ว เจ้าช่วย Brightwell ไว้ได้ วีรบุรุษ! อาจารย์เคล อยากพบเจ้า',
     reward: { dia: 20, exp: 2000, gold: 600, items: [['kin_treat', 2]] } },
 
   // ---------------- Chapter 1.5: Echoes Below (Lv 12-19)
@@ -67,7 +68,7 @@ export const QUESTS = {
     done: 'ทุกชิ้นชี้ไปทางเหนือ... ไปที่รัง Hollow Matriarch!', reward: { exp: 2400, gold: 400, items: [['seal_crystal', 3]] } },
   d_6: { chEnd: 'บทที่ 2: คนสวมหน้ากาก', ch: 1, name: 'The Hollow Matriarch', giver: 'n1', turnin: 'n1', lvl: 18, prev: 'd_5', obj: { kill: 'matriarch', n: 1 },
     text: 'Hollow Matriarch ครองGlimmer Hollow จากรังทางเหนือ ชวนเพื่อนไปด้วย แล้วยุติฝูงของมันซะ',
-    done: 'Brightwell ติดหนี้เจ้าสองครั้งแล้ว Master Kael ถามถึงเจ้าอยู่ — เจ้าอาจพร้อมสำหรับบททดสอบของเขาแล้ว',
+    done: 'Brightwell ติดหนี้เจ้าสองครั้งแล้ว อาจารย์เคล ถามถึงเจ้าอยู่ — เจ้าอาจพร้อมสำหรับบททดสอบของเขาแล้ว',
     reward: { dia: 20, exp: 4500, gold: 900, items: [['upgrade_stone', 5]] } },
 
   // ---------------- side quests
@@ -95,8 +96,8 @@ export const QUESTS = {
 
   // ---------------- Chapter 2: Stars over the Highlands
   c2_1: { ch: 2, name: 'Above the Clouds', giver: 'n1', turnin: 'h1', lvl: 25, prev: 'c1_6', obj: { visit: 'highlands' },
-    text: 'มีคนเห็นดาวตกเลยประตูทางเหนือไป ขึ้นไปที่ Starfall Highlands แล้วหา Skykeeper Ren',
-    done: 'Elder Tomo ส่งเจ้ามางั้นหรือ? ดีเลย ข้างบนนี้ต้องการความช่วยเหลือ', reward: { exp: 4000, gold: 500 } },
+    text: 'มีคนเห็นดาวตกเลยประตูทางเหนือไป ขึ้นไปที่ Starfall Highlands แล้วหา ผู้เฝ้าฟ้าเรน',
+    done: 'ผู้เฒ่าโทโมะ ส่งเจ้ามางั้นหรือ? ดีเลย ข้างบนนี้ต้องการความช่วยเหลือ', reward: { exp: 4000, gold: 500 } },
   c2_2: { ch: 2, name: 'Stardust Sprites', giver: 'h1', turnin: 'h1', lvl: 26, prev: 'c2_1', obj: { kill: 'star_sprite', n: 8 },
     text: 'Star Sprite ดื่มแสงจากดาวตกจนคลั่ง ไปสยบมัน 8 ตัว',
     done: 'ขอบใจ แต่ Sprite เป็นแค่จุดเริ่มต้นเท่านั้น', reward: { exp: 6000, gold: 600 } },
@@ -111,9 +112,9 @@ export const QUESTS = {
     done: 'ท้องฟ้าปลอดภัยแล้ว ชื่อของเจ้าจะถูกขับขานไปทุกหมู่บ้าน!', reward: { dia: 30, exp: 40000, gold: 5000, items: [['star_crown', 1]] } },
 
   // ---------------- Chapters 5–10: the five elemental seals (story by the owner, see server/story.js for scenes)
-  // Chapter 5: Emberwaste · Ashwalker Dara (z1)
+  // Chapter 5: Emberwaste · นักเดินเถ้าดารา (z1)
   e5_1: { ch: 5, name: 'Land of Ash', giver: 'n1', turnin: 'z1', lvl: 45, obj: { visit: 'ember' },
-    text: 'เข็มทิศดาวชี้ไปทาง Emberwaste ดินแดนที่ไฟไม่เคยดับ ไปหา Ashwalker Dara ที่ค่ายปากทางเถิด',
+    text: 'เข็มทิศดาวชี้ไปทาง Emberwaste ดินแดนที่ไฟไม่เคยดับ ไปหา นักเดินเถ้าดารา ที่ค่ายปากทางเถิด',
     done: 'ผู้ผูกแสงงั้นรึ? ข้านึกว่าจะไม่มีใครมาแล้วเสียอีก', reward: { exp: 3000, gold: 800 } },
   e5_2: { ch: 5, name: 'Cooling the Jelly', giver: 'z1', turnin: 'z1', lvl: 46, prev: 'e5_1', obj: { kill: 'cinder_jelly', n: 12 },
     text: 'Cinder Jelly ร้อนจนพื้นดินลุกไหม้ ปราบมัน 12 ตัว ทางเข้าค่ายจะได้เย็นลงบ้าง',
@@ -127,9 +128,9 @@ export const QUESTS = {
   e5_5: { chEnd: 'บทที่ 5: ดินแดนเถ้าถ่าน', ch: 5, name: 'Heart of the Pyre', giver: 'z1', turnin: 'z1', lvl: 52, prev: 'e5_4', obj: { kill: 'pyre_tyrant', n: 1 },
     text: 'Pyre Tyrant ผู้พิทักษ์ผนึกไฟ คลั่งเพราะแสงที่จางลง รวมพวกไปสงบมันที่ปล่องทางตะวันออกเฉียงเหนือ',
     done: 'ผนึกไฟกลับมาแล้ว... ขอบใจ ผู้ผูกแสง', reward: { exp: 15000, gold: 3000, dia: 40, items: [['upgrade_stone', 10]] } },
-  // Chapter 6: Frostveil Tundra · Hermit Solveig (z2)
+  // Chapter 6: Frostveil Tundra · ฤๅษีโซลเวก (z2)
   e6_1: { ch: 6, name: "Snow That Doesn't Fall", giver: 'z1', turnin: 'z2', lvl: 55, prev: 'e5_5', obj: { visit: 'frost' },
-    text: 'เข็มทิศหมุนไปทางเหนือ ไปที่ Frostveil Tundra แล้วหาฤาษีชื่อ Solveig ว่ากันว่าเขาอยู่ที่นั่นมาร้อยปีแล้ว',
+    text: 'เข็มทิศหมุนไปทางเหนือ ไปที่ Frostveil Tundra แล้วหาฤาษีชื่อโซลเวก ว่ากันว่าเขาอยู่ที่นั่นมาร้อยปีแล้ว',
     done: 'อ้อ แขก... ร้อยปีมานี้มีแขกแค่สามคน', reward: { exp: 8000, gold: 1200 } },
   e6_2: { ch: 6, name: 'The Frozen Knights', giver: 'z2', turnin: 'z2', lvl: 57, prev: 'e6_1', obj: { kill: 'rime_knight', n: 10 },
     text: 'Rime Knight คือทหารของอาณาจักรโบราณที่แข็งตัวอยู่ในเวลา ปลดปล่อยพวกเขา 10 นาย',
@@ -143,7 +144,7 @@ export const QUESTS = {
   e6_5: { chEnd: 'บทที่ 6: ทุ่งน้ำแข็งที่หยุดนิ่ง', ch: 6, name: 'The Frost Monarch', giver: 'z2', turnin: 'z2', lvl: 62, prev: 'e6_4', obj: { kill: 'frost_monarch', n: 1 },
     text: 'Frost Monarch ผู้พิทักษ์ผนึกน้ำ แช่แข็งเวลาไว้เพื่อปกป้องผนึก ไปสงบมันเถิด',
     done: 'หิมะ... ร่วงลงพื้นแล้ว ข้ารู้สึกหนาวเป็นครั้งแรกในร้อยปี มันดีจริง ๆ', reward: { exp: 30000, gold: 4000, dia: 45, items: [['upgrade_stone', 12]] } },
-  // Chapter 7: Gloomwood · Warden Nyx (z3)
+  // Chapter 7: Gloomwood · ผู้พิทักษ์นิกซ์ (z3)
   e7_1: { ch: 7, name: 'Fear of the Dark', giver: 'z2', turnin: 'z3', lvl: 65, prev: 'e6_5', obj: { visit: 'gloom' },
     text: 'ผนึกมืดอยู่ใน Gloomwood ป่าที่ใคร ๆ ก็กลัว ไม่มีใครยอมนำทาง เจ้าต้องไปเอง',
     done: 'เจ้าเข้ามาในป่าของข้าทำไม', reward: { exp: 16000, gold: 1800 } },
@@ -159,10 +160,10 @@ export const QUESTS = {
   e7_5: { chEnd: 'บทที่ 7: ป่าแห่งเงา', ch: 7, name: 'Mother of Thorns', giver: 'z3', turnin: 'z3', lvl: 72, prev: 'e7_4', obj: { kill: 'thorn_widow', n: 1 },
     text: 'Widow of Thorns ผู้ปกป้องป่า คลุ้มคลั่งจนคิดว่าทุกคนคือผู้บุกรุก สงบนางเถิด ผนึกมืดอยู่ในรังของนาง',
     done: 'ป่าสงบแล้ว ข้าจะเป็นพันธมิตรของเจ้า', reward: { exp: 60000, gold: 5000, dia: 50, items: [['upgrade_stone', 14]] } },
-  // Chapter 8: Stormspire Ridge · Rider Quill (z4), with Skykeeper Ren
+  // Chapter 8: Stormspire Ridge · นักขี่ควิล (z4), with ผู้เฝ้าฟ้าเรน
   e8_1: { ch: 8, name: 'Climbing the Storm', giver: 'z3', turnin: 'z4', lvl: 75, prev: 'e7_5', obj: { visit: 'storm' },
-    text: 'ผนึกแสงอยู่บน Stormspire Ridge Skykeeper Ren ตามไปรอที่นั่นแล้ว หา Rider Quill ที่ตีนเขา',
-    done: 'Ren บอกว่าเจ้าจะมา ขึ้นไปพร้อมกันเถอะ', reward: { exp: 30000, gold: 2400 } },
+    text: 'ผนึกแสงอยู่บน Stormspire Ridge ผู้เฝ้าฟ้าเรน ตามไปรอที่นั่นแล้ว หา นักขี่ควิล ที่ตีนเขา',
+    done: 'เรนบอกว่าเจ้าจะมา ขึ้นไปพร้อมกันเถอะ', reward: { exp: 30000, gold: 2400 } },
   e8_2: { ch: 8, name: 'Phantoms of Lightning', giver: 'z4', turnin: 'z4', lvl: 77, prev: 'e8_1', obj: { kill: 'tempest_phantom', n: 10 },
     text: 'Tempest Phantom สะท้อนความทรงจำที่เจ็บปวดของคนที่มันแตะ ระวังตัว แล้วปราบมัน 10 ตัว',
     done: 'เจ้าเห็นอะไรรึ? หน้าซีดเชียว', reward: { exp: 38000, gold: 2600 } },
@@ -172,7 +173,7 @@ export const QUESTS = {
   e8_4: { chEnd: 'บทที่ 8: ยอดเขาพายุ', ch: 8, name: 'The Stormlord', giver: 'z4', turnin: 'z4', lvl: 82, prev: 'e8_3', obj: { kill: 'stormlord', n: 1 },
     text: 'Stormlord ผู้พิทักษ์ผนึกแสงคลั่งจนฟ้าแตก บนยอดเขามีคนรอเจ้าอยู่... ชายสวมหน้ากาก',
     done: 'ผนึกแสงยังอยู่ครบ... เขาไม่ได้เอาไป', reward: { exp: 110000, gold: 6000, dia: 55, items: [['upgrade_stone', 16]] } },
-  // Chapter 9: Abyssal Rift · Core-Unit 07 (z5)
+  // Chapter 9: Abyssal Rift · หุ่นแกนกลาง 07 (z5)
   e9_1: { ch: 9, name: 'Edge of Nothing', giver: 'z4', turnin: 'z5', lvl: 85, prev: 'e8_4', obj: { visit: 'abyss' },
     text: 'ผนึกทั้งห้ามั่นคงแล้ว แต่รอยแยกของพิธี Chronos ยังเปิดอยู่ ลงไปที่ Abyssal Rift',
     done: 'ระบบ... ตรวจพบ... สิ่งมีชีวิตที่มีแสง...', reward: { exp: 60000, gold: 3000 } },
@@ -188,7 +189,7 @@ export const QUESTS = {
   e9_5: { chEnd: 'บทที่ 9: รอยแยกความว่างเปล่า', ch: 9, name: 'The Gate', giver: 'z5', turnin: 'z5', lvl: 92, prev: 'e9_4', obj: { kill: 'rift_colossus', n: 1 },
     text: 'Rift Colossus ไม่ใช่ผู้พิทักษ์ผนึก มันคือประตูของคุก Chronos รวมพวกให้มากที่สุดแล้วไปโค่นมัน',
     done: 'ประตูล้มแล้ว บันไดแสงเปิดขึ้นฟ้า', reward: { exp: 220000, gold: 8000, dia: 60, items: [['upgrade_stone', 18]] } },
-  // Chapter 10: Celestial Summit · Oracle Sena (z6), all allies
+  // Chapter 10: Celestial Summit · นักพยากรณ์เสนา (z6), all allies
   e10_1: { ch: 10, name: 'Gathering of Light', giver: 'z5', turnin: 'z6', lvl: 95, prev: 'e9_5', obj: { visit: 'astral' },
     text: 'ขึ้นบันไดแสงไปที่ Celestial Summit พันธมิตรทุกคนรออยู่ที่เชิงเขา',
     done: 'ข้าเห็นเจ้ามาในนิมิต ผู้ผูกแสง', reward: { exp: 120000, gold: 4000 } },
@@ -196,7 +197,7 @@ export const QUESTS = {
     text: 'Seraph Knight ทหารของสวรรค์ถูกเวลาบิดเบือน ขวางทางขึ้นยอด ฝ่ากำแพงนั้นไป 10 นาย',
     done: 'กำแพงพังแล้ว แต่มีคนรอเจ้าอยู่ข้างบน', reward: { exp: 150000, gold: 4400 } },
   e10_3: { ch: 10, name: 'Master and Student', giver: 'z6', turnin: 'z6', lvl: 98, prev: 'e10_2', obj: { kill: 'zenith_guardian', n: 8 },
-    text: 'Master Kael ขึ้นมาถึงแล้ว เขาอยากคุยกับชายหน้ากาก ปราบ Zenith Guardian 8 ตน เปิดทางให้เขา',
+    text: 'อาจารย์เคล ขึ้นมาถึงแล้ว เขาอยากคุยกับชายหน้ากาก ปราบ Zenith Guardian 8 ตน เปิดทางให้เขา',
     done: 'สองคนนั้น... มีเรื่องค้างคากันมานาน', reward: { exp: 180000, gold: 4800, dia: 5 } },
   e10_4: { ch: 10, name: "Lina's Ribbon", giver: 'z6', turnin: 'z6', lvl: 99, prev: 'e10_3', obj: { collect: 'astral_essence', n: 8 },
     text: 'แท่นหินบนยอดเขาถูกผนึกด้วยแสง ใช้ Astral Essence 8 หน่วยเปิดมัน',
@@ -206,10 +207,14 @@ export const QUESTS = {
     done: 'จบแล้ว... หรือเพิ่งเริ่มกันแน่', reward: { exp: 400000, gold: 15000, dia: 100, items: [['upgrade_stone', 25]] } },
 };
 
+// Thai quest names (the English original stays in `en`)
+const TH_NAMES = {'c1_1': 'แสงใหม่', 'c1_2': 'จัดการเจ้าเด้งดึ๋ง', 'c1_3': 'สปอร์ทำยา', 'c1_4': 'หมูป่าหนามทางตะวันออก', 'c1_5': 'มุ่งสู่แสงเรือง', 'c1_6': 'ผู้พิทักษ์ผลึก', 'd_1': 'เสียงสะท้อนใต้พิภพ', 'd_2': 'แสงที่กัดได้', 'd_3': 'ฝุ่นแสงสำหรับเตาหลอม', 'd_4': 'ก้อนหินเดินได้', 'd_5': 'หัวใจศิลา', 'd_6': 'มารดาแห่งโพรงลึก', 's_craft': 'งานคราฟต์ชิ้นแรก', 's_fish': 'มื้อเย็นจากบ่อปลา', 'adv2_1': 'บททดสอบพลัง', 'adv2_2': 'บททดสอบความกล้า', 'adv2': 'บททดสอบของอาจารย์', 'adv3': 'เส้นทางแห่งตำนาน', 'c2_1': 'เหนือหมู่เมฆ', 'c2_2': 'ภูตละอองดาว', 'c2_3': 'สำรวจหินดวงดาว', 'c2_4': 'ปีกแห่งพายุ', 'c2_5': 'มังกรดาวตก', 'e5_1': 'ดินแดนเถ้าถ่าน', 'e5_2': 'ดับไฟวุ้นเพลิง', 'e5_3': 'เมล็ดพันธุ์ใต้เถ้า', 'e5_4': 'ค่ายของคณะประสานเสียง', 'e5_5': 'หัวใจแห่งกองเพลิง', 'e6_1': 'หิมะที่ไม่ร่วงหล่น', 'e6_2': 'อัศวินน้ำแข็ง', 'e6_3': 'เศษเสี้ยวกาลเวลาที่หยุดนิ่ง', 'e6_4': 'คำขอของฤๅษี', 'e6_5': 'จักรพรรดิน้ำแข็ง', 'e7_1': 'ความกลัวในความมืด', 'e7_2': 'ผู้เฝ้ามอง', 'e7_3': 'เปลือกไม้ต้นไม้เฒ่า', 'e7_4': 'สุสานทหารรักษาการณ์', 'e7_5': 'มารดาแห่งหนาม', 'e8_1': 'ไต่ขึ้นสู่พายุ', 'e8_2': 'ภูตสายฟ้า', 'e8_3': 'ขนนกแห่งลมกรด', 'e8_4': 'เจ้าแห่งพายุ', 'e9_1': 'ขอบแห่งความว่างเปล่า', 'e9_2': 'ทหารผู้หลับใหล', 'e9_3': 'ฝุ่นแห่งความว่างเปล่า', 'e9_4': 'คำสั่งของราชา', 'e9_5': 'ประตูมิติ', 'e10_1': 'การรวมตัวของแสง', 'e10_2': 'กำแพงเซราฟ', 'e10_3': 'อาจารย์และศิษย์', 'e10_4': 'ริบบิ้นของลีนา', 'e10_5': 'มังกรนิรันดร์'};
+for (const [id, n] of Object.entries(TH_NAMES)) if (QUESTS[id]) { QUESTS[id].en = QUESTS[id].name; QUESTS[id].name = n; }
+
 export function questState(p, id) {
   const q = QUESTS[id];
   if (!q) return 'none';
-  if (p.qdone.includes(id)) return 'done';
+  if (q.retired || p.qdone.includes(id)) return 'done';
   if (q.tier && (p.tier || 1) >= q.tier) return 'done';
   if (q.below && (p.tier || 1) >= q.below) return 'done';
   if (q.skipRace && p.race === q.skipRace) return 'done';

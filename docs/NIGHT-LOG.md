@@ -143,3 +143,11 @@ Night-shift rounds 05:20–08:20 (Bangkok) were queued while the day session abo
 - Smoke: 6 new checks (warning, timing, ~70% damage, knock-down, no EXP loss, revive in the ring). 1067/1067 passed.
 - Trees standing in front of a monster or player turn see-through (a Jellopop behind a tree looked like the guide arrow pointed at the tree).
 - The Lv 1–9 guide ring/arrow for a hunt quest now points at the nearest live monster of that kind and follows it (it used to point at the middle of the spawn area, which could be a tree). New smoke check; 1068/1068 passed.
+
+## 2026-12-17 — ผู้เฒ่าโทโมะให้แค่เควสเนื้อเรื่อง, ชื่อไทยทั้งหมด, เริ่มเกมที่ "จัดการเจ้าเด้งดึ๋ง", หน้าต่างเลื่อนได้บนมือถือ
+- ผู้เฒ่าโทโมะ (เดิม Elder Tomo) ย้ายไปยืนใต้น้ำพุ (19.5, 19.5) ไม่มีอะไรบัง และมีแค่ปุ่มเควสเนื้อเรื่อง
+- แม่ค้าโนริ (เดิม Keeper Nori) รับงานทั้งหมดของโทโมะ: ร้านยา/ไข่ Kin, รักษา, ฝากของ, แลก Lantern Token, เดินทาง/ดันเจี้ยน, แลก Tyrant Seal
+- ถอดเควส "แสงใหม่" (A New Light) ออก: ผู้เล่นเริ่มที่ "จัดการเจ้าเด้งดึ๋ง" และได้ยา HP ×3 ตอนรับเควส; ตัวละครที่ค้างเควสเก่าจะถูกนับว่าผ่านแล้ว
+- เควสเนื้อเรื่องทุกเควสและ NPC ทุกตัวเปลี่ยนเป็นชื่อไทย
+- ตอนเริ่มเกมมีป้ายกลางจอ "❗ คุยกับผู้เฒ่าโทโมะเพื่อรับเควสแรก" พร้อมลูกศรและวงทอง ป้ายหายไปเมื่อเดินไปถึงหรือรับเควสแล้ว
+- บั๊ก: หน้าต่าง (เช่น เควสประจำวัน) เลื่อนไม่ได้บนมือถือ เพราะ 86vh สูงเกินจอเมื่อแถบที่อยู่ของเบราว์เซอร์แสดงอยู่ — เปลี่ยนเป็น dvh

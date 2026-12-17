@@ -79,6 +79,11 @@ input { width: 100%; padding: 10px 12px; border-radius: 10px; border: 1px solid 
 #castBar { left: 50%; bottom: calc(150px + env(safe-area-inset-bottom)); transform: translateX(-50%); width: 200px; text-align: center; font-size: 12px; padding: 5px 10px; }
 #castBar .bar i { background: linear-gradient(#a8ffb8, #3dbe5a); transition: none; }
 #banner { left: 50%; top: calc(44px + env(safe-area-inset-top)); transform: translateX(-50%); font-size: 13px; text-align: center; z-index: 4; }
+#firstQuest { position: fixed; left: 50%; top: 30%; transform: translateX(-50%); z-index: 4; pointer-events: none; text-align: center; padding: 10px 20px; border-radius: 14px; background: rgba(40,24,6,.82); border: 2px solid #ffd35a; color: #fff3c4; font-size: 17px; font-weight: bold; box-shadow: 0 0 18px rgba(255,211,90,.55); animation: fqPulse 1.6s ease-in-out infinite; }
+#firstQuest b { color: #ffd35a; }
+#firstQuest small { display: block; font-size: 12px; font-weight: normal; opacity: .85; margin-top: 3px; }
+@keyframes fqPulse { 0%,100% { transform: translateX(-50%) scale(1); } 50% { transform: translateX(-50%) scale(1.05); } }
+@media (max-width: 700px) { #firstQuest { top: 24%; font-size: 14px; padding: 8px 14px; max-width: 86vw; } }
 #banner button { margin-left: 8px; padding: 4px 10px; border-radius: 8px; border: 1px solid rgba(255,255,255,.3); background: rgba(255,211,107,.3); color: #fff; }
 #pmenu { z-index: 7; width: 200px; padding: 8px; font-size: 13px; }
 #pmenu b { display: block; margin-bottom: 6px; }
@@ -113,7 +118,7 @@ input { width: 100%; padding: 10px 12px; border-radius: 10px; border: 1px solid 
 .life div { background: rgba(255,255,255,.06); border-radius: 9px; padding: 6px; }
 
 /* windows */
-.window { background: rgba(30,22,48,.95); left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(440px, 94vw); max-height: 86vh; overflow-y: auto; z-index: 5; padding: 10px 12px 12px; }
+.window { background: rgba(30,22,48,.95); left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(440px, 94vw); max-height: 86vh; max-height: 86dvh; overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; touch-action: pan-y; z-index: 5; padding: 10px 12px 12px; }
 .wtitle { font-weight: bold; font-size: 15px; display: flex; align-items: center; gap: 8px; margin-bottom: 8px; }
 .wtitle span { font-weight: normal; font-size: 13px; opacity: .85; }
 .wtitle .x { margin-left: auto; background: none; border: 0; color: #fff; font-size: 18px; padding: 2px 6px; }
@@ -151,7 +156,7 @@ input { width: 100%; padding: 10px 12px; border-radius: 10px; border: 1px solid 
 #kinBody .btns { display: flex; gap: 6px; margin-top: 10px; flex-wrap: wrap; }
 
 #dialog { z-index: 6; left: 50%; bottom: 120px; transform: translateX(-50%); width: min(420px, 92vw); font-size: 14px; }
-#dialog { max-height: 72vh; overflow-y: auto; overscroll-behavior: contain; }
+#dialog { max-height: 72vh; max-height: 72dvh; overflow-y: auto; touch-action: pan-y; overscroll-behavior: contain; }
 #dialog p { margin: 6px 0 10px; line-height: 1.4; white-space: pre-line; }
 #dialog button { margin: 3px 4px 0 0; padding: 8px 12px; border-radius: 9px; border: 1px solid rgba(255,255,255,.3); background: rgba(255,255,255,.12); color: #fff; }
 #dlgOpts button { background: rgba(255,211,107,.3); }

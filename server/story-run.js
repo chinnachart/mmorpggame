@@ -24,7 +24,7 @@ const NPC = {};
 for (const [mid, m] of Object.entries(MAPS)) for (const n of m.npcs || []) NPC[n.id] = { map: mid, x: n.x, y: n.y };
 
 // the main story in play order (side and tutorial quests are left out)
-const ORDER = ['c1_1', 'c1_2', 'c1_3', 'c1_4', 'c1_5', 'c1_6', 'd_1', 'd_2', 'd_3', 'd_4', 'd_5', 'd_6',
+const ORDER = ['c1_2', 'c1_3', 'c1_4', 'c1_5', 'c1_6', 'd_1', 'd_2', 'd_3', 'd_4', 'd_5', 'd_6',
   'adv2_1', 'adv2_2', 'adv2', 'c2_1', 'c2_2', 'c2_3', 'c2_4', 'c2_5', 'adv3',
   ...Object.keys(QUESTS).filter((id) => /^e\d+_/.test(id))];
 
@@ -70,7 +70,7 @@ async function opt(b, npc, k) { const n = b.dialogs.length; b.send({ t: 'npc', i
 
 async function killFor(b, id) {
   const q = QUESTS[id], type = q.obj.kill;
-  if (type === 'kael_phantom') { // the real job trial: Master Kael summons the phantom next to you
+  if (type === 'kael_phantom') { // the real job trial: อาจารย์เคล summons the phantom next to you
     await goTo(b, q.giver);
     b.send({ t: 'npc', id: q.giver }); await sleep(250); b.send({ t: 'opt', npc: q.giver, k: 'trial' });
   } else {
@@ -177,7 +177,7 @@ try {
   await gm(nb, '/quest e6_5'); await gm(nb, '/level 70'); await sleep(400);
   await playQuest(nb, 'e7_1', new Map([['e7_1', ['gloom']]]));
   const gl = nb.scenes.find((s) => s.id === 'gloom');
-  check(gl && gl.panels.some((pn) => pn.v === 'nyx_kin'), 'Warden Nyx greets a Nocturne as kin, with her own voice line');
+  check(gl && gl.panels.some((pn) => pn.v === 'nyx_kin'), 'ผู้พิทักษ์นิกซ์ greets a Nocturne as kin, with her own voice line');
   const q0 = nb.quests.done;
   await goTo(nb, 'z3'); await opt(nb, 'z3', 'qy:e7_3');
   check(await wait(() => !!state(nb, 'e7_3'), 3000) && nb.quests.done === q0, 'a Nocturne skips the trust trial and goes straight to the next quest');
@@ -187,7 +187,7 @@ try {
   await gm(ab, '/quest e9_1'); await gm(ab, '/level 86'); await sleep(400);
   await playQuest(ab, 'e9_2', new Map([['e9_2', ['core07']]]));
   const co = ab.scenes.find((s) => s.id === 'core07');
-  check(co && co.panels.some((pn) => /Automa|ออโตมา|พี่น้อง|เครื่อง/.test(pn.text || '')), 'Core-Unit 07 speaks to an Automa differently');
+  check(co && co.panels.some((pn) => /Automa|ออโตมา|พี่น้อง|เครื่อง/.test(pn.text || '')), 'หุ่นแกนกลาง 07 speaks to an Automa differently');
   ab.ws.close();
 } catch (e) {
   console.log(e.stack);

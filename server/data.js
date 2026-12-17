@@ -161,17 +161,17 @@ export const ITEMS = {
   crab_shell:    { name: 'Ruin Shell', type: 'mat', icon: '🦀', sell: 35, desc: 'เปลือกแข็งจาก Sunken Ruins' },
   tide_pearl:    { name: 'Tide Pearl', type: 'mat', icon: '🦪', sell: 400, desc: 'ดรอปจาก Tidecaller' },
   drake_scale:   { name: 'Drake Scale', type: 'mat', icon: '🐉', sell: 900, desc: 'เกล็ดระยิบระยับของ Starfall Drake' },
-  upgrade_stone: { name: 'Upgrade Stone', type: 'mat', icon: '💠', sell: 8, desc: 'ดรอปจากมอนสเตอร์ ช่าง Garo ใช้ตีบวกอาวุธและชุดเกราะ (+1 … +10)' },
+  upgrade_stone: { name: 'Upgrade Stone', type: 'mat', icon: '💠', sell: 8, desc: 'ดรอปจากมอนสเตอร์ ช่างกาโร่ ใช้ตีบวกอาวุธและชุดเกราะ (+1 … +10)' },
   glow_dust:     { name: 'Glow Dust', type: 'mat', icon: '🌟', sell: 22, desc: 'ผงระยิบอุ่นๆ จาก Glowmite' },
   geode_heart:   { name: 'Geode Heart', type: 'mat', icon: '🪨', sell: 45, desc: 'แกนที่เต้นตุบๆ ของ Geode Brute' },
   seal_crystal:  { name: 'Seal Crystal', type: 'use', icon: '🔷', price: 60, use: { seal: true }, desc: 'ผลึกผนึก: เลือกมอนสเตอร์เป็นเป้าหมายแล้วใช้ เพื่อจับมาเป็น Kin ยิ่ง HP ต่ำยิ่งติดง่าย · Target a weakened monster and use this to capture it as a Kin.' },
-  event_token:   { name: 'Lantern Token', type: 'mat', icon: '🏮', sell: 0, desc: 'เหรียญเทศกาล นำไปแลกกับ Elder Tomo ช่วงเทศกาล' },
+  event_token:   { name: 'Lantern Token', type: 'mat', icon: '🏮', sell: 0, desc: 'เหรียญเทศกาล นำไปแลกกับ แม่ค้าโนริ ช่วงเทศกาล' },
 
   cloth_tunic:   { name: 'Cloth Tunic',   type: 'equip', slot: 'armor', tier: 1, lvl: 1,  def: 3,  price: 50,  icon: '👕' },
   leather_vest:  { name: 'Leather Vest',  type: 'equip', slot: 'armor', tier: 2, lvl: 5,  def: 8,  hp: 20, price: 260, icon: '🦺' },
   guardian_coat: { name: 'Guardian Coat', type: 'equip', slot: 'armor', tier: 3, lvl: 10, def: 15, hp: 60, price: 900, icon: '🧥' },
   silver_mail:   { name: 'Silver Mail',   type: 'equip', slot: 'armor', tier: 3, lvl: 15, def: 22, hp: 90, price: 1800, sell: 500, icon: '🥋' },
-  adept_garb:    { name: "Adept's Garb", type: 'equip', slot: 'armor', tier: 3, lvl: 20, def: 27, hp: 130, sell: 700, icon: '🥻', desc: 'รางวัลจาก Master Kael เมื่อผ่านบททดสอบอาชีพ' },
+  adept_garb:    { name: "Adept's Garb", type: 'equip', slot: 'armor', tier: 3, lvl: 20, def: 27, hp: 130, sell: 700, icon: '🥻', desc: 'รางวัลจาก อาจารย์เคล เมื่อผ่านบททดสอบอาชีพ' },
   tidal_mail:    { name: 'Tidal Mail',    type: 'equip', slot: 'armor', tier: 4, lvl: 22, def: 30, hp: 140, price: 4000, sell: 900, icon: '🧜' },
   starweave:     { name: 'Starweave Robe',type: 'equip', slot: 'armor', tier: 4, lvl: 30, def: 40, hp: 200, price: 3500, icon: '👘' },
   drake_armor:   { name: 'Drakeguard',    type: 'equip', slot: 'armor', tier: 5, lvl: 40, def: 55, hp: 320, sell: 3000, icon: '🛡️' },
@@ -189,11 +189,11 @@ export const ITEMS = {
   cat_ears:      { name: 'Cat Ears',      type: 'equip', slot: 'cos', lvl: 1, price: 300, icon: '🐱', desc: 'ชุดแฟชั่น · เมี๊ยว' },
   flower_crown:  { name: 'Flower Crown',  type: 'equip', slot: 'cos', lvl: 1, sell: 40, icon: '💐', desc: 'ชุดแฟชั่น · ถักจากกลีบ Sunpetal' },
   vesper_mask:   { name: 'Silver Mask',   type: 'equip', slot: 'cos', lvl: 1, sell: 0, icon: '🎭', desc: 'ชุดแฟชั่น · หน้ากากเงินของ Vesper ได้จากการจบเนื้อเรื่องภาคแรก' },
-  star_compass:  { name: 'Star Compass',  type: 'story', sell: 0, icon: '🧭', desc: 'ของสะสมเนื้อเรื่อง · ของขวัญจาก Skykeeper Ren ชี้ไปยังผนึกธาตุ' },
+  star_compass:  { name: 'Star Compass',  type: 'story', sell: 0, icon: '🧭', desc: 'ของสะสมเนื้อเรื่อง · ของขวัญจาก ผู้เฝ้าฟ้าเรน ชี้ไปยังผนึกธาตุ' },
   lina_ribbon:   { name: "Lina's Ribbon", type: 'story', sell: 0, icon: '🎀', desc: 'ของสะสมเนื้อเรื่อง · ริบบิ้นเด็กที่ผูกอยู่บนแท่นหินยอดเขาสวรรค์' },
   lantern_hat:   { name: 'Lantern Hat',   type: 'equip', slot: 'cos', lvl: 1, sell: 0, icon: '🏮', desc: 'ชุดแฟชั่น · รางวัลเทศกาลโคมไฟ' },
   star_crown:    { name: 'Star Crown',    type: 'equip', slot: 'cos', lvl: 1, sell: 2000, icon: '👑', desc: 'ชุดแฟชั่น · หลักฐานว่าปราบ Starfall Drake ได้' },
-  // Tailor Mira's fashion: hats go on the head ("cos"), outfits over the whole body ("fit"); looks only, no stats
+  // ช่างตัดชุดมิระ's fashion: hats go on the head ("cos"), outfits over the whole body ("fit"); looks only, no stats
   santa_hat:     { name: 'Santa Hat',     type: 'equip', slot: 'cos', lvl: 1, price: 800,  icon: '🎅', desc: 'หมวกแฟชั่น · หมวกซานต้าขอบขนนุ่ม' },
   bunny_ears:    { name: 'Bunny Ears',    type: 'equip', slot: 'cos', lvl: 1, price: 600,  icon: '🐰', desc: 'หมวกแฟชั่น · หูกระต่ายที่ขยับได้' },
   witch_hat:     { name: 'Witch Hat',     type: 'equip', slot: 'cos', lvl: 1, price: 1200, icon: '🧙', desc: 'หมวกแฟชั่น · หมวกแม่มดปลายงอ' },
@@ -236,7 +236,7 @@ const WEAPON_LINE = [ // tier, lvl, atk, mp, price|sell
 // High-level zones (endgame.js): one weapon tier, armor, accessory and two materials per zone
 ZONES.forEach((z, i) => {
   const g = z.gear, Z = ZONE_GEAR, lvl = z.lvl[0];
-  ITEMS[g.mat[0]] = { name: g.mat[1], type: 'mat', icon: g.mat[2], sell: 120 + i * 90, desc: `ดรอปจากมอนสเตอร์ใน ${z.name} ช่าง Garo ใช้ตีอุปกรณ์ชุด ${g.prefix}` };
+  ITEMS[g.mat[0]] = { name: g.mat[1], type: 'mat', icon: g.mat[2], sell: 120 + i * 90, desc: `ดรอปจากมอนสเตอร์ใน ${z.name} ช่างกาโร่ ใช้ตีอุปกรณ์ชุด ${g.prefix}` };
   ITEMS[g.bossMat[0]] = { name: g.bossMat[1], type: 'mat', icon: g.bossMat[2], sell: 2500 + i * 2500, keep: true, desc: `ได้จาก ${z.boss[1]} บอสของ ${z.name}` };
   ITEMS[g.armor[0]] = { name: g.armor[1], type: 'equip', slot: 'armor', tier: Z.tier[i], lvl, def: Z.aDef[i], hp: Z.aHp[i], sell: Z.sell[i], icon: g.armor[2] };
   ITEMS[g.acc[0]] = { name: g.acc[1], type: 'equip', slot: 'acc', tier: Z.tier[i], lvl: lvl + 2, atk: Z.cAtk[i], def: Z.cDef[i], hp: Z.cHp[i], mp: Z.cMp[i], sell: Z.sell[i], icon: g.acc[2] };
@@ -266,13 +266,13 @@ const wl = (key) => WTYPES.map((t) => WEAPON_IDS[t][key]);
 
 export const SHOPS = {
   general: ['hp_potion', 'mp_potion', 'hi_hp_potion', 'hi_mp_potion', 'return_scroll', 'seal_crystal', 'kin_egg', 'kin_treat', 'shop_puppet', 'lucky_charm', 'cat_ears'],
-  // Smith Garo: gear for every job, bought with gold from monsters (only your own job's weapons are listed)
+  // ช่างตีเหล็กกาโร่: gear for every job, bought with gold from monsters (only your own job's weapons are listed)
   smith: [...wl('wood'), ...wl('iron'), ...wl('crystal'), ...wl('silver'), ...wl('tidal'), ...wl('star'),
     'cloth_tunic', 'leather_vest', 'guardian_coat', 'silver_mail', 'tidal_mail',
     'lucky_charm', 'tusk_amulet', 'copper_ring', 'silver_charm', 'pearl_pendant'],
   sky: ['hi_hp_potion', 'hi_mp_potion', 'return_scroll', 'starweave', 'star_brooch'],
   camp: ['hi_hp_potion', 'hi_mp_potion', 'return_scroll', 'seal_crystal', 'kin_treat'],
-  // Tailor Mira: fashion for gold, and a few special pieces for diamonds
+  // ช่างตัดชุดมิระ: fashion for gold, and a few special pieces for diamonds
   tailor: ['cat_ears', 'sakura_pin', 'bunny_ears', 'santa_hat', 'witch_hat', 'pirate_hat', 'angel_halo',
     'school_blazer', 'snow_parka', 'pirate_coat', 'santa_suit', 'sakura_kimono', 'thai_silk', 'fairy_dress', 'angel_robe', 'bat_cloak', 'star_gown'],
 };
@@ -355,10 +355,10 @@ export function setBonus(eq) {
   // hp, def, atk stay multipliers (what the server always read); the rest are extra shares
   return { id: sid, name: st.name, th: st.th, n: cnt, max: st.max, two: st.two, three: st.three, fx, hp: 1 + (fx.hp || 0), def: 1 + (fx.def || 0), atk: 1 + (fx.atk || 0) };
 }
-// bag expansion: +10 slots each, bought from Elder Tomo
+// bag expansion: +10 slots each, bought from แม่ค้าโนริ
 export const BAG_STEP = 10;
 export const BAG_COSTS = [1000, 3000, 8000, 20000, 40000, 80000];
-export const BANK_SLOTS = 80; // storage at Keeper Nori
+export const BANK_SLOTS = 80; // storage at แม่ค้าโนริ
 // rebirth: back to level 1, every power grows by the same share each time
 export const REBIRTH = { lvl: 60, max: 10, bonus: 0.1, step: 5, cap: 100 };
 // each rebirth asks for five more levels than the last (60, 65 … 100), so the high zones matter
@@ -447,7 +447,7 @@ export const MOBS = {
   matriarch: { name: 'Hollow Matriarch', el: 'fire', boss: true, lvl: 19, hp: 4200, atk: 78, def: 22, exp: 1800, gold: [450, 700], speed: 1.5, aggro: true, aspd: 1.6, range: 2,
     respawn: 240, scale: 2.1, flying: true,
     drops: [['glow_dust', 1], ['geode_heart', 1], ['silver_charm', 0.3], ['silver_mail', 0.25], ...wl('silver').map((id) => [id, 0.15])] },
-  // Master Kael's job trial: summoned for one player only, never spawns in the wild
+  // อาจารย์เคล's job trial: summoned for one player only, never spawns in the wild
   kael_phantom: { name: "Kael's Phantom", el: 'light', trial: true, lvl: 20, hp: 1300, atk: 48, def: 14, exp: 400, gold: [0, 0], speed: 2.0, aggro: true, aspd: 1.5, range: 1.5,
     scale: 1.25, drops: [] },
   // world boss: appears in Whisperleaf Meadow on a timer, everyone who helps is rewarded
@@ -774,7 +774,7 @@ export const MISSIONS = {
 };
 export const MISSION_IDS = ['hunt', 'quest', 'boss'];
 export const MISSION_BONUS = { gold: 1000, dia: 30, items: [['seal_crystal', 2], ['upgrade_stone', 2]] };
-// Huntmaster Rook's daily hunting jobs: defeat 50 of one monster near your level, ten jobs a day (new day at midnight, Thai time)
+// นายพรานรุก's daily hunting jobs: defeat 50 of one monster near your level, ten jobs a day (new day at midnight, Thai time)
 export const BOUNTY = { n: 50, perDay: 10, dia: 2, exp: 0.12, minLvl: 10 };
 export const WORLD_BOSS = { type: 'titan', map: 'meadow', x: 15.5, y: 6.5, every: 1800, stay: 900 };
 
@@ -791,7 +791,7 @@ export function expToNext(lvl) {
 // ---------------------------------------------------------------- live events (Phase 4)
 export const EVENTS = {
   lantern: {
-    name: 'Lantern Festival', desc: 'Lantern Wisp ลอยไปทั่ว Whisperleaf Meadow เก็บเหรียญโคมไฟไปแลกของกับ Elder Tomo!',
+    name: 'Lantern Festival', desc: 'Lantern Wisp ลอยไปทั่ว Whisperleaf Meadow เก็บเหรียญโคมไฟไปแลกของกับ แม่ค้าโนริ!',
     // active automatically every year from Dec 10 to Jan 10, or toggled by a GM
     from: [12, 10], to: [1, 10],
     exchange: [

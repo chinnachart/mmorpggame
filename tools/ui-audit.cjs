@@ -148,7 +148,7 @@ function audit(scope) {
     await rec('shop-buy');
     for (const t of ['tabSell', 'tabEnh']) { if (await p.isVisible('#' + t)) { await click('#' + t); await rec('shop-' + t); } }
     await p.keyboard.press('Escape'); await p.evaluate(() => window.__dbg?.closeAll?.());
-    // crafting (Smith Garo), storage (Keeper Nori), a dungeon: the list, the rank choice and the inside
+    // crafting (ช่างตีเหล็กกาโร่), storage (แม่ค้าโนริ), a dungeon: the list, the rank choice and the inside
     const npcOpt = async (npc, k, label, ms = 700) => { await p.evaluate(([npc, k]) => window.__dbg.send({ t: 'opt', npc, k }), [npc, k]); await p.waitForTimeout(ms); if (label) await rec(label); };
     const talkTo = async (npc) => { await p.evaluate((npc) => window.__dbg.send({ t: 'npc', id: npc }), npc); await p.waitForTimeout(600); };
     await talkTo('n3'); await npcOpt('n3', 'craft', 'craft');

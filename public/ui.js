@@ -311,7 +311,7 @@ export function setMe(me) {
     const q = S.quests.list.find((x) => x.id === me.auto);
     const hk = hunting && me.auto.slice(5), hm = hk && hk !== '*' && S.hooks.mob(hk);
     const goTo = me.auto.startsWith('go:') && me.auto.slice(3), gw = goTo && S.world && S.world.find((x) => x.id === goTo);
-    setBanner(hunting ? `🎯 ออโต้ล่า: ${hk === '*' ? 'ทุกตัวในแผนที่' : hm ? hm.name : hk}` : me.auto.startsWith('npc:') ? '🧭 กำลังเดินไปหา Huntmaster Rook' : goTo ? `🗺️ กำลังเดินไป ${gw ? gw.name : goTo}` : me.auto === 'train' ? '🧭 ออโต้: ฝึกเลเวล' : `🧭 ออโต้: ${q ? q.name : 'เควส'}`, 'หยุด', () => S.send({ t: 'auto', q: null }), 'auto');
+    setBanner(hunting ? `🎯 ออโต้ล่า: ${hk === '*' ? 'ทุกตัวในแผนที่' : hm ? hm.name : hk}` : me.auto.startsWith('npc:') ? '🧭 กำลังเดินไปหา นายพรานรุก' : goTo ? `🗺️ กำลังเดินไป ${gw ? gw.name : goTo}` : me.auto === 'train' ? '🧭 ออโต้: ฝึกเลเวล' : `🧭 ออโต้: ${q ? q.name : 'เควส'}`, 'หยุด', () => S.send({ t: 'auto', q: null }), 'auto');
   } else if (!me.auto && S.bannerKind === 'auto') setBanner(null);
   if (S.win && S.win.kind === 'skills' && prev && (prev.spf !== me.spf || prev.lvl !== me.lvl)) renderWin();
   if (S.win && S.win.kind === 'char' && prev && (prev.lvl !== me.lvl || JSON.stringify(prev.life) !== JSON.stringify(me.life))) renderWin();
@@ -392,7 +392,7 @@ function objText(q) {
   if (o.visit) return `เดินทางไป ${o.visit === 'isle' ? 'เกาะลอยฟ้าของคุณ' : o.visit}`;
   if (o.talk) return `คุยกับ ${q.to}`;
   if (o.level) return `เก็บเลเวล · Reach ${q.progress}`;
-  if (o.enhance) return '🔨 ตีบวกอุปกรณ์ที่ Smith Garo 1 ครั้ง';
+  if (o.enhance) return '🔨 ตีบวกอุปกรณ์ที่ ช่างตีเหล็กกาโร่ 1 ครั้ง';
   if (o.kin) return '🐾 มี Kin คู่หู 1 ตัว (ฟักไข่ 🥚 ในกระเป๋า)';
   if (o.gacha) return '💎 อัญเชิญ Astral Kin 1 ครั้ง (☰ → 💎 กาชา)';
   return q.progress;
@@ -455,7 +455,7 @@ function renderItemInfo() {
       onclick: () => S.send({ t: 'autoSell', gear: k === 'gear' ? !as.gear : !!as.gear, mats: k === 'mats' ? !as.mats : !!as.mats }) }), label);
     box.append(el('div', { class: 'muted', style: 'margin-top:6px', textContent: '🧹 ขายอัตโนมัติตอนมอนสเตอร์ดรอป (ได้ทองทันที ไม่กินช่องกระเป๋า):' }),
       sw('gear', 'อุปกรณ์ที่ไม่ดีกว่าของที่ใส่อยู่ หรืออาชีพอื่น'), sw('mats', 'วัตถุดิบจากมอนสเตอร์ (ยกเว้นของที่เควสต้องใช้)'));
-    if (!town) box.append(el('div', { class: 'muted', style: 'font-size:11px', textContent: 'ขายของได้ในเมือง · ฝากของได้ที่ Keeper Nori' }));
+    if (!town) box.append(el('div', { class: 'muted', style: 'font-size:11px', textContent: 'ขายของได้ในเมือง · ฝากของได้ที่ แม่ค้าโนริ' }));
     return;
   }
   if (S.sel.slot) {
@@ -522,7 +522,7 @@ function renderShop() {
   }
 }
 
-// Smith Garo: enhance (+1 … +10) with Upgrade Stones dropped by monsters
+// ช่างตีเหล็กกาโร่: enhance (+1 … +10) with Upgrade Stones dropped by monsters
 function renderEnhance(list) {
   const stones = count('upgrade_stone');
   if (S.enhRes) {
@@ -562,7 +562,7 @@ function renderKin(force) {
   const dexBtn = () => btn(`📘 สมุดคิน (${Object.values(S.dex || {}).filter((v) => v === 2).length}/${Object.values(S.kins).filter((x) => !x.rare).length})`, () => openWin('dex'));
   if (!k) {
     body.append(el('p', { textContent: 'คุณยังไม่มี Kin · You do not have a Kin yet.' }),
-      el('p', { textContent: 'ซื้อ 🥚 ไข่ Kin จาก Elder Tomo แล้วฟักจากกระเป๋า หรือซื้อ 🔷 ผลึกผนึก (Seal Crystal) แล้วจับมอนสเตอร์ในทุ่ง: ตีให้ HP ต่ำ เลือกเป็นเป้าหมาย แล้วกดปุ่ม 🔷 จับ (ถ้าเลเวลสูงกว่ามันมาก ไม่ต้องตีก่อน กดปุ่ม 🔷 ด้านล่างได้เลย)' }),
+      el('p', { textContent: 'ซื้อ 🥚 ไข่ Kin จาก แม่ค้าโนริ แล้วฟักจากกระเป๋า หรือซื้อ 🔷 ผลึกผนึก (Seal Crystal) แล้วจับมอนสเตอร์ในทุ่ง: ตีให้ HP ต่ำ เลือกเป็นเป้าหมาย แล้วกดปุ่ม 🔷 จับ (ถ้าเลเวลสูงกว่ามันมาก ไม่ต้องตีก่อน กดปุ่ม 🔷 ด้านล่างได้เลย)' }),
       el('div', { class: 'btns' }, dexBtn(), sealBtn(), gachaBtn()));
     return;
   }
@@ -617,7 +617,7 @@ function renderKin(force) {
   // the Kin box: captured and hatched Kin in reserve
   const box = S.kinBox || [];
   body.append(el('h4', { textContent: `📦 กล่อง Kin (${box.filter((b) => !S.kins[b.type]?.rare).length}/${S.kinMax || 11}) · Astral Kin ไม่กินที่`, style: 'margin:10px 0 4px;color:#ffe48a' }));
-  if (!box.length) body.append(el('p', { class: 'muted', style: 'font-size:12px', textContent: 'ยังว่าง — จับมอนสเตอร์ด้วย 🔷 ผลึกผนึก (ซื้อที่ Elder Tomo 60g) เพื่อสะสมและสลับใช้ตามธาตุ' }));
+  if (!box.length) body.append(el('p', { class: 'muted', style: 'font-size:12px', textContent: 'ยังว่าง — จับมอนสเตอร์ด้วย 🔷 ผลึกผนึก (ซื้อที่ แม่ค้าโนริ 60g) เพื่อสะสมและสลับใช้ตามธาตุ' }));
   const list = el('div', { class: 'kinbox' });
   box.forEach((b, i) => {
     const d2 = S.kins[b.type] || { name: b.type };
@@ -672,13 +672,13 @@ function renderWin() {
 const GUIDE = [
   ['👋 เริ่มต้น', [
     'แตะพื้นเพื่อเดิน แตะมอนสเตอร์เพื่อโจมตี แตะ NPC เพื่อคุย แตะผู้เล่นคนอื่นเพื่อชวนเล่นด้วยกัน',
-    'NPC ที่มี ❗ มีเควสให้รับ ส่วน ❓ คือเควสพร้อมส่ง เริ่มจาก Elder Tomo กลางหมู่บ้าน',
+    'NPC ที่มี ❗ มีเควสให้รับ ส่วน ❓ คือเควสพร้อมส่ง เริ่มจาก ผู้เฒ่าโทโมะ กลางหมู่บ้าน',
     'กด 🧭 ให้ตัวละครเดินทำเควสเอง: เดินไปหา NPC รับ/ส่งเควส ตีมอนสเตอร์ เก็บของ และดื่มยาเมื่อ HP ต่ำ แตะพื้นเมื่อไหร่ก็หยุด',
   ]],
   ['⚔️ การต่อสู้', [
     'คีย์บอร์ด: เดินด้วย W A S D หรือลูกศร · ตีธรรมดา Numpad 0 หรือ Space (ตีเร็วแต่เบา) · สกิล Numpad 1–6 หรือ 1–6 · เปลี่ยนปุ่มได้ที่ ☰ → ⌨️ ตั้งค่าปุ่ม',
     'ปุ่มวงกลมใหญ่ขวาล่างคือสกิล ใช้ MP และมีคูลดาวน์ แรงกว่าตีธรรมดามาก สกิลใหม่ปลดล็อกที่ Lv 4 และ 8',
-    '🍯 ยา HP และ 🍵 ยา MP (คีย์ Numpad 7 / 8 หรือ H / J) ซื้อได้ที่ Elder Tomo ไปหา Elder Tomo เพื่อรักษาฟรี',
+    '🍯 ยา HP และ 🍵 ยา MP (คีย์ Numpad 7 / 8 หรือ H / J) ซื้อได้ที่ แม่ค้าโนริ ไปหา แม่ค้าโนริ เพื่อรักษาฟรี',
     'มอนสเตอร์บางตัว (เช่น Thornboar, Duskwing) จะเข้ามาตีเองเมื่อเดินใกล้ ระวังโดนรุม!',
     'ตายแล้วจะฟื้นที่หมู่บ้าน ไม่เสียของ',
   ]],
@@ -693,19 +693,19 @@ const GUIDE = [
     'Crystal Cavern (Lv 10–15): ทางเหนือของทุ่ง มีบอส Crystal Warden',
     'Glimmer Hollow (Lv 13–19): อุโมงค์ฝั่งตะวันตกของ Crystal Cavern มีบอส Hollow Matriarch',
     'Sunken Ruins (Lv 18+): ดันเจี้ยนในถ้ำ แยกห้องตามปาร์ตี้ มอนสเตอร์เกิดใหม่ · Starfall Highlands (Lv 25+): ประตูเหนือของเมือง',
-    'โซนระดับสูง (Lv 45–100+): Emberwaste → Frostveil Tundra → Gloomwood → Stormspire Ridge → Abyssal Rift → Celestial Summit เดินจากประตูตะวันออกของ Starfall Highlands หรือคุย Elder Tomo → 🧭 เดินทาง (Lv 40+) มอนสเตอร์แข็งขึ้นทุกเลเวล แต่ละโซนมีบอส อุปกรณ์ชุดใหม่ และเรลิกของตัวเอง',
-    '🏰 ดันเจี้ยน (คุย Elder Tomo หรือไกด์ประจำแคมป์): 👹 โถงทรราช ล่าบอส 3 ตัว (Lv 45+) · 💰 คลังทองคำ หาเงิน (Lv 20+) · 🔮 วิหารรูน จบแล้วลุ้นรูนหายาก (Lv 20+) เข้าได้อย่างละ 2 รอบต่อวัน มอนสเตอร์ปรับเลเวลตามคุณ',
+    'โซนระดับสูง (Lv 45–100+): Emberwaste → Frostveil Tundra → Gloomwood → Stormspire Ridge → Abyssal Rift → Celestial Summit เดินจากประตูตะวันออกของ Starfall Highlands หรือคุย ผู้เฒ่าโทโมะ → 🧭 เดินทาง (Lv 40+) มอนสเตอร์แข็งขึ้นทุกเลเวล แต่ละโซนมีบอส อุปกรณ์ชุดใหม่ และเรลิกของตัวเอง',
+    '🏰 ดันเจี้ยน (คุย แม่ค้าโนริ หรือไกด์ประจำแคมป์): 👹 โถงทรราช ล่าบอส 3 ตัว (Lv 45+) · 💰 คลังทองคำ หาเงิน (Lv 20+) · 🔮 วิหารรูน จบแล้วลุ้นรูนหายาก (Lv 20+) เข้าได้อย่างละ 2 รอบต่อวัน มอนสเตอร์ปรับเลเวลตามคุณ',
     '🌟 หลังจุติ: ได้แต้มวิญญาณ 1 แต้มต่อครั้ง ใช้ในหน้า 🧝 Character · ได้ EXP เร็วขึ้นจนกว่าจะกลับถึงเลเวลเดิม · จุติครั้งถัดไปต้องเลเวลสูงขึ้นครั้งละ 5',
   ]],
   ['🎒 ไอเทมและอุปกรณ์', [
     'กด 🎒 แล้วแตะอาวุธ/เกราะเพื่อสวมใส่',
-    'Smith Garo ขายอาวุธของอาชีพคุณทุกระดับ เกราะ และเครื่องประดับ — ตีมอนสเตอร์เก็บเงินแล้วไปซื้อได้เลย',
+    'ช่างตีเหล็กกาโร่ ขายอาวุธของอาชีพคุณทุกระดับ เกราะ และเครื่องประดับ — ตีมอนสเตอร์เก็บเงินแล้วไปซื้อได้เลย',
     'มอนสเตอร์ทุกตัวมีโอกาสดรอปอาวุธของอาชีพคุณ บอสดรอปบ่อยมาก',
     'ขายของที่ไม่ใช้กับร้านไหนก็ได้ (แท็บ Sell)',
   ]],
   ['🔨 ตีบวกอาวุธ/เกราะ (+1 ถึง +10)', [
     'มอนสเตอร์ทุกตัวมีโอกาสดรอป 💠 หินตีบวก (ตัวเลเวลสูงดรอปบ่อยขึ้น) บอสดรอปทีละ 2–4 ก้อน',
-    'คุยกับ Smith Garo แล้วกดแท็บ 🔨 ตีบวก เลือกอาวุธ เกราะ หรือเครื่องประดับ ใช้หิน + ทอง',
+    'คุยกับ ช่างตีเหล็กกาโร่ แล้วกดแท็บ 🔨 ตีบวก เลือกอาวุธ เกราะ หรือเครื่องประดับ ใช้หิน + ทอง',
     'ทุก + เพิ่มค่าพลังของไอเทม 8% · +1 ถึง +6 ล้มเหลวก็ไม่ลด · ตั้งแต่ +7 ถ้าล้มเหลวลด 1 ขั้น · ของไม่มีวันแตก',
     'อาวุธ +4 เรืองแสงฟ้า · +7 แสงทองมีประกาย · +10 แสงรุ้ง ทุกคนมองเห็น',
   ]],
@@ -723,9 +723,9 @@ const GUIDE = [
     'จบเมื่อหมดเวลา 2 นาที, กดยอมแพ้, เดินห่างกันเกิน 15 ช่อง หรือออกจากเกม',
   ]],
   ['🐾 คู่หู Kin และการจับมอนสเตอร์', [
-    'ซื้อ 🥚 ไข่ Kin (150 ทอง) จาก Elder Tomo แล้วกดใช้ในกระเป๋าเพื่อฟัก',
+    'ซื้อ 🥚 ไข่ Kin (150 ทอง) จาก แม่ค้าโนริ แล้วกดใช้ในกระเป๋าเพื่อฟัก',
     'Kin ช่วยสู้ มีสกิลของตัวเอง ตั้ง AI ได้ในหน้าต่าง 🐾 และวิวัฒนาการที่ Lv 15',
-    '🔷 จับมอนสเตอร์: ซื้อผลึกผนึก (Seal Crystal 60 ทอง) จาก Elder Tomo → ตีมอนสเตอร์ให้ HP ต่ำ → กดปุ่ม "🔷 จับ" ใต้ชื่อเป้าหมาย ยิ่ง HP ต่ำยิ่งติดง่าย บอสจับยากมาก',
+    '🔷 จับมอนสเตอร์: ซื้อผลึกผนึก (Seal Crystal 60 ทอง) จาก แม่ค้าโนริ → ตีมอนสเตอร์ให้ HP ต่ำ → กดปุ่ม "🔷 จับ" ใต้ชื่อเป้าหมาย ยิ่ง HP ต่ำยิ่งติดง่าย บอสจับยากมาก',
     'มอนสเตอร์ที่จับได้กลายเป็น Kin เก็บได้สูงสุด 12 ตัว สลับตัวที่ใช้ได้ในหน้าต่าง 🐾 · 📘 Kin Dex บันทึกตัวที่เจอและจับแล้ว จับครบแต่ละแผนที่รับรางวัล',
     'ธาตุ: 💧น้ำ > 🔥ไฟ > 🌿พืช > 💧น้ำ และ ✨แสง ⇄ 🌙มืด · การโจมตีของคุณใช้ธาตุของ Kin ที่อยู่ข้างตัว ชนะทางดาเมจ ×1.5 (ตัวเลขสีฟ้า ▲) แพ้ทาง ×0.75 (▽)',
     '🌟 มอนสเตอร์ดาวประกาย: โอกาสเจอ 1 ใน 200 เลือดเยอะกว่า ให้ EXP/ทอง 3 เท่า ถ้าจับได้จะเป็น Kin ที่แรงกว่าปกติ 15%',
@@ -738,7 +738,7 @@ const GUIDE = [
   ]],
   ['⛏️ อาชีพสายชีวิต', [
     'แตะสายแร่เพื่อขุด แตะพุ่มสมุนไพรเพื่อเก็บ แตะน้ำในบ่อเพื่อตกปลา',
-    'นำวัตถุดิบไปคราฟต์ยาและอุปกรณ์กับ Smith Garo',
+    'นำวัตถุดิบไปคราฟต์ยาและอุปกรณ์กับ ช่างตีเหล็กกาโร่',
   ]],
   ['👥 เล่นกับเพื่อน', [
     'แตะผู้เล่นคนอื่น: 🤝 ปาร์ตี้ (ได้ EXP เพิ่ม), 💱 เทรด, 🏰 กิลด์, 💞 Soul Link (เข้าไปอยู่ในตัวเพื่อนเพื่อเพิ่มพลังให้)',
@@ -748,8 +748,8 @@ const GUIDE = [
   ['✨ ระบบพิเศษ', [
     '🎎 Shop Puppet: เปิดแผงขายของในเมือง ขายต่อแม้ออฟไลน์',
     '🪆 Doll: ไอเทมแปลงร่างเป็นมอนสเตอร์ มอนสเตอร์ทั่วไปจะไม่สนใจคุณ',
-    '🎖️ Lv 20: บททดสอบ 3 ขั้นของ Master Kael (ล่า Pebblor → Warden Core → สู้ร่างเงาของ Kael ตัวต่อตัว) แล้วเลือกสายอาชีพ 1 ใน 2 สาย สกิลต่างกัน เปลี่ยนสายภายหลังได้ 2,000 ทอง · Lv 40 เลื่อนขั้นสุดท้าย',
-    '🕳️ Glimmer Hollow (Lv 13–19): อุโมงค์ฝั่งตะวันตกของ Crystal Cavern มีเควสต่อเนื่อง 6 เควสจาก Elder Tomo และบอส Hollow Matriarch',
+    '🎖️ Lv 20: บททดสอบ 3 ขั้นของ อาจารย์เคล (ล่า Pebblor → Warden Core → สู้ร่างเงาของอาจารย์เคล ตัวต่อตัว) แล้วเลือกสายอาชีพ 1 ใน 2 สาย สกิลต่างกัน เปลี่ยนสายภายหลังได้ 2,000 ทอง · Lv 40 เลื่อนขั้นสุดท้าย',
+    '🕳️ Glimmer Hollow (Lv 13–19): อุโมงค์ฝั่งตะวันตกของ Crystal Cavern มีเควสต่อเนื่อง 6 เควสจาก ผู้เฒ่าโทโมะ และบอส Hollow Matriarch',
     '🏮 อีเวนต์ตามฤดูกาล และ 🎁 รางวัลล็อกอินทุกวัน',
   ]],
 ];
@@ -763,7 +763,7 @@ function runeSummary() {
 
 // ------------------------------------------------------------------ advice: one line that says what to do next
 const HUNT_SPOTS = [[1, 'Whisperleaf Meadow (ออกประตูตะวันออกของหมู่บ้าน)'], [9, 'Crystal Cavern (ทางเหนือของทุ่ง)'], [12, 'Glimmer Hollow (อุโมงค์ตะวันตกในถ้ำ)'], [18, 'Sunken Ruins (ดันเจี้ยน)'], [25, 'Starfall Highlands (ประตูเหนือของหมู่บ้าน)'],
-  [45, 'Emberwaste (ประตูตะวันออกของ Starfall Highlands หรือคุย Elder Tomo → 🧭 เดินทาง)'], [55, 'Frostveil Tundra (เหนือ Emberwaste)'], [65, 'Gloomwood (เหนือ Frostveil)'],
+  [45, 'Emberwaste (ประตูตะวันออกของ Starfall Highlands หรือคุย แม่ค้าโนริ → 🧭 เดินทาง)'], [55, 'Frostveil Tundra (เหนือ Emberwaste)'], [65, 'Gloomwood (เหนือ Frostveil)'],
   [75, 'Stormspire Ridge (เหนือ Gloomwood)'], [85, 'Abyssal Rift (เหนือ Stormspire)'], [95, 'Celestial Summit (เหนือ Abyssal Rift)']];
 const adviceOff = {};
 let adviceAt = 0, adviceCur = null;
@@ -791,10 +791,10 @@ function findAdvice() {
   const q = S.quests && S.quests.list ? S.quests.list : [];
   const ready = q.find((x) => x.ready);
   if (ready) add('qready:' + ready.id, newbie() ? `✅ เควส "${ready.name}" พร้อมส่ง — เดินตามลูกศรสีทองไปส่งได้เลย` : `✅ เควส "${ready.name}" พร้อมส่งแล้ว`, newbie() ? null : () => S.send({ t: 'auto' }), 'ไปส่งเควส');
-  if (me.lvl >= 20 && (me.tier || 1) < 2 && !q.some((x) => x.job)) add('job', '🎖️ Lv 20 แล้ว! ไปหา Master Kael ในหมู่บ้านเพื่อเปลี่ยนอาชีพ', S.map && S.map.id === 'town' ? () => S.send({ t: 'npc', id: 'n6' }) : null, 'พาไป');
+  if (me.lvl >= 20 && (me.tier || 1) < 2 && !q.some((x) => x.job)) add('job', '🎖️ Lv 20 แล้ว! ไปหา อาจารย์เคล ในหมู่บ้านเพื่อเปลี่ยนอาชีพ', S.map && S.map.id === 'town' ? () => S.send({ t: 'npc', id: 'n6' }) : null, 'พาไป');
   const cap = S.cap || 30;
   if (S.inv.length >= cap - 3) add('bag', S.as && (S.as.gear || S.as.mats) ? `🎒 กระเป๋าใกล้เต็ม (${S.inv.length}/${cap})` : `🎒 กระเป๋าใกล้เต็ม (${S.inv.length}/${cap}) เปิด "ขายอัตโนมัติ" ในกระเป๋าได้`, () => toggleBag(), 'เปิดกระเป๋า');
-  if (!me.kin && me.gold >= 150 && me.lvl >= 2) add('kin', '🥚 มีทองพอซื้อไข่ Kin (150) จาก Elder Tomo แล้ว คู่หูจะช่วยตี', null);
+  if (!me.kin && me.gold >= 150 && me.lvl >= 2) add('kin', '🥚 มีทองพอซื้อไข่ Kin (150) จาก แม่ค้าโนริ แล้ว คู่หูจะช่วยตี', null);
   const dl = S.quests && S.quests.daily;
   if (dl && dl.list && dl.list.some((m) => m.c >= m.n && !m.got)) add('daily', '🎁 ภารกิจรายวันสำเร็จแล้ว กดรับรางวัล', () => openWin('quests'), 'รับรางวัล');
   const marks = S.quests && S.quests.marks ? Object.values(S.quests.marks) : [];
@@ -880,7 +880,7 @@ const RENDER = {
     body.append(el('div', { class: 'qintro' },
       el('p', { textContent: 'ยินดีต้อนรับสู่ Lumina! ช่วงแรกให้ทำ "เควสเนื้อเรื่อง" ก่อน — ได้ EXP เยอะที่สุด ได้ของ และพาไปรู้จักทุกระบบ' }),
       el('ol', {},
-        el('li', { textContent: 'คุยกับ NPC ที่มี ❗ เหนือหัว (เริ่มที่ Elder Tomo) เพื่อรับเควส' }),
+        el('li', { textContent: 'คุยกับ NPC ที่มี ❗ เหนือหัว (เริ่มที่ ผู้เฒ่าโทโมะ) เพื่อรับเควส' }),
         el('li', { textContent: 'เดินตาม ➜ ลูกศรสีทองที่เท้าตัวละคร มันชี้ไปยังเควสถัดไปเสมอ (กด 📜 ดูรายละเอียด)' }),
         el('li', { textContent: 'ทำเสร็จแล้วกลับไปส่งที่ NPC ที่มี ❓ เหนือหัว' })),
       el('p', { class: 'muted', textContent: `🔒 เมนูอื่น (กาชา Kin, กิลด์, อันดับ, ออโต้ล่า, งานล่ารายวัน ฯลฯ) จะเปิดเมื่อถึง Lv ${NEWBIE_LVL}` })),
@@ -889,7 +889,7 @@ const RENDER = {
   unlock(body, d, title) {
     title(`🎉 ถึง Lv ${NEWBIE_LVL} แล้ว! ปลดล็อกระบบใหม่`);
     body.append(el('ul', { class: 'unlock' },
-      el('li', { textContent: '📅 เควสประจำวัน: ภารกิจรายวัน + งานล่าจาก Huntmaster Rook (วันละ 10 งาน ได้ 💎)' }),
+      el('li', { textContent: '📅 เควสประจำวัน: ภารกิจรายวัน + งานล่าจาก นายพรานรุก (วันละ 10 งาน ได้ 💎)' }),
       el('li', { textContent: '🐾 Kin คู่หู และ 💎 กาชา Astral Kin' }),
       el('li', { textContent: '🧭 ออโต้เควส · 🎯 ออโต้ล่ามอน · 🗺️ เดินอัตโนมัติจากแผนที่โลก · 🔮 รูน · 👑 บอส & ดรอป' }),
       el('li', { textContent: '🏰 กิลด์ · 🏆 อันดับ · 👥 คนออนไลน์ · 🤝 ชวนเพื่อน' })),
@@ -933,7 +933,7 @@ const RENDER = {
     const upd = () => { fb.text = ta.value; count.textContent = `${ta.value.length}/600`; };
     ta.oninput = upd; upd();
     const hint = () => { ta.placeholder = fb.k === 'bug'
-      ? 'เกิดอะไรขึ้น? ทำอะไรอยู่ตอนนั้น? เช่น "กดขายของในร้าน Smith Garo แล้วเงินไม่เพิ่ม"'
+      ? 'เกิดอะไรขึ้น? ทำอะไรอยู่ตอนนั้น? เช่น "กดขายของในร้าน ช่างตีเหล็กกาโร่ แล้วเงินไม่เพิ่ม"'
       : 'อยากให้เกมมีอะไรเพิ่ม? เช่น "อยากให้มีระบบตกปลา"'; };
     hint(); drawTabs();
     const err = el('p', { id: 'fbErr', class: 'bad' });
@@ -958,13 +958,13 @@ const RENDER = {
     const lines = [
       '👆 แตะพื้นเพื่อเดิน แตะมอนสเตอร์เพื่อโจมตี แตะ NPC เพื่อคุย',
       '👥 แตะผู้เล่นคนอื่นเพื่อชวนปาร์ตี้ แลกของ ชวนเข้ากิลด์ สิงร่าง และอื่นๆ',
-      '⛏️ แตะสายแร่ พุ่มสมุนไพร หรือแหล่งน้ำเพื่อเก็บของ แล้วไปคราฟต์กับ Smith Garo',
+      '⛏️ แตะสายแร่ พุ่มสมุนไพร หรือแหล่งน้ำเพื่อเก็บของ แล้วไปคราฟต์กับ ช่างตีเหล็กกาโร่',
       '📜 ❗ สีเหลือง = NPC มีเควสให้รับ · ❓ = เควสพร้อมส่ง',
       '🎎 ใช้ตุ๊กตาร้านค้าในหมู่บ้านเพื่อเปิดแผงขายของ ขายได้แม้ออฟไลน์',
-      '🎖️ ที่ Lv 20 และ Lv 40 คุยกับ Master Kael เพื่อเปลี่ยนอาชีพขั้นต่อไปและรับสกิลใหม่',
+      '🎖️ ที่ Lv 20 และ Lv 40 คุยกับ อาจารย์เคล เพื่อเปลี่ยนอาชีพขั้นต่อไปและรับสกิลใหม่',
       '⌨️ WASD / ลูกศร เดิน · Num 0 หรือ Space โจมตี · Num 1-6 หรือ 1-6 สกิล · Num 7/8 หรือ H/J ยา · F เควสอัตโนมัติ · I กระเป๋า · K คิน · Q เควส · M เมนู · Enter แชท — เปลี่ยนปุ่มได้ที่ ☰ → ⌨️',
       '💬 แท็บแชท: ทั้งหมด · ปาร์ตี้ · กิลด์ · กระซิบ · /p ปาร์ตี้ · /g กิลด์ · /w ชื่อ ข้อความ = กระซิบ · /r ตอบกลับ · /guild create ชื่อ = ตั้งกิลด์ · /isle ชื่อ = ไปเกาะเพื่อน · /leave ออกปาร์ตี้',
-      '🔨 Smith Garo ตีบวกอุปกรณ์ด้วย 💠 หินตีบวก · 👗 ☰ → แต่งตัว · 🎯 G ออโต้ล่ามอนที่เลือก · ⚔️ แตะผู้เล่นเพื่อท้าดวล',
+      '🔨 ช่างตีเหล็กกาโร่ ตีบวกอุปกรณ์ด้วย 💠 หินตีบวก · 👗 ☰ → แต่งตัว · 🎯 G ออโต้ล่ามอนที่เลือก · ⚔️ แตะผู้เล่นเพื่อท้าดวล',
     ];
     for (const l of lines) body.append(el('p', { textContent: l }));
   },
@@ -1040,10 +1040,10 @@ const RENDER = {
       return;
     }
     body.append(el('p', { class: 'muted', textContent: '📅 ทุกอย่างในหน้านี้เริ่มใหม่ทุกวันตอนเที่ยงคืน (เวลาไทย) ทำให้ครบเพื่อรับ 💎 เพชร' }));
-    // Huntmaster Rook's hunting job
+    // นายพรานรุก's hunting job
     const bt = dl && dl.bounty;
     if (bt) {
-      body.append(el('h4', { textContent: `📋 งานล่าจาก Huntmaster Rook (วันนี้ ${bt.done}/${bt.per})` }));
+      body.append(el('h4', { textContent: `📋 งานล่าจาก นายพรานรุก (วันนี้ ${bt.done}/${bt.per})` }));
       if (bt.type) {
         const r = bt.reward;
         body.append(el('div', { class: 'q daily' },
@@ -1053,8 +1053,8 @@ const RENDER = {
             : el('button', { class: 'auto', textContent: '🧭 พาไปล่าอัตโนมัติ', onclick: () => { S.send({ t: 'bounty', a: 'go' }); closeWin(); } }))));
       } else if (bt.done < bt.per) {
         body.append(el('div', { class: 'q daily' },
-          el('b', { textContent: '📋 ยังไม่ได้รับงาน' }), el('small', { textContent: ` รับงานล่า ${bt.n} ตัวจาก Huntmaster Rook ในหมู่บ้าน ได้ EXP ทอง และ 💎2 ต่องาน` }),
-          el('div', {}, el('button', { class: 'auto', textContent: '🧭 เดินไปหา Huntmaster Rook', onclick: () => { S.send({ t: 'bounty', a: 'npc' }); closeWin(); } }))));
+          el('b', { textContent: '📋 ยังไม่ได้รับงาน' }), el('small', { textContent: ` รับงานล่า ${bt.n} ตัวจาก นายพรานรุก ในหมู่บ้าน ได้ EXP ทอง และ 💎2 ต่องาน` }),
+          el('div', {}, el('button', { class: 'auto', textContent: '🧭 เดินไปหา นายพรานรุก', onclick: () => { S.send({ t: 'bounty', a: 'npc' }); closeWin(); } }))));
       } else body.append(el('p', { class: 'ok', textContent: `✅ วันนี้ทำงานล่าครบ ${bt.per} งานแล้ว พรุ่งนี้มาใหม่นะ` }));
     }
     if (dl && dl.list) {
@@ -1161,7 +1161,7 @@ const RENDER = {
     body.append(el('h4', { textContent: '🔮 รูน' }), el('p', { class: 'muted', textContent: runeSummary() || 'ยังไม่ได้ใส่รูน' }), btn('🔮 เปิดหน้ารูน', () => openWin('runes')));
     // rebirth: next requirement, catch-up bonus and soul perks
     body.append(el('h4', { textContent: `🌟 จุติ ${me.rb || 0}/${S.rebirth.max}${me.rb ? ` — แต้มวิญญาณเหลือ ${me.sof}` : ''}` }));
-    body.append(el('p', { class: 'muted', textContent: (me.rb || 0) >= S.rebirth.max ? 'จุติครบทุกครั้งแล้ว' : `จุติครั้งถัดไปที่ Lv ${me.rbn} (คุยกับ Master Kael) · ได้พลังทุกอย่าง +10% และแต้มวิญญาณ 1 แต้ม${me.cu > 1 ? ` · ตอนนี้ได้ EXP ×${me.cu} จนกว่าจะกลับถึงเลเวลเดิม` : ''}` }));
+    body.append(el('p', { class: 'muted', textContent: (me.rb || 0) >= S.rebirth.max ? 'จุติครบทุกครั้งแล้ว' : `จุติครั้งถัดไปที่ Lv ${me.rbn} (คุยกับ อาจารย์เคล) · ได้พลังทุกอย่าง +10% และแต้มวิญญาณ 1 แต้ม${me.cu > 1 ? ` · ตอนนี้ได้ EXP ×${me.cu} จนกว่าจะกลับถึงเลเวลเดิม` : ''}` }));
     if (me.rb) {
       const sbox = el('div', { class: 'stats' });
       for (const [k, pk] of Object.entries(S.soulPerks)) {
@@ -1222,7 +1222,7 @@ const RENDER = {
     const row = (s, label, msg) => { const it = S.items[s.id]; return el('div', { class: 'runerow' }, el('span', { textContent: it.icon }),
       el('span', { class: 'nm' }, `${plusName(it, s.p)}${s.n > 1 ? ' ×' + s.n : ''}`, el('small', { textContent: it.type === 'equip' ? statText(it, s.p) || 'เรลิก' : it.type === 'rune' ? runeText(it) : '' })),
       s.n > 1 ? el('button', { class: 'ghost', textContent: label + ' 1', onclick: () => S.send({ ...msg, n: 1 }) }) : '', el('button', { textContent: s.n > 1 ? label + 'หมด' : label, onclick: () => S.send({ ...msg, n: 'all' }) })); };
-    body.append(el('p', { class: 'muted', textContent: `ของในคลังไม่หายเมื่อตายหรือจุติ และใช้ร่วมกับกระเป๋าได้ทุกเมื่อที่มาหา Keeper Nori · คลัง ${items.length}/${cap} ช่อง · กระเป๋า ${S.inv.length}/${S.cap}` }),
+    body.append(el('p', { class: 'muted', textContent: `ของในคลังไม่หายเมื่อตายหรือจุติ และใช้ร่วมกับกระเป๋าได้ทุกเมื่อที่มาหา แม่ค้าโนริ · คลัง ${items.length}/${cap} ช่อง · กระเป๋า ${S.inv.length}/${S.cap}` }),
       el('div', { class: 'btns' }, btn('📦 ฝากวัตถุดิบทั้งหมด', () => S.send({ t: 'bank', a: 'mats' })), btn('🧺 จัดเรียงกระเป๋า', () => S.send({ t: 'sortBag' }))));
     body.append(el('h4', { textContent: `ในคลัง (${items.length})` }));
     if (!items.length) body.append(el('p', { class: 'muted', textContent: 'คลังยังว่าง แตะ "ฝาก" ที่ของในกระเป๋าด้านล่าง' }));
@@ -1369,7 +1369,7 @@ const RENDER = {
     }
   },
   craft(body, d, title) {
-    title('⚒️ คราฟต์กับ Smith Garo');
+    title('⚒️ คราฟต์กับ ช่างตีเหล็กกาโร่');
     const lvl = S.me.life.craft.l;
     body.append(el('p', { textContent: `เลเวลคราฟต์ ${lvl} · วัตถุดิบได้จากมอนสเตอร์ สายแร่ พุ่มสมุนไพร และการตกปลา`, style: 'opacity:.8' }));
     S.recipes.forEach((r, i) => {

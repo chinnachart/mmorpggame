@@ -102,7 +102,7 @@ function render() {
   }
   const ls = LESSONS[Math.min(T.wave, LESSONS.length - 1)];
   const text = T.wave === 0 && T.walked ? '👍 <b>เดินเป็นแล้ว!</b> มอนสเตอร์ระลอกแรกกำลังมา...' : ls[touch ? 'touch' : 'pc'];
-  $('trainText').innerHTML = `<span class="tface">🧔</span><span><b class="twho">ครูฝึก Garrick</b>${text}</span>`;
+  $('trainText').innerHTML = `<span class="tface">🧔</span><span><b class="twho">ครูฝึกแกร์ริก</b>${text}</span>`;
   $('trainSteps').textContent = LESSONS.map((_, i) => (i < T.wave ? '●' : i === T.wave ? '◉' : '○')).join(' ');
   $('trainSkip').textContent = T.dia ? 'ข้ามบทฝึก' : 'ออกจากลาน';
   $('trainSkip').classList.remove('hidden');

@@ -55,22 +55,25 @@ function makeTown() {
     ],
     npcs: [
       // three villagers do everything: each has several roles and the talk menu lists them
-      { id: 'n1', name: 'Elder Tomo', kind: 'shop', roles: ['shop', 'healer', 'event', 'travel'], shop: 'general', fest: 'lantern', x: 12.5, y: 13.5,
+      // ผู้เฒ่าโทโมะ only tells the main story; he stands in front of the fountain where everyone sees him
+      { id: 'n1', name: 'ผู้เฒ่าโทโมะ', kind: 'story', roles: ['story'], x: 19.5, y: 19.5,
         look: { job: 'mage', hair: '#d8d8d8', body: '#6b4fa0' },
-        text: 'ยินดีต้อนรับ นักเดินทาง! ข้ารักษาผู้เหนื่อยล้า และขายยากับไข่ Kin' },
-      { id: 'n3', name: 'Smith Garo', kind: 'shop', roles: ['shop', 'craft', 'rune'], shop: 'smith', x: 12.5, y: 19.5, look: { job: 'swordsman', hair: '#c2602a', body: '#5a4a3a' },
+        text: 'ยินดีต้อนรับ นักเดินทาง! หมู่บ้านของเรากำลังต้องการความช่วยเหลือ ฟังเรื่องราวจากข้าสิ' },
+      { id: 'n3', name: 'ช่างตีเหล็กกาโร่', kind: 'shop', roles: ['shop', 'craft', 'rune'], shop: 'smith', x: 12.5, y: 19.5, look: { job: 'swordsman', hair: '#c2602a', body: '#5a4a3a' },
         text: 'ฮ่า! อาวุธ ชุดเกราะ คราฟต์ ตีบวก และรูน — อะไรที่ทำจากโลหะหรือหินต้องผ่านมือข้า ข้ารับซื้อของดรอปด้วย' },
-      { id: 'n8', name: 'Keeper Nori', kind: 'bank', roles: ['bank'], x: 12.5, y: 16.5, look: { job: 'cleric', hair: '#3a5a8a', body: '#2f6f6a' },
-        text: 'ฝากของไว้กับฉันได้ คลังของคุณปลอดภัยเสมอ · I keep your things safe in storage.' },
-      { id: 'n_garrick', name: 'ครูฝึก Garrick', kind: 'trainer', roles: ['trainer'], x: 9.5, y: 16.5, look: { job: 'swordsman', hair: '#8a5a2a', body: '#6a4a2a' },
+      // แม่ค้าโนริ: potions and Kin eggs, free healing, storage, festival tokens, travel and dungeons
+      { id: 'n8', name: 'แม่ค้าโนริ', kind: 'shop', roles: ['shop', 'healer', 'bank', 'event', 'travel'], shop: 'general', fest: 'lantern', x: 12.5, y: 16.5,
+        look: { job: 'cleric', hair: '#3a5a8a', body: '#2f6f6a' },
+        text: 'ร้านยาและไข่ Kin รักษาฟรี ฝากของ แลกของเทศกาล และพาเดินทาง — มาที่ฉันได้ทุกเรื่องเลยจ้ะ' },
+      { id: 'n_garrick', name: 'ครูฝึกแกร์ริก', kind: 'trainer', roles: ['trainer'], x: 9.5, y: 16.5, look: { job: 'swordsman', hair: '#8a5a2a', body: '#6a4a2a' },
         text: 'อยากซ้อมมืออีกรอบไหม? ลานประลองของข้าเปิดให้ฝึกได้ทุกเมื่อ · Want to train again? My ring is always open.' },
-      { id: 'n10', name: 'Huntmaster Rook', kind: 'bounty', roles: ['bounty'], x: 19.5, y: 16.5, look: { job: 'archer', hair: '#6a4a2a', body: '#3f5a2a' },
+      { id: 'n10', name: 'นายพรานรุก', kind: 'bounty', roles: ['bounty'], x: 19.5, y: 16.5, look: { job: 'archer', hair: '#6a4a2a', body: '#3f5a2a' },
         text: 'อยากได้ทองกับเพชรใช่ไหม? รับงานล่ามอนสเตอร์จากข้าไป ล้มให้ครบ 50 ตัวแล้วกลับมาส่ง วันละ 10 งาน' },
-      { id: 'n11', name: 'Tailor Mira', kind: 'shop', roles: ['shop'], shop: 'tailor', x: 22.5, y: 13.5, look: { job: 'cleric', hair: '#ff9ac0', body: '#c05a8a' },
+      { id: 'n11', name: 'ช่างตัดชุดมิระ', kind: 'shop', roles: ['shop'], shop: 'tailor', x: 22.5, y: 13.5, look: { job: 'cleric', hair: '#ff9ac0', body: '#c05a8a' },
         text: 'ยินดีต้อนรับสู่ร้านแฟชั่น! หมวกใส่บนศีรษะ ชุดใส่ทับทั้งตัว ใส่คู่กันได้ ไม่เพิ่มพลังแต่ทำให้คุณโดดเด่นที่สุดในลูมินา · Fashion for every adventurer.' },
-      { id: 'n9', name: 'Notice Board', kind: 'sign', roles: ['guide'], x: 19.5, y: 19.5,
-        text: '📋 ป้ายบทเรียนนักผจญภัย · Adventurer Notice Board — ทำบทเรียนทีละข้อเพื่อรู้จักระบบหลักของเกม พร้อมรับของรางวัล' },
-      { id: 'n6', name: 'Master Kael', kind: 'job', roles: ['job'], x: 16.5, y: 11.5, look: { job: 'swordsman', hair: '#f0f0f0', body: '#7a2a3a' },
+      { id: 'n9', name: 'ป้ายประกาศ', kind: 'sign', roles: ['guide'], x: 12.5, y: 13.5,
+        text: '📋 ป้ายบทเรียนนักผจญภัย · Adventurer ป้ายประกาศ — ทำบทเรียนทีละข้อเพื่อรู้จักระบบหลักของเกม พร้อมรับของรางวัล' },
+      { id: 'n6', name: 'อาจารย์เคล', kind: 'job', roles: ['job'], x: 16.5, y: 11.5, look: { job: 'swordsman', hair: '#f0f0f0', body: '#7a2a3a' },
         text: 'ความแข็งแกร่งไม่ใช่แค่เลเวล พิสูจน์ตัวเองให้ข้าเห็น แล้วข้าจะนำเจ้าสู่เส้นทางอาชีพขั้นต่อไป' },
     ],
     spawns: [],
@@ -257,7 +260,7 @@ function makeHighlands() {
     spawn: { x: 21.5, y: 41.5 },
     portals: [...portal2(21, 43, 1, 0, 'town', 15.5, 1.5, 1, 0), ...portal2(43, 20, 0, 1, 'cloudpass', 1.5, 19.5, 0, 1, { minLvl: CLOUD_MIN })],
     npcs: [
-      { id: 'h1', name: 'Skykeeper Ren', kind: 'shop', shop: 'sky', x: 19.5, y: 34.5, look: { job: 'archer', hair: '#e8f0ff', body: '#4a5ab0' },
+      { id: 'h1', name: 'ผู้เฝ้าฟ้าเรน', kind: 'shop', shop: 'sky', x: 19.5, y: 34.5, look: { job: 'archer', hair: '#e8f0ff', body: '#4a5ab0' },
         text: 'มีไม่กี่คนที่ปีนมาถึงที่นี่ ดาวตกลงมาทุกคืน — และมีบางอย่างกินมันอยู่' },
     ],
     spawns: [
@@ -307,7 +310,7 @@ function makeCloudpass() {
       ...portal2(w - 1, 19, 0, 1, ZONES[0].id, 23.5, 45.5, 1, 0, { minLvl: ZONES[0].minLvl }),
     ],
     npcs: [
-      { id: 'cp1', name: 'Windrider Tavi', kind: 'shop', roles: ['shop', 'travel'], shop: 'camp', x: 19.5, y: 17.5,
+      { id: 'cp1', name: 'นักขี่ลมทาวี', kind: 'shop', roles: ['shop', 'travel'], shop: 'camp', x: 19.5, y: 17.5,
         look: { job: 'archer', hair: '#f0e8c8', body: '#5a8ac0' },
         text: 'Cloudrift Pass: มอนสเตอร์ที่นี่ Lv 37–44 · Cloudrift Roc บินวนอยู่แถวกลางทาง ระวังด้วย' },
     ],
@@ -361,7 +364,7 @@ function makeZone(z, idx) {
       ...(wing ? portal2(w - 1, 23, 0, 1, wing.id, 1.5, 19.5, 0, 1, { minLvl: wing.minLvl }) : []),
     ],
     npcs: [
-      { id: 'z' + (idx + 1), name: ['Ashwalker Dara', 'Hermit Solveig', 'Warden Nyx', 'Rider Quill', 'Core-Unit 07', 'Oracle Sena'][idx], kind: 'shop', roles: ['shop', 'travel'], shop: 'camp', x: 20.5, y: 42.5,
+      { id: 'z' + (idx + 1), name: ['นักเดินเถ้าดารา', 'ฤๅษีโซลเวก', 'ผู้พิทักษ์นิกซ์', 'นักขี่ควิล', 'หุ่นแกนกลาง 07', 'นักพยากรณ์เสนา'][idx], kind: 'shop', roles: ['shop', 'travel'], shop: 'camp', x: 20.5, y: 42.5,
         look: { job: ['archer', 'mage', 'archer', 'archer', 'swordsman', 'cleric'][idx], hair: ['#d8703a', '#f0f0f0', '#2a2a40', '#e8e0d0', '#8a9aa8', '#e8e0d0'][idx], body: ['#b0522a', '#4a8ab0', '#3a3a5a', '#b09a2a', '#6a7a88', '#c8b070'][idx] },
         text: `${z.name}: มอนสเตอร์ที่นี่ Lv ${z.lvl[0]}–${z.lvl[1]} · ${z.boss[1]} รออยู่ทางตะวันออกเฉียงเหนือ` },
     ],

@@ -558,7 +558,7 @@ function getRuins(p) {
 const TRAIN_MOBS = 10, TRAIN_DIA = 10, TRAIN_WAVES = [3, 3, 3, 1];
 const TRAIN_SP = { type: 'jellopop', count: 1, area: [4, 3, 8, 5], noRespawn: true, st: { hp: 30, atk: 4, def: 0, aggro: false, drops: [['hp_potion', 0.15]] } };
 const TRAIN_BOSS = { type: 'jelly_king', count: 1, area: [7, 4, 2, 2], noRespawn: true, st: { hp: 150, atk: 5, def: 0, aggro: true, drops: [['hp_potion', 1]] } };
-const TRAIN_NPC = { id: 'tr_garrick', name: 'ครูฝึก Garrick', kind: 'trainer', roles: [], x: 4.5, y: 12.5, look: { job: 'swordsman', hair: '#8a5a2a', body: '#6a4a2a' },
+const TRAIN_NPC = { id: 'tr_garrick', name: 'ครูฝึกแกร์ริก', kind: 'trainer', roles: [], x: 4.5, y: 12.5, look: { job: 'swordsman', hair: '#8a5a2a', body: '#6a4a2a' },
   text: 'ปราบมอนสเตอร์ให้ครบทุกระลอก แล้วข้าจะพาไปหมู่บ้าน · Clear every wave and I will take you to the village.' };
 function enterTraining(p) {
   const id = 'train#' + p.id;
@@ -817,7 +817,7 @@ function gainExp(p, amount) {
     for (const sk of pSkills(p)) if (sk.lvl === p.lvl && skillUnlocked(p, sk)) sysMsg(p, `ปลดล็อกสกิลใหม่: ${sk.name}!`);
     const nextTier = (p.tier || 1) + 1;
     const nextName = nextTier === 2 ? `${jobName(p.job, 2, 'a')} / ${jobName(p.job, 2, 'b')}` : pJob(p, nextTier);
-    if (nextTier <= 3 && p.lvl === (nextTier === 2 ? 20 : 40)) sysMsg(p, `🎓 เปลี่ยนอาชีพได้แล้ว! ไปหา Master Kael ที่ Brightwell Village เพื่อเริ่มบททดสอบเป็น ${nextName} · Visit Master Kael to begin the trial for ${nextName}.`);
+    if (nextTier <= 3 && p.lvl === (nextTier === 2 ? 20 : 40)) sysMsg(p, `🎓 เปลี่ยนอาชีพได้แล้ว! ไปหา อาจารย์เคล ที่ Brightwell Village เพื่อเริ่มบททดสอบเป็น ${nextName} · Visit อาจารย์เคล to begin the trial for ${nextName}.`);
     for (const [id, q] of Object.entries(QUESTS)) if (q.lvl === p.lvl && questState(p, id) === 'available') sysMsg(p, `มีเควสใหม่: ${q.name}`);
     p.qDirty = true;
     markSave(p);
@@ -1101,7 +1101,7 @@ function mission(p, id, n = 1) {
   p.qDirty = true; markSave(p);
   if (e.c >= def.n) sysMsg(p, `📅 ภารกิจรายวันสำเร็จ: ${def.th} — รับรางวัลที่หน้าต่าง 📜 เควส · Daily mission done: ${def.en}`);
 }
-// ---------------------------------------------------------------- Huntmaster Rook's hunting jobs
+// ---------------------------------------------------------------- นายพรานรุก's hunting jobs
 function bountyState(p) {
   const today = dayStr(new Date());
   if (!p.bty || typeof p.bty !== 'object' || p.bty.day !== today) p.bty = { day: today, done: 0, cur: p.bty?.cur && MOBS[p.bty.cur.type] ? p.bty.cur : null };
@@ -1146,7 +1146,7 @@ function bountyKill(p, type) {
   if (!c || c.type !== type || c.c >= BOUNTY.n) return;
   c.c++;
   p.qDirty = true; markSave(p);
-  if (c.c === BOUNTY.n) sysMsg(p, `📋 งานล่าครบแล้ว: ${MOBS[type].name} ${BOUNTY.n}/${BOUNTY.n} — กลับไปส่งงานที่ Huntmaster Rook ใน Brightwell`);
+  if (c.c === BOUNTY.n) sysMsg(p, `📋 งานล่าครบแล้ว: ${MOBS[type].name} ${BOUNTY.n}/${BOUNTY.n} — กลับไปส่งงานที่ นายพรานรุก ใน Brightwell`);
   else if (c.c % 10 === 0) sysMsg(p, `📋 งานล่า ${MOBS[type].name}: ${c.c}/${BOUNTY.n}`);
 }
 function bountyOpt(p, npc, k) {
@@ -1180,7 +1180,7 @@ function bountyOpt(p, npc, k) {
     const r = bountyReward(p, c.type);
     b.cur = null; b.done++;
     addGold(p, r.gold, 'bounty');
-    addDia(p, r.dia, 'งานล่าของ Huntmaster Rook');
+    addDia(p, r.dia, 'งานล่าของ นายพรานรุก');
     mission(p, 'quest');
     gainExp(p, r.exp);
     sysMsg(p, `🎉 ส่งงานล่าสำเร็จ (${b.done}/${BOUNTY.perDay} วันนี้): +${r.exp} EXP, +${r.gold} gold, 💎${r.dia}`);
@@ -1266,7 +1266,7 @@ setInterval(() => {
 const BRANCH_COST = 2000;
 function startTrial(p, npc) {
   if (!p.quests.adv2 || questReady(p, 'adv2')) return;
-  if (p.trialMob && mobs.has(p.trialMob)) return sysMsg(p, 'ร่างเงาของ Kael รออยู่แล้ว · The Phantom is already waiting for you.');
+  if (p.trialMob && mobs.has(p.trialMob)) return sysMsg(p, 'ร่างเงาของอาจารย์เคล รออยู่แล้ว · The Phantom is already waiting for you.');
   let x = npc.x + 1.5, y = npc.y + 2;
   if (maps[p.map].blocked(x, y)) { x = p.x; y = p.y; }
   const m = spawnMob(maps[p.map], { type: 'kael_phantom', count: 1, area: [x, y, 0.1, 0.1], noRespawn: true });
@@ -1275,7 +1275,7 @@ function startTrial(p, npc) {
   m.owner = p.id; m.target = p.id; m.until = clock() + 150;
   p.trialMob = m.id; p.target = m.id; p.repath = 0;
   fx(p.map, { k: 'puff2', x: r1(x), y: r1(y) });
-  sysMsg(p, '⚔️ ร่างเงาของ Kael ปรากฏแล้ว! เอาชนะให้ได้ใน 150 วินาที · Defeat the Phantom within 150 seconds!');
+  sysMsg(p, '⚔️ ร่างเงาของอาจารย์เคล ปรากฏแล้ว! เอาชนะให้ได้ใน 150 วินาที · Defeat the Phantom within 150 seconds!');
 }
 function setBranch(p, b) {
   p.branch = b;
@@ -1317,12 +1317,12 @@ function sortBag(p) {
   markInv(p);
   sysMsg(p, freed > 0 ? `🧺 จัดกระเป๋าแล้ว ได้ช่องว่างคืน ${freed} ช่อง · Bag sorted, ${freed} slots freed.` : '🧺 จัดกระเป๋าแล้ว · Bag sorted.');
 }
-// ---------------------------------------------------------------- storage (Keeper Nori)
+// ---------------------------------------------------------------- storage (แม่ค้าโนริ)
 const bankNpc = (p) => { const n = p.bankAt && nearNpc(p, p.bankAt); return n && does(n, 'bank') ? n : null; };
 const sendBank = (p) => send(p, { t: 'bank', items: p.bank, cap: BANK_SLOTS });
 function bankAct(p, msg) {
   if (p.trade || p.dead) return;
-  if (!bankNpc(p)) return sysMsg(p, 'ไปหา Keeper Nori ในหมู่บ้านเพื่อใช้คลัง · Talk to Keeper Nori to use storage.');
+  if (!bankNpc(p)) return sysMsg(p, 'ไปหา แม่ค้าโนริ ในหมู่บ้านเพื่อใช้คลัง · Talk to แม่ค้าโนริ to use storage.');
   const i = Math.floor(Number(msg.i)), all = msg.n === 'all';
   const put = (idx, want) => { // bag -> storage; returns how many moved
     const s = p.inv[idx];
@@ -1350,7 +1350,7 @@ function bankAct(p, msg) {
   markInv(p);
   sendBank(p);
 }
-// ---------------------------------------------------------------- rebirth (Master Kael)
+// ---------------------------------------------------------------- rebirth (อาจารย์เคล)
 function rebirth(p, npc) {
   if (p.trade || p.dead || p.duel) return;
   if ((p.rb || 0) >= REBIRTH.max) return sysMsg(p, 'คุณจุติครบทุกครั้งแล้ว · You have been reborn as many times as one can.');
@@ -1830,7 +1830,7 @@ function unequip(p, slotName) {
 
 // ---------------------------------------------------------------- NPCs, shops, quests
 // villagers that moved in with someone else: old ids still reach the right person
-const NPC_ALIAS = { n2: 'n1', n4: 'n3', n5: 'n1', n7: 'n1' };
+const NPC_ALIAS = { n2: 'n1', n4: 'n3', n5: 'n8', n7: 'n8' };
 const npcById = (p, id) => { const real = NPC_ALIAS[id] || id; return npcsFor(maps[p.map]).find((n) => n.id === real); };
 const does = (npc, role) => (npc.roles ? npc.roles.includes(role) : npc.kind === role) && (role !== 'event' || eventActive(npc.fest || npc.event));
 function nearNpc(p, id) {
@@ -1859,11 +1859,11 @@ function buy(p, id, n) {
   sysMsg(p, `ซื้อ ${it.name} ×${got} ราคา ${it.price * got} gold`);
   markSave(p);
 }
-// Smith Garo enhances weapons and armor with Upgrade Stones + gold.
+// ช่างตีเหล็กกาโร่ enhances weapons and armor with Upgrade Stones + gold.
 // From +7 a failure drops the item one level; an item is never destroyed.
 function enhance(p, msg) {
   const npc = shopNpc(p);
-  if (!npc || shopOf(p, npc) !== 'smith' || p.trade || p.dead) return sysMsg(p, 'คุยกับ Smith Garo เพื่อตีบวกอุปกรณ์');
+  if (!npc || shopOf(p, npc) !== 'smith' || p.trade || p.dead) return sysMsg(p, 'คุยกับ ช่างตีเหล็กกาโร่ เพื่อตีบวกอุปกรณ์');
   let it, plus, setPlus;
   if (typeof msg.eq === 'string') {
     const slot = msg.eq;
@@ -1981,7 +1981,7 @@ function talkNpc(p, npc, quiet = false) {
     else if (next === 3) text += ` เส้นทางของเจ้า: ${pJob(p)} → ${pJob(p, 3)} (Lv 40)`;
     else text = `เจ้าเดินมาครบทุกเส้นทางแล้ว ${pJob(p, 3)} ข้าไม่มีอะไรจะสอนเจ้าอีกแล้ว`;
     if (questState(p, 'adv2') === 'ready') text = 'You have beaten my Phantom. Now choose the path you will walk — เลือกสายอาชีพของคุณ:';
-    else if (p.quests.adv2) opts.push({ k: 'trial', label: '⚔️ เริ่มการทดสอบ: สู้กับร่างเงาของ Kael · Begin the duel' });
+    else if (p.quests.adv2) opts.push({ k: 'trial', label: '⚔️ เริ่มการทดสอบ: สู้กับร่างเงาของอาจารย์เคล · Begin the duel' });
     if ((p.rb || 0) < REBIRTH.max && p.lvl >= rebirthLvl(p.rb)) opts.push({ k: 'rb', label: `🌟 จุติ (ครั้งที่ ${(p.rb || 0) + 1}/${REBIRTH.max}) — ต้อง Lv ${rebirthLvl(p.rb)} · Rebirth` });
     if ((p.tier || 1) >= 2) opts.push({ k: 'sw', label: `🔁 เปลี่ยนสายเป็น ${jobName(p.job, p.tier, p.branch === 'b' ? 'a' : 'b')} (${BRANCH_COST} gold)` });
   }
@@ -2093,6 +2093,7 @@ function npcOption(p, nid, k) {
     if (q.obj.visit && (q.obj.visit === p.map || (q.obj.visit === 'isle' && maps[p.map].isle))) p.quests[id].c = 1;
     p.qDirty = true; markSave(p);
     sysMsg(p, `📜 รับเควส: ${q.name}`);
+    if (q.give) for (const [iid, n] of q.give) { addItem(p, iid, n, 0, 'quest'); sysMsg(p, `🎁 ได้รับ ${ITEMS[iid].icon} ${ITEMS[iid].name} ×${n}`); }
     storyAt(p, 'accept:' + id);
     return talkNpc(p, npc, !!p.auto);
   }
@@ -2210,7 +2211,7 @@ function guideOf(p) {
       return sp && sp.area ? { x: sp.area[0] + sp.area[2] / 2, y: sp.area[1] + sp.area[3] / 2, t: MOBS[type].name } : null;
     });
   };
-  if (st === 'available') return npcAt(q.giver);
+  if (st === 'available') { const g = npcAt(q.giver); if (g && !p.qdone.some((x) => QUESTS[x] && !QUESTS[x].retired)) g.first = 1; return g; }
   if (st === 'ready') return npcAt(q.turnin);
   if (st !== 'active') return null;
   if (o.kill && MOBS[o.kill]?.trial) return npcAt(q.giver);
@@ -2457,7 +2458,7 @@ function tickAuto(p, dt) {
   if (st === 'locked') return startTraining(p);
   if (st === 'available') return autoNpc(p, q.giver, (npc) => npcOption(p, npc.id, 'qy:' + id));
   if (st === 'ready') {
-    if (q.choose) return autoNpc(p, q.turnin, (npc) => { talkNpc(p, npc); autoStop(p, '🧭 เลือกสายอาชีพของคุณที่ Master Kael · Choose your path.'); });
+    if (q.choose) return autoNpc(p, q.turnin, (npc) => { talkNpc(p, npc); autoStop(p, '🧭 เลือกสายอาชีพของคุณที่ อาจารย์เคล · Choose your path.'); });
     return autoNpc(p, q.turnin, (npc) => npcOption(p, npc.id, 'qt:' + id));
   }
   const o = q.obj;
@@ -3348,7 +3349,7 @@ function handle(conn, msg) {
       else if (msg.q === null || msg.q === false) autoStop(p, p.auto?.hunt ? '🎯 ปิดล่าอัตโนมัติ' : '🧭 ปิดทำเควสอัตโนมัติ');
       else startAuto(p, typeof msg.q === 'string' ? msg.q : null);
       break;
-    case 'bounty': // from the quest window: walk to Huntmaster Rook, or to where the job's monster lives
+    case 'bounty': // from the quest window: walk to นายพรานรุก, or to where the job's monster lives
       if (p.dead || p.link || autoLocked(p)) break;
       if (msg.a === 'go') bountyOpt(p, null, 'go');
       else if (msg.a === 'npc') { p.auto = { q: null, npc: 'n10', t: 0, wait: 0 }; p.path = []; }
@@ -3629,7 +3630,7 @@ function login(conn, msg, gsub = null) {
     dm: x.dm && typeof x.dm === 'object' ? x.dm : null, kDirty: true, dia: Math.max(0, Math.floor(x.dia) || 0), diaLv: Number.isInteger(x.diaLv) ? x.diaLv : undefined, pity: Math.max(0, Math.floor(x.pity) || 0), cp: x.cp || 0, sealCd: 0, trialMob: null, exp: c.exp, gold: c.gold,
     inv: (c.inv || []).map((s) => cleanSlot(fixId(s.id), s.n, s.p)).filter((s) => ITEMS[s.id] && s.n > 0), eq, kin,
     eqp: Object.fromEntries(['weapon', 'armor', 'acc', 'cos', 'fit', 'relic'].map((k) => [k, eq[k] ? clampPlus(x.eqp?.[k]) : 0])), look: cleanLook(x.look),
-    life, quests: x.quests || {}, qdone: x.qdone || [], seen: (Array.isArray(x.seen) ? x.seen : []).filter((id) => SCENES[id]), guild: x.guild || null, isle: x.isle || { furn: [], plots: [] },
+    life, quests: Object.fromEntries(Object.entries(x.quests || {}).filter(([id]) => QUESTS[id] && !QUESTS[id].retired)), qdone: x.qdone || [], seen: (Array.isArray(x.seen) ? x.seen : []).filter((id) => SCENES[id]), guild: x.guild || null, isle: x.isle || { furn: [], plots: [] },
     daily: x.daily || { last: '', streak: 0 }, muteUntil: x.muteUntil || 0,
     runes: RUNE_SLOT_LVL.map((_, i) => { const id = x.runes?.[i]; return id && ITEMS[id]?.rune ? id : null; }), as: { gear: !!x.as?.gear, mats: !!x.as?.mats },
     stp: Object.fromEntries(STAT_KEYS.map((k) => [k, Math.max(0, Math.floor(x.stp?.[k] || 0))])),
@@ -4095,7 +4096,7 @@ function tickMob(m, dt) {
     const o = players.get(m.owner);
     if (!o || o.dead || o.map !== m.map || t > m.until) {
       mobs.delete(m.id); fx(m.map, { k: 'die', id: m.id });
-      if (o) { o.trialMob = null; if (o.target === m.id) o.target = null; sysMsg(o, 'ร่างเงาของ Kael หายไป — คุยกับ Master Kael เพื่อลองใหม่ได้ทุกเมื่อ · The Phantom faded. Talk to Master Kael to try again.'); }
+      if (o) { o.trialMob = null; if (o.target === m.id) o.target = null; sysMsg(o, 'ร่างเงาของอาจารย์เคล หายไป — คุยกับ อาจารย์เคล เพื่อลองใหม่ได้ทุกเมื่อ · The Phantom faded. Talk to อาจารย์เคล to try again.'); }
       return;
     }
     m.target = o.id; m.hx = m.x; m.hy = m.y;

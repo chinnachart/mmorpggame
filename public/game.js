@@ -577,6 +577,8 @@ function onSnap(s) {
   syncEnt(mobs, s.m, ['x', 'y', 'd', 'hp', 'mh', 'k', 'sl', 'fz', 'sh', 'ow', 'l'], ts);
   for (const f of s.fx) onFx(f);
   me = s.me;
+  { const fq = document.getElementById('firstQuest'), mp0 = players.get(myId), on = !!(me && me.gd && me.gd.first && !map?.training && !(mp0 && Math.hypot(mp0.x - me.gd.x, mp0.y - me.gd.y) < 4));
+    if (fq && fq.classList.contains('hidden') === on) { fq.classList.toggle('hidden', !on); if (on) document.getElementById('firstQuestNpc').textContent = me.gd.t || ''; } }
   updateHud();
   setMe(me);
   const mine = players.get(myId);
@@ -1580,7 +1582,7 @@ function drawEffects(now) {
   }
 }
 
-const NPC_ICON = { sign: '📋', healer: '💗', shop: '💰', craft: '🔨', isle: '⛵', job: '🎖️', event: '🏮', bounty: '🎯', trainer: '⚔️' };
+const NPC_ICON = { sign: '📋', healer: '💗', shop: '💰', craft: '🔨', isle: '⛵', job: '🎖️', event: '🏮', bounty: '🎯', trainer: '⚔️', story: '📜' };
 const mm = $('minimap'), mmx = mm.getContext('2d');
 function drawMinimap() {
   if (!mini) return;
