@@ -675,7 +675,7 @@ function slashArc(c, r, a0, a1, col, w) {
   c.stroke();
 }
 let PIXR = false; // true while the new look draws a figure: glows and motion trails stay off it
-export const NEWLOOK = (() => { try { const q = new URLSearchParams(location.search).get('newlook'); if (q != null) localStorage.setItem('newLook', q); return /pixsheet|choices/.test(location.pathname) || localStorage.getItem('newLook') === '1'; } catch { return false; } })();
+export const NEWLOOK = (() => { try { const q = new URLSearchParams(location.search).get('newlook'); if (q != null) localStorage.setItem('newLook', q); return /pixsheet|choices/.test(location.pathname) || localStorage.getItem('newLook') !== '0'; } catch { return true; } })(); // on for everyone (owner approved); ?newlook=0 brings back the old look
 const CEL_LINE = '#2f1d36';
 let outD = null;
 function drawCharRaw(ctx, x, y, o, t) {

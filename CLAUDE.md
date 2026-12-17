@@ -5,4 +5,4 @@
   image `docs/concept/ui-style-reference.png` (cozy cream rounded panels, gold-brown outlines,
   round cream floating buttons, wooden ring portrait and minimap, capsule chips). Use it for
   every new window, button and generated picture.
-- Characters are drawn in code (public/art.js); the bold-line "new look" is behind `?newlook=1`.
+- Characters are drawn in code (public/art.js). The bold-line look and the cream UI are on for everyone; `?newlook=0` shows the old look.
