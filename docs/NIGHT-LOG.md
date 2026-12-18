@@ -431,3 +431,7 @@ Owner asked for 11 fixes and answered 8 questions first. Done here: items 1, 2, 
 ## 2026-12-18 21:50 UTC (routine round)
 - Phone audit: `tools/ui-audit.cjs` now opens the seven new windows (stamp book, titles, expeditions, season book, guild,
   mentors, market board) on all five screen sizes. Result: 1 known problem (the Craft button in the NPC dialog), none new.
+
+## 2026-12-18 22:45 UTC (routine round)
+- Tests that were missing: the guild's weekly chest (runs counted, tier 1 the week after, paid once). Two GM commands
+  for tests only: `/grun n` and `/gweek`. Smoke 1240 passed, story 227 passed, phone audit 1 known problem.

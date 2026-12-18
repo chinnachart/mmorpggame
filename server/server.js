@@ -3907,6 +3907,9 @@ function gmCommand(p, cmd, args, rest) {
       return sysMsg(p, `ให้ ${ITEMS[id].name} ×${giveOrDrop(p, id, n, 'gm')}`);
     }
     case 'gold': addGold(p, Math.round(Number(args[0]) || 0), 'gm'); markSave(p); return;
+    // for tests of the guild chest: /grun n counts n runs against The Unbroken for the guild, /gweek moves the guild and you one week back
+    case 'grun': for (let i = 0; i < Math.min(100, Math.floor(Number(args[0])) || 1); i++) guildRun(p, 1000); return;
+    case 'gweek': if (p.guild && db.getGuild(p.guild)) { const x = gx(p.guild); x.w -= 1; db.setGuildExtra(p.guild, x); grOf(p).w -= 1; markSave(p); } return;
     case 'dia': addDia(p, Math.round(Number(args[0]) || 0), 'gm'); return;
     case 'pity': p.pity = Math.max(0, Math.round(Number(args[0]) || 0)); return;
     case 'kcd': p.angelT = 0; return; // the guardian Kin's save is ready again (testing)

@@ -1561,6 +1561,18 @@ try {
     check(await wait(() => z.last.guild.exp === gl0.exp + 20 && z.last.guild.don.left === 6 && z.snap.me.gold === zg - 400000, 3000) && z.last.guild.lv === 2 && z.last.guild.bonus === 2, 'four gifts of 100,000 gold take the guild to level 2');
     z.send({ t: 'guild', a: 'chest' }); await sleep(400);
     check(said(z, /ยังไม่มีหีบกิลด์ให้รับ/), 'no guild chest before a week with runs has ended');
+    {
+      const e0 = z.last.guild.exp;
+      await gm(z, '/grun 10'); z.send({ t: 'guild', a: 'info' });
+      check(await wait(() => z.last.guild.week.n === 10 && z.last.guild.week.mine === 10 && z.last.guild.exp === e0 + 10 && z.last.guild.chest === 0, 3000), 'ten runs against The Unbroken count for the guild this week');
+      await gm(z, '/gweek'); z.send({ t: 'guild', a: 'info' });
+      check(await wait(() => z.last.guild.chest === 1 && z.last.guild.week.n === 0, 3000), 'the week after, a member who ran can take chest tier 1');
+      const cg = z.snap.me.gold, cd = count(z, 'rune_dust');
+      z.send({ t: 'guild', a: 'chest' });
+      check(await wait(() => z.snap.me.gold === cg + 20000 && count(z, 'rune_dust') === cd + 10 && z.last.guild.chest === 0, 3000), 'the chest pays 20,000 gold and 10 Rune Dust');
+      z.send({ t: 'guild', a: 'chest' }); await sleep(400);
+      check(z.snap.me.gold === cg + 20000, 'the chest is paid only once');
+    }
     const pu = await bot('Pupil', 'archer');
     await gm(pu, '/tp town 12.5 14.5'); await gm(z, '/tp town 13.5 14.5');
     await wait(() => z.snap.p.some((o) => o.id === pu.id), 3000);
