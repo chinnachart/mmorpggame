@@ -241,3 +241,8 @@ Night-shift rounds 05:20–08:20 (Bangkok) were queued while the day session abo
 - Looked at the new ☰ badge on the 320 px phone and the small landscape phone: readable, nothing covered.
 - No code change this round. Whole-night summary given to the owner in chat.
 - Still not checked: real iOS Safari / Android Chrome; the new voice clips by ear; the real Google button; an Ultra Reborn on the live server.
+
+## 2026-12-18 03:35 UTC — Privacy policy and terms pages
+
+- Google asks for a privacy policy page before the sign-in app can be published. Added /privacy and /terms (Thai with an English summary), linked from the home page footer. The policy says what the game really stores: for Google sign-in only the Google account ID, not the email address.
+- Checked: both pages answer 200 on a local server, fit an iPhone 13 screen, no page errors. Full smoke/story/ui-audit not run for this change (two static pages and two route lines).

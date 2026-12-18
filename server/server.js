@@ -4383,6 +4383,8 @@ const server = http.createServer((req, res) => {
   if (url === '/') url = '/home.html';          // the game's website
   if (url === '/play' || url === '/play/') url = '/index.html'; // the game itself
   if (url === '/admin' || url === '/admin/') url = '/admin.html';
+  if (url === '/privacy' || url === '/privacy/') url = '/privacy.html';
+  if (url === '/terms' || url === '/terms/') url = '/terms.html';
   if (url.startsWith('/admin/api/')) { if (!adminApi) { res.writeHead(503); return res.end(); } adminApi(req, res, url, clientIp(req)); return; }
   if (url === '/status') { res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }); return res.end(JSON.stringify({ online: players.size })); }
   if (url === '/health') { res.writeHead(200); return res.end('ok'); }
