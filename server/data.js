@@ -2,6 +2,7 @@
 // Maps live in maps.js, quests in quests.js.
 
 import { ZONES, WINGS, ZONE_GEAR, zoneMobStats, DUNGEON_MOBS } from './endgame.js';
+import { RUNE_SUBS, RUNE_SUB_ROWS, runeSubs } from '../public/runesub.js';
 
 export const TICK_MS = 100;
 export const INV_SLOTS = 40;
@@ -559,7 +560,7 @@ for (const z of ZONES) {
 
 // Dungeon monsters: listed here at level 20 strength; inside a dungeon they are rescaled to the dungeon's level (dungeonStats)
 ITEMS.blessed_stone = { name: 'Blessed Stone', type: 'mat', icon: '🪬', sell: 0, desc: 'หายาก · เมื่อตีบวกพลาดที่ +7 ขึ้นไป หินนี้จะแตกแทน (ตั้งแต่ +10 ใช้ 1–5 ก้อนต่อครั้ง) ระดับบวกไม่ลด · Rare. Shatters in place of your gear when a high enhancement fails.' };
-ITEMS.rune_cache = { name: 'Rune Cache', type: 'use', icon: '🎁', sell: 0, use: { cache: 'rune' }, desc: 'หายาก · เปิดแล้วได้รูนระดับ III ขึ้นไป (22% ระดับ IV, 3% ระดับ V) · Rare. Holds a rune of level III or better.' };
+ITEMS.rune_cache = { name: 'Rune Cache', type: 'use', icon: '🎁', sell: 0, use: { cache: 'rune' }, desc: 'หายาก · เปิดแล้วได้รูน 3★ ขึ้นไป (4★ 35%, 5★ 9%, 6★ 1%) · Rare. Holds a rune of 3 stars or better.' };
 ITEMS.prism_shard = { name: 'Prism Shard', type: 'mat', icon: '🌈', sell: 30000, keep: true, desc: 'หายากมาก · ขายได้ราคาสูง หรือใช้แลกของกับไกด์นำทาง · Very rare. Sells for a fortune.' };
 // The Gold Exchange: late-game gold buys useful things, a few each week. item, gold, how many you get, how many buys a week
 export const GOLD_SHOP = { lvl: 80, rows: [['blessed_stone', 3000000, 1, 3], ['rune_cache', 2000000, 1, 3], ['prism_shard', 5000000, 1, 2], ['kin_treat', 600000, 50, 5]] };
@@ -880,28 +881,54 @@ export const ITEM_ALIASES = {
 };
 
 // ---------------------------------------------------------------- runes
-// Runes drop from monsters, are set into rune slots on the character, and three of a kind fuse into the next level.
+// Runes drop from monsters with 1 to 6 stars and are set into rune slots on the character. They are never fused:
+// stronger monsters drop more stars. From 2 stars up a rune also carries extra lines (see public/runesub.js).
 export const RUNE_KINDS = {
-  atk:  { name: 'Power Rune',   icon: '🔴', per: 0.04, label: 'ATK' },
-  def:  { name: 'Guard Rune',   icon: '🔵', per: 0.04, label: 'DEF' },
-  hp:   { name: 'Vital Rune',   icon: '🟢', per: 0.05, label: 'HP' },
-  mp:   { name: 'Mind Rune',    icon: '🟣', per: 0.05, label: 'MP' },
-  crit: { name: 'Keen Rune',    icon: '🟠', per: 0.02, label: 'คริติคอล', flat: true },
-  aspd: { name: 'Swift Rune',   icon: '⚪', per: 0.03, label: 'ความเร็วโจมตี' },
-  gold: { name: 'Fortune Rune', icon: '🟡', per: 0.06, label: 'ทองจากมอนสเตอร์' },
-  exp:  { name: 'Wisdom Rune',  icon: '🟤', per: 0.04, label: 'EXP' },
+  atk:  { name: 'Power Rune',   icon: '🔴', per: 0.04, six: 0.25, label: 'ATK' },
+  def:  { name: 'Guard Rune',   icon: '🔵', per: 0.04, six: 0.25, label: 'DEF' },
+  hp:   { name: 'Vital Rune',   icon: '🟢', per: 0.05, six: 0.31, label: 'HP' },
+  mp:   { name: 'Mind Rune',    icon: '🟣', per: 0.05, six: 0.31, label: 'MP' },
+  aspd: { name: 'Swift Rune',   icon: '⚪', per: 0.03, six: 0.18, label: 'ความเร็วโจมตี' },
+  gold: { name: 'Fortune Rune', icon: '🟡', per: 0.06, six: 0.36, label: 'ทองจากมอนสเตอร์' },
+  exp:  { name: 'Wisdom Rune',  icon: '🟤', per: 0.04, six: 0.25, label: 'EXP' },
 };
-export const RUNE_MAX = 5, RUNE_FUSE = 3, RUNE_SLOT_LVL = [10, 20, 30];
-export const runeFuseCost = (lv) => 150 * lv * lv;
-const ROMAN = ['', 'I', 'II', 'III', 'IV', 'V'];
-for (const [k, r] of Object.entries(RUNE_KINDS)) for (let lv = 1; lv <= RUNE_MAX; lv++) {
-  ITEMS[`rune_${k}_${lv}`] = { name: `${r.name} ${ROMAN[lv]}`, type: 'rune', icon: r.icon, sell: 15 * 3 ** (lv - 1), rune: { k, lv },
-    desc: `${r.label} +${Math.round(r.per * lv * 100)}% เมื่อใส่ในช่องรูน · รวม ${RUNE_FUSE} อันเป็นเลเวล ${Math.min(RUNE_MAX, lv + 1)}` };
+export const RUNE_MAX = 6, RUNE_SLOT_LVL = [10, 20, 30];
+export const runeMain = (k, lv) => (lv >= 6 ? RUNE_KINDS[k].six : RUNE_KINDS[k].per * lv);
+// Runes nobody wants are ground into Rune Dust; dust buys a Rune Cache or rolls a rune's extra lines again.
+export const RUNE_DUST = { grind: [0, 1, 3, 9, 25, 60, 150], reroll: [0, 0, 5, 12, 30, 80, 200], cache: 120 };
+// which star a rune drops with, by the monster's level: [up to this level, chance of 1★ … 6★]
+export const RUNE_STAR_TABLE = [
+  [20, [100, 0, 0, 0, 0, 0]], [40, [80, 20, 0, 0, 0, 0]], [60, [50, 40, 10, 0, 0, 0]], [80, [0, 50, 40, 10, 0, 0]],
+  [99, [0, 20, 50, 27, 3, 0]], [Infinity, [0, 0, 40, 45, 13, 2]],
+];
+export const RUNE_STAR_BOSS = [0, 0, 0, 50, 40, 10]; // a boss of Lv 100 or more
+export const RUNE_STAR_CACHE = [0, 0, 55, 35, 9, 1];
+export const pickStar = (w) => { let r = Math.random() * w.reduce((a, b) => a + b, 0); for (let i = 0; i < w.length; i++) { r -= w[i]; if (r < 0) return i + 1; } return 1; };
+export function runeStarFor(lvl, boss) {
+  let i = RUNE_STAR_TABLE.findIndex(([top]) => lvl <= top);
+  if (boss) { if (lvl >= 100) return pickStar(RUNE_STAR_BOSS); i = Math.min(RUNE_STAR_TABLE.length - 1, i + 1); } // other bosses roll one range higher
+  return pickStar(RUNE_STAR_TABLE[i][1]);
 }
-// total bonus of the runes a character has set: fractions, e.g. { atk: 0.08 }
+for (const [k, r] of Object.entries(RUNE_KINDS)) for (let lv = 1; lv <= RUNE_MAX; lv++) {
+  ITEMS[`rune_${k}_${lv}`] = { name: `${r.name} ${lv}★`, type: 'rune', icon: r.icon, sell: 0, rune: { k, lv },
+    desc: `${r.label} +${Math.round(runeMain(k, lv) * 1000) / 10}% เมื่อใส่ในช่องรูน${RUNE_SUB_ROWS[lv] ? ` · ออฟรอง ${RUNE_SUB_ROWS[lv]} แถว` : ''} · ย่อยได้ผงรูน ${RUNE_DUST.grind[lv]}` };
+}
+ITEMS.rune_dust = { name: 'Rune Dust', type: 'mat', icon: '✨', sell: 0, desc: 'ผงรูน · ได้จากการย่อยรูนที่ไม่ใช้ ใช้แลก Rune Cache หรือสุ่มออฟรองของรูนใหม่ที่หน้าต่างรูน' };
+// a rune a character has set is kept as "item id" or "item id:seed"
+export const runeOf = (s) => { if (!s) return null; const [id, seed] = String(s).split(':'), r = ITEMS[id]?.rune; return r ? { id, k: r.k, lv: r.lv, seed: Number(seed) || 0 } : null; };
+// total bonus of the runes a character has set: fractions (atk: 0.08), plain numbers (f) and stat points (st)
 export function runeBonus(runes) {
-  const b = { atk: 0, def: 0, hp: 0, mp: 0, crit: 0, aspd: 0, gold: 0, exp: 0 };
-  for (const id of runes || []) { const r = id && ITEMS[id]?.rune; if (r) b[r.k] += RUNE_KINDS[r.k].per * r.lv; }
+  const b = { f: { atk: 0, def: 0, hp: 0, mp: 0 }, st: { str: 0, agi: 0, vit: 0, int: 0, dex: 0 } };
+  for (const k of Object.keys(RUNE_KINDS)) b[k] = 0;
+  for (const s of runes || []) {
+    const r = runeOf(s); if (!r) continue;
+    b[r.k] += runeMain(r.k, r.lv);
+    for (const [key, v] of runeSubs(r.lv, r.seed)) {
+      if (RUNE_SUBS[key].pct) b[key.slice(0, -1)] += v / 100;
+      else if (RUNE_SUBS[key].pts) b.st[key] += v;
+      else b.f[key.slice(0, -1)] += v;
+    }
+  }
   return b;
 }
 

@@ -184,7 +184,17 @@ try {
   for (const f of ['game.js', 'art.js', 'ui.js', 'style.css', 'manifest.webmanifest']) check((await fetch(`http://localhost:${PORT}/${f}`)).status === 200, `serves ${f}`);
   check((await fetch(`http://localhost:${PORT}/../server/server.js`)).status !== 200, 'blocks path traversal');
   check(html.includes(`content="${BUILD}"`) && (await (await fetch(`http://localhost:${PORT}/version`)).text()) === BUILD, 'page carries the current build id');
-  check((await fetch(`http://localhost:${PORT}/game.js`)).headers.get('cache-control') === 'no-store', 'game files are never cached');
+  { // bandwidth: code is checked with the server on every load and answered "unchanged"; pictures are kept for a day; text is compressed
+    const g = await fetch(`http://localhost:${PORT}/game.js`), tag = g.headers.get('etag');
+    check(g.headers.get('cache-control') === 'no-cache' && !!tag, 'game code is checked with the server on every load');
+    const again = await fetch(`http://localhost:${PORT}/game.js`, { headers: { 'If-None-Match': tag } });
+    check(again.status === 304 && (await again.arrayBuffer()).byteLength === 0, 'an unchanged file is answered without sending it again');
+    check((await fetch(`http://localhost:${PORT}/game.js`, { headers: { 'If-None-Match': '"old"' } })).status === 200, 'a changed file is sent in full');
+    const raw = await new Promise((ok) => http.get(`http://localhost:${PORT}/ui.js`, { headers: { 'Accept-Encoding': 'gzip' } }, (r) => { let n = 0; r.on('data', (c) => { n += c.length; }); r.on('end', () => ok({ n, enc: r.headers['content-encoding'] })); }));
+    check(raw.enc === 'gzip' && raw.n < fs.statSync('public/ui.js').size / 2, `code is sent compressed (ui.js ${raw.n} bytes on the wire)`);
+    const pic = await fetch(`http://localhost:${PORT}/art/town/house1.png`);
+    check(/max-age=86400/.test(pic.headers.get('cache-control') || '') && !pic.headers.get('content-encoding'), 'pictures are kept by the browser for a day');
+  }
   { const d = await (await fetch(`http://localhost:${PORT}/diag`)).json(); check(d.build === BUILD && Array.isArray(d.errors), '/diag lists recent errors'); }
   {
     const r = await new Promise((res) => {
@@ -264,7 +274,7 @@ try {
   await wait(() => b.snap.me.gold === g0 - 10);
   check(b.snap.me.gold === g0 - 10, 'bought a potion');
   b.send({ t: 'sell', i: slot(b, 'mp_potion'), n: 3 });
-  await wait(() => count(b, 'mp_potion') === 0);
+  await wait(() => count(b, 'mp_potion') === 0 && b.snap.me.gold === g0 - 10 + 15); // the bag and the gold arrive in separate messages
   check(count(b, 'mp_potion') === 0 && b.snap.me.gold === g0 - 10 + 15, 'sold 3 Moon Tea');
   b.send({ t: 'buy', id: 'iron_sword', n: 1 });
   await sleep(250);
@@ -1246,36 +1256,58 @@ try {
   {
     section('runes, auto-sell, merged villagers');
     const R = g4.welcome.runes;
-    check(R && R.slots.length === 3 && R.fuse === 3 && g4.welcome.items.rune_atk_1.rune.k === 'atk' && g4.welcome.items.rune_exp_5, 'rune data is sent to the client');
+    check(R && R.slots.length === 3 && R.max === 6 && R.dust.cache === 120 && g4.welcome.items.rune_atk_1.rune.k === 'atk' && g4.welcome.items.rune_exp_6 && !g4.welcome.items.rune_crit_1 && !R.kinds.crit, 'rune data is sent to the client: six stars, no critical rune');
     check(g4.map.npcs.filter((n) => n.kind !== 'sign').length === 8 && ['n1', 'n3', 'n6', 'n8', 'n10', 'n11', 'n_garrick', 'n_maya'].every((id) => g4.map.npcs.some((n) => n.id === id)) && g4.map.npcs.some((n) => n.id === 'n9' && n.kind === 'sign'), 'the village has eight villagers (ผู้ดูแล Kin มายะ, นายพรานรุก, ช่างตัดชุดมิระ and trainer Garrick included) and the ป้ายประกาศ');
     await gm(g4, '/level 30');
-    await gm(g4, '/give rune_atk_1 7'); await gm(g4, '/give rune_hp_1 1'); await gm(g4, '/give rune_atk_2 1');
+    await gm(g4, '/give rune_atk_1 7'); await gm(g4, '/give rune_hp_1 1'); await gm(g4, '/give rune_atk_2 2'); await gm(g4, '/give rune_exp_6 1');
     const slotOf = (b, id) => b.inv.findIndex((x) => x.id === id);
+    const { runeSubs } = await import('../public/runesub.js');
+    const two = g4.inv.filter((x) => x.id === 'rune_atk_2'), six = g4.inv.find((x) => x.id === 'rune_exp_6');
+    check(two.length === 2 && two.every((x) => x.n === 1 && x.p > 0) && two[0].p !== two[1].p && g4.inv.find((x) => x.id === 'rune_atk_1').n === 7 && !g4.inv.find((x) => x.id === 'rune_atk_1').p, 'runes of 2 stars or more each carry their own extra lines; 1-star runes stack');
+    const subs6 = runeSubs(6, six.p), subs2 = runeSubs(2, two[0].p);
+    check(subs6.length === 4 && new Set(subs6.map((x) => x[0])).size === 4 && subs2.length === 1 && runeSubs(1, 5).length === 0, `a 6-star rune has four different extra lines, a 2-star rune one (${subs6.map((x) => x.join('+')).join(', ')})`);
     const atk0 = g4.snap.me.atk, mh0 = g4.snap.me.mh;
     check(g4.invMsg.rslots === 3 && g4.invMsg.runes.every((x) => !x), 'three rune slots are open at Lv 30+, all empty');
     g4.send({ t: 'rune', a: 'set', slot: 0, i: slotOf(g4, 'rune_atk_1') });
     await wait(() => g4.invMsg.runes[0] === 'rune_atk_1' && g4.snap.me.atk > atk0);
-    check(g4.invMsg.runes[0] === 'rune_atk_1' && count(g4, 'rune_atk_1') === 6 && Math.abs(g4.snap.me.atk - atk0 * 1.04) <= 2, `a Power Rune I adds 4% ATK (${atk0} -> ${g4.snap.me.atk})`);
+    check(g4.invMsg.runes[0] === 'rune_atk_1' && count(g4, 'rune_atk_1') === 6 && Math.abs(g4.snap.me.atk - atk0 * 1.04) <= 2, `a 1-star Power Rune adds 4% ATK (${atk0} -> ${g4.snap.me.atk})`);
     g4.send({ t: 'rune', a: 'set', slot: 1, i: slotOf(g4, 'rune_atk_2') }); await sleep(400);
-    check(!g4.invMsg.runes[1] && count(g4, 'rune_atk_2') === 1, 'two runes of the same kind cannot be used together');
+    check(!g4.invMsg.runes[1] && count(g4, 'rune_atk_2') === 2, 'two runes of the same kind cannot be used together');
+    const seedSet = g4.inv[slotOf(g4, 'rune_atk_2')].p;
     g4.send({ t: 'rune', a: 'set', slot: 0, i: slotOf(g4, 'rune_atk_2') });
-    await wait(() => g4.invMsg.runes[0] === 'rune_atk_2');
-    check(g4.invMsg.runes[0] === 'rune_atk_2' && count(g4, 'rune_atk_1') === 7 && count(g4, 'rune_atk_2') === 0, 'a better rune replaces the old one, which returns to the bag');
+    await wait(() => g4.invMsg.runes[0] === 'rune_atk_2:' + seedSet);
+    check(g4.invMsg.runes[0] === 'rune_atk_2:' + seedSet && count(g4, 'rune_atk_1') === 7 && count(g4, 'rune_atk_2') === 1, 'another rune replaces the old one, which returns to the bag; the set rune keeps its lines');
     g4.send({ t: 'rune', a: 'set', slot: 1, i: slotOf(g4, 'rune_hp_1') });
     await wait(() => g4.invMsg.runes[1] === 'rune_hp_1' && g4.snap.me.mh > mh0);
-    check(Math.abs(g4.snap.me.mh - mh0 * 1.05) <= 2, 'a Vital Rune I adds 5% HP');
     g4.send({ t: 'rune', a: 'set', slot: 5, i: slotOf(g4, 'rune_atk_1') }); await sleep(300);
     check(count(g4, 'rune_atk_1') === 7, 'a slot that does not exist is refused');
-    const gold0 = g4.snap.me.gold;
-    g4.send({ t: 'rune', a: 'fuse', id: 'rune_atk_1' });
-    // the bag and the gold arrive in different messages: wait for both
-    await wait(() => count(g4, 'rune_atk_2') === 1 && g4.snap.me.gold === gold0 - R.costs[1]);
-    check(count(g4, 'rune_atk_1') === 4 && count(g4, 'rune_atk_2') === 1 && g4.snap.me.gold === gold0 - R.costs[1], 'three runes and gold fuse into the next level');
-    g4.send({ t: 'rune', a: 'fuse', id: 'rune_hp_1' }); await sleep(300);
-    check(count(g4, 'rune_hp_2') === 0, 'fusing needs three of the same rune');
+    g4.send({ t: 'rune', a: 'fuse', id: 'rune_atk_1' }); await sleep(300);
+    check(count(g4, 'rune_atk_1') === 7 && count(g4, 'rune_atk_2') === 1, 'runes can no longer be fused');
+    // grinding into Rune Dust, rolling lines again, trading dust for a cache
+    g4.send({ t: 'rune', a: 'grind', i: slotOf(g4, 'rune_atk_1'), n: 'all' });
+    check(await wait(() => count(g4, 'rune_dust') === 7 && count(g4, 'rune_atk_1') === 0, 3000), 'seven 1-star runes grind into 7 Rune Dust');
+    g4.send({ t: 'rune', a: 'reroll', slot: 0 });
+    check(await wait(() => count(g4, 'rune_dust') === 2 && g4.invMsg.runes[0].startsWith('rune_atk_2:') && g4.invMsg.runes[0] !== 'rune_atk_2:' + seedSet, 3000), '5 dust rolls new extra lines on a set 2-star rune');
+    g4.send({ t: 'rune', a: 'reroll', slot: 0 }); await sleep(300);
+    check(count(g4, 'rune_dust') === 2, 'too little dust: no new roll');
+    g4.send({ t: 'rune', a: 'cache' }); await sleep(300);
+    check(count(g4, 'rune_cache') === 0 && count(g4, 'rune_dust') === 2, 'a Rune Cache needs 120 dust');
+    g4.send({ t: 'rune', a: 'grind', i: slotOf(g4, 'rune_exp_6'), n: 1 });
+    check(await wait(() => count(g4, 'rune_dust') === 152, 3000), 'a 6-star rune grinds into 150 dust');
+    g4.send({ t: 'rune', a: 'cache' });
+    check(await wait(() => count(g4, 'rune_cache') === 1 && count(g4, 'rune_dust') === 32, 3000), '120 dust buys a Rune Cache');
+    const mhOn = g4.snap.me.mh; // the other set rune's rolled lines may add HP too, so compare with the moment before
     g4.send({ t: 'rune', a: 'off', slot: 1 });
-    await wait(() => !g4.invMsg.runes[1] && count(g4, 'rune_hp_1') === 1 && g4.snap.me.mh === mh0); // bag and max HP come in different messages
-    check(!g4.invMsg.runes[1] && count(g4, 'rune_hp_1') === 1 && g4.snap.me.mh === mh0, `a rune can be taken out again (max HP ${g4.snap.me.mh}, before ${mh0})`);
+    await wait(() => !g4.invMsg.runes[1] && count(g4, 'rune_hp_1') === 1 && g4.snap.me.mh < mhOn); // bag and max HP come in different messages
+    check(!g4.invMsg.runes[1] && count(g4, 'rune_hp_1') === 1 && g4.snap.me.mh < mhOn && g4.snap.me.mh >= mh0, `a rune can be taken out again (max HP ${mhOn} -> ${g4.snap.me.mh}, with no runes ${mh0})`);
+    // several bag slots sold or thrown away together
+    await gm(g4, '/tp town'); await wait(() => g4.map.id === 'town');
+    await gm(g4, '/give jelly_gel 5'); await gm(g4, '/give seal_crystal 2');
+    { const I = g4.welcome.items, goldB = g4.snap.me.gold, a1 = slotOf(g4, 'jelly_gel'), a2 = slotOf(g4, 'seal_crystal'), earn = [a1, a2].reduce((t, i) => t + (I[g4.inv[i].id].sell || 0) * g4.inv[i].n, 0), slots0 = g4.inv.length;
+      g4.send({ t: 'bulk', a: 'sell', list: [a1, a2, slotOf(g4, 'rune_hp_1'), 999] });
+      check(earn > 0 && await wait(() => g4.snap.me.gold === goldB + earn && g4.inv.length === slots0 - 2, 3000) && count(g4, 'rune_hp_1') === 1, `several slots sell together for ${earn} gold; what a shop will not buy stays in the bag`);
+      g4.send({ t: 'bulk', a: 'discard', list: [slotOf(g4, 'rune_hp_1'), slotOf(g4, 'rune_cache')] });
+      check(await wait(() => count(g4, 'rune_hp_1') === 0 && count(g4, 'rune_cache') === 0, 3000) && g4.snap.me.gold === goldB + earn, 'several slots are thrown away together, for no gold'); }
     // a low-level character has no slots yet
     check(b2.invMsg.rslots === RUNE_SLOTS(b2.snap.me.lvl), `rune slots follow the level (Lv ${b2.snap.me.lvl}: ${b2.invMsg.rslots})`);
     // villagers
@@ -1379,7 +1411,7 @@ try {
     check((await openKael('rb')).opts.some((o) => o.k === 'rb!'), 'rebirth asks to confirm first');
     g4.send({ t: 'opt', npc: 'n6', k: 'rb!' });
     check(await wait(() => g4.snap.me.rb === 1 && g4.snap.me.lvl === 1 && g4.snap.me.elv === 60, 4000), 'rebirth returns to level 1 and remembers the best level');
-    check(g4.eq.relic === 'relic_heart' && g4.invMsg.rslots === 3 && g4.invMsg.runes[0] === 'rune_atk_2', 'gear and rune slots stay usable after rebirth');
+    check(g4.eq.relic === 'relic_heart' && g4.invMsg.rslots === 3 && g4.invMsg.runes[0].startsWith('rune_atk_2:'), 'gear and rune slots stay usable after rebirth');
     check(g4.snap.me.sfree === 0 && Object.values(g4.snap.me.stp).every((v) => !v), 'status points start over');
     await gm(g4, '/level 10'); await sleep(300);
     g4.send({ t: 'stat', reset: true }); await sleep(300);
@@ -1391,7 +1423,7 @@ try {
     check(g5.snap.me.rb === 1 && g5.snap.me.elv === 60, 'rebirth is kept after logging in again');
     g5.send({ t: 'npc', id: 'n8' }); await sleep(800); g5.send({ t: 'opt', npc: 'n8', k: 'bank' });
     check(await wait(() => g5.last.bank && g5.last.bank.items.some((s) => s.id === 'iron_sword'), 4000), 'storage is kept after logging in again');
-    check(g5.invMsg.runes[0] === 'rune_atk_2' && g5.invMsg.as.gear === false, 'runes and settings are kept after logging in again');
+    check(g5.invMsg.runes[0].startsWith('rune_atk_2:') && g5.invMsg.as.gear === false, 'runes and settings are kept after logging in again');
     g4 = g5;
   }
   section('high-level zones (Lv 45–100)');

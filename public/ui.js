@@ -4,6 +4,7 @@ import { drawKin, drawChar, charOutline, setCharOutline, SKILL_ICON, JOB_LOOK, R
 import { ACTIONS, getBinds, setBind, resetBinds, keyLabel } from './keys.js';
 import { getSound, setSound } from './sound.js';
 import { runeIcon } from './runeart.js';
+import { runeSubs, subText } from './runesub.js';
 import { pic } from './icons.js';
 import { hudCfg, setHide, setSize, resetHud, HUD_HIDE, HUD_SIZE, SIZES, maxScale } from './hudedit.js';
 
@@ -56,7 +57,7 @@ const enhStones = (plus) => (plus < 4 ? 1 : plus < 7 ? 2 : plus < 10 ? 3 : [3, 4
 const enhGold = (it, plus) => (plus >= 10 ? [1000000, 2000000, 4000000, 7000000, 10000000][plus - 10] : 40 * (plus + 1) * Math.max(1, it.tier || 1));
 const enhBless = (plus) => (plus < 7 ? 0 : plus < 10 ? 1 : plus - 9);
 const MAGIC_JOB = () => S.job === 'mage';
-const plusName = (it, plus) => `${it.name}${plus ? ` +${plus}` : ''}`;
+const plusName = (it, plus) => `${it.name}${plus && !it.rune ? ` +${plus}` : ''}`; // a rune's number is the seed of its extra lines, not a +
 function statText(it, plus = 0) {
   const parts = [];
   for (const [k, lab] of [['atk', 'ATK'], ['def', 'DEF'], ['hp', 'HP'], ['mp', 'MP']]) if (it[k]) parts.push(`${lab} +${plusStat(it[k], plus, it.slot === 'weapon')}`);
@@ -81,6 +82,7 @@ const setNote = (it) => { const st = it.set && S.sets[it.set]; return st ? ` �
 const setNow = (st) => `🧩 ${st.name} ${st.n}/${st.max || 3}${st.n >= 2 ? ' · ' + st.two : ''}${st.n >= 3 && st.three ? ' · ' + st.three : ''}${st.n < (st.max || 3) ? ` (ใส่ครบ ${st.n < 2 ? 2 : st.max} ชิ้นได้ ${st.n < 2 ? st.two : st.three})` : ''}`;
 function describe(it, plus = 0) {
   if (it.type === 'equip') return el('span', {}, `${SLOT_NAME[it.slot]}${statText(it, plus) ? ' · ' + statText(it, plus) : ''} · `, ...reqText(it), setNote(it), it.desc ? ` · ${it.desc}` : '');
+  if (it.rune) return runeText(it, plus);
   return it.desc || '';
 }
 // how this piece compares with the one worn in the same slot: green ▲ better, red ▼ worse
@@ -147,7 +149,7 @@ export function setGameData(w) {
   S.elements = w.elements || {}; S.sets = w.sets || {}; S.grades = w.grades || {}; S.bagCosts = w.bagCosts || []; S.bagStep = w.bagStep || 10; S.dexGroups = w.dexGroups || {};
   S.passives = w.passives || []; S.skillMax = w.skillMax || 10; S.passiveMax = w.passiveMax || 10; S.skillReset = w.skillReset || 500;
   S.soulPerks = w.soulPerks || {}; S.soulReset = w.soulReset || 0; S.rebirth = w.rebirth || { max: 10 }; S.ultra = w.ultra || null;
-  S.runeInfo = w.runes || { kinds: {}, slots: [], fuse: 3, max: 5, costs: [] };
+  S.runeInfo = w.runes || { kinds: {}, slots: [], max: 6, dust: { grind: [], reroll: [], cache: 0 } };
   setupSkills();
 }
 // job change or path change: new names and new skills on the hotbar
@@ -259,7 +261,7 @@ export function toggleBag() {
   hide('kinPanel');
   if (S.win && !['trade', 'vsetup'].includes(S.win.kind)) closeWin();
   show('bag');
-  S.sel = null; renderBag();
+  S.sel = null; S.bulk = null; renderBag(); // opening the bag always starts outside multi-select
 }
 export function toggleKin() {
   if (isOpen('kinPanel')) return hide('kinPanel');
@@ -273,6 +275,7 @@ export function setInv(inv, eq, eqp, m = {}) {
   S.inv = inv; S.eq = eq; S.eqp = eqp || {};
   S.cap = m.cap || INV_SLOTS; S.bagX = m.bagX || 0; S.set = m.set || null; S.junk = null;
   S.runes = m.runes || []; S.rslots = m.rslots || 0; S.as = m.as || {};
+  if (S.bulk) S.bulk.clear(); // slots moved: choose again
   if (S.sel !== null && S.sel.i !== undefined && !inv[S.sel.i]) S.sel = null;
   const hp = count('hp_potion') + count('hi_hp_potion'), mp = count('mp_potion') + count('hi_mp_potion');
   $('hpCount').textContent = hp; $('mpCount').textContent = mp;
@@ -460,20 +463,45 @@ function renderBag() {
       c.append(iconOf(it), gradeBadge(it));
       if (it.grade) c.classList.add('gr' + it.grade);
       if (s.n > 1) c.append(el('b', { textContent: s.n }));
-      if (s.p) c.append(el('span', { class: 'plus', textContent: '+' + s.p }));
+      if (s.p && !it.rune) c.append(el('span', { class: 'plus', textContent: '+' + s.p }));
       c.title = plusName(it, s.p);
-      c.onclick = () => { S.sel = { i }; S.confirmDiscard = false; renderBag(); };
+      if (S.bulk && S.bulk.has(i)) c.classList.add('picked');
+      c.onclick = () => { if (S.bulk) { S.bulk.has(i) ? S.bulk.delete(i) : S.bulk.add(i); S.confirmDiscard = false; renderBag(); return; } S.sel = { i }; S.confirmDiscard = false; renderBag(); };
     }
     grid.append(c);
   }
   renderItemInfo();
 }
 
+// the bag's own buttons: they stay under the item details too
+function bagTools(box) {
+  const town = S.map && S.map.safe, cost = S.bagCosts[S.bagX];
+    const row = el('div', { class: 'btns' });
+    row.append(el('button', { id: 'btnJunk', textContent: '🧹 ขายอุปกรณ์ซ้ำ', disabled: !town, title: 'ขายอาวุธ/เกราะที่ไม่ได้ตีบวก และไม่ดีกว่าของที่ใส่อยู่ (ทำได้ในเมือง)', onclick: () => { S.junkNote = ''; S.send({ t: 'sellJunk', dry: true }); } }));
+    if (cost) row.append(el('button', { id: 'btnBagUp', textContent: `🎒 +${S.bagStep} ช่อง (${cost}g)`, disabled: !S.me || S.me.gold < cost, title: 'ขยายกระเป๋า', onclick: () => S.send({ t: 'bagup' }) }));
+    row.append(btn('🧺 จัดเรียง', () => S.send({ t: 'sortBag' })), btn('🔮 รูน', () => openWin('runes')), el('button', { id: 'btnBulk', textContent: '☑️ เลือกหลายชิ้น', title: 'เลือกหลายช่องเพื่อขายหรือทิ้งพร้อมกัน', onclick: () => { S.bulk = new Set(); S.sel = null; S.confirmDiscard = false; renderBag(); } }));
+    box.append(row);
+}
+// choosing several slots to sell or throw away together
+function renderBulk(box) {
+  const town = S.map && S.map.safe, picks = [...S.bulk].filter((i) => S.inv[i]);
+  const gold = picks.reduce((a, i) => a + (S.items[S.inv[i].id].sell || 0) * S.inv[i].n, 0), sellable = picks.filter((i) => S.items[S.inv[i].id].sell).length;
+  box.append(el('div', { textContent: `☑️ แตะไอเทมเพื่อเลือก · เลือกแล้ว ${picks.length} ช่อง` }));
+  const done = () => { S.bulk = null; S.confirmDiscard = false; renderBag(); };
+  box.append(el('div', { class: 'btns' },
+    el('button', { id: 'btnBulkSell', class: 'primary', textContent: `ขายที่เลือก (${gold}g)`, disabled: !town || !sellable, title: town ? '' : 'ขายของได้ในเมือง', onclick: () => { S.send({ t: 'bulk', a: 'sell', list: picks }); done(); } }),
+    el('button', { id: 'btnBulkDrop', class: 'danger', textContent: S.confirmDiscard ? `ทิ้ง ${picks.length} ช่องจริงไหม?` : 'ทิ้งที่เลือก', disabled: !picks.length,
+      onclick: () => { if (!S.confirmDiscard) { S.confirmDiscard = true; renderItemInfo(); return; } S.send({ t: 'bulk', a: 'discard', list: picks }); done(); } }),
+    btn('เลือกทั้งหมด', () => { S.inv.forEach((_, i) => S.bulk.add(i)); S.confirmDiscard = false; renderBag(); }), btn('ยกเลิก', done)));
+  if (picks.length > sellable && sellable) box.append(el('div', { class: 'muted', style: 'font-size:11px', textContent: `${picks.length - sellable} ช่องขายให้ร้านไม่ได้ จะยังอยู่ในกระเป๋า` }));
+  if (!town) box.append(el('div', { class: 'muted', style: 'font-size:11px', textContent: 'ขายของได้ในเมือง · นอกเมืองทิ้งได้อย่างเดียว' }));
+}
 function renderItemInfo() {
   const box = $('itemInfo');
   box.innerHTML = '';
+  if (S.bulk) return renderBulk(box);
   if (!S.sel) {
-    const cap = S.cap || INV_SLOTS, town = S.map && S.map.safe, cost = S.bagCosts[S.bagX];
+    const cap = S.cap || INV_SLOTS, town = S.map && S.map.safe;
     box.append(el('div', { textContent: `แตะไอเทมเพื่อดูรายละเอียด · Tap an item. (${S.inv.length}/${cap})` }));
     if (S.junk && S.junk.n) {
       box.append(el('div', { class: 'junk', textContent: `🧹 ขายอุปกรณ์ซ้ำ ${S.junk.n} ชิ้น ได้ ${S.junk.gold} gold: ${S.junk.names.join(', ')}${S.junk.n > S.junk.names.length ? ' …' : ''}` }),
@@ -481,11 +509,7 @@ function renderItemInfo() {
       return;
     }
     if (S.junkNote) box.append(el('div', { class: 'muted', textContent: S.junkNote }));
-    const row = el('div', { class: 'btns' });
-    row.append(el('button', { id: 'btnJunk', textContent: '🧹 ขายอุปกรณ์ซ้ำ', disabled: !town, title: 'ขายอาวุธ/เกราะที่ไม่ได้ตีบวก และไม่ดีกว่าของที่ใส่อยู่ (ทำได้ในเมือง)', onclick: () => { S.junkNote = ''; S.send({ t: 'sellJunk', dry: true }); } }));
-    if (cost) row.append(el('button', { id: 'btnBagUp', textContent: `🎒 +${S.bagStep} ช่อง (${cost}g)`, disabled: !S.me || S.me.gold < cost, title: 'ขยายกระเป๋า', onclick: () => S.send({ t: 'bagup' }) }));
-    row.append(btn('🧺 จัดเรียง', () => S.send({ t: 'sortBag' })), btn('🔮 รูน', () => openWin('runes')));
-    box.append(row);
+    bagTools(box);
     const as = S.as || {}, sw = (k, label) => el('div', { class: 'toggle' }, el('button', { id: 'as_' + k, class: as[k] ? 'on' : '', textContent: as[k] ? 'เปิด' : 'ปิด',
       onclick: () => S.send({ t: 'autoSell', gear: k === 'gear' ? !as.gear : !!as.gear, mats: k === 'mats' ? !as.mats : !!as.mats }) }), label);
     box.append(el('div', { class: 'muted', style: 'margin-top:6px', textContent: '🧹 ขายอัตโนมัติตอนมอนสเตอร์ดรอป (ได้ทองทันที ไม่กินช่องกระเป๋า):' }),
@@ -498,13 +522,14 @@ function renderItemInfo() {
     if (!it) return;
     box.append(el('b', { style: gradeCol(it) ? `color:${gradeCol(it)}` : '' }, iconOf(it), ` ${plusName(it, pl)} `, gradeBadge(it)), it.grade ? el('div', { class: 'muted', textContent: `ระดับ ${it.grade} · ${S.grades[it.grade]?.th || ''}` }) : '', el('div', {}, describe(it, pl)),
       el('div', { class: 'btns' }, btn('ถอด', () => { S.send({ t: 'unequip', slot: S.sel.slot }); S.sel = null; })));
+    bagTools(box);
     return;
   }
   const i = S.sel.i, s = S.inv[i], it = s && S.items[s.id];
   if (!it) return;
   const btns = el('div', { class: 'btns' });
   if (it.type === 'equip') btns.append(btn('สวมใส่', () => { S.send({ t: 'equip', i }); S.sel = null; }));
-  if (it.type === 'rune') btns.append(btn('🔮 ใส่/หลอมรูน', () => openWin('runes')));
+  if (it.type === 'rune') btns.append(btn('🔮 ใส่/ย่อยรูน', () => openWin('runes')));
   if (it.type === 'use') btns.append(btn(it.use.kin ? 'ฟักไข่' : it.use.vendor ? 'ตั้งร้าน' : 'ใช้', () => S.send({ t: 'use', i })));
   if ((S.shop || (S.map && S.map.safe)) && it.sell) btns.append(btn(`ขาย (${it.sell * s.n}g)`, () => S.send({ t: 'sell', i, n: s.n })));
   btns.append(el('button', {
@@ -516,6 +541,7 @@ function renderItemInfo() {
   }));
   box.append(it.rune ? el('span', { class: 'runebig' }, iconOf(it)) : '', el('b', { style: gradeCol(it) ? `color:${gradeCol(it)}` : '' }, it.rune ? '' : iconOf(it), `${it.rune ? '' : ' '}${plusName(it, s.p)}${s.n > 1 ? ' ×' + s.n : ''} `, gradeBadge(it)), it.grade ? el('div', { class: 'muted', textContent: `ระดับ ${it.grade} · ${S.grades[it.grade]?.th || ''}` }) : '', el('div', {}, describe(it, s.p)), compareRow(it, s.p),
     el('div', { textContent: it.sell ? `ขายได้ ${it.sell} ทอง` : 'ขายให้ร้านค้าไม่ได้', style: 'opacity:.6;font-size:11px' }), btns);
+  bagTools(box);
 }
 
 // ------------------------------------------------------------------ shop
@@ -795,10 +821,14 @@ const GUIDE = [
 ];
 
 let lookAnim = 0;
-const runeText = (it) => { const k = S.runeInfo.kinds[it.rune.k]; return k ? `${RUNE_TH[it.rune.k] || k.label} +${Math.round(k.per * it.rune.lv * 100)}%` : ''; };
+const runeMainText = (it) => { const k = S.runeInfo.kinds[it.rune.k]; return k ? `${RUNE_TH[it.rune.k] || k.label} +${Math.round((it.rune.lv >= 6 ? k.six : k.per * it.rune.lv) * 1000) / 10}%` : ''; };
+const runeSubText = (it, seed) => runeSubs(it.rune.lv, seed).map(subText).join(' · ');
+const runeText = (it, seed) => { const sub = seed ? runeSubText(it, seed) : ''; return runeMainText(it) + (sub ? ` · ${sub}` : it.rune.lv >= 2 && !seed ? ' · ออฟรองจะสุ่มเมื่อใส่' : ''); };
+// a rune the character has set: "item id" or "item id:seed"
+const setRune = (str) => { if (!str) return null; const [id, seed] = String(str).split(':'), it = S.items[id]; return it && it.rune ? { id, it, seed: Number(seed) || 0 } : null; };
 const RUNE_TH = { atk: 'พลังโจมตี', def: 'พลังป้องกัน', hp: 'HP', mp: 'MP', crit: 'คริติคอล', aspd: 'ความเร็วโจมตี', gold: 'ทองจากมอนสเตอร์', exp: 'EXP' };
 function runeSummary() {
-  return (S.runes || []).filter((id) => id && S.items[id]).map((id) => runeText(S.items[id])).join(' · ');
+  return (S.runes || []).map(setRune).filter(Boolean).map((r) => runeMainText(r.it)).join(' · ');
 }
 
 // ------------------------------------------------------------------ advice: one line that says what to do next
@@ -825,9 +855,9 @@ function findAdvice() {
   if (best !== null) { const it = S.items[S.inv[best].id]; add('gear:' + S.inv[best].id, `🗡️ มี ${it.name} ที่ดีกว่าของที่ใส่อยู่ในกระเป๋า`, () => S.send({ t: 'equip', i: S.inv.findIndex((x) => x.id === it.id) }), 'สวมใส่'); }
   // runes
   const runes = S.inv.filter((x) => S.items[x.id]?.type === 'rune');
-  const used = new Set((S.runes || []).filter(Boolean).map((id) => S.items[id].rune.k));
+  const used = new Set((S.runes || []).map(setRune).filter(Boolean).map((r) => r.it.rune.k));
   if (runes.some((x) => !used.has(S.items[x.id].rune.k)) && (S.runes || []).some((x, i) => i < S.rslots && !x)) add('rune', '🔮 มีช่องรูนว่างและมีรูนในกระเป๋า', () => openWin('runes'), 'ใส่รูน');
-  else if (runes.some((x) => count(x.id) >= S.runeInfo.fuse && S.items[x.id].rune.lv < S.runeInfo.max && me.gold >= (S.runeInfo.costs[S.items[x.id].rune.lv] || 0))) add('fuse', '🔮 มีรูนซ้ำพอหลอมรวมเป็นระดับสูงขึ้น', () => openWin('runes'), 'หลอมรูน');
+  else if (count('rune_dust') >= (S.runeInfo.dust.cache || Infinity)) add('dust', '✨ ผงรูนพอแลก Rune Cache แล้ว', () => openWin('runes'), 'แลก');
   const q = S.quests && S.quests.list ? S.quests.list : [];
   const ready = q.find((x) => x.ready);
   if (ready) add('qready:' + ready.id, newbie() ? `✅ เควส "${ready.name}" พร้อมส่ง — เดินตามลูกศรสีทองไปส่งได้เลย` : `✅ เควส "${ready.name}" พร้อมส่งแล้ว`, newbie() ? null : () => S.send({ t: 'auto' }), 'ไปส่งเควส');
@@ -1287,39 +1317,38 @@ const RENDER = {
   },
   runes(body, d, title) {
     title('🔮 รูน · Runes');
-    const R = S.runeInfo, me = S.me || { lvl: 1, gold: 0 };
-    body.append(el('p', { class: 'muted', textContent: `รูนเป็นของหายาก ดรอปจากมอนสเตอร์และบอสเป็นบางครั้ง หาได้แน่นอนจากดันเจี้ยนรูน ใส่ได้ชนิดละ 1 ชิ้น · รวม ${R.fuse} ชิ้นที่เหมือนกันเป็นระดับถัดไป` }));
+    const R = S.runeInfo, D = R.dust, dust = count('rune_dust');
+    body.append(el('p', { class: 'muted', textContent: 'รูนมี 1 ถึง 6 ดาว ยิ่งมอนสเตอร์เลเวลสูงยิ่งได้ดาวสูง รูน 2 ดาวขึ้นไปมีออฟรองสุ่ม ใส่ได้ชนิดละ 1 ชิ้น รูนที่ไม่ใช้ย่อยเป็นผงรูนได้' }));
     const slots = el('div', { class: 'runeslots' });
     R.slots.forEach((lv, i) => {
-      const id = S.runes[i], it = id && S.items[id], open = i < S.rslots;
+      const r = setRune(S.runes[i]), it = r && r.it, open = i < S.rslots, cost = it ? D.reroll[it.rune.lv] : 0;
       slots.append(el('div', { class: 'runeslot' + (it ? ' on' : '') + (open ? '' : ' lock') },
         el('span', { class: 'ic' }, it ? iconOf(it) : open ? '➕' : '🔒'),
         it ? el('b', { textContent: it.name }) : el('span', { textContent: open ? 'ช่องว่าง' : `เปิดที่ Lv ${lv}` }),
-        it ? el('div', {}, el('small', { textContent: runeText(it) })) : '',
-        it ? btn('ถอด', () => S.send({ t: 'rune', a: 'off', slot: i })) : ''));
+        it ? el('div', {}, el('small', { textContent: runeMainText(it) }), ...runeSubs(it.rune.lv, r.seed).map((x) => el('small', { class: 'rsub', textContent: subText(x) }))) : '',
+        it ? btn('ถอด', () => S.send({ t: 'rune', a: 'off', slot: i })) : '',
+        it && cost ? el('button', { class: 'ghost', textContent: `สุ่มออฟรอง ✨${cost}`, disabled: dust < cost, onclick: () => S.send({ t: 'rune', a: 'reroll', slot: i }) }) : ''));
     });
-    body.append(slots, el('p', { textContent: runeSummary() ? `โบนัสรวม: ${runeSummary()}` : 'ยังไม่มีโบนัสจากรูน', class: 'runesum' }));
+    body.append(slots, el('p', { textContent: runeSummary() ? `ค่าหลักรวม: ${runeSummary()}` : 'ยังไม่มีโบนัสจากรูน', class: 'runesum' }));
+    body.append(el('div', { class: 'runerow' }, el('span', { class: 'ic' }, '✨'), el('span', { class: 'nm' }, `ผงรูน ${dust}`, el('small', { textContent: `ผงรูน ${D.cache} แลก Rune Cache 1 กล่อง (รูน 3 ดาวขึ้นไป)` })),
+      el('button', { id: 'btnDustCache', textContent: `แลก ✨${D.cache}`, disabled: dust < D.cache, onclick: () => S.send({ t: 'rune', a: 'cache' }) })));
     body.append(el('h4', { textContent: 'รูนในกระเป๋า' }));
-    const kinds = [...new Set(S.inv.filter((x) => S.items[x.id]?.type === 'rune').map((x) => x.id))].sort();
-    if (!kinds.length) body.append(el('p', { class: 'muted', textContent: 'ยังไม่มีรูน ออกไปล่ามอนสเตอร์ดูสิ!' }));
-    for (const id of kinds) {
-      const it = S.items[id], n = count(id), r = it.rune, cost = R.costs[r.lv] || 0;
-      const same = S.runes.findIndex((x) => x && S.items[x].rune.k === r.k);
-      const free = S.runes.findIndex((x, i) => i < S.rslots && !x);
-      const slot = same >= 0 ? same : free;
-      const better = same < 0 || S.items[S.runes[same]].rune.lv < r.lv;
+    const list = S.inv.map((s, i) => ({ s, i, it: S.items[s.id] })).filter((x) => x.it && x.it.type === 'rune').sort((x, y) => y.it.rune.lv - x.it.rune.lv || (x.s.id < y.s.id ? -1 : 1));
+    if (!list.length) body.append(el('p', { class: 'muted', textContent: 'ยังไม่มีรูน ออกไปล่ามอนสเตอร์ดูสิ!' }));
+    const worn = S.runes.map(setRune);
+    for (const { s, i, it } of list) {
+      const r = it.rune, same = worn.findIndex((x) => x && x.it.rune.k === r.k), free = S.runes.findIndex((x, j) => j < S.rslots && !x), slot = same >= 0 ? same : free;
       body.append(el('div', { class: 'runerow rfuse' }, el('span', { class: 'ic' }, iconOf(it)),
-        el('span', { class: 'nm' }, `${it.name} ×${n}`, el('small', { textContent: runeText(it) })),
-        el('button', { textContent: same >= 0 ? 'ใส่แทน' : 'ใส่', disabled: slot < 0 || !better, title: slot < 0 ? 'ไม่มีช่องว่าง' : '',
-          onclick: () => S.send({ t: 'rune', a: 'set', slot, i: S.inv.findIndex((x) => x.id === id) }) }),
-        r.lv < R.max ? el('button', { textContent: `หลอม ${R.fuse}→1 (${cost}g)`, disabled: n < R.fuse || me.gold < cost, onclick: () => S.send({ t: 'rune', a: 'fuse', id }) }) : ''));
+        el('span', { class: 'nm' }, `${it.name}${s.n > 1 ? ' ×' + s.n : ''}`, el('small', { textContent: runeText(it, s.p) })),
+        el('button', { textContent: same >= 0 ? 'ใส่แทน' : 'ใส่', disabled: slot < 0, title: slot < 0 ? 'ไม่มีช่องว่าง' : '', onclick: () => S.send({ t: 'rune', a: 'set', slot, i }) }),
+        el('button', { class: 'ghost', textContent: `ย่อย ✨${D.grind[r.lv] * s.n}`, onclick: () => S.send({ t: 'rune', a: 'grind', i, n: 'all' }) })));
     }
   },
   bank(body, d, title) {
     title('📦 คลังเก็บของ · Storage');
     const items = d.items || [], cap = d.cap || 0;
     const row = (s, label, msg) => { const it = S.items[s.id]; return el('div', { class: 'runerow' }, el('span', {}, iconOf(it)),
-      el('span', { class: 'nm' }, `${plusName(it, s.p)}${s.n > 1 ? ' ×' + s.n : ''}`, el('small', { textContent: it.type === 'equip' ? statText(it, s.p) || 'เรลิก' : it.type === 'rune' ? runeText(it) : '' })),
+      el('span', { class: 'nm' }, `${plusName(it, s.p)}${s.n > 1 ? ' ×' + s.n : ''}`, el('small', { textContent: it.type === 'equip' ? statText(it, s.p) || 'เรลิก' : it.type === 'rune' ? runeText(it, s.p) : '' })),
       s.n > 1 ? el('button', { class: 'ghost', textContent: label + ' 1', onclick: () => S.send({ ...msg, n: 1 }) }) : '', el('button', { textContent: s.n > 1 ? label + 'หมด' : label, onclick: () => S.send({ ...msg, n: 'all' }) })); };
     body.append(el('p', { class: 'muted', textContent: `ของในคลังไม่หายเมื่อตายหรือจุติ และใช้ร่วมกับกระเป๋าได้ทุกเมื่อที่มาหา แม่ค้าโนริ · คลัง ${items.length}/${cap} ช่อง · กระเป๋า ${S.inv.length}/${S.cap}` }),
       el('div', { class: 'btns' }, btn('📦 ฝากวัตถุดิบทั้งหมด', () => S.send({ t: 'bank', a: 'mats' })), btn('🧺 จัดเรียงกระเป๋า', () => S.send({ t: 'sortBag' }))));
@@ -1498,7 +1527,7 @@ const RENDER = {
       }
       for (const dr of [...b.drops].sort((x, y) => x.c - y.c)) { const it = S.items[dr.id]; if (it) box.append(el('div', { class: 'droprow' }, el('span', { style: gradeCol(it) ? `color:${gradeCol(it)}` : '' }, iconOf(it), ` ${it.name} `, gradeBadge(it)), el('b', { textContent: pct(dr.c) }))); }
       box.append(el('div', { class: 'droprow' }, el('span', { textContent: '💠 หินตีบวก ×' + b.stones }), el('b', { textContent: '100%' })),
-        el('div', { class: 'droprow' }, el('span', { textContent: `🔮 รูนสุ่มชนิด ระดับ ${b.rune === 2 ? 'II' : 'I'}` }), el('b', { textContent: '100%' })));
+        el('div', { class: 'droprow' }, el('span', { textContent: '🔮 รูนสุ่มชนิด (ดาวตามเลเวลบอส)' }), el('b', { textContent: '25%' })));
       body.append(box);
     }
   },
@@ -1656,7 +1685,7 @@ const RENDER = {
     S.inv.forEach((s) => {
       const it = S.items[s.id];
       const key = kindKey(s), picked = d.picks.find((p) => p.key === key);
-      const c = el('div', { class: 'cell' + (picked ? ' picked' : '') }, iconOf(it), s.n > 1 ? el('b', { textContent: s.n }) : '', s.p ? el('span', { class: 'plus', textContent: '+' + s.p }) : '');
+      const c = el('div', { class: 'cell' + (picked ? ' picked' : '') }, iconOf(it), s.n > 1 ? el('b', { textContent: s.n }) : '', s.p && !it.rune ? el('span', { class: 'plus', textContent: '+' + s.p }) : '');
       c.title = plusName(it, s.p);
       c.onclick = () => {
         if (picked) d.picks = d.picks.filter((p) => p !== picked); else if (d.picks.length < 8) d.picks.push({ key, id: s.id, n: countKind(key) });
@@ -1686,7 +1715,7 @@ const RENDER = {
       const it = S.items[s.id];
       if (s.id === 'shop_puppet') return;
       const key = kindKey(s);
-      const c = el('div', { class: 'cell' + (d.rows.some((r) => r.key === key) ? ' picked' : '') }, iconOf(it), s.n > 1 ? el('b', { textContent: s.n }) : '', s.p ? el('span', { class: 'plus', textContent: '+' + s.p }) : '');
+      const c = el('div', { class: 'cell' + (d.rows.some((r) => r.key === key) ? ' picked' : '') }, iconOf(it), s.n > 1 ? el('b', { textContent: s.n }) : '', s.p && !it.rune ? el('span', { class: 'plus', textContent: '+' + s.p }) : '');
       c.title = plusName(it, s.p);
       c.onclick = () => { if (!d.rows.some((r) => r.key === key) && d.rows.length < 8) { d.rows.push({ key, id: s.id, p: s.p || 0, n: countKind(key), price: Math.max(1, (it.sell || 5) * 2 * (1 + (s.p || 0))) }); renderWin(); } };
       grid.append(c);

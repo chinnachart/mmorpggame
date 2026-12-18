@@ -30,7 +30,7 @@ function audit(scope) {
     let r = e.getBoundingClientRect();
     const sc = scroller(e);
     if (sc) { const sr = sc.getBoundingClientRect(); if (r.top < sr.top || r.bottom > sr.bottom || r.left < sr.left || r.right > sr.right) { e.scrollIntoView({ block: 'nearest', inline: 'nearest' }); r = e.getBoundingClientRect(); } }
-    if (!sc && r.top > vh - 1 && document.scrollingElement.scrollHeight > vh + 4) { scrollTo(0, scrollY + r.top - vh / 2); r = e.getBoundingClientRect(); } // a long page scrolls
+    if (!sc && r.bottom > vh + 2 && r.height < vh && document.scrollingElement.scrollHeight > vh + 4) { scrollTo(0, scrollY + r.top - vh / 2); r = e.getBoundingClientRect(); } // a long page scrolls
     if (r.right < 1 || r.bottom < 1 || r.left > vw - 1 || r.top > vh - 1) { probs.push(`OFFSCREEN ${name(e)} at ${Math.round(r.left)},${Math.round(r.top)}`); continue; }
     if (r.left < -2 || r.top < -2 || r.right > vw + 2 || r.bottom > vh + 2) probs.push(`CUT OFF ${name(e)} [${Math.round(r.left)},${Math.round(r.top)} ${Math.round(r.width)}x${Math.round(r.height)}]`);
     // hit test at the centre and near both ends (inside the visible part)
@@ -163,6 +163,12 @@ function audit(scope) {
     await click('#btnBag'); await p.waitForTimeout(300);
     await p.evaluate(() => [...document.querySelectorAll('#bagGrid .cell')].find((x) => x.querySelector('img.runeic'))?.click()); await rec('bag-rune');
     await p.evaluate(() => [...document.querySelectorAll('#bagGrid .cell')].find((x) => /Sword|Blade|Bow|Staff|Dagger/.test(x.title))?.click()); await rec('bag-compare');
+    // choosing several bag slots to sell or throw away, then the rune window
+    await click('#btnBulk'); await p.waitForTimeout(200);
+    await p.evaluate(() => { for (let i = 0; i < 3; i++) [...document.querySelectorAll('#bagGrid .cell')].filter((x) => x.title)[i]?.click(); }); await p.waitForTimeout(200); await rec('bag-bulk');
+    await p.keyboard.press('Escape'); await p.evaluate(() => window.__dbg?.closeAll?.());
+    await p.evaluate(() => window.__dbg.openWin('runes')); await p.waitForTimeout(500); await rec('rune-window');
+    await p.keyboard.press('Escape'); await p.evaluate(() => window.__dbg?.closeAll?.());
     await p.keyboard.press('Escape'); await p.evaluate(() => window.__dbg?.closeAll?.());
     // bag with an item selected
     await click('#btnBag'); await p.waitForTimeout(300);

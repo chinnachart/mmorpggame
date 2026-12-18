@@ -1,5 +1,26 @@
 # Night log
 
+## 2026-12-18 UTC — runes with stars, selling many items at once, characters after Codex's sheets
+
+- **Runes reworked (owner's item 6).** No more fusing. Runes have 1–6 stars; a monster's level decides the stars
+  (Lv 1–20 only 1★, Lv 100+ mostly 3–4★ with 13% 5★ and 2% 6★; a Lv 100+ boss 10% 6★; a Rune Cache 1% 6★).
+  Runes of 2★ and more carry 1–4 extra lines (ATK/DEF/HP/MP as a number or %, STR/AGI/VIT/INT/DEX), fixed by a seed
+  stored on the item (`public/runesub.js`, shared by server and client). The critical rune is gone (owner: everyone
+  would reach 100% crit); old critical runes became Power Runes of the same star. Old levels I–V became 1–5★.
+- Spare runes grind into Rune Dust; dust rolls new extra lines on a rune or buys a Rune Cache (120 dust).
+- **Bag:** "เลือกหลายชิ้น" lets the player tick many slots and sell or throw them away together.
+  Bug fixed: the row of bag buttons (sell duplicates, +10 slots, sort, runes) no longer disappears when an item is selected.
+- **Characters, stage 1 of matching Codex's sheets (`docs/art/char` on branch gpt/icons):** thin dark-brown ink line in
+  place of the thick purple one, tousled classic hair with a lock on top, open smile, slate trousers and leather boots
+  with a gold cuff, and the swordsman's red tunic with round shoulder guards, V collar and belt. Other jobs' clothes
+  and the rank outfits are not redrawn yet.
+- **Bandwidth (Render suspended the site: the free 5 GB ran out; the owner moved to the Professional plan).** Files
+  were sent uncompressed with nothing a browser could keep, so every load pulled all code, pictures and sound again.
+  Now: text is gzip-compressed (ui.js 168 KB -> 48 KB), every file has an ETag and an unchanged one is answered 304,
+  code is still checked on every load (`no-cache`), pictures and sound are kept for a day.
+- Tests: the sell check now waits for the gold message too; the phone audit scrolls a long page to a half-visible
+  button, and photographs the multi-select bag and the rune window.
+
 ## 2026-12-18 UTC — new home page, Discord news trimmed
 
 - Home page (`public/home.html`) rewritten in the cream storybook style by a separate session on `claude/website-refresh`, merged here after review: real game screenshots in `public/site/`, SEO text for "เกมออนไลน์บนมือถือ ไม่ต้องโหลด", `robots.txt`, `sitemap.xml`. The intro video no longer plays on the home page.

@@ -24,9 +24,9 @@ function paint(k, lv) {
   g.drawImage(t, pad, pad); if (lv >= 5) g.drawImage(t, pad, pad);
   g.shadowBlur = 0; g.shadowColor = 'transparent';
   // level pips along the bottom
-  const n = Math.max(1, Math.min(5, lv)), w = 17, x0 = c.width / 2 - ((n - 1) * w) / 2, y = c.height - 15;
+  const n = Math.max(1, Math.min(6, lv)), w = n > 5 ? 14 : 17, x0 = c.width / 2 - ((n - 1) * w) / 2, y = c.height - 15;
   for (let j = 0; j < n; j++) {
-    g.beginPath(); g.arc(x0 + j * w, y, 6.5, 0, Math.PI * 2);
+    g.beginPath(); g.arc(x0 + j * w, y, n > 5 ? 5.5 : 6.5, 0, Math.PI * 2);
     g.fillStyle = lv >= 5 ? '#ffd65a' : '#fff6dc'; g.fill(); g.lineWidth = 2.5; g.strokeStyle = '#4a3020'; g.stroke();
   }
   return (cache[key] = c.toDataURL());

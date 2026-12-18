@@ -844,3 +844,9 @@ html.cream #sOn { background: #eaf6dc; border-color: #9cc27a; color: #3d6a2a; fo
 @media (orientation: landscape) and (max-height: 520px) { #summon .smfront .pic-kin { width: 56%; } }
 .eslot > .pic { width: 70%; margin-bottom: 12%; }
 html.cream .cell b { text-shadow: 0 0 2px #fff8e8, 0 0 2px #fff8e8, 0 0 3px #fff8e8, 0 0 3px #fff8e8; }
+
+/* rune extra lines, and slots picked for selling or throwing away together */
+.runeslot small.rsub { display: block; opacity: .85; font-size: 11px; color: #7a5a1e; }
+.runerow button.ghost { opacity: .9; }
+#bagGrid .cell.picked { box-shadow: inset 0 0 0 3px #3fae5a; background: #e3f6dc; }
+#itemInfo > .btns + .btns { margin-top: 6px; }

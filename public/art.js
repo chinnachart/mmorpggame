@@ -268,13 +268,15 @@ function drawMaceHead(ctx, line, plus, glowP, t) {
 // Torso: shoulders y -24 (x ±7) to hips y -6 (x ±9); legs below.
 function jobWear(ctx, job, v, body, trim, t, bk) { // bk: seen from behind (front-only details left out)
   const poly = (pts, c) => { ctx.fillStyle = c; ctx.beginPath(); pts.forEach(([x, y], i) => (i ? ctx.lineTo(x, y) : ctx.moveTo(x, y))); ctx.closePath(); ctx.fill(); };
-  if (job === 'swordsman' && v === 1) { // squire: breastplate, pauldrons, tabard
-    poly([[-8.6, -6], [8.6, -6], [7, -24], [-7, -24]], shade(body, 0.8));
-    poly([[-6.5, -23.5], [6.5, -23.5], [7.2, -12], [0, -9.5], [-7.2, -12]], '#c8d0dc'); // plate
-    if (!bk) { ctx.fillStyle = '#eef2f8'; ctx.fillRect(-4.5, -22, 2, 8);
-      poly([[-2.6, -14], [2.6, -14], [3.2, -2], [0, -0.5], [-3.2, -2]], body); ctx.fillStyle = trim; ctx.fillRect(-0.6, -13, 1.2, 10); } // tabard
-    for (const sd of [-1, 1]) { ctx.fillStyle = '#aeb8c8'; ctx.beginPath(); ctx.ellipse(sd * 7.5, -22.5, 4.2, 3, sd * 0.3, 0, Math.PI * 2); ctx.fill(); ctx.fillStyle = '#e6ebf2'; ctx.fillRect(sd * 7.5 - 1.5, -24.2, 3, 1); }
-    ctx.fillStyle = '#5a3a22'; ctx.fillRect(-8.6, -11, 17.2, 2.2); if (!bk) { ctx.fillStyle = '#e8c060'; ctx.fillRect(-1.4, -11.2, 2.8, 2.6); }
+  if (job === 'swordsman' && v === 1) { // squire: red tunic, round shoulder guards, gold V collar, belt and hem
+    poly([[-8.8, -6], [8.8, -6], [7, -24], [-7, -24]], body);
+    poly([[-8.8, -6], [8.8, -6], [8.6, -8.2], [-8.6, -8.2]], trim);
+    if (!bk) { poly([[-3.4, -24], [3.4, -24], [0, -17.6]], '#fff2d3'); ctx.strokeStyle = trim; ctx.lineWidth = 1.3; ctx.beginPath(); ctx.moveTo(-3.9, -24); ctx.lineTo(0, -17); ctx.lineTo(3.9, -24); ctx.stroke(); }
+    else poly([[0, -20.5], [2.2, -17.5], [0, -14.5], [-2.2, -17.5]], trim);
+    for (const sd of [-1, 1]) { ctx.fillStyle = shade(body, 1.1); ctx.beginPath(); ctx.ellipse(sd * 7.8, -22.2, 4.5, 3.7, 0, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = 'rgba(255,255,255,.32)'; ctx.beginPath(); ctx.ellipse(sd * 7.8 - 1.3, -23.6, 1.7, 0.9, -0.4, 0, Math.PI * 2); ctx.fill(); }
+    ctx.fillStyle = '#975031'; ctx.fillRect(-8.7, -12.8, 17.4, 2.7);
+    if (!bk) { ctx.fillStyle = trim; ctx.fillRect(-1.8, -13.2, 3.6, 3.5); ctx.fillStyle = '#975031'; ctx.fillRect(-0.7, -12.1, 1.4, 1.3); }
   } else if (job === 'swordsman' && v === 2) { // wanderer: crossed robe, wide sash, split hem
     poly([[-9.5, -4], [9.5, -4], [7.4, -24], [-7.4, -24]], '#f0e8d8');
     poly([[-7.4, -24], [-2, -24], [4, -12], [-1, -12]], shade(body, 0.75)); poly([[7.4, -24], [2, -24], [-1, -15], [3, -15]], body);
@@ -417,10 +419,14 @@ function drawHair(ctx, style, hair, t) {
     ctx.beginPath(); ctx.ellipse(10, -36, 4, 7, -0.3, 0, Math.PI * 2); ctx.fill();
     ctx.beginPath(); ctx.ellipse(0, -52, 6.5, 5.5, 0, 0, Math.PI * 2); ctx.fill();
     ctx.strokeStyle = '#d8b050'; ctx.lineWidth = 1.2; ctx.beginPath(); ctx.moveTo(-9, -50); ctx.lineTo(8, -56); ctx.stroke(); ellipse(ctx, 8.5, -56.2, 1.3, 1.3, '#ff6a8a');
-  } else { // classic
-    ctx.beginPath(); ctx.ellipse(0, -40, 14, 10, 0, Math.PI, 0); ctx.fill();
-    ctx.beginPath(); ctx.ellipse(-10, -36, 5, 9, 0.3, 0, Math.PI * 2); ctx.fill();
-    ctx.beginPath(); ctx.moveTo(-6, -44); ctx.quadraticCurveTo(4, -40, 12, -34); ctx.lineTo(13, -42); ctx.closePath(); ctx.fill();
+  } else { // classic: tousled, with a jagged fringe and tufts at the sides
+    ctx.beginPath(); ctx.ellipse(0, -40, 14.6, 10.6, 0, Math.PI, 0); ctx.fill();
+    ctx.beginPath(); ctx.moveTo(-14.6, -41);
+    for (const [px, py] of [[-13.6, -33], [-10.6, -39.6], [-7.4, -36.4], [-4, -40.6], [-0.4, -37], [3, -40.8], [6.4, -36.6], [9.8, -39.8], [13.4, -33]]) ctx.lineTo(px, py);
+    ctx.lineTo(14.6, -41); ctx.lineTo(12, -46); ctx.lineTo(-12, -46); ctx.closePath(); ctx.fill();
+    for (const sd of [-1, 1]) { ctx.beginPath(); ctx.moveTo(sd * 12.5, -45.5); ctx.lineTo(sd * 18, -39.5); ctx.lineTo(sd * 14.6, -39.8); ctx.lineTo(sd * 16.8, -34.5); ctx.lineTo(sd * 12.5, -36); ctx.closePath(); ctx.fill(); }
+    ctx.strokeStyle = shade(hair, 1.3); ctx.lineWidth = 0.9; ctx.lineCap = 'round'; // lighter strands in the fringe
+    ctx.beginPath(); ctx.moveTo(-6, -45.5); ctx.lineTo(-7.6, -40); ctx.moveTo(5, -46); ctx.lineTo(6.6, -40.5); ctx.stroke(); ctx.lineCap = 'butt';
   }
   // a soft shine across the top of the hair, and a darker strand line, for a cleaner anime look
   ctx.strokeStyle = 'rgba(255,255,255,.38)'; ctx.lineWidth = 1.5; ctx.lineCap = 'round';
@@ -596,12 +602,12 @@ function celFinish(ctx, x, y, W, H, sc, a, b, c) {
     a.globalCompositeOperation = 'source-atop'; a.drawImage(outD, 0, 0);
   };
   const s = Math.max(2, Math.round(3.2 * sc));
-  band('rgba(52,22,72,.34)', -s, -s);                                       // shadow on the far side
+  band('rgba(74,40,30,.24)', -s, -s);                                       // shadow on the far side
   band('rgba(255,248,228,.30)', Math.round(s * 0.6), Math.round(s * 0.6)); // lit rim toward the light
   a.globalCompositeOperation = 'source-over';
   b.globalCompositeOperation = 'copy'; b.drawImage(outA, 0, 0);
   b.globalCompositeOperation = 'source-in'; b.fillStyle = CEL_LINE; b.fillRect(0, 0, W, H);
-  const d = Math.max(1.5, 2.1 * sc), k = d * 0.72; // a thick line: the silhouette nudged eight ways
+  const d = Math.max(1, 1.3 * sc), k = d * 0.72; // a clean thin line: the silhouette nudged eight ways
   c.globalCompositeOperation = 'copy'; c.drawImage(outB, -d, 0); c.globalCompositeOperation = 'source-over';
   for (const [dx, dy] of [[d, 0], [0, -d], [0, d], [k, k], [-k, k], [k, -k], [-k, -k]]) c.drawImage(outB, dx, dy);
   c.drawImage(outA, 0, 0);
@@ -677,7 +683,7 @@ function slashArc(c, r, a0, a1, col, w) {
 }
 let PIXR = false; // true while the new look draws a figure: glows and motion trails stay off it
 export const NEWLOOK = (() => { try { const q = new URLSearchParams(location.search).get('newlook'); if (q != null) localStorage.setItem('newLook', q); return /pixsheet|choices/.test(location.pathname) || localStorage.getItem('newLook') !== '0'; } catch { return true; } })(); // on for everyone (owner approved); ?newlook=0 brings back the old look
-const CEL_LINE = '#2f1d36';
+const CEL_LINE = '#4a3020'; // warm dark brown ink, as on the reference sheets (docs/art/char)
 let outD = null;
 function drawCharRaw(ctx, x, y, o, t) {
   const race = RACE_LOOK[o.race] || RACE_LOOK.human;
@@ -770,15 +776,15 @@ function drawCharRaw(ctx, x, y, o, t) {
   if (!back) drawBackItems();
   // legs
   // legs: swing from the hip, the foot lifts on the forward half of the step
-  const legBase = fit ? fit.legs : body, legCol = shade(legBase, 0.55), shoe = shade(legBase, 0.3);
+  const legBase = fit ? fit.legs : body, nb = NEWLOOK && !fit, legCol = nb ? '#43415b' : shade(legBase, 0.55), shoe = nb ? '#8a4a2e' : shade(legBase, 0.3);
   for (const [hipX, sgn] of [[-3.5, -1], [3.5, 1]]) { // far leg first
     // seen from the front or back the legs swing toward the camera: less turn, more lift
     const a = stride * sgn * 0.62 * wk * (1 - Math.abs(fv) * 0.75), lift = Math.max(0, Math.cos(ph) * sgn) * 2.6 * wk * (1 + Math.abs(fv) * 0.6);
     ctx.save(); ctx.translate(hipX + sit * sgn * 0.8, -8.5); ctx.rotate(-a - sit * (1.3 + sgn * 0.12)); // sitting: legs swing forward along the ground
-    ctx.fillStyle = sgn < 0 ? shade(legBase, 0.45) : legCol; ctx.fillRect(-2.5, 0, 5, 7.5 - lift);
+    ctx.fillStyle = sgn < 0 ? (nb ? '#353450' : shade(legBase, 0.45)) : legCol; ctx.fillRect(-2.5, 0, 5, 7.5 - lift);
     ctx.fillStyle = shoe; ctx.fillRect(-2.7, 3.2 - lift * 0.5, 5.4, 4.8 - lift * 0.5); // boot shaft
-    ctx.fillStyle = shade(legBase, 0.5); ctx.fillRect(-3.1, 2.6 - lift * 0.5, 6.2, 1.5); // turned-down cuff
-    ctx.fillStyle = shoe; ctx.beginPath(); ctx.ellipse(0.8, 8 - lift, 3.6, 1.9, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = nb ? trim : shade(legBase, 0.5); ctx.fillRect(-3.1, 2.6 - lift * 0.5, 6.2, 1.5); // turned-down cuff
+    ctx.fillStyle = shoe; ctx.beginPath(); ctx.ellipse(0.8, 8 - lift, nb ? 4.2 : 3.6, nb ? 2.3 : 1.9, 0, 0, Math.PI * 2); ctx.fill();
     ctx.restore();
   }
   // weapon and arms: in front of the body, or behind it when the character walks away from the camera
@@ -877,7 +883,12 @@ function drawCharRaw(ctx, x, y, o, t) {
   // Face and hair are two halves of that ball, so eyes, mouth and cheeks slide round it together.
   const yaw = (1 - Math.max(-1, Math.min(1, fv))) * Math.PI / 2, HR = 13, HY = -36;
   const cy = Math.cos(yaw), sy = Math.sin(yaw);
-  if (hs !== 1) { // fuller hair behind the head, down to the chin
+  if (hs === 0) { // classic: short tousled hair behind the head, tufts pointing out
+    ctx.fillStyle = shade(hair, 0.88);
+    ctx.beginPath(); ctx.ellipse(0, HY - 1, HR + 2.4, 13.6, 0, Math.PI, 0);
+    for (const [px, py] of [[HR + 4.2, HY + 3], [HR + 1.4, HY + 3.4], [HR + 2.6, HY + 8], [HR - 2.4, HY + 6.6], [HR - 4.4, HY + 10.4], [-HR + 4.4, HY + 10.4], [-HR + 2.4, HY + 6.6], [-HR - 2.6, HY + 8], [-HR - 1.4, HY + 3.4], [-HR - 4.2, HY + 3]]) ctx.lineTo(px, py);
+    ctx.closePath(); ctx.fill();
+  } else if (hs !== 1) { // fuller hair behind the head, down to the chin
     ctx.fillStyle = shade(hair, 0.88);
     ctx.beginPath(); ctx.ellipse(0, HY - 1, HR + 2.6, 14, 0, Math.PI, 0);
     ctx.quadraticCurveTo(HR + 3.4, HY + 10, HR - 0.5, HY + 12.5);
@@ -977,7 +988,7 @@ function drawCharRaw(ctx, x, y, o, t) {
     }
     const m = onFace(0, 10.6);
     if (m.k > 0.25) {
-      const mo = fc.mouth || 0; ctx.strokeStyle = 'rgba(130,55,65,.85)'; ctx.lineWidth = 0.9; ctx.beginPath();
+      const mo = fc.mouth ?? (o.fc || !NEWLOOK ? 0 : 2); ctx.strokeStyle = 'rgba(130,55,65,.85)'; ctx.lineWidth = 0.9; ctx.beginPath();
       if (mo === 1) { ctx.moveTo(m.x - 1.4 * m.k, -28.6); ctx.lineTo(m.x + 1.4 * m.k, -28.6); ctx.stroke(); }
       else if (mo === 2) { ctx.fillStyle = '#8a3040'; ctx.arc(m.x, -29.4, 2.1 * m.k, 0, Math.PI); ctx.closePath(); ctx.fill(); ellipse(ctx, m.x, -28.1, 1.1 * m.k, 0.5, '#ff8a9a'); }
       else if (mo === 3) { ellipse(ctx, m.x, -28.6, 0.9 * m.k, 1, '#8a3040'); }
@@ -1005,8 +1016,9 @@ function drawCharRaw(ctx, x, y, o, t) {
     const p = onFace(sd * 1.12, 12.6); if (p.k < 0.05) continue;
     const lx = p.x - sy * 2.5;
     ctx.fillStyle = hair; ctx.beginPath(); ctx.moveTo(lx - 2.6, HY - 7);
-    ctx.quadraticCurveTo(lx - 3, HY + 6, lx + sd * 0.4, HY + 11.5); ctx.quadraticCurveTo(lx + 2.6, HY + 4, lx + 2.4, HY - 7); ctx.closePath(); ctx.fill();
-    ctx.strokeStyle = shade(hair, 0.6); ctx.lineWidth = 0.6; ctx.beginPath(); ctx.moveTo(lx - sd * 1.6, HY - 4); ctx.quadraticCurveTo(lx - sd * 1.8, HY + 5, lx + sd * 0.4, HY + 11); ctx.stroke();
+    const ll = hs === 0 ? 5 : 11.5;
+    ctx.quadraticCurveTo(lx - 3, HY + ll - 5.5, lx + sd * 0.4, HY + ll); ctx.quadraticCurveTo(lx + 2.6, HY + ll - 7.5, lx + 2.4, HY - 7); ctx.closePath(); ctx.fill();
+    ctx.strokeStyle = shade(hair, 0.6); ctx.lineWidth = 0.6; ctx.beginPath(); ctx.moveTo(lx - sd * 1.6, HY - 4); ctx.quadraticCurveTo(lx - sd * 1.8, HY + ll - 6.5, lx + sd * 0.4, HY + ll - 0.5); ctx.stroke();
   }
   else { ctx.fillStyle = hair; ctx.beginPath(); ctx.ellipse(0, -39, 14, 11, 0, Math.PI, 0); ctx.fill(); ctx.fillStyle = shade(hair, 0.82); ctx.beginPath(); ctx.ellipse(0, -27.5, 9, 3.2, 0, 0, Math.PI); ctx.fill();
     if (NEWLOOK && cy < -0.3) { // the back of the head: parted strands and a shine band
@@ -1015,6 +1027,8 @@ function drawCharRaw(ctx, x, y, o, t) {
       ctx.stroke(); ctx.lineCap = 'butt';
       ctx.strokeStyle = shade(hair, 1.32); ctx.lineWidth = 1.6; ctx.beginPath(); ctx.arc(0, -36, 9.5, 1.2 * Math.PI, 1.8 * Math.PI); ctx.stroke();
     } }
+  if (hs === 0 && !o.cos && !(fit && fit.hat)) { const sw = Math.sin(t * 2.6 + (o.seed || 0)) * 0.8; ctx.fillStyle = hair;
+    ctx.beginPath(); ctx.moveTo(-1.4, -49.6); ctx.quadraticCurveTo(-4 + sw, -54, 1.8 + sw, -55.6); ctx.quadraticCurveTo(-0.8 + sw, -53, 1.6, -49.6); ctx.closePath(); ctx.fill(); }
   ctx.restore();
   // race features
   if (o.race === 'sylvan') { // pointed ears, pointing away from the head, the far one hidden

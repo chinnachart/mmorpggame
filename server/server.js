@@ -4,11 +4,13 @@ import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
+import zlib from 'node:zlib';
 import { fileURLToPath } from 'node:url';
 import { monitorEventLoopDelay, PerformanceObserver } from 'node:perf_hooks';
 import { WebSocketServer } from 'ws';
+import { runeSubs, runeSeed, subText } from '../public/runesub.js';
 import {
-  TICK_MS, INV_SLOTS, STACK_MAX, PARTY_MAX, GUILD_COST, RACES, JOBS, jobName, jobNames, skillsOf, TIER_MULT, ITEMS, SHOPS, STARTER_WEAPON, RUNE_KINDS, RUNE_MAX, RUNE_FUSE, RUNE_SLOT_LVL, runeFuseCost, runeBonus, relicFx, BANK_SLOTS, REBIRTH, rebirthLvl, SOUL_PERKS, SOUL_RESET_COST, CATCHUP, SEAL_SHOP, GOLD_SHOP, TRADE_TAX, ENH_PAST, WB_LOOT,
+  TICK_MS, INV_SLOTS, STACK_MAX, PARTY_MAX, GUILD_COST, RACES, JOBS, jobName, jobNames, skillsOf, TIER_MULT, ITEMS, SHOPS, STARTER_WEAPON, RUNE_KINDS, RUNE_MAX, RUNE_SLOT_LVL, RUNE_DUST, RUNE_STAR_CACHE, pickStar, runeStarFor, runeMain, runeOf, runeBonus, relicFx, BANK_SLOTS, REBIRTH, rebirthLvl, SOUL_PERKS, SOUL_RESET_COST, CATCHUP, SEAL_SHOP, GOLD_SHOP, TRADE_TAX, ENH_PAST, WB_LOOT,
   ELEMENTS, elMult, SETS, setBonus, GRADES, GRADE_INFO, BAG_STEP, BAG_COSTS, KIN_BOX, DEX_GROUPS, RARE_KINS, starMult, STAR_MAX, GACHA, DIAMONDS, SHINY_RATE, MISSIONS, MISSION_BONUS, MISSION_IDS, BOUNTY, WORLD_BOSS,
   RECIPES, LIFE, lifeExpToNext, NODES, FISHING, MOBS, DOLLS, DOLL_TIME, KINS, KIN_EVOLVE, KIN_AI_DEFAULT, KIN_MAX, KIN_REBIRTH, KIN_AWAKEN, kinRbMult, treatShare,
   expToNext, kinExpToNext, rebirthExpMult, ULTRA, ultraMark, ULTRA_HUNT, ULTRA_SHOP, MOB_VARIANTS, dungeonStats, EVENTS, DAILY, ITEM_ALIASES, WEAPON_IDS, WEAPON_LOOK, ARMOR_LOOK,
@@ -132,8 +134,18 @@ const plusStat = (v, plus, wpn) => (v && plus ? v + Math.max(plus, Math.ceil(v *
 // normal monsters drop weapons and armour at 0.5% at most; runes drop a quarter as often as before
 const GEAR_DROP_MAX = 0.005, RUNE_RARE = 0.25, RUNE_BOSS = 0.25;
 const clampPlus = (v) => Math.max(0, Math.min(ENH_MAX, Math.floor(Number(v) || 0)));
+// Keen (critical) runes were taken out of the game: each one became a Power Rune of the same stars
+const noCrit = (id) => (typeof id === 'string' && id.startsWith('rune_crit_') ? 'rune_atk_' + id.slice(10) : id);
+function loadRunes(saved) {
+  const out = RUNE_SLOT_LVL.map((_, i) => { const r = runeOf(noCrit(saved?.[i])); return r ? (r.lv >= 2 ? `${r.id}:${r.seed || runeSeed()}` : r.id) : null; });
+  const spare = [];
+  out.forEach((s, i) => { if (s && out.findIndex((o) => o && runeOf(o).k === runeOf(s).k) !== i) { spare.push(s); out[i] = null; } }); // two of a kind after the change: the second goes to the bag
+  return { out, spare };
+}
 function cleanSlot(id, n, plus) {
-  const pl = ITEMS[id]?.type === 'equip' ? clampPlus(plus) : 0;
+  const it = ITEMS[id];
+  if (it?.rune) { const seed = Math.max(0, Math.floor(Number(plus) || 0)); return seed ? { id, n: 1, p: seed } : { id, n }; } // a rune's p is the seed of its extra lines
+  const pl = it?.type === 'equip' ? clampPlus(plus) : 0;
   return pl ? { id, n, p: pl } : { id, n };
 }
 // appearance: [hair style, hair colour, eye colour, outfit colour] (indexes into the client's palettes)
@@ -167,7 +179,8 @@ function stats(p, steady = false) { // steady: leave out what comes and goes (bu
   const sb = setBonus(p.eq) || { hp: 1, def: 1, atk: 1, fx: {} }, sf = sb.fx || {};
   const st = p.stp || {}, rb = runeBonus(p.runes), rf = relicFx(p.eq), rm = 1 + REBIRTH.bonus * (p.rb || 0) + ULTRA.bonus * (p.ur || 0);
   const rs = r.st || {}; // what the race is born with
-  const str = (st.str || 0) + (rs.str || 0), agi = (st.agi || 0) + (rs.agi || 0), vit = (st.vit || 0) + (rs.vit || 0), int = (st.int || 0) + (rs.int || 0), dex = (st.dex || 0) + (rs.dex || 0);
+  const str = (st.str || 0) + (rs.str || 0) + rb.st.str, agi = (st.agi || 0) + (rs.agi || 0) + rb.st.agi, vit = (st.vit || 0) + (rs.vit || 0) + rb.st.vit, int = (st.int || 0) + (rs.int || 0) + rb.st.int, dex = (st.dex || 0) + (rs.dex || 0) + rb.st.dex;
+  for (const k of ['atk', 'def', 'hp', 'mp']) e[k] += rb.f[k]; // plain numbers from rune lines count like gear
   const pv = passiveFx(p);
   // mages draw their attack from INT; DEX steadies the spell. Fighters use STR; assassins also a little AGI.
   const mag = j.weapon === 'staff';
@@ -180,7 +193,7 @@ function stats(p, steady = false) { // steady: leave out what comes and goes (bu
     range: j.range,
     aspd: j.aspd * r.aspd * bm('aspd') * (d.aspd || 1) / (1 + 0.015 * agi) / (1 + rb.aspd) / (1 + (pv.aspd || 0)) / (1 + (sf.aspd || 0)),
     speed: 3.6 * Math.min(1, bm('speed')) * (1 + (au.speed || 0)), // น้องอ้วน adds 10%; everyone walks at the same pace; only slowing effects change it (gear may add speed later)
-    crit: Math.min(0.6, 0.08 + 0.004 * dex + rb.crit + (rf.crit || 0) + (au.crit || 0) + (pv.crit || 0) + (sf.crit || 0)),
+    crit: Math.min(0.6, 0.08 + 0.004 * dex + (rf.crit || 0) + (au.crit || 0) + (pv.crit || 0) + (sf.crit || 0)),
     critM: (rf.critM || 1.6) + (pv.critM || 0) + SOUL_PERKS.crit.per * (p.soul?.crit || 0),
     power: 1 + (mag ? 0.015 * int + 0.003 * dex : 0.01 * int) + (rf.power || 0) + (pv.power || 0) + (sf.power || 0), // skills and heals
   };
@@ -302,17 +315,18 @@ function invAdd(inv, id, n, plus = 0) {
   const it = ITEMS[id];
   if (!it || n <= 0) return 0;
   let left = n;
-  if (it.type !== 'equip') {
+  const single = it.type === 'equip' || (it.rune && plus > 0); // gear and runes with their own lines never stack
+  if (!single) {
     for (const s of inv) {
-      if (s.id !== id || s.n >= STACK_MAX) continue;
+      if (s.id !== id || s.p || s.n >= STACK_MAX) continue;
       const k = Math.min(left, STACK_MAX - s.n);
       s.n += k; left -= k;
       if (!left) break;
     }
   }
   while (left > 0 && inv.length < (inv.cap || INV_SLOTS)) {
-    const k = it.type === 'equip' ? 1 : Math.min(left, STACK_MAX);
-    inv.push(it.type === 'equip' && plus > 0 ? { id, n: k, p: plus } : { id, n: k }); left -= k;
+    const k = single ? 1 : Math.min(left, STACK_MAX);
+    inv.push(single && plus > 0 ? { id, n: k, p: plus } : { id, n: k }); left -= k;
   }
   return n - left;
 }
@@ -329,7 +343,9 @@ function invTake(inv, id, n, plus = 0) {
 }
 // `src` says where the item came from (for the history); null = the caller records it itself
 function addItem(p, id, n = 1, plus = 0, src = 'other') {
-  const got = invAdd(p.inv, id, n, plus);
+  let got = 0;
+  if (ITEMS[id]?.rune?.lv >= 2 && !plus) { for (let i = 0; i < n; i++) got += invAdd(p.inv, id, 1, runeSeed()); } // every new rune of 2★ or more rolls its own extra lines
+  else got = invAdd(p.inv, id, n, plus);
   if (got) { markInv(p); if (src) noteItem(p, id, got, src, plus); }
   return got;
 }
@@ -710,7 +726,7 @@ function dungeonKill(map) {
 // rune level from a cleared Rune Sanctum: II below Lv 45, III above; 15% one level higher, 3% two higher
 function sanctumRuneLvl(lvl) {
   const r = Math.random();
-  return Math.min(RUNE_MAX, (lvl >= 45 ? 3 : 2) + (r < 0.03 ? 2 : r < 0.18 ? 1 : 0));
+  return Math.min(5, (lvl >= 45 ? 3 : 2) + (r < 0.03 ? 2 : r < 0.18 ? 1 : 0));
 }
 const dgFloorLvl = (g) => g.lvl + DG_STEP * Math.max(0, g.wave);
 const dgBase = (lvl) => Math.round(60 * Math.pow(1.03, lvl - 45)); // same gold growth as monsters
@@ -1015,12 +1031,6 @@ function soulReset(p) {
   sysMsg(p, `🔄 คืนแต้มวิญญาณทั้งหมดแล้ว (−${SOUL_RESET_COST} gold) · Soul points refunded.`);
   markInv(p);
 }
-// rune level a monster drops: I early on, II from the highlands, III in the deepest zones; bosses one better
-function runeLvlFor(def) {
-  let l = def.lvl >= 85 ? 3 : def.lvl >= 45 ? 2 : def.lvl >= 25 && Math.random() < 0.25 ? 2 : 1;
-  if (def.boss && def.lvl >= 15) l = Math.max(2, l + (def.lvl >= 45 ? 1 : 0));
-  return Math.min(RUNE_MAX, l);
-}
 function killMob(p, m) {
   const def = m.def || MOBS[m.type];
   if (!mobs.has(m.id)) return;
@@ -1055,8 +1065,8 @@ function killMob(p, m) {
   }
   // runes are rare: a quarter of the old chance from any monster, one boss in four; stronger monsters can drop level II
   if (!def.trial && !m.sp.tower && Math.random() < (def.boss ? RUNE_BOSS : Math.min(0.05, 0.015 + def.lvl * 0.001) * RUNE_RARE) * rate('drop')) {
-    const kinds = Object.keys(RUNE_KINDS), id = `rune_${kinds[randi(0, kinds.length - 1)]}_${runeLvlFor(def)}`;
-    if (addItem(p, id, 1, 0, 'mob')) { loot.push(`${ITEMS[id].icon} ${ITEMS[id].name}`); drops.push(ITEMS[id].icon); }
+    const kinds = Object.keys(RUNE_KINDS), id = `rune_${kinds[randi(0, kinds.length - 1)]}_${runeStarFor(def.lvl, def.boss)}`;
+    if (addItem(p, id, 1, 0, 'mob')) { loot.push(`${ITEMS[id].icon} ${ITEMS[id].name}`); drops.push(ITEMS[id].icon); if (ITEMS[id].rune.lv >= 6) herald(`🔮 ${p.name} ได้รูน 6 ดาว ${ITEMS[id].name} จาก ${def.name}!`); }
     else sysMsg(p, `กระเป๋าเต็ม! ${ITEMS[id].name} หล่นหายไป`);
   }
   if (gold > 0) drops.unshift('💰');
@@ -1581,34 +1591,46 @@ const runeSlots = (p) => RUNE_SLOT_LVL.filter((l) => effLvl(p) >= l).length;
 function runeAct(p, msg) {
   if (p.trade || p.dead) return;
   const slot = Math.floor(Number(msg.slot));
+  const back = (s) => { const r = runeOf(s); return invAdd(p.inv, r.id, 1, r.seed); };
   if (msg.a === 'set') {
     const sl = p.inv[Math.floor(Number(msg.i))], r = sl && ITEMS[sl.id].rune;
     if (!r) return;
     if (!(slot >= 0 && slot < runeSlots(p))) return sysMsg(p, `ช่องรูนนี้ยังไม่เปิด (เปิดที่ Lv ${RUNE_SLOT_LVL.join(' / ')}) · That rune slot is still locked.`);
-    if (p.runes.some((id, i) => i !== slot && id && ITEMS[id].rune.k === r.k)) return sysMsg(p, 'ใส่รูนชนิดเดียวกันซ้ำไม่ได้ · You already use a rune of that kind.');
-    const old = p.runes[slot], id = sl.id;
+    if (p.runes.some((s, i) => i !== slot && s && runeOf(s).k === r.k)) return sysMsg(p, 'ใส่รูนชนิดเดียวกันซ้ำไม่ได้ · You already use a rune of that kind.');
+    const old = p.runes[slot], id = sl.id, had = sl.p || 0, seed = had || (r.lv >= 2 ? runeSeed() : 0); // an old rune gets its extra lines the first time it is set
     takeFromSlot(p, p.inv.indexOf(sl), 1);
-    if (old && !invAdd(p.inv, old, 1)) { invAdd(p.inv, id, 1); return sysMsg(p, 'กระเป๋าเต็ม'); }
-    p.runes[slot] = id;
+    if (old && !back(old)) { invAdd(p.inv, id, 1, had); return sysMsg(p, 'กระเป๋าเต็ม'); }
+    p.runes[slot] = seed ? `${id}:${seed}` : id;
     sysMsg(p, `🔮 ใส่ ${ITEMS[id].name} แล้ว · Rune set.`);
   } else if (msg.a === 'off') {
     const old = p.runes[slot];
     if (!old) return;
-    if (!invAdd(p.inv, old, 1)) return sysMsg(p, 'กระเป๋าเต็ม');
+    if (!back(old)) return sysMsg(p, 'กระเป๋าเต็ม');
     p.runes[slot] = null;
-  } else if (msg.a === 'fuse') {
-    const id = String(msg.id || ''), r = ITEMS[id]?.rune;
+  } else if (msg.a === 'grind') { // a rune in the bag becomes Rune Dust
+    const i = Math.floor(Number(msg.i)), sl = p.inv[i], r = sl && ITEMS[sl.id].rune;
     if (!r) return;
-    if (r.lv >= RUNE_MAX) return sysMsg(p, 'รูนนี้ระดับสูงสุดแล้ว · This rune is already at the highest level.');
-    const cost = runeFuseCost(r.lv), next = `rune_${r.k}_${r.lv + 1}`;
-    if (countItem(p, id) < RUNE_FUSE) return sysMsg(p, `ต้องมี ${ITEMS[id].name} ${RUNE_FUSE} ชิ้น · You need ${RUNE_FUSE} of them.`);
-    if (p.gold < cost) return sysMsg(p, `ต้องใช้ ${cost} gold`);
-    takeItem(p, id, RUNE_FUSE);
-    addItem(p, next, 1, 0, null);
-    addGold(p, -cost, 'rune', next);
-    audit.add('item', p.key, { item: next, amount: 1, data: { src: 'rune_fuse' } });
-    sysMsg(p, `🔮✨ หลอมรวมสำเร็จ: ${ITEMS[next].name} · Fused into ${ITEMS[next].name}.`);
-    send(p, { t: 'runed', id: next });
+    const n = Math.max(1, Math.min(sl.n, msg.n === 'all' ? sl.n : Math.floor(Number(msg.n)) || 1)), dust = RUNE_DUST.grind[r.lv] * n, id = sl.id, seed = sl.p || 0;
+    takeFromSlot(p, i, n);
+    if (!addItem(p, 'rune_dust', dust, 0, null)) { invAdd(p.inv, id, n, seed); return sysMsg(p, 'กระเป๋าเต็ม'); }
+    audit.add('item', p.key, { item: id, amount: -n, data: { src: 'rune_grind', dust } });
+    sysMsg(p, `✨ ย่อย ${ITEMS[id].name} ×${n} ได้ผงรูน ${dust} · Ground into ${dust} Rune Dust.`);
+  } else if (msg.a === 'reroll') { // new extra lines for a set rune (slot) or one in the bag (i)
+    const inBag = msg.i != null, sl = inBag ? p.inv[Math.floor(Number(msg.i))] : null, r = inBag ? (sl && ITEMS[sl.id].rune ? { ...ITEMS[sl.id].rune, id: sl.id } : null) : runeOf(p.runes[slot]);
+    if (!r || r.lv < 2) return;
+    if (inBag && sl.n > 1) return sysMsg(p, 'รูนกองนี้ยังไม่มีออฟรอง ใส่หนึ่งครั้งก่อน · Set this rune once first.');
+    const cost = RUNE_DUST.reroll[r.lv];
+    if (!takeItem(p, 'rune_dust', cost)) return sysMsg(p, `ต้องใช้ผงรูน ${cost} · You need ${cost} Rune Dust.`);
+    const seed = runeSeed();
+    if (inBag) sl.p = seed; else p.runes[slot] = `${r.id}:${seed}`;
+    audit.add('item', p.key, { item: r.id, amount: 0, data: { src: 'rune_reroll', dust: cost } });
+    sysMsg(p, `🔮 ออฟรองใหม่: ${runeSubs(r.lv, seed).map(subText).join(' · ')}`);
+    send(p, { t: 'runed', id: r.id });
+  } else if (msg.a === 'cache') { // Rune Dust buys a Rune Cache
+    if (countItem(p, 'rune_dust') < RUNE_DUST.cache) return sysMsg(p, `ต้องใช้ผงรูน ${RUNE_DUST.cache} · You need ${RUNE_DUST.cache} Rune Dust.`);
+    takeItem(p, 'rune_dust', RUNE_DUST.cache);
+    if (!addItem(p, 'rune_cache', 1, 0, 'rune_dust')) { addItem(p, 'rune_dust', RUNE_DUST.cache, 0, null); return sysMsg(p, 'กระเป๋าเต็ม · Your bag is full.'); }
+    sysMsg(p, '🎁 แลกผงรูนเป็น Rune Cache แล้ว · Traded dust for a Rune Cache.');
   } else return;
   clampVitals(p); markInv(p);
 }
@@ -1622,6 +1644,25 @@ function junkSlots(p) {
     if ((it.wtype && it.wtype !== wt) || (cur && (it.lvl || 0) <= (cur.lvl || 0) && (it.tier || 0) <= (cur.tier || 0))) out.push(i);
   });
   return out;
+}
+// several bag slots at once: sell them all (in town or at a shop) or throw them all away
+function bulkAct(p, msg) {
+  if (p.trade || p.dead || !Array.isArray(msg.list)) return;
+  const sellIt = msg.a === 'sell';
+  if (!sellIt && msg.a !== 'discard') return;
+  if (sellIt && !shopNpc(p) && !maps[p.map].safe) return sysMsg(p, 'ขายของได้เฉพาะในเมืองหรือที่ร้านค้า · You can only sell in town or at a shop.');
+  const idx = [...new Set(msg.list.slice(0, 200).map((v) => Math.floor(Number(v))))].filter((i) => p.inv[i] && (!sellIt || ITEMS[p.inv[i].id].sell)).sort((a, b) => b - a);
+  if (!idx.length) return sysMsg(p, sellIt ? 'ของที่เลือกขายไม่ได้ · Nothing chosen can be sold.' : 'ยังไม่ได้เลือกของ · Nothing chosen.');
+  let gold = 0, count = 0;
+  for (const i of idx) {
+    const sl = p.inv[i], it = ITEMS[sl.id];
+    if (sellIt) gold += it.sell * sl.n;
+    else if (notable(sl.id)) audit.add('discard', p.key, { item: sl.id, amount: -sl.n, data: sl.p ? { p: sl.p } : {} });
+    count += sl.n; p.inv.splice(i, 1);
+  }
+  if (sellIt) { addGold(p, gold, 'npc_sell', '', { n: count, bulk: idx.length }); sysMsg(p, `ขายของ ${idx.length} ช่อง (${count} ชิ้น) ได้ ${gold} gold · Sold ${idx.length} slots for ${gold} gold.`); }
+  else sysMsg(p, `ทิ้งของ ${idx.length} ช่อง (${count} ชิ้น) แล้ว · Threw away ${idx.length} slots.`);
+  markInv(p); markSave(p);
 }
 function sellJunk(p, dry) {
   if (!shopNpc(p) && !maps[p.map].safe) return sysMsg(p, 'ขายของได้เฉพาะในเมืองหรือที่ร้านค้า · You can only sell in town or at a shop.');
@@ -1851,10 +1892,10 @@ function useItem(p, i) {
   if (u.cache === 'rune') {
     if (invFull(p)) return sysMsg(p, 'กระเป๋าเต็ม · Your bag is full.');
     takeFromSlot(p, i);
-    const r = Math.random(), l = r < 0.03 ? 5 : r < 0.25 ? 4 : 3, kinds = Object.keys(RUNE_KINDS), id = `rune_${kinds[randi(0, kinds.length - 1)]}_${Math.min(RUNE_MAX, l)}`;
+    const l = pickStar(RUNE_STAR_CACHE), kinds = Object.keys(RUNE_KINDS), id = `rune_${kinds[randi(0, kinds.length - 1)]}_${l}`;
     giveOrDrop(p, id, 1, 'cache');
     sysMsg(p, `🎁 เปิด Rune Cache ได้ ${ITEMS[id].icon} ${ITEMS[id].name}!`);
-    if (l >= 4) broadcast({ t: 'chat', sys: true, text: `🔮 ${p.name} เปิด Rune Cache ได้รูนหายาก ${ITEMS[id].name}!` });
+    if (l >= 5) broadcast({ t: 'chat', sys: true, text: `🔮 ${p.name} เปิด Rune Cache ได้รูนหายาก ${ITEMS[id].name}!` });
     return;
   }
   if (u.doll) {
@@ -3704,6 +3745,7 @@ function handle(conn, msg) {
     case 'discard': if (p.inv[idx(msg.i)] && !p.trade) { const sl = p.inv[idx(msg.i)]; if (notable(sl.id)) audit.add('discard', p.key, { item: sl.id, amount: -sl.n, data: sl.p ? { p: sl.p } : {} }); takeFromSlot(p, idx(msg.i), sl.n); } break;
     case 'buy': if (typeof msg.id === 'string') buy(p, msg.id, msg.n); break;
     case 'sell': if (!p.trade) sell(p, idx(msg.i), msg.n); break;
+    case 'bulk': bulkAct(p, msg); break;
     case 'craft': if (!p.trade) craft(p, idx(msg.r), msg.n); break;
     case 'gather': autoStop(p); startGatherAt(p, msg.x, msg.y); break;
     case 'autoCfg': p.autoCfg = autoCfgOf(msg); markSave(p); return;
@@ -4020,11 +4062,11 @@ function login(conn, msg, gsub = null) {
     id: 'p' + nextId++, key, ws: conn.ws, name: acc.name, race: c.race, job: c.job, tier: x.tier || 1, branch: x.branch === 'b' ? 'b' : 'a', lvl: c.lvl,
     bagX: Math.max(0, Math.min(BAG_COSTS.length, Math.floor(x.bagX) || 0)), kins, dex, dexR: (Array.isArray(x.dexR) ? x.dexR : []).filter((g) => DEX_GROUPS[g]),
     dm: x.dm && typeof x.dm === 'object' ? x.dm : null, kDirty: true, dia: Math.max(0, Math.floor(x.dia) || 0), diaLv: Number.isInteger(x.diaLv) ? x.diaLv : undefined, pity: Math.max(0, Math.floor(x.pity) || 0), gpt: Math.max(0, Math.floor(x.gpt) || 0), gs: x.gs && typeof x.gs === 'object' && x.gs.n && typeof x.gs.n === 'object' ? { wk: Number(x.gs.wk) || 0, n: x.gs.n } : undefined, kgift: x.kgift ? 1 : 0, cp: x.cp || 0, sealCd: 0, trialMob: null, exp: c.exp, gold: c.gold,
-    inv: (c.inv || []).map((s) => cleanSlot(fixId(s.id), s.n, s.p)).filter((s) => ITEMS[s.id] && s.n > 0), eq, kin,
+    inv: (c.inv || []).map((s) => cleanSlot(noCrit(fixId(s.id)), s.n, s.p)).filter((s) => ITEMS[s.id] && s.n > 0), eq, kin,
     eqp: Object.fromEntries(['weapon', 'armor', 'acc', 'cos', 'fit', 'relic'].map((k) => [k, eq[k] ? clampPlus(x.eqp?.[k]) : 0])), look: cleanLook(x.look),
     life, quests: Object.fromEntries(Object.entries(x.quests || {}).filter(([id]) => QUESTS[id] && !QUESTS[id].retired)), qdone: x.qdone || [], seen: (Array.isArray(x.seen) ? x.seen : []).filter((id) => SCENES[id]), guild: x.guild || null, isle: x.isle || { furn: [], plots: [] },
     daily: x.daily || { last: '', streak: 0 }, muteUntil: x.muteUntil || 0,
-    runes: RUNE_SLOT_LVL.map((_, i) => { const id = x.runes?.[i]; return id && ITEMS[id]?.rune ? id : null; }), as: { gear: !!x.as?.gear, mats: !!x.as?.mats },
+    runes: loadRunes(x.runes), as: { gear: !!x.as?.gear, mats: !!x.as?.mats },
     stp: Object.fromEntries(STAT_KEYS.map((k) => [k, Math.max(0, Math.floor(x.stp?.[k] || 0))])),
     hp: 0, mp: 0, map: 'town', x: 0, y: 0, dir: 1, path: [], target: null, npc: null, shop: null, craftAt: null, act: null, gather: null,
     atkCd: 0, skillCds: JOBS[c.job].skills.map(() => 0), potCd: 0, combatT: 0, regenT: 0, repath: 0,
@@ -4053,7 +4095,8 @@ function login(conn, msg, gsub = null) {
   p.dg = x.dg && typeof x.dg.d === 'string' && x.dg.n && typeof x.dg.n === 'object' ? { d: x.dg.d, n: Object.fromEntries([...Object.keys(DUNGEONS), 'tower'].map((k) => [k, Math.max(0, Math.floor(x.dg.n[k]) || 0)])) } : null;
   p.tw = x.tw && typeof x.tw === 'object' ? { w: Math.floor(x.tw.w) || 0, b: Math.max(0, Math.floor(x.tw.b) || 0), t: Math.floor(x.tw.t) || 0, all: Math.max(0, Math.floor(x.tw.all) || 0) } : null;
   p.uh = x.uh && typeof x.uh === 'object' ? { w: Math.floor(x.uh.w) || 0, n: Math.max(0, Math.floor(x.uh.n) || 0), done: !!x.uh.done } : null;
-  p.bank = (Array.isArray(x.bank) ? x.bank : []).map((s) => cleanSlot(fixId(s.id), s.n, s.p)).filter((s) => ITEMS[s.id] && s.n > 0).slice(0, BANK_SLOTS); p.bank.cap = BANK_SLOTS;
+  { const lr = p.runes; p.runes = lr.out; for (const sp of lr.spare) { const r = runeOf(sp); p.inv.push({ id: r.id, n: 1, p: r.seed }); } }
+  p.bank = (Array.isArray(x.bank) ? x.bank : []).map((s) => cleanSlot(noCrit(fixId(s.id)), s.n, s.p)).filter((s) => ITEMS[s.id] && s.n > 0).slice(0, BANK_SLOTS); p.bank.cap = BANK_SLOTS;
   // the old single-step job quest became the second of three trials
   if (p.quests.adv2 && !p.qdone.includes('adv2_2')) {
     delete p.quests.adv2;
@@ -4087,7 +4130,7 @@ function login(conn, msg, gsub = null) {
     t: 'welcome', tok: newSession(key, msg.tok), name: p.name, id: p.id, job: p.job, tier: p.tier, branch: p.branch, passives: passivesOf(p.job), skillMax: SKILL_MAX, passiveMax: PASSIVE_MAX, skillReset: SKILL_RESET_COST, jobNames: jobNames(p.job, p.branch), skills: pSkills(p), items: ITEMS, kins: KINS,
     rebirth: REBIRTH, ultra: ULTRA, soulPerks: SOUL_PERKS, soulReset: SOUL_RESET_COST, expRate: BASE_EXP, elements: ELEMENTS, sets: SETS, grades: GRADE_INFO, bagCosts: BAG_COSTS, bagStep: BAG_STEP, dexGroups: DEX_GROUPS, wb: wbInfo(),
     recipes: RECIPES, life: LIFE, events: activeEvents(), gm: isGm(p), kinEvolve: KIN_EVOLVE, kinMaxLvl: KIN_MAX, kinRb: { max: KIN_REBIRTH.max, bonus: KIN_REBIRTH.bonus }, kinAw: { max: KIN_AWAKEN.max, bonus: KIN_AWAKEN.bonus }, superKin: SUPER_KIN, gacha: GACHA, starMax: STAR_MAX,
-    runes: { kinds: RUNE_KINDS, slots: RUNE_SLOT_LVL, fuse: RUNE_FUSE, max: RUNE_MAX, costs: Array.from({ length: RUNE_MAX }, (_, i) => runeFuseCost(i)) },
+    runes: { kinds: RUNE_KINDS, slots: RUNE_SLOT_LVL, max: RUNE_MAX, dust: RUNE_DUST },
     mobs: Object.fromEntries(Object.entries(MOBS).map(([k, v]) => [k, { name: v.name, lvl: v.lvl, boss: !!v.boss, scale: v.scale || 1, flying: !!v.flying, el: v.el || null, tame: !!KINS[k], ...(MOB_VARIANTS[k] || {}) }])),
   });
   if (!p.ta) enterTraining(p);
@@ -4755,18 +4798,31 @@ const server = http.createServer((req, res) => {
       let b = range[1] !== '' && range[2] !== '' ? Number(range[2]) : size - 1;
       a = Math.max(0, a); b = Math.min(size - 1, b);
       if (!(a <= b)) { res.writeHead(416, { 'Content-Range': `bytes */${size}` }); return res.end(); }
-      res.writeHead(206, { 'Content-Type': 'video/mp4', 'Accept-Ranges': 'bytes', 'Content-Range': `bytes ${a}-${b}/${size}`, 'Content-Length': b - a + 1, 'Cache-Control': 'no-cache' });
+      res.writeHead(206, { 'Content-Type': 'video/mp4', 'Accept-Ranges': 'bytes', 'Content-Range': `bytes ${a}-${b}/${size}`, 'Content-Length': b - a + 1, 'Cache-Control': 'public, max-age=86400' });
       return res.end(data.subarray(a, b + 1));
     }
     if (ext === '.mp4') res.setHeader('Accept-Ranges', 'bytes');
-    // no-store: phones must never run an old copy of the game against a newer server
-    res.writeHead(200, { 'Content-Type': MIME[ext] || 'application/octet-stream', 'Cache-Control': ['.html', '.js', '.css'].includes(ext) ? 'no-store' : 'no-cache' });
+    // Bandwidth: a browser that already holds the file gets a short "unchanged" answer, and text is sent compressed.
+    // Pages and code are checked with the server on every load (phones must never run an old copy against a newer
+    // server); pictures and sound are kept by the browser for a day before it asks again.
+    const code = ['.html', '.js', '.css'].includes(ext);
+    const etag = '"' + crypto.createHash('sha1').update(data).digest('base64url').slice(0, 20) + '"';
+    const head = { 'Content-Type': MIME[ext] || 'application/octet-stream', ETag: etag, 'Cache-Control': code ? 'no-cache' : 'public, max-age=86400, stale-while-revalidate=604800' };
+    if (req.headers['if-none-match'] === etag) { res.writeHead(304, head); return res.end(); }
+    if (ZIP_EXT.has(ext) && data.length > 1024 && /\bgzip\b/.test(String(req.headers['accept-encoding'] || ''))) {
+      let z = zipCache.get(file);
+      if (!z || z.etag !== etag) { z = { etag, buf: zlib.gzipSync(data, { level: 6 }) }; zipCache.set(file, z); }
+      head['Content-Encoding'] = 'gzip'; head.Vary = 'Accept-Encoding'; data = z.buf;
+    }
+    head['Content-Length'] = data.length;
+    res.writeHead(200, head);
     res.end(data);
   });
 });
 
 // Snapshots are JSON with the same keys ten times a second: compressing them cuts what each
 // player downloads several times over (browsers negotiate this on their own).
+const ZIP_EXT = new Set(['.html', '.js', '.css', '.json', '.svg', '.txt', '.xml', '.webmanifest']), zipCache = new Map();
 const wss = new WebSocketServer({ server, path: '/ws', maxPayload: 8192,
   perMessageDeflate: { threshold: 256, zlibDeflateOptions: { level: 3, memLevel: 7 }, serverMaxWindowBits: 13, concurrencyLimit: 16 } });
 wss.on('connection', (ws, req) => {
