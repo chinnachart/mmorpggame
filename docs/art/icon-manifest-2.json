@@ -167,5 +167,31 @@
   "invincible",
   "auto_hunt_on",
   "party_bonus"
+ ],
+ "discord-emoji.png": [
+  "happy",
+  "laugh",
+  "cry",
+  "angry",
+  "shocked",
+  "sleepy",
+  "love",
+  "thumbs_up",
+  "gg",
+  "thanks",
+  "sorry",
+  "hello",
+  "good_night",
+  "level_up",
+  "rare_drop",
+  "boss_time",
+  "party_up",
+  "need_help",
+  "bug_found",
+  "idea",
+  "on_my_way",
+  "afk",
+  "plus_15_success",
+  "fail"
  ]
 }

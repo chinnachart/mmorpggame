@@ -205,6 +205,35 @@ The original items-mat.png list continues with cell 47, phoenix_feather (Phoenix
 | 19 | auto_hunt_on | auto hunt on | status |
 | 20 | party_bonus | party bonus | status |
 
+## public/art/icons/discord-emoji.png (24 icons, 3 rows)
+
+| # | id | name | group |
+|---|---|---|---|
+| 1 | happy | happy | discord-emoji |
+| 2 | laugh | laugh | discord-emoji |
+| 3 | cry | cry | discord-emoji |
+| 4 | angry | angry | discord-emoji |
+| 5 | shocked | shocked | discord-emoji |
+| 6 | sleepy | sleepy | discord-emoji |
+| 7 | love | love | discord-emoji |
+| 8 | thumbs_up | thumbs up | discord-emoji |
+| 9 | gg | gg | discord-emoji |
+| 10 | thanks | thanks | discord-emoji |
+| 11 | sorry | sorry | discord-emoji |
+| 12 | hello | hello | discord-emoji |
+| 13 | good_night | good night | discord-emoji |
+| 14 | level_up | level up | discord-emoji |
+| 15 | rare_drop | rare drop | discord-emoji |
+| 16 | boss_time | boss time | discord-emoji |
+| 17 | party_up | party up | discord-emoji |
+| 18 | need_help | need help | discord-emoji |
+| 19 | bug_found | bug found | discord-emoji |
+| 20 | idea | idea | discord-emoji |
+| 21 | on_my_way | on my way | discord-emoji |
+| 22 | afk | afk | discord-emoji |
+| 23 | plus_15_success | +15 success | discord-emoji |
+| 24 | fail | fail | discord-emoji |
+
 ## To confirm
 
 UI keys are proposed art IDs because the HUD and menus use separate controls and inline symbols. Plus, minus, sound_on and sound_off have separate cells. Arrow points right. Confirm these names when integrating.
