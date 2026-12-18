@@ -797,3 +797,9 @@ img.runeic { width: 88%; height: 88%; object-fit: contain; pointer-events: none;
 }
 /* the "talk to the elder" banner would sit on the duel bar on landscape phones; a duel is short, so hide it meanwhile */
 body.duel-on #firstQuest { display: none; }
+/* the ☰ badge was clipped by the round button to a thin red arc: let it stick out, bigger, with a white rim */
+#btnMenu { overflow: visible; }
+#btnMenu::after { top: -8px; right: 0; min-width: 20px; height: 20px; line-height: 20px; font-size: 12px; padding: 0 4px; box-sizing: border-box; border-radius: 10px; border: 2px solid #fff; box-shadow: 0 1px 4px rgba(0,0,0,.4); color: #fff !important; z-index: 2; }
+/* menu entries that have points waiting: gold ring and a red tag saying what */
+.menu button.need { position: relative; box-shadow: 0 0 0 2px #e0454f, 0 0 10px rgba(224,69,79,.5) !important; overflow: visible; }
+.menu button.need::after { content: attr(data-n); position: absolute; top: -9px; right: 6px; background: #e0454f; color: #fff; font-size: 11px; font-weight: 700; line-height: 18px; padding: 0 7px; border-radius: 9px; border: 2px solid #fff; white-space: nowrap; }

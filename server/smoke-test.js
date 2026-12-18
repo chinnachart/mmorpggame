@@ -1583,7 +1583,32 @@ try {
     await talk(z2, 'n8'); await opt(z2, 'n8', 'dg');
     const d2 = z2.dialogs.at(-1).opts;
     check(/0\/2/.test(d2.find((o) => o.k === 'dg:rune').label) && /1\/2/.test(d2.find((o) => o.k === 'dg:gold').label), 'entries used today are remembered after logging in again');
-    z2.ws.close();
+    // Ultra Reborn: only after every rebirth, at level 100; back to level 1 with a bigger bonus and far slower EXP
+    await gm(z2, '/level 100'); await gm(z2, '/tp town 16.5 12.5'); await talk(z2, 'n6');
+    check(!z2.dialogs.at(-1).opts.some((o) => o.k === 'ur'), 'อาจารย์เคล does not offer Ultra Reborn before the 10th rebirth');
+    z2.send({ t: 'opt', npc: 'n6', k: 'ur!' }); await sleep(600);
+    check(!z2.snap.me.ur && z2.snap.me.lvl === 100, 'Ultra Reborn is refused before the 10th rebirth');
+    await gm(z2, '/rb 5'); check(await wait(() => z2.snap.me.xm === 0.85, 3000), `the 5th rebirth earns 85% EXP (${z2.snap.me.xm})`);
+    await gm(z2, '/rb 10'); await gm(z2, '/level 99'); await talk(z2, 'n6');
+    check(z2.snap.me.xm === 0.6 && z2.dialogs.at(-1).opts.some((o) => o.k === 'ur'), `at 10 rebirths EXP is 60% and อาจารย์เคล offers Ultra Reborn (${z2.snap.me.xm})`);
+    await opt(z2, 'n6', 'ur');
+    check(!z2.dialogs.at(-1).opts.some((o) => o.k === 'ur!'), 'Ultra Reborn asks for level 100');
+    z2.send({ t: 'opt', npc: 'n6', k: 'ur!' }); await sleep(600);
+    check(!z2.snap.me.ur && z2.snap.me.lvl === 99, 'Ultra Reborn is refused below level 100');
+    await gm(z2, '/level 100'); await sleep(300); const pre = { atk: z2.snap.me.atk, dia: z2.snap.me.dia };
+    await talk(z2, 'n6'); await opt(z2, 'n6', 'ur');
+    check(z2.dialogs.at(-1).opts.some((o) => o.k === 'ur!'), 'Ultra Reborn asks to confirm first');
+    z2.send({ t: 'opt', npc: 'n6', k: 'ur!' });
+    check(await wait(() => z2.snap.me.ur === 1 && z2.snap.me.lvl === 1 && z2.snap.me.elv === 100 && z2.snap.me.rb === 10, 4000), 'Ultra Reborn returns to level 1, keeps the 10 rebirths and the best level');
+    check(z2.snap.me.xm === 0.04 && z2.snap.me.cu === 1 && z2.snap.me.dia === pre.dia + 200, `after Ultra Reborn EXP is 15 times slower, no catch-up, 200 diamonds paid (${JSON.stringify([z2.snap.me.xm, z2.snap.me.cu, z2.snap.me.dia - pre.dia])})`);
+    await gm(z2, '/level 100'); await sleep(300);
+    check(z2.snap.me.atk > pre.atk * 1.1, `the Ultra bonus raises power at the same level (${pre.atk} → ${z2.snap.me.atk})`);
+    await gm(z2, '/ur 3'); await talk(z2, 'n6');
+    check(!z2.dialogs.at(-1).opts.some((o) => o.k === 'ur'), 'no more Ultra Reborn after the third round');
+    z2.ws.close(); await sleep(500);
+    const z3 = await bot('Kira', 'mage', 'kirapass');
+    check(await wait(() => z3.snap && z3.snap.me.ur === 3 && z3.snap.me.rb === 10, 3000), 'Ultra Reborn is kept after logging in again');
+    z3.ws.close();
   }
 
   section('diamonds, Astral Kin gacha, Combat Power');

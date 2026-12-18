@@ -158,3 +158,19 @@ html.cream .cmp b.up { color: #1f7a3c; background: rgba(60, 170, 90, .2); } html
 html.cream #btnHudEdit { font-size: 12px; }
 /* headings written in pale yellow for the old dark windows (Kin box, Super Kin, Kin AI, inspect power): readable brown on cream */
 html.cream #kinBody h4, html.cream .panel [style*="color:#ffe48a"], html.cream .panel [style*="color:#ffd24a"] { color: #8a5210 !important; }
+/* appearance editor inside the game: colour swatches keep their own colour (the cream button skin painted them all cream), the picked one gets a gold ring */
+html.cream .lookgrid button.sw, html.cream #gwBody .lookgrid button.sw { background: var(--sw, #fff) !important; }
+html.cream .lookgrid button.sw.on, html.cream #gwBody .lookgrid button.sw.on { border-color: #fff !important; box-shadow: 0 0 0 3px var(--cr-line2), 0 0 8px var(--cr-line2); }
+/* item grade colours were picked for dark windows: darker versions that read on cream */
+html.cream .panel [style*="color:#c2c8d2"] { color: #5f6672 !important; } html.cream .panel [style*="color:#7fe08a"] { color: #23803a !important; }
+html.cream .panel [style*="color:#6fb8ff"] { color: #1f6fc0 !important; } html.cream .panel [style*="color:#c58bff"] { color: #7a3ab0 !important; }
+html.cream .panel [style*="color:#ffb040"] { color: #a55e00 !important; } html.cream .panel [style*="color:#ff5d8f"] { color: #c8245c !important; }
+html.cream .skrow .sklv { color: #9a5a10; }
+html.cream .grow.no { opacity: .78; } html.cream .grow .gg.SSR { color: #7a4a00; }
+/* inset boxes (boss drop list, trade offers, empty rune slots) were dark glass: on cream they turned muddy grey, so give them a light parchment fill */
+html.cream .bossbox, html.cream .cols > div, html.cream .runeslot { background: rgba(255, 252, 240, .75) !important; border-color: rgba(201, 164, 106, .7) !important; }
+html.cream .runeslot.on { background: rgba(185, 162, 255, .22) !important; border-color: #9a82e0 !important; }
+/* styles set from script are stored by the browser as rgb(...), so the same grade colours again in that spelling */
+html.cream .panel [style*="rgb(194, 200, 210)"] { color: #5f6672 !important; } html.cream .panel [style*="rgb(127, 224, 138)"] { color: #23803a !important; }
+html.cream .panel [style*="rgb(111, 184, 255)"] { color: #1f6fc0 !important; } html.cream .panel [style*="rgb(197, 139, 255)"] { color: #7a3ab0 !important; }
+html.cream .panel [style*="rgb(255, 176, 64)"] { color: #a55e00 !important; } html.cream .panel [style*="rgb(255, 93, 143)"] { color: #c8245c !important; }

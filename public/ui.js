@@ -139,7 +139,7 @@ export function setGameData(w) {
   S.items = w.items; S.kins = w.kins; S.superKin = w.superKin; S.skills = w.skills; S.job = w.job; S.jobNames = w.jobNames; S.recipes = w.recipes; S.life = w.life; S.kinEvolve = w.kinEvolve; S.gacha = w.gacha; S.starMax = w.starMax || 5;
   S.elements = w.elements || {}; S.sets = w.sets || {}; S.grades = w.grades || {}; S.bagCosts = w.bagCosts || []; S.bagStep = w.bagStep || 10; S.dexGroups = w.dexGroups || {};
   S.passives = w.passives || []; S.skillMax = w.skillMax || 10; S.passiveMax = w.passiveMax || 10; S.skillReset = w.skillReset || 500;
-  S.soulPerks = w.soulPerks || {}; S.soulReset = w.soulReset || 0; S.rebirth = w.rebirth || { max: 10 };
+  S.soulPerks = w.soulPerks || {}; S.soulReset = w.soulReset || 0; S.rebirth = w.rebirth || { max: 10 }; S.ultra = w.ultra || null;
   S.runeInfo = w.runes || { kinds: {}, slots: [], fuse: 3, max: 5, costs: [] };
   setupSkills();
 }
@@ -858,7 +858,7 @@ const RENDER = {
     const row = (label, i, opts, swatch) => {
       const g = el('div', { class: 'lookgrid' });
       opts.forEach((o, k) => g.append(el('button', {
-        class: (swatch ? 'sw ' : '') + (cur[i] === k ? 'on' : ''), textContent: swatch ? '' : o, style: swatch ? `background:${o}` : '',
+        class: (swatch ? 'sw ' : '') + (cur[i] === k ? 'on' : ''), textContent: swatch ? '' : o, style: swatch ? `background:${o};--sw:${o}` : '',
         onclick: () => { cur[i] = k; renderWin(); },
       })));
       body.append(el('h4', { textContent: label }), g);
@@ -932,12 +932,14 @@ const RENDER = {
   menu(body, d, title) {
     title('☰ เมนู');
     const go = (k) => () => openWin(k);
+    // the red badge on ☰ means points are waiting: mark the entries that hold them, so the player sees where to go
+    const need = (b, n, what) => { if (n > 0) { b.classList.add('need'); b.dataset.n = `${n > 99 ? '99+' : n} ${what}`; } return b; };
     // Lv 1–9: only what the story quests need; the rest opens at Lv 10
     const lock = newbie(), L = (x) => (lock ? '' : x), A = (x) => (noAuto() ? '' : x);
     if (lock) body.append(el('p', { class: 'muted newbie-note', textContent: `🔒 เมนูอื่นๆ (กาชา กิลด์ อันดับ รูน ฯลฯ) จะเปิดที่ Lv ${NEWBIE_LVL} — ตอนนี้ทำเควสเนื้อเรื่องก่อนนะ` }));
     body.append(el('div', { class: 'menu' },
-      btn('📜 เควส', go('quests')), btn('📅 ล็อกอิน 7 วัน', () => S.send({ t: 'daily' })), btn('🧝 ตัวละคร', go('char')), btn('👗 แต่งตัว', go('look')), A(btn('🎯 ออโต้ล่ามอน', go('hunt'))), L(btn('🔮 รูน', go('runes'))),
-      btn('📘 ตารางสกิล', go('skills')),
+      btn('📜 เควส', go('quests')), btn('📅 ล็อกอิน 7 วัน', () => S.send({ t: 'daily' })), need(btn('🧝 ตัวละคร', go('char')), S.me.sfree, 'แต้มสเตตัส'), btn('👗 แต่งตัว', go('look')), A(btn('🎯 ออโต้ล่ามอน', go('hunt'))), L(btn('🔮 รูน', go('runes'))),
+      need(btn('📘 ตารางสกิล', go('skills')), S.me.lvl >= 3 ? S.me.spf : 0, 'แต้มสกิล'),
       L(btn('👑 บอส & ดรอป', () => { S.send({ t: 'bossInfo' }); openWin('bosses', { pending: true }); })),
       A(btn('🗺️ แผนที่โลก', () => { S.send({ t: 'world' }); openWin('world', { pending: true }); })),
       L(btn('👥 คนออนไลน์', () => { S.send({ t: 'online' }); openWin('online', { pending: true }); })),
@@ -1175,7 +1177,7 @@ const RENDER = {
     const cv = el('canvas', { width: 90, height: 100 });
     body.append(el('div', { class: 'kinhead', style: 'display:flex;gap:10px;align-items:center' }, cv,
       el('div', {}, el('b', { textContent: `${S.myName} · ${jobTitle()}` }), el('br'),
-        `เลเวล ${me.lvl}${me.rb ? ` · 🌟 จุติ ${me.rb} ครั้ง (พลังทุกอย่าง +${me.rb * 10}%)` : ''} · EXP ${me.exp}/${me.need}`, el('br'), `⚡ พลังรบ ${(me.cp || 0).toLocaleString()}`, el('br'), `ATK ${me.atk} · DEF ${me.def} · HP ${me.mh} · MP ${me.mm}`, el('br'),
+        `เลเวล ${me.lvl}${me.rb ? ` · 🌟 จุติ ${me.rb} ครั้ง${me.ur ? ` · ${'🐦‍🔥'.repeat(me.ur)} Ultra ${me.ur}` : ''} (พลังทุกอย่าง +${Math.round(me.rb * 10 + (me.ur || 0) * (S.ultra ? S.ultra.bonus * 100 : 25))}%)` : ''} · EXP ${me.exp}/${me.need}`, el('br'), `⚡ พลังรบ ${(me.cp || 0).toLocaleString()}`, el('br'), `ATK ${me.atk} · DEF ${me.def} · HP ${me.mh} · MP ${me.mm}`, el('br'),
         `💰 ${me.gold}${me.guild ? ` · 🏰 ${me.guild}` : ''}`, el('br'),
         el('small', { textContent: `เส้นทางอาชีพ: ${S.jobNames.join(' → ')}`, style: 'opacity:.7' }), el('br'),
         el('small', { textContent: me.el && S.elements[me.el] ? `ธาตุโจมตี: ${S.elements[me.el].icon} ${EL_TH[me.el]} (จาก Kin)` : 'ธาตุโจมตี: ไม่มี (เรียก Kin ออกมาเพื่อรับธาตุ)', style: 'opacity:.7' }),
@@ -1234,6 +1236,14 @@ const RENDER = {
     // rebirth: next requirement, catch-up bonus and soul perks
     body.append(el('h4', { textContent: `🌟 จุติ ${me.rb || 0}/${S.rebirth.max}${me.rb ? ` — แต้มวิญญาณเหลือ ${me.sof}` : ''}` }));
     body.append(el('p', { class: 'muted', textContent: (me.rb || 0) >= S.rebirth.max ? 'จุติครบทุกครั้งแล้ว' : `จุติครั้งถัดไปที่ Lv ${me.rbn} (คุยกับ อาจารย์เคล) · ได้พลังทุกอย่าง +10% และแต้มวิญญาณ 1 แต้ม${me.cu > 1 ? ` · ตอนนี้ได้ EXP ×${me.cu} จนกว่าจะกลับถึงเลเวลเดิม` : ''}` }));
+    if (me.xm && me.xm < 1 && !me.ur) body.append(el('p', { class: 'muted', textContent: `⏳ ตั้งแต่จุติครั้งที่ 5 เลเวลขึ้นช้าลง: ตอนนี้ได้ EXP ${Math.round(me.xm * 100)}% ของปกติ` }));
+    // Ultra Reborn: shown once every rebirth is done
+    if (S.ultra && (me.rb || 0) >= S.rebirth.max) {
+      const U = S.ultra, ur = me.ur || 0;
+      body.append(el('h4', { textContent: `🐦‍🔥 Ultra Reborn ${ur}/${U.max}` }));
+      body.append(el('p', { class: 'muted', textContent: ur >= U.max ? `Ultra Reborn ครบทุกรอบแล้ว · พลัง Ultra +${Math.round(U.bonus * ur * 100)}%`
+        : `ถึง Lv ${U.lvl} แล้วคุยกับ อาจารย์เคล เพื่อเกิดใหม่จากเถ้าถ่าน: กลับ Lv 1 ได้พลังทุกอย่าง +${Math.round(U.bonus * 100)}% ถาวรต่อรอบ และสัญลักษณ์ 🐦‍🔥 หน้าชื่อ · อุปกรณ์เดิมใส่ได้ทันที · หลังจากนั้น EXP ได้ช้าลง ${U.expDiv} เท่า${ur ? ` · ตอนนี้พลัง Ultra +${Math.round(U.bonus * ur * 100)}%` : ''}` }));
+    }
     if (me.rb) {
       const sbox = el('div', { class: 'stats' });
       for (const [k, pk] of Object.entries(S.soulPerks)) {
@@ -1419,7 +1429,7 @@ const RENDER = {
     body.append(el('div', { class: 'btns' }, el('span', { textContent: `ออนไลน์ตอนนี้ ${d.n} คน` }), btn('🔄 รีเฟรช', () => S.send({ t: 'online' }))));
     for (const o of d.list) {
       body.append(el('div', { class: 'onrow' + (o.me ? ' me' : '') },
-        el('b', { textContent: `${o.rb ? '🌟' + o.rb + ' ' : ''}${o.n}${o.me ? ' (คุณ)' : ''}` }),
+        el('b', { textContent: `${o.ur ? '🐦‍🔥'.repeat(o.ur) + ' ' : o.rb ? '🌟' + o.rb + ' ' : ''}${o.n}${o.me ? ' (คุณ)' : ''}` }),
         el('small', { textContent: `Lv ${o.l} ${o.job}${o.g ? ' · 🏰 ' + o.g : ''} · ⚡${o.cp}` }),
         el('small', { class: 'where', textContent: `📍 ${o.map}` }),
         o.me ? '' : btn('💬', () => { closeWin(); S.hooks.whisper && S.hooks.whisper(o.n); })));

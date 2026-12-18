@@ -366,6 +366,12 @@ export const BANK_SLOTS = 80; // storage at แม่ค้าโนริ
 export const REBIRTH = { lvl: 60, max: 10, bonus: 0.1, step: 5, cap: 100 };
 // each rebirth asks for five more levels than the last (60, 65 … 100), so the high zones matter
 export const rebirthLvl = (rb) => Math.min(REBIRTH.cap, REBIRTH.lvl + REBIRTH.step * (rb || 0));
+// owner's call: from the 5th rebirth on, levels come slower (all EXP ×0.85 at 5 … ×0.60 at 10)
+export const rebirthExpMult = (rb) => ((rb || 0) >= 5 ? Math.max(0.6, 1 - 0.05 * ((rb || 0) - 2)) : 1);
+// Ultra Reborn 🐦‍🔥: for those with every rebirth done. Back to level 1 once more, a bigger permanent bonus,
+// and EXP that comes far slower (the long road is the content). Three rounds at most.
+export const ULTRA = { max: 3, bonus: 0.25, lvl: 100, expDiv: 15, dia: 200 };
+export const ultraMark = (ur) => '🐦‍🔥'.repeat(Math.max(0, Math.min(ULTRA.max, ur || 0)));
 // Soul perks: one point per rebirth, spent on small permanent bonuses of your choice
 export const SOUL_PERKS = {
   gold: { icon: '💰', name: 'Fortune', th: 'โชคลาภ', max: 5, per: 0.04, desc: 'ทองจากมอนสเตอร์ +4% ต่อระดับ' },

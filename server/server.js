@@ -11,7 +11,7 @@ import {
   TICK_MS, INV_SLOTS, STACK_MAX, PARTY_MAX, GUILD_COST, RACES, JOBS, jobName, jobNames, skillsOf, TIER_MULT, ITEMS, SHOPS, STARTER_WEAPON, RUNE_KINDS, RUNE_MAX, RUNE_FUSE, RUNE_SLOT_LVL, runeFuseCost, runeBonus, relicFx, BANK_SLOTS, REBIRTH, rebirthLvl, SOUL_PERKS, SOUL_RESET_COST, CATCHUP, SEAL_SHOP,
   ELEMENTS, elMult, SETS, setBonus, GRADES, GRADE_INFO, BAG_STEP, BAG_COSTS, KIN_BOX, DEX_GROUPS, RARE_KINS, starMult, STAR_MAX, GACHA, DIAMONDS, SHINY_RATE, MISSIONS, MISSION_BONUS, MISSION_IDS, BOUNTY, WORLD_BOSS,
   RECIPES, LIFE, lifeExpToNext, NODES, FISHING, MOBS, DOLLS, DOLL_TIME, KINS, KIN_EVOLVE, KIN_AI_DEFAULT,
-  expToNext, kinExpToNext, MOB_VARIANTS, dungeonStats, EVENTS, DAILY, ITEM_ALIASES, WEAPON_IDS, WEAPON_LOOK, ARMOR_LOOK,
+  expToNext, kinExpToNext, rebirthExpMult, ULTRA, ultraMark, MOB_VARIANTS, dungeonStats, EVENTS, DAILY, ITEM_ALIASES, WEAPON_IDS, WEAPON_LOOK, ARMOR_LOOK,
   SKILL_MAX, SKILL_RESET_COST, PASSIVES, PASSIVE_MAX, skillAt, skillPoints, passivesOf, SUPER_KIN, REFERRAL, HALF_DROP,
 } from './data.js';
 import { G, O, buildMaps, buildRuins, buildArena, buildTraining, addBlocked } from './maps.js';
@@ -149,7 +149,7 @@ function stats(p, steady = false) { // steady: leave out what comes and goes (bu
   const link = !steady && p.linkedBy ? 1.15 : 1;
   const bm = steady ? () => 1 : (k) => buffMult(p, k), au = kinAura(p, steady);
   const sb = setBonus(p.eq) || { hp: 1, def: 1, atk: 1, fx: {} }, sf = sb.fx || {};
-  const st = p.stp || {}, rb = runeBonus(p.runes), rf = relicFx(p.eq), rm = 1 + REBIRTH.bonus * (p.rb || 0);
+  const st = p.stp || {}, rb = runeBonus(p.runes), rf = relicFx(p.eq), rm = 1 + REBIRTH.bonus * (p.rb || 0) + ULTRA.bonus * (p.ur || 0);
   const str = st.str || 0, agi = st.agi || 0, vit = st.vit || 0, int = st.int || 0, dex = st.dex || 0;
   const pv = passiveFx(p);
   // mages draw their attack from INT; DEX steadies the spell. Fighters use STR; assassins also a little AGI.
@@ -392,7 +392,7 @@ function charRecord(p) {
       dia: p.dia || 0, diaLv: p.diaLv, pity: p.pity || 0, cp: p.cp || 0,
       branch: p.branch, bagX: p.bagX, kins: p.kins, dex: p.dex, dexR: p.dexR, dm: p.dm,
       tier: p.tier, life: p.life, quests: p.quests, qdone: p.qdone, guild: p.guild, isle: p.isle, bty: p.bty,
-      daily: p.daily, muteUntil: p.muteUntil, stp: p.stp, eqp: p.eqp, look: p.look, runes: p.runes, as: p.as, rb: p.rb, peak: p.peak, bank: p.bank, dg: p.dg, soul: p.soul, ta: p.ta, tp: p.tp, dc: p.dc, autoCfg: p.autoCfg, sart: p.sart, refM: p.refM, ref20: p.ref20, ref400: p.ref400, sk: p.sk, seen: p.seen,
+      daily: p.daily, muteUntil: p.muteUntil, stp: p.stp, eqp: p.eqp, look: p.look, runes: p.runes, as: p.as, rb: p.rb, ur: p.ur, peak: p.peak, bank: p.bank, dg: p.dg, soul: p.soul, ta: p.ta, tp: p.tp, dc: p.dc, autoCfg: p.autoCfg, sart: p.sart, refM: p.refM, ref20: p.ref20, ref400: p.ref400, sk: p.sk, seen: p.seen,
     },
   };
 }
@@ -805,6 +805,8 @@ function enterMap(p, mapId, x, y) {
 
 // ---------------------------------------------------------------- progression
 function gainExp(p, amount) {
+  // late rebirths level slower; an Ultra Reborn character far slower still (never less than 1 EXP)
+  if (amount > 0 && (p.ur || (p.rb || 0) >= 5)) amount = Math.max(1, amount * rebirthExpMult(p.rb) / (p.ur ? ULTRA.expDiv : 1));
   p.exp += Math.round(amount);
   let up = false;
   while (p.exp >= expToNext(p.lvl)) { p.exp -= expToNext(p.lvl); p.lvl++; up = true; }
@@ -881,7 +883,7 @@ function partyMembers(p) {
 // ---------------------------------------------------------------- after rebirth: soul perks and EXP catch-up
 const soulSpent = (p) => Object.keys(SOUL_PERKS).reduce((n, k) => n + (p.soul?.[k] || 0), 0);
 const soulFree = (p) => Math.max(0, (p.rb || 0) - soulSpent(p));
-const catchUp = (p) => (p.rb && p.lvl < (p.peak || 0) ? Math.min(CATCHUP.max, 1 + CATCHUP.per * p.rb) : 1);
+const catchUp = (p) => (p.rb && !p.ur && p.lvl < (p.peak || 0) ? Math.min(CATCHUP.max, 1 + CATCHUP.per * p.rb) : 1);
 function soulSpend(p, k) {
   const perk = SOUL_PERKS[k];
   if (!perk) return;
@@ -1370,8 +1372,30 @@ function rebirth(p, npc) {
   const pct = Math.round(REBIRTH.bonus * p.rb * 100);
   sysMsg(p, `✨ ได้แต้มวิญญาณ 1 แต้ม — ใช้ได้ในหน้า 🧝 Character · EXP ×${catchUp(p)} จนกว่าจะกลับถึง Lv ${p.peak}`);
   sysMsg(p, `🌟 จุติครั้งที่ ${p.rb} สำเร็จ! กลับไปเริ่มที่ Lv 1 พร้อมพลังทุกอย่าง +${pct}% ถาวร อุปกรณ์ สกิล และช่องรูนยังใช้ได้เหมือนเดิม · Reborn! All powers +${pct}% for good.`);
+  if (rebirthExpMult(p.rb) < 1) sysMsg(p, `⏳ ตั้งแต่จุติครั้งที่ 5 เลเวลขึ้นช้าลง: ตอนนี้ได้ EXP ${Math.round(rebirthExpMult(p.rb) * 100)}% ของปกติ`);
   broadcast({ t: 'chat', sys: true, text: `🌟 ${p.name} จุติเป็นครั้งที่ ${p.rb}! · ${p.name} has been reborn (${p.rb})!` });
   send(p, { t: 'dialog', npc: npc.name, nid: npc.id, text: `ชีวิตใหม่เริ่มต้นแล้ว ${p.name} พลังของเจ้าตอนนี้คือ ${100 + pct}% ของปกติ`, opts: [] });
+}
+// ---------------------------------------------------------------- Ultra Reborn 🐦‍🔥 (after every rebirth is done)
+function ultraReborn(p, npc) {
+  if (p.trade || p.dead || p.duel) return;
+  if ((p.rb || 0) < REBIRTH.max) return sysMsg(p, `🐦‍🔥 ต้องจุติครบ ${REBIRTH.max} ครั้งก่อน · Finish every rebirth first.`);
+  if ((p.ur || 0) >= ULTRA.max) return sysMsg(p, '🐦‍🔥 คุณ Ultra Reborn ครบทุกรอบแล้ว');
+  if (p.lvl < ULTRA.lvl) return sysMsg(p, `🐦‍🔥 ต้องถึง Lv ${ULTRA.lvl} ก่อน · Reach level ${ULTRA.lvl} first.`);
+  const from = p.lvl;
+  p.peak = effLvl(p); p.ur = (p.ur || 0) + 1;
+  p.lvl = 1; p.exp = 0; p.stp = Object.fromEntries(STAT_KEYS.map((k) => [k, 0]));
+  p.sk = {}; p.skVer = (p.skVer || 0) + 1; send(p, { ...jobMsg(p), quiet: 1 });
+  const s = stats(p);
+  p.hp = s.maxHp; p.mp = s.maxMp;
+  audit.add('ultra', p.key, { amount: p.ur, data: { from } });
+  addDia(p, ULTRA.dia, 'Ultra Reborn');
+  fx(p.map, { k: 'lvl', id: p.id });
+  markInv(p); markSave(p);
+  const pct = Math.round((REBIRTH.bonus * p.rb + ULTRA.bonus * p.ur) * 100);
+  sysMsg(p, `🐦‍🔥 Ultra Reborn รอบที่ ${p.ur} สำเร็จ! กลับไปเริ่มที่ Lv 1 พร้อมพลังทุกอย่าง +${pct}% ถาวร อุปกรณ์ รูน และ Kin ยังใช้ได้เหมือนเดิม · EXP จากนี้ได้ช้าลง ${ULTRA.expDiv} เท่า`);
+  broadcast({ t: 'chat', sys: true, text: `🐦‍🔥 ${p.name} ได้ Ultra Reborn รอบที่ ${p.ur}! · ${p.name} rose from the ashes (${ultraMark(p.ur)})` });
+  send(p, { t: 'dialog', npc: npc.name, nid: npc.id, text: `เจ้าลุกขึ้นจากเถ้าถ่านแล้ว ${p.name} พลังของเจ้าตอนนี้คือ ${100 + pct}% ของปกติ เส้นทางจากนี้ยาวไกล แต่ไม่มีใครเดินมาถึงตรงนี้ได้ง่ายๆ`, opts: [] });
 }
 // ---------------------------------------------------------------- what bosses drop, with the chances as they are right now
 function bossInfo(p) {
@@ -1985,6 +2009,7 @@ function talkNpc(p, npc, quiet = false) {
     if (questState(p, 'adv2') === 'ready') text = 'You have beaten my Phantom. Now choose the path you will walk — เลือกสายอาชีพของคุณ:';
     else if (p.quests.adv2) opts.push({ k: 'trial', label: '⚔️ เริ่มการทดสอบ: สู้กับร่างเงาของอาจารย์เคล · Begin the duel' });
     if ((p.rb || 0) < REBIRTH.max && p.lvl >= rebirthLvl(p.rb)) opts.push({ k: 'rb', label: `🌟 จุติ (ครั้งที่ ${(p.rb || 0) + 1}/${REBIRTH.max}) — ต้อง Lv ${rebirthLvl(p.rb)} · Rebirth` });
+    if ((p.rb || 0) >= REBIRTH.max && (p.ur || 0) < ULTRA.max) opts.push({ k: 'ur', label: `🐦‍🔥 Ultra Reborn (รอบที่ ${(p.ur || 0) + 1}/${ULTRA.max}) — ต้อง Lv ${ULTRA.lvl}` });
     if ((p.tier || 1) >= 2) opts.push({ k: 'sw', label: `🔁 เปลี่ยนสายเป็น ${jobName(p.job, p.tier, p.branch === 'b' ? 'a' : 'b')} (${BRANCH_COST} gold)` });
   }
   // with only a shop and nothing else to say, open the shop right away
@@ -2058,6 +2083,13 @@ function npcOption(p, nid, k) {
     return send(p, { t: 'dialog', npc: npc.name, nid: npc.id, text: `จุติ = กลับไปเริ่ม Lv 1 ใหม่ แต้มสเตตัสถูกรีเซ็ต แลกกับ ATK / DEF / HP / MP +${pct}% ถาวรทุกครั้ง (สะสมได้ ${REBIRTH.max} ครั้ง) อาชีพ อุปกรณ์ ทอง สกิล รูน และ Kin อยู่ครบ · Rebirth returns you to level 1 for a lasting +${pct}% to every power.`, opts: [{ k: 'rb!', label: '🌟 ยืนยันจุติ · Yes, be reborn' }] });
   }
   if (k === 'rb!' && does(npc, 'job')) return rebirth(p, npc);
+  if (k === 'ur' && does(npc, 'job')) {
+    if ((p.rb || 0) < REBIRTH.max || (p.ur || 0) >= ULTRA.max) return;
+    const pct = Math.round(ULTRA.bonus * 100);
+    if (p.lvl < ULTRA.lvl) return send(p, { t: 'dialog', npc: npc.name, nid: npc.id, text: `🐦‍🔥 Ultra Reborn ทำได้เมื่อจุติครบ ${REBIRTH.max} ครั้งและถึง Lv ${ULTRA.lvl} (ตอนนี้ Lv ${p.lvl}) · Come back at level ${ULTRA.lvl}.`, opts: [] });
+    return send(p, { t: 'dialog', npc: npc.name, nid: npc.id, text: `🐦‍🔥 Ultra Reborn = เกิดใหม่จากเถ้าถ่าน กลับไป Lv 1 อีกครั้ง แต้มสเตตัสและแต้มสกิลถูกรีเซ็ต แลกกับ ATK / DEF / HP / MP +${pct}% ถาวร (มากกว่าจุติปกติ) และสัญลักษณ์ 🐦‍🔥 หน้าชื่อ ทำได้ ${ULTRA.max} รอบ · อาชีพ อุปกรณ์ ทอง รูน และ Kin อยู่ครบ อุปกรณ์เดิมใส่ได้ทันที · ⚠️ หลังจากนี้ EXP จะได้ช้าลง ${ULTRA.expDiv} เท่า (ตั้งใจให้เป็นเส้นทางยาว) และย้อนกลับไม่ได้`, opts: [{ k: 'ur!', label: `🐦‍🔥 ยืนยัน Ultra Reborn รอบที่ ${(p.ur || 0) + 1}` }] });
+  }
+  if (k === 'ur!' && does(npc, 'job')) return ultraReborn(p, npc);
   if (k === 'craft' && does(npc, 'craft')) { p.craftAt = npc.id; return send(p, { t: 'craft' }); }
   if (k === 'rune' && does(npc, 'rune')) return send(p, { t: 'runes' });
   if (k === 'event' && does(npc, 'event')) {
@@ -2307,9 +2339,9 @@ function autoHunt(p, type) {
 // ---------------------------------------------------------------- online list and world map
 function sendOnline(p) {
   const list = [...players.values()].filter((o) => o === p || !gmHidden(o) || seesAll(p)).map((o) => ({
-    id: o.id, n: o.name, l: o.lvl, rb: o.rb || 0, job: jobName(o.job, o.tier, o.branch),
+    id: o.id, n: o.name, l: o.lvl, rb: o.rb || 0, ur: o.ur || 0, job: jobName(o.job, o.tier, o.branch),
     map: (maps[baseMap(o.map)] || maps[o.map])?.name || '', g: o.guild || '', me: o === p ? 1 : 0, cp: o.cp || 0,
-  })).sort((a, b) => b.me - a.me || b.rb - a.rb || b.l - a.l).slice(0, 200);
+  })).sort((a, b) => b.me - a.me || b.ur - a.ur || b.rb - a.rb || b.l - a.l).slice(0, 200);
   send(p, { t: 'online', list, n: players.size });
 }
 const WORLD_ORDER = ['town', 'meadow', 'cave', 'depths', 'ruins', 'highlands', 'cloudpass', ...ZONES.flatMap((z) => [z.id, ...WINGS.filter((w) => w.parent === z.id).map((w) => w.id)])];
@@ -3194,6 +3226,7 @@ function gmCommand(p, cmd, args, rest) {
       return sysMsg(p, `ตั้งเลเวลเป็น ${l}`);
     }
     case 'tier': p.tier = Math.max(1, Math.min(3, Number(args[0]) || 1)); if (args[1] === 'a' || args[1] === 'b') p.branch = args[1]; setBranch(p, p.branch); return;
+    case 'ur': p.ur = (p.rb || 0) >= REBIRTH.max ? Math.max(0, Math.min(ULTRA.max, Number(args[0]) || 0)) : 0; markInv(p); markSave(p); return sysMsg(p, `ตั้ง Ultra Reborn เป็น ${p.ur}`);
     case 'rb': p.rb = Math.max(0, Math.min(REBIRTH.max, Number(args[0]) || 0)); markInv(p); markSave(p); return sysMsg(p, `ตั้งจำนวนจุติเป็น ${p.rb}`);
     case 'worldboss': if (!wb.mob) spawnWorldBoss(); return;
     case 'lucky': p.lucky = !p.lucky; return sysMsg(p, `จับ Kin ติดแน่นอน: ${p.lucky ? 'เปิด' : 'ปิด'}`); // every Seal Crystal succeeds
@@ -3665,7 +3698,7 @@ function login(conn, msg, gsub = null) {
   p.inv.cap = bagCap(p);
   p.bty = x.bty && typeof x.bty === 'object' ? { day: String(x.bty.day || ''), done: Math.max(0, Math.floor(x.bty.done) || 0), cur: x.bty.cur && MOBS[x.bty.cur.type] ? { type: x.bty.cur.type, c: Math.max(0, Math.min(BOUNTY.n, Math.floor(x.bty.cur.c) || 0)) } : null } : null;
   if (BASE_EXP !== 1) setTimeout(() => { if (players.has(p.id)) sysMsg(p, `🎉 Open Beta: EXP ×${BASE_EXP} ตลอดช่วงเบต้า!`); }, 2500);
-  p.rb = Math.max(0, Math.min(REBIRTH.max, Math.floor(x.rb) || 0)); p.peak = Math.max(0, Math.floor(x.peak) || 0);
+  p.rb = Math.max(0, Math.min(REBIRTH.max, Math.floor(x.rb) || 0)); p.ur = p.rb >= REBIRTH.max ? Math.max(0, Math.min(ULTRA.max, Math.floor(x.ur) || 0)) : 0; p.peak = Math.max(0, Math.floor(x.peak) || 0);
   p.autoCfg = autoCfgOf(x.autoCfg);
   p.ta = x.ta === 0 ? 0 : 1; // only characters made since the training grounds start there
   p.dc = x.dc ? 1 : 0; // the Discord code reward was claimed (once per character)
@@ -3712,7 +3745,7 @@ function login(conn, msg, gsub = null) {
   const okPos = c.map && maps[c.map] && !maps[c.map].instance && !maps[c.map].isle && Number.isFinite(c.x) && !maps[c.map].blocked(c.x, c.y);
   send(p, {
     t: 'welcome', tok: newSession(key, msg.tok), name: p.name, id: p.id, job: p.job, tier: p.tier, branch: p.branch, passives: passivesOf(p.job), skillMax: SKILL_MAX, passiveMax: PASSIVE_MAX, skillReset: SKILL_RESET_COST, jobNames: jobNames(p.job, p.branch), skills: pSkills(p), items: ITEMS, kins: KINS,
-    rebirth: REBIRTH, soulPerks: SOUL_PERKS, soulReset: SOUL_RESET_COST, expRate: BASE_EXP, elements: ELEMENTS, sets: SETS, grades: GRADE_INFO, bagCosts: BAG_COSTS, bagStep: BAG_STEP, dexGroups: DEX_GROUPS, wb: wbInfo(),
+    rebirth: REBIRTH, ultra: ULTRA, soulPerks: SOUL_PERKS, soulReset: SOUL_RESET_COST, expRate: BASE_EXP, elements: ELEMENTS, sets: SETS, grades: GRADE_INFO, bagCosts: BAG_COSTS, bagStep: BAG_STEP, dexGroups: DEX_GROUPS, wb: wbInfo(),
     recipes: RECIPES, life: LIFE, events: activeEvents(), gm: isGm(p), kinEvolve: KIN_EVOLVE, superKin: SUPER_KIN, gacha: GACHA, starMax: STAR_MAX,
     runes: { kinds: RUNE_KINDS, slots: RUNE_SLOT_LVL, fuse: RUNE_FUSE, max: RUNE_MAX, costs: Array.from({ length: RUNE_MAX }, (_, i) => runeFuseCost(i)) },
     mobs: Object.fromEntries(Object.entries(MOBS).map(([k, v]) => [k, { name: v.name, lvl: v.lvl, boss: !!v.boss, scale: v.scale || 1, flying: !!v.flying, el: v.el || null, tame: !!KINS[k], ...(MOB_VARIANTS[k] || {}) }])),
@@ -4293,7 +4326,7 @@ function tickInner() {
       w: tier(p.eq.weapon), a: tier(p.eq.armor), b: Object.keys(p.buffs).length || p.linkedBy ? 1 : 0, bf: buffBits(p),
       g: p.guild || 0, cs: p.eq.cos || 0, ft: p.eq.fit || 0, dl: dollOf(p) ? p.doll.type : 0, ln: p.link ? 1 : 0, pt: p.party || 0,
       ga: p.gather ? 1 : 0, wl: WEAPON_LOOK[p.eq.weapon] || 0, wp: p.eqp.weapon || 0, al: ARMOR_LOOK[p.eq.armor] || 0, lk: p.look || 0,
-      du: p.duel ? p.duel.with : 0, rb: p.rb || 0,
+      du: p.duel ? p.duel.with : 0, rb: p.rb || 0, ur: p.ur || 0,
       k: p.kin && p.kin.out && !p.link ? { t: p.kin.type, x: r1(p.kin.x), y: r1(p.kin.y), l: p.kin.lvl, d: p.kin.dir, e: p.kin.evo ? 1 : 0, s: p.kin.sh ? 1 : 0, ...(p.kin.sup ? { u: 1 } : {}) } : null,
       cp: cpOf(p),
     }))).filter(Boolean);
@@ -4317,7 +4350,7 @@ function tickInner() {
         ...(seesAll(p) ? base : basePub),
         me: {
           hp: p.hp, mh: s.maxHp, mp: p.mp, mm: s.maxMp, lvl: p.lvl, exp: p.exp, need: expToNext(p.lvl), gold: p.gold, tier: p.tier,
-          rb: p.rb || 0, ac: p.autoCfg, elv: effLvl(p), soul: p.soul || {}, sof: soulFree(p), rbn: rebirthLvl(p.rb), cu: catchUp(p), stp: p.stp, sfree: statFree(p), sk: p.sk, spf: spFree(p), spu: spSpent(p), spt: spTotal(p), crit: Math.round(s.crit * 100), aspd: r1(s.aspd * BASIC_SPEED), tg: p.target, auto: p.auto ? (p.auto.hunt ? 'hunt:' + p.auto.hunt : p.auto.go ? 'go:' + p.auto.go : p.auto.npc ? 'npc:' + p.auto.npc : p.auto.q || 'train') : null, look: p.look, cds: p.skillCds.map(r1), pcd: r1(p.potCd), dead: p.dead ? 1 : 0, atk: s.atk, def: s.def, buffs,
+          rb: p.rb || 0, ur: p.ur || 0, xm: +(rebirthExpMult(p.rb) / (p.ur ? ULTRA.expDiv : 1)).toFixed(3), ac: p.autoCfg, elv: effLvl(p), soul: p.soul || {}, sof: soulFree(p), rbn: rebirthLvl(p.rb), cu: catchUp(p), stp: p.stp, sfree: statFree(p), sk: p.sk, spf: spFree(p), spu: spSpent(p), spt: spTotal(p), crit: Math.round(s.crit * 100), aspd: r1(s.aspd * BASIC_SPEED), tg: p.target, auto: p.auto ? (p.auto.hunt ? 'hunt:' + p.auto.hunt : p.auto.go ? 'go:' + p.auto.go : p.auto.npc ? 'npc:' + p.auto.npc : p.auto.q || 'train') : null, look: p.look, cds: p.skillCds.map(r1), pcd: r1(p.potCd), dead: p.dead ? 1 : 0, atk: s.atk, def: s.def, buffs,
           kin: p.kin ? { type: p.kin.type, lvl: p.kin.lvl, exp: p.kin.exp, need: kinExpToNext(p.kin.lvl), out: p.kin.out, evo: p.kin.evo, ai: p.kin.ai, sh: p.kin.sh ? 1 : 0, ...(p.kin.st ? { st: p.kin.st } : {}), ...(p.kin.sup ? { sup: 1 } : {}) } : null, sart: p.sart || null,
           el: playerEl(p), dia: p.dia || 0, cp: cpOf(p), cpl: liveCp(p), gd: guideNow(p, t),
           life: p.life, guild: p.guild, link: p.link ? players.get(p.link)?.name : null, linked: p.linkedBy ? players.get(p.linkedBy)?.name : null,

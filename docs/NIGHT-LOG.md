@@ -215,3 +215,21 @@ Night-shift rounds 05:20–08:20 (Bangkok) were queued while the day session abo
 - Tests on this tree: smoke 1087/1087, story 227/227, ui-audit 5 sizes TOTAL PROBLEMS 1 (the allowed Craft-under-"ปิด" one).
 - Screenshot: docs/screens/night-storage-kin-duel.png
 - Not checked: iPhone 13 portrait by eye, real iOS/Android devices.
+
+## 2026-12-18 00:20 UTC — iPhone 13 portrait checked by eye; owner's morning requests
+
+**Found by eye on cream (iPhone 13 portrait):**
+- In-game appearance editor: every colour swatch was painted cream, so hair/eye/outfit colours could not be seen. Swatches show their colour again; the picked one has a gold ring.
+- Item names of grade C (grey) and B (green) were too pale to read in the boss drop list and the bag: darker grade colours on cream.
+- Passive skill "Lv 0/10" was pale yellow: now brown. Unowned Kin rows in the gacha list less faded.
+- Boss drop boxes, trade offer boxes and empty rune slots were muddy grey: light parchment now.
+
+**Owner's requests (07:00 Thai time):**
+- Red badge on ☰ was clipped to a thin arc and the menu showed nothing: the badge is now a clear number (stat + skill points waiting) and the menu marks "ตัวละคร" / "ตารางสกิล" with a red tag saying how many points.
+- From the 5th rebirth levels come slower: all EXP ×0.85 at rebirth 5, down 5% each rebirth to ×0.60 at 10. Shown in the character window and at rebirth.
+- Ultra Reborn 🐦‍🔥 (first version): with 10 rebirths and Lv 100, อาจารย์เคล offers it. Back to Lv 1, stat and skill points reset, all powers +25% for good per round (3 rounds), 🐦‍🔥 before the name, 200 diamonds, gear usable at once, EXP 15 times slower afterwards. GM: /ur N.
+- Not built yet from the plan: phoenix trials, phoenix feathers and Ultra shop, Ultra ranking, weekly Ultra hunt quest, scaling the Ultra bonus down in low maps (it applies everywhere for now), Paragon, endless tower.
+
+**Tests:** smoke 1099/1099 (12 new Ultra Reborn / slow EXP checks). Story 227/227, ui-audit 5 sizes TOTAL PROBLEMS 1 (the allowed one) after moving the ☰ badge inside the button's right edge (the first try made the audit report the button as spilling 54 times).
+- Screenshot: docs/screens/menu-badge-ultra.png
+- Not checked: real iOS/Android devices; an Ultra Reborn run on the live server.

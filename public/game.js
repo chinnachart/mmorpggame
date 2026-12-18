@@ -802,7 +802,7 @@ function updateHud() {
   const p = players.get(myId);
   $('sName').textContent = p ? p.n : '';
   { // the level number never shrinks; only the job name gets "…" on a narrow phone
-    const lv = `${me.rb ? '🌟' + me.rb + ' ' : ''}Lv ${me.lvl}`, jb = (myJobNames && myJobNames[(me.tier || 1) - 1]) || (p ? JOB_LOOK[p.j].label : '');
+    const lv = `${me.ur ? '🐦‍🔥'.repeat(me.ur) + ' ' : me.rb ? '🌟' + me.rb + ' ' : ''}Lv ${me.lvl}`, jb = (myJobNames && myJobNames[(me.tier || 1) - 1]) || (p ? JOB_LOOK[p.j].label : '');
     const box = $('sLvl');
     if (box.dataset.v !== lv + '|' + jb) {
       box.dataset.v = lv + '|' + jb;
@@ -820,7 +820,7 @@ function updateHud() {
   showPower(me);
   $('sPts').classList.toggle('hidden', !me.sfree);
   if (me.sfree) $("sPts").textContent = `💪${me.sfree}`;
-  $('btnMenu').dataset.n = (me.spf > 0 && me.lvl >= 3) || me.sfree > 0 ? '!' : ''; // a small dot: points are waiting
+  { const n = (me.lvl >= 3 ? me.spf || 0 : 0) + (me.sfree || 0); $('btnMenu').dataset.n = n > 0 ? (n > 99 ? '99' : String(n)) : ''; } // red count badge: stat and skill points waiting (the menu marks which entries)
   $('sSp').classList.toggle('hidden', !me.spf || me.lvl < 3);
   if (me.spf) $("sSp").textContent = `📘${me.spf}`;
   $('bXp').parentElement.title = `EXP ${me.exp}/${me.need}`;
@@ -1389,7 +1389,7 @@ function render(dt, t, now) {
       if (!p.dl && !p.dead) drawBuffFront(ctx, s.x, s.y, p.bf || 0, t, p.seed || 0);
       const mineP = players.get(myId);
       const ally = mineP && p.pt && p.pt === mineP.pt && p.id !== myId;
-      label(ctx, s.x, s.y - 74, `${p.rb ? '🌟' + p.rb + ' ' : ''}${p.n}  Lv${p.l}`, p.id === myId ? '#9fe0ff' : ally ? '#8aff9a' : '#ffffff');
+      label(ctx, s.x, s.y - 74, `${p.ur ? '🐦‍🔥'.repeat(p.ur) + ' ' : p.rb ? '🌟' + p.rb + ' ' : ''}${p.n}  Lv${p.l}`, p.id === myId ? '#9fe0ff' : ally ? '#8aff9a' : '#ffffff');
       if (p.g) label(ctx, s.x, s.y - 86, `«${p.g}»`, '#ffb86b');
       if (p.ga) { ctx.font = '14px sans-serif'; ctx.textAlign = 'center'; ctx.fillText('✨', s.x + 14, s.y - 52 + Math.sin(t * 8) * 3); }
       if (p.id !== myId) hpBar(ctx, s.x, s.y - 68, p.hp / p.mh, '#7dff8a');
