@@ -20,6 +20,7 @@ import { QUESTS, questState, questReady, questProgress, countItem } from './ques
 import { SCENE_ON, SCENES, sceneFor } from './story.js';
 import { openDb } from './db.js';
 import { createCloud } from './cloud.js';
+import { createDiscord } from './discord.js';
 import { createAudit, createWatch, createAdmin } from './admin.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -49,6 +50,7 @@ if (REDIRECT_TO) {
 }
 
 // DATABASE_URL (PostgreSQL, e.g. Neon) = keep a cloud backup so data survives redeploys on hosts without a disk
+const discord = createDiscord();
 const cloud = process.env.DATABASE_URL ? createCloud(process.env.DATABASE_URL, DATA_DIR) : null;
 let db = null; // opened in dbReady below; logins wait for it
 let audit = null, watch = null, adminApi = null; // history, anomaly alerts and the /admin API (see admin.js)
@@ -539,6 +541,8 @@ function broadcast(msg, filter = () => true) {
   for (const p of players.values()) if (filter(p) && p.ws.readyState === 1) p.ws.send(s);
 }
 const sysMsg = (p, text) => send(p, { t: 'chat', sys: true, text });
+// news for everyone in the game and, when a webhook is set, for the Discord channel too (never about a hidden GM)
+function herald(text, who) { broadcast({ t: 'chat', sys: true, text }); if (!who || !gmHidden(who)) discord.say(text); }
 const toMap = (mapId, msg) => broadcast(msg, (o) => o.map === mapId);
 const findPlayer = (name) => [...players.values()].find((o) => o.key === String(name || '').toLowerCase());
 
@@ -816,7 +820,7 @@ function towerKill(map) {
     got.push('🏅 สถิติใหม่ของสัปดาห์');
   }
   sysMsg(p, `✅ ผ่านชั้น ${f}! รางวัล: ${got.join(', ')} · ชั้นต่อไปยากขึ้น`);
-  if (f % 10 === 0) broadcast({ t: 'chat', sys: true, text: `${TOWER.icon} ${p.name} ไต่ ${TOWER.th} ถึงชั้น ${f} แล้ว!` });
+  if (f % 10 === 0) herald(`${TOWER.icon} ${p.name} ไต่ ${TOWER.th} ถึงชั้น ${f} แล้ว!`, p);
   markSave(p);
   setTimeout(() => { g.next = false; if (maps[map.id] === map && !g.done) towerFloor(map); }, 2500);
 }
@@ -1031,7 +1035,7 @@ function killMob(p, m) {
     if (autoSellable(p, id)) { soldN++; soldGold += ITEMS[id].sell; continue; }
     if (addItem(p, id, 1, 0, 'mob')) {
       loot.push(`${ITEMS[id].icon} ${gr ? `[${gr}] ` : ''}${ITEMS[id].name}`); drops.push(gr ? [ITEMS[id].icon, gr] : ITEMS[id].icon);
-      if (gr && GRADES.indexOf(gr) >= GRADES.indexOf('S')) broadcast({ t: 'chat', sys: true, text: `🌈 ${p.name} ได้ของระดับ [${gr}] ${ITEMS[id].icon} ${ITEMS[id].name} จาก ${def.name}!` });
+      if (gr && GRADES.indexOf(gr) >= GRADES.indexOf('S')) herald(`🌈 ${p.name} ได้ของระดับ [${gr}] ${ITEMS[id].icon} ${ITEMS[id].name} จาก ${def.name}!`, p);
     }
     else sysMsg(p, `กระเป๋าเต็ม! ${ITEMS[id].name} หล่นหายไป`);
   }
@@ -1057,6 +1061,7 @@ function killMob(p, m) {
   const share = Math.ceil((def.exp * MOB_EXP * rich * rate('exp') * (1 + 0.1 * (near.length - 1))) / near.length);
   sysMsg(p, `ล้ม ${m.sh ? '🌟 Star-touched ' : ''}${def.name}: +${share} EXP, ${loot.join(', ')}`);
   if (def.boss && !m.sp.tower) broadcast({ t: 'chat', sys: true, text: `🏆 ${p.name} ล้มบอส ${def.name} ได้แล้ว!` });
+  if (def.world && !gmHidden(p)) discord.say(`🌕 บอสโลก ${def.name} ถูกปราบแล้ว! ดาบสุดท้ายโดย ${p.name}`);
   if (def.boss) fx(m.map, { k: 'cheer', x: Math.round(m.x * 10) / 10, y: Math.round(m.y * 10) / 10, id: p.id }); // everyone on the map jumps for joy
   if (def.trial) p.trialMob = null;
   if (def.world) worldBossFell(m, near);
@@ -1332,7 +1337,7 @@ function spawnWorldBoss() {
   if (!m) return;
   m.sh = 0; m.hp = m.maxHp = MOBS[m.type].hp;
   wb.mob = m.id; wb.until = clock() + WORLD_BOSS.stay; wb.next = clock() + WB_EVERY;
-  broadcast({ t: 'chat', sys: true, text: `🌕 บอสโลก ${MOBS[m.type].name} (Lv ${MOBS[m.type].lvl}) ปรากฏตัวทางเหนือของ ${map.name}! ทุกคนที่ช่วยตีได้รางวัล · World boss has appeared — everyone who helps is rewarded!` });
+  herald(`🌕 บอสโลก ${MOBS[m.type].name} (Lv ${MOBS[m.type].lvl}) ปรากฏตัวทางเหนือของ ${map.name}! ทุกคนที่ช่วยตีได้รางวัล · World boss has appeared — everyone who helps is rewarded!`);
   broadcast(wbInfo());
 }
 const RELIC_RATE = Math.max(0, Number(process.env.RELIC_RATE ?? 1) || 0); // server-wide multiplier, for events and tests
@@ -1342,7 +1347,7 @@ function rollRelic(o, def) {
   const id = def.relic[0], it = ITEMS[id];
   if (!addItem(o, id, 1, 0, 'relic')) return sysMsg(o, `กระเป๋าเต็ม! ${it.icon} ${it.name} หล่นหายไป · Your bag was full — the relic was lost!`);
   sysMsg(o, `✨ คุณได้รับเรลิก ${it.icon} ${it.name}! ${it.desc}`);
-  broadcast({ t: 'chat', sys: true, text: `✨ ${o.name} ได้รับเรลิกหายาก ${it.icon} ${it.name} จาก ${def.name}! · found a rare relic!` });
+  herald(`✨ ${o.name} ได้รับเรลิกหายาก ${it.icon} ${it.name} จาก ${def.name}! · found a rare relic!`, o);
 }
 function worldBossFell(m, near) {
   wb.mob = null;
@@ -1481,7 +1486,7 @@ function rebirth(p, npc) {
   sysMsg(p, `✨ ได้แต้มวิญญาณ 1 แต้ม — ใช้ได้ในหน้า 🧝 Character · EXP ×${catchUp(p)} จนกว่าจะกลับถึง Lv ${p.peak}`);
   sysMsg(p, `🌟 จุติครั้งที่ ${p.rb} สำเร็จ! กลับไปเริ่มที่ Lv 1 พร้อมพลังทุกอย่าง +${pct}% ถาวร อุปกรณ์ สกิล และช่องรูนยังใช้ได้เหมือนเดิม · Reborn! All powers +${pct}% for good.`);
   if (rebirthExpMult(p.rb) < 1) sysMsg(p, `⏳ ตั้งแต่จุติครั้งที่ 5 เลเวลขึ้นช้าลง: ตอนนี้ได้ EXP ${Math.round(rebirthExpMult(p.rb) * 100)}% ของปกติ`);
-  broadcast({ t: 'chat', sys: true, text: `🌟 ${p.name} จุติเป็นครั้งที่ ${p.rb}! · ${p.name} has been reborn (${p.rb})!` });
+  herald(`🌟 ${p.name} จุติเป็นครั้งที่ ${p.rb}! · ${p.name} has been reborn (${p.rb})!`, p);
   send(p, { t: 'dialog', npc: npc.name, nid: npc.id, text: `ชีวิตใหม่เริ่มต้นแล้ว ${p.name} พลังของเจ้าตอนนี้คือ ${100 + pct}% ของปกติ`, opts: [] });
 }
 // ---------------------------------------------------------------- Ultra Reborn 🐦‍🔥 (after every rebirth is done)
@@ -1502,7 +1507,7 @@ function ultraReborn(p, npc) {
   markInv(p); markSave(p);
   const pct = Math.round((REBIRTH.bonus * p.rb + ULTRA.bonus * p.ur) * 100);
   sysMsg(p, `🐦‍🔥 Ultra Reborn รอบที่ ${p.ur} สำเร็จ! กลับไปเริ่มที่ Lv 1 พร้อมพลังทุกอย่าง +${pct}% ถาวร อุปกรณ์ รูน และ Kin ยังใช้ได้เหมือนเดิม · EXP จากนี้ได้ช้าลง ${ULTRA.expDiv} เท่า`);
-  broadcast({ t: 'chat', sys: true, text: `🐦‍🔥 ${p.name} ได้ Ultra Reborn รอบที่ ${p.ur}! · ${p.name} rose from the ashes (${ultraMark(p.ur)})` });
+  herald(`🐦‍🔥 ${p.name} ได้ Ultra Reborn รอบที่ ${p.ur}! · ${p.name} rose from the ashes (${ultraMark(p.ur)})`, p);
   send(p, { t: 'dialog', npc: npc.name, nid: npc.id, text: `เจ้าลุกขึ้นจากเถ้าถ่านแล้ว ${p.name} พลังของเจ้าตอนนี้คือ ${100 + pct}% ของปกติ เส้นทางจากนี้ยาวไกล แต่ไม่มีใครเดินมาถึงตรงนี้ได้ง่ายๆ`, opts: [] });
 }
 // ---------------------------------------------------------------- what bosses drop, with the chances as they are right now
@@ -1859,6 +1864,13 @@ const GACHA_SSR = Object.keys(RARE_KINS).filter((id) => RARE_KINS[id].rare === '
 const gachaWeek = () => Math.floor((Date.now() / 86400000 + 3) / 7);
 const gachaUp = () => GACHA_SSR[gachaWeek() % GACHA_SSR.length];
 const gachaUpLeft = () => Math.max(0, Math.round((gachaWeek() + 1) * 7 * 86400 - 3 * 86400 - Date.now() / 1000)); // seconds until it changes
+let gachaWeekTold = gachaWeek();
+setInterval(() => {
+  if (gachaWeek() === gachaWeekTold) return;
+  gachaWeekTold = gachaWeek();
+  const up = RARE_KINS[gachaUp()];
+  herald(`⭐ Astral Kin เรตอัพสัปดาห์นี้: ${up.th} (${up.name}) · อันดับหอคอยไร้สิ้นสุดเริ่มนับใหม่แล้ว!`);
+}, 600000).unref();
 function gachaRoll(p, atLeastSR) {
   p.pity = (p.pity || 0) + 1;
   const r = Math.random();
@@ -1891,8 +1903,8 @@ function gacha(p, n, ticket = false) {
     const type = gachaRoll(p, ticket || (n === 10 && i === 9 && !good)), def = RARE_KINS[type];
     if (def.rare !== 'R') good = true;
     res.push(gachaGive(p, type));
-    if (def.rare === 'SSR') broadcast({ t: 'chat', sys: true, text: `🌠 ${p.name} อัญเชิญ Astral Kin ระดับ SSR: ${def.th} (${def.name})! · called an SSR Astral Kin!` });
-    if (def.rare === 'UR') broadcast({ t: 'chat', sys: true, text: `🌈✨ ${p.name} อัญเชิญ Kin ระดับ UR: ${def.th} (${def.name})! โอกาส 0.07%! · called a UR Kin!` });
+    if (def.rare === 'SSR') herald(`🌠 ${p.name} อัญเชิญ Astral Kin ระดับ SSR: ${def.th} (${def.name})! · called an SSR Astral Kin!`, p);
+    if (def.rare === 'UR') herald(`🌈✨ ${p.name} อัญเชิญ Kin ระดับ UR: ${def.th} (${def.name})! โอกาส 0.07%! · called a UR Kin!`, p);
   }
   p.gpt = (p.gpt || 0) + n; // one point for each call; GACHA.points of them buy an SSR of your choice
   p.kDirty = true; p.cpT = undefined; markSave(p); markInv(p);
@@ -2099,6 +2111,7 @@ function enhance(p, msg) {
   send(p, { t: 'enhanced', ok, name: it.name, from: plus, to: res });
   sysMsg(p, ok ? `🔨✨ สำเร็จ! ${it.name} เป็น +${res} แล้ว` : saved ? `🔨🪬 พลาด… แต่ Blessed Stone แตกแทน ${it.name} ยังเป็น +${res} · Failed, but the Blessed Stone took the blow.` : plus >= ENH_SAFE ? `🔨💥 ล้มเหลว… ${it.name} ลดลงเหลือ +${res}` : `🔨💨 ล้มเหลว… ${it.name} ยังคงเป็น +${res}`);
   if (ok && res >= 7) broadcast({ t: 'chat', sys: true, text: `🌟 ${p.name} ตีบวก ${it.name} สำเร็จเป็น +${res}!` });
+  if (ok && res >= 10 && !gmHidden(p)) discord.say(`🌟 ${p.name} ตีบวก ${it.name} สำเร็จเป็น +${res}!`);
 }
 
 function sell(p, i, n) {
@@ -3245,7 +3258,7 @@ function command(p, text) {
 
 function setEvent(name, on) {
   eventOverride[name] = on;
-  broadcast({ t: 'chat', sys: true, text: eventActive(name) ? `🏮 อีเวนต์ ${EVENTS[name].name} เริ่มแล้ว! ${EVENTS[name].desc}` : `อีเวนต์ ${EVENTS[name].name} จบแล้ว` });
+  herald(eventActive(name) ? `🏮 อีเวนต์ ${EVENTS[name].name} เริ่มแล้ว! ${EVENTS[name].desc}` : `อีเวนต์ ${EVENTS[name].name} จบแล้ว`);
   broadcast({ t: 'events', list: activeEvents() });
   for (const o of players.values()) if (o.map === 'town') send(o, { t: 'npcs', npcs: mapPayload(maps.town).npcs });
   if (eventActive(name)) for (const map of Object.values(maps)) for (const sp of map.spawns) if (sp.event === name) {
@@ -3308,6 +3321,7 @@ function feedback(p, msg) {
   const info = { lvl: p.lvl, rb: p.rb || 0, job: pJob(p), map: p.map, mapName: maps[p.map]?.name || p.map, x: Math.round(p.x), y: Math.round(p.y), build: BUILD,
     dev: String(c.dev || '').slice(0, 160), scr: String(c.scr || '').slice(0, 20), ping: Number(c.ping) || 0 };
   const id = audit.fbAdd(kind, p.key, p.name, text, info);
+  discord.bug(`${kind === 'bug' ? '🐞 บัค' : '💡 ไอเดีย'} #${id} จาก ${p.name} (Lv ${p.lvl} ${info.job}, ${info.mapName}, build ${BUILD}${info.dev ? ', ' + info.dev.slice(0, 60) : ''})\n> ${text.replace(/\n+/g, ' ')}`);
   send(p, { t: 'feedback', ok: id, mine: audit.fbMine(p.key) });
   sysMsg(p, kind === 'bug' ? `🐞 ส่งแจ้งบัค #${id} ถึงทีมงานแล้ว ขอบคุณมาก!` : `💡 ส่งไอเดีย #${id} ถึงทีมงานแล้ว ขอบคุณมาก!`);
   for (const o of players.values()) if (o !== p && (isGm(o) || MOD_NAMES.has(o.key))) sysMsg(o, `${kind === 'bug' ? '🐞' : '💡'} #${id} จาก ${p.name}: ${text.slice(0, 80)}${text.length > 80 ? '…' : ''} (อ่านที่ /admin)`);
@@ -3357,7 +3371,7 @@ const adminOps = {
   unban(b, key) { if (!db.getAccount(key)) return { err: 'ไม่พบบัญชีนี้' }; db.ban(key, 0); },
   unstuck: (b, key) => editChar(key, (o) => { if (o.link) breakLink(o); enterMap(o, 'town'); sysMsg(o, 'ผู้ดูแลย้ายคุณกลับหมู่บ้าน · A GM moved you back to the village.'); },
     (c) => { c.map = 'town'; c.x = 16.5; c.y = 19.5; }),
-  announce(b) { const text = String(b.text || '').trim().slice(0, 200); if (!text) return { err: 'ใส่ข้อความก่อน' }; broadcast({ t: 'chat', sys: true, text: `📢 ${text}` }); },
+  announce(b) { const text = String(b.text || '').trim().slice(0, 200); if (!text) return { err: 'ใส่ข้อความก่อน' }; herald(`📢 ${text}`); },
   giveItem(b, key) {
     const id = String(b.id || ''), it = ITEMS[id];
     if (!it) return { err: 'ไม่พบไอเทมนี้' };
@@ -3400,7 +3414,7 @@ const adminOps = {
     const f = (v) => Math.max(1, Math.min(5, Number(v) || 1)), mins = Math.max(0, Math.min(1440, Math.round(Number(b.minutes) || 0)));
     Object.assign(RATES, { exp: f(b.exp), gold: f(b.gold), drop: f(b.drop), until: mins ? Date.now() + mins * 60000 : 0 });
     RATES.told = !mins;
-    broadcast({ t: 'chat', sys: true, text: mins ? `🎉 กิจกรรมพิเศษ ${mins} นาที: EXP ×${RATES.exp} · ทอง ×${RATES.gold} · ดรอป ×${RATES.drop}` : '🎉 กิจกรรมโบนัสสิ้นสุดแล้ว' });
+    herald(mins ? `🎉 กิจกรรมพิเศษ ${mins} นาที: EXP ×${RATES.exp} · ทอง ×${RATES.gold} · ดรอป ×${RATES.drop}` : '🎉 กิจกรรมโบนัสสิ้นสุดแล้ว');
     return { until: RATES.until };
   },
   giveAll(b) {
@@ -3490,7 +3504,7 @@ function gmCommand(p, cmd, args, rest) {
       return Number.isFinite(x) && Number.isFinite(y) && !m.blocked(x, y) ? enterMap(p, m.id, x, y) : enterMap(p, m.id);
     }
     case 'summon': { const o = target(); if (o) { if (o.link) breakLink(o); enterMap(o, p.map, p.x, p.y); } return; }
-    case 'announce': return broadcast({ t: 'chat', sys: true, text: `📢 ${args.join(' ')}` });
+    case 'announce': return herald(`📢 ${args.join(' ')}`);
     case 'kick': { const o = target(); if (o) { sysMsg(o, 'คุณถูก GM เตะออกจากเกม'); o.ws.close(); } return; }
     case 'ban': {
       const key = String(args[0] || '').toLowerCase();
@@ -4234,7 +4248,7 @@ function kinAwaken(p) {
   addDia(p, -S.dia, 'super_kin', false);
   k.sup = 1; if (!p.sart) p.sart = 'reaper';
   fx(p.map, { k: 'hatch', id: p.id });
-  broadcast({ t: 'chat', sys: true, text: `🌟 ${p.name} ปลุก Super Kin ${KINS[k.type].name} สำเร็จ! · awakened a Super Kin!` });
+  herald(`🌟 ${p.name} ปลุก Super Kin ${KINS[k.type].name} สำเร็จ! · awakened a Super Kin!`, p);
   p.kDirty = true; markSave(p);
 }
 function setSuperArt(p, id) {
@@ -4541,7 +4555,7 @@ function lagReport() {
     event_loop_delay_ms: { p99: r(perf.loop.percentile(99) / 1e6), max: r(perf.loop.max / 1e6) },
     cpu_percent: perf.cpu, rss_mb: Math.round(process.memoryUsage().rss / 1048576),
     players_ping_ms: rtts.length ? { avg: Math.round(rtts.reduce((a, b) => a + b, 0) / rtts.length), max: Math.max(...rtts), n: rtts.length } : null,
-    slow_ticks: perf.slow || [], gc_pauses: perf.gc || [], save_ms: perf.saveMs ?? null, save_n: perf.saveN ?? 0, backup: cloud ? cloud.stat : null,
+    slow_ticks: perf.slow || [], gc_pauses: perf.gc || [], save_ms: perf.saveMs ?? null, save_n: perf.saveN ?? 0, backup: cloud ? cloud.stat : null, discord: discord.stat(),
     region: process.env.RENDER_REGION || null, window_s: Math.round(perf.ticks.length * TICK_MS / 1000), uptime_s: Math.round(process.uptime()),
   };
 }

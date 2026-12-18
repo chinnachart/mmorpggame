@@ -1,6 +1,7 @@
 // End-to-end smoke test: starts a real server with a temporary database and
 // drives bots through every system of the game (Phases 0-4).
 import { spawn } from 'node:child_process';
+import http from 'node:http';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -96,8 +97,16 @@ fs.writeFileSync(path.join(DATA_DIR, 'players.json'), JSON.stringify({
     JSON.stringify({ weapon: 'sage_staff', armor: 'leather_vest', acc: null }), JSON.stringify({ type: 'fluffkin', lvl: 3, exp: 5, mode: 'follow', out: true }), Date.now());
   raw.close();
 }
+// stands in for Discord: collects what the game posts to its webhooks
+const hooked = { news: [], bugs: [] };
+const SINK = PORT + 100;
+http.createServer((req, res) => {
+  let body = '';
+  req.on('data', (c) => { body += c; });
+  req.on('end', () => { try { hooked[req.url === '/bugs' ? 'bugs' : 'news'].push(JSON.parse(body)); } catch { /* not JSON */ } res.writeHead(204).end(); });
+}).listen(SINK, '127.0.0.1').unref();
 const srv = spawn(process.execPath, ['--disable-warning=ExperimentalWarning', 'server/server.js'], {
-  env: { ...process.env, PORT, DATA_DIR, GM_NAMES: 'trainee,autorun,storya,wingo,clouder,urie,fashia,tutor,gmo,smithy,duela,kira,betty,relica,gemma,autor,wanda,skilla,refa,refb,magi,fighta', MOD_NAMES: 'modsy', GOOGLE_CLIENT_ID: '123-test.apps.googleusercontent.com', GOOGLE_TEST_TOKENS: '1', RELIC_RATE: '1000', EXP_RATE: '1' }, stdio: ['ignore', 'pipe', 'inherit'],
+  env: { ...process.env, PORT, DATA_DIR, GM_NAMES: 'trainee,autorun,storya,wingo,clouder,urie,fashia,tutor,gmo,smithy,duela,kira,betty,relica,gemma,autor,wanda,skilla,refa,refb,magi,fighta', MOD_NAMES: 'modsy', GOOGLE_CLIENT_ID: '123-test.apps.googleusercontent.com', GOOGLE_TEST_TOKENS: '1', RELIC_RATE: '1000', EXP_RATE: '1', DISCORD_WEBHOOK: `http://127.0.0.1:${SINK}/news`, DISCORD_WEBHOOK_BUGS: `http://127.0.0.1:${SINK}/bugs` }, stdio: ['ignore', 'pipe', 'inherit'],
 });
 
 // ------------------------------------------------------------------ bot helpers
@@ -2448,6 +2457,12 @@ try {
       check(id > 0 && got[0].mine?.[0]?.id === id && fb.chats.some((c) => c.sys && c.text.includes('#' + id)), 'feedback: player sends a bug report and sees it in their list');
       got = []; fb.send({ t: 'feedback', k: 'idea', text: 'อยากให้มีระบบตกปลา' }); await waitFor(() => got.length, 3000);
       check(got[0]?.err && !got[0].ok, 'feedback: 30 s cooldown between reports');
+      check(await waitFor(() => hooked.bugs.some((m) => m.content.includes('#' + id) && m.content.includes('Fbtest') && m.content.includes('ขายของแล้วเงินไม่เพิ่ม')), 9000), 'discord: a bug report is passed to the team channel');
+      check((await adm('announce', { text: 'ทดสอบประกาศ @everyone' })).err === undefined && await waitFor(() => hooked.news.some((m) => m.content.includes('ทดสอบประกาศ')), 9000), 'discord: an announcement reaches the news channel');
+      const post = hooked.news.find((m) => m.content.includes('ทดสอบประกาศ'));
+      check(post && !post.content.includes('@everyone') && Array.isArray(post.allowed_mentions?.parse) && !post.allowed_mentions.parse.length, 'discord: a post can never ping everyone');
+      const dg = await (await fetch(`http://localhost:${PORT}/diag`)).json();
+      check(dg.lag?.discord?.news.on && dg.lag.discord.news.sent >= 1 && dg.lag.discord.bugs.sent >= 1 && !JSON.stringify(dg).includes('127.0.0.1'), 'discord: health page counts posts and never shows the link');
       const list = await mod('feedback', { status: 'open' });
       const row = list.list?.find((r) => r.id === id);
       check(row && row.kind === 'bug' && row.name === 'Fbtest' && row.info.scr === '390x844' && row.info.dev === 'TestUA' && row.info.lvl >= 1 && list.open >= 1, 'feedback: staff see the report with level, map and device');

@@ -281,3 +281,19 @@ Owner's answers to 12 questions decided the numbers.
 - Screenshot: docs/screens/spire-ultra-rank.jpg
 - Not built: the phoenix trials (special Ultra-only boss fights) and prizes for ranking places.
 - Not checked: Spire difficulty with real characters past floor 10 (tests clear floors with a GM command); the weekly reset over a real Monday; visit counters against real traffic.
+
+## 2026-12-18 evening UTC — game news to Discord
+
+**New:** the game can post to the Discord server through channel webhooks (`server/discord.js`). It is off until the owner sets the links in Render:
+- `DISCORD_WEBHOOK` — news channel
+- `DISCORD_WEBHOOK_BUGS` — bug reports and ideas sent from inside the game (optional)
+
+**What goes to the news channel:** world boss appears and falls, S-grade or better drops, rare relics, rebirth and Ultra Reborn, SSR and UR Astral Kin, Super Kin, enhancement to +10 and above, every 10th Spire floor, events and bonus-rate events, staff announcements, and the weekly rate-up change.
+
+**Safety:**
+- Posts are queued and sent at most 6 lines every 2.5 s, so a busy moment cannot flood the channel or slow the game.
+- `@` is neutralised and mentions are switched off, so a player name or report text cannot ping everyone.
+- Hidden GMs are never mentioned.
+- `/diag` shows counts only (sent, failed, dropped), never the link.
+
+**Not built:** slash-command bot and account linking (levels 2 and 3).
