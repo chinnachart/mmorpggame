@@ -86,6 +86,56 @@ function stampMark(p, type) {
     fx(p.map, { k: 'word', x: r1(p.x), y: r1(p.y), text: '📮', col: '#ffe9a8' });
   }
 }
+// Titles: earned by what a character has done, worn above the name. Looks only: no stats.
+const TITLES = [
+  ['lv10', 'นักผจญภัยฝึกหัด', 'ถึง Lv 10', (p) => bestLvl(p) >= 10],
+  ['lv50', 'ผู้กล้าแห่งลูมินา', 'ถึง Lv 50', (p) => bestLvl(p) >= 50],
+  ['lv100', 'ตำนานร้อยเลเวล', 'ถึง Lv 100', (p) => bestLvl(p) >= 100],
+  ['rb1', 'ผู้จุติ', 'จุติ 1 ครั้ง', (p) => (p.rb || 0) >= 1 || (p.ur || 0) >= 1],
+  ['rb5', 'วิญญาณเวียนว่าย', 'จุติ 5 ครั้ง', (p) => (p.rb || 0) >= 5 || (p.ur || 0) >= 1],
+  ['ur1', 'ฟีนิกซ์คืนชีพ', 'Ultra Reborn 1 ครั้ง', (p) => (p.ur || 0) >= 1],
+  ['st1', 'นักสะสมแสตมป์', 'แสตมป์ครบ 25%', (p) => stampBonus(p) >= 0.02],
+  ['st2', 'นักล่าทั่วแผ่นดิน', 'แสตมป์ครบ 75%', (p) => stampBonus(p) >= 0.06],
+  ['st3', 'เจ้าแห่งสมุดแสตมป์', 'แสตมป์ครบทุกดวง', (p) => stampBonus(p) >= 0.1],
+  ['eb', 'ผู้ท้าอสูรนิรันดร์', 'สู้กับอสูรนิรันดร์ 1 รอบ', (p) => !!p.eb && (p.eb.b > 0 || p.eb.pb > 0)],
+  ['tw', 'นักไต่หอคอย', 'ไต่หอคอยถึงชั้น 10', (p) => !!p.tw && Math.max(p.tw.b || 0, p.tw.all || 0) >= 10],
+  ['kin', 'เพื่อนรักของคิน', 'มีคิน 10 ตัว', (p) => (p.kins || []).length + (p.kin ? 1 : 0) >= 10],
+  ['guild', 'ชาวกิลด์', 'อยู่ในกิลด์', (p) => !!p.guild],
+  ['rich', 'เศรษฐีลูมินา', 'มีทอง 10 ล้าน', (p) => p.gold >= 10000000],
+];
+const TITLE_NAME = Object.fromEntries(TITLES.map(([id, name]) => [id, name]));
+const titlesMsg = (p) => ({ t: 'titles', cur: p.title || '', list: TITLES.map(([id, name, how, ok]) => ({ id, name, how, ok: !!ok(p) })) });
+function setTitle(p, id) {
+  const row = TITLES.find((x) => x[0] === id);
+  if (id && (!row || !row[3](p))) return sysMsg(p, 'ยังไม่ได้ฉายานี้');
+  p.title = id || ''; markSave(p);
+  send(p, titlesMsg(p));
+}
+// Kin expeditions: the Kin resting in the box go out together for 1, 4 or 8 hours and bring back treats, Rune Dust and a little gold.
+const EXPED = { hours: [1, 4, 8], minLvl: 15, treats: 2, dust: 3, gold: 400, powCap: 600, cache8: 0.25 };
+const expedPower = (p) => Math.min(EXPED.powCap, (p.kins || []).reduce((a, k) => a + (k.lvl || 1), 0));
+const expedMsg = (p) => ({ t: 'exped', pow: expedPower(p), cap: EXPED.powCap, hours: EXPED.hours, minLvl: EXPED.minLvl, run: p.exped ? { h: p.exped.h, left: Math.max(0, Math.ceil((p.exped.until - Date.now()) / 1000)) } : null,
+  pay: EXPED.hours.map((h) => expedPay(h, expedPower(p))) });
+function expedPay(h, pow) { const m = 1 + pow / 200; return { treats: Math.round(EXPED.treats * h * m), dust: Math.round(EXPED.dust * h * m), gold: Math.round(EXPED.gold * h * m) }; }
+function exped(p, a, h) {
+  if (a === 'go') {
+    if (p.exped) return sysMsg(p, 'คินยังออกสำรวจอยู่');
+    if (p.lvl < EXPED.minLvl && bestLvl(p) < EXPED.minLvl) return sysMsg(p, `🔒 ส่งคินไปสำรวจได้ที่ Lv ${EXPED.minLvl}`);
+    if (!EXPED.hours.includes(h)) return;
+    if (!(p.kins || []).length) return sysMsg(p, 'ต้องมีคินพักอยู่ในกล่องอย่างน้อย 1 ตัว');
+    p.exped = { h, until: Date.now() + h * 3600000, pow: expedPower(p) }; markSave(p);
+    sysMsg(p, `🧭 คินออกสำรวจ ${h} ชั่วโมงแล้ว กลับมารับของได้เมื่อครบเวลา`);
+  } else if (a === 'claim') {
+    if (!p.exped) return;
+    if (Date.now() < p.exped.until) return sysMsg(p, 'คินยังไม่กลับมา');
+    const pay = expedPay(p.exped.h, p.exped.pow), big = p.exped.h >= 8 && Math.random() < EXPED.cache8;
+    p.exped = null; markSave(p);
+    addGold(p, pay.gold, 'exped'); giveOrDrop(p, 'kin_treat', pay.treats, 'exped'); giveOrDrop(p, 'rune_dust', pay.dust, 'exped');
+    if (big) giveOrDrop(p, 'rune_cache', 1, 'exped');
+    sysMsg(p, `🧭 คินกลับมาแล้ว! ได้ 🍪×${pay.treats} ผงรูน×${pay.dust} ทอง ${pay.gold.toLocaleString()}${big ? ' และ Rune Cache 1 กล่อง!' : ''}`);
+  }
+  send(p, expedMsg(p));
+}
 const players = new Map();         // id -> player
 const mobs = new Map();            // id -> mob
 const parties = new Map();         // id -> { id, leader, members: [playerId] }
@@ -470,7 +520,7 @@ function charRecord(p) {
       dia: p.dia || 0, diaLv: p.diaLv, pity: p.pity || 0, gpt: p.gpt || 0, gs: p.gs, kgift: p.kgift ? 1 : 0, cp: p.cp || 0,
       branch: p.branch, bagX: p.bagX, kins: p.kins, dex: p.dex, dexR: p.dexR, dm: p.dm,
       tier: p.tier, life: p.life, quests: p.quests, qdone: p.qdone, guild: p.guild, isle: p.isle, bty: p.bty,
-      daily: p.daily, muteUntil: p.muteUntil, stp: p.stp, eqp: p.eqp, look: p.look, runes: p.runes, as: p.as, rb: p.rb, ur: p.ur, peak: p.peak, bank: p.bank, dg: p.dg, tw: p.tw, eb: p.eb, uh: p.uh, stamps: Object.keys(p.stamps || {}), stampR: p.stampR || [], soul: p.soul, ta: p.ta, tp: p.tp, dc: p.dc, autoCfg: p.autoCfg, sart: p.sart, refM: p.refM, ref20: p.ref20, ref400: p.ref400, sk: p.sk, seen: p.seen,
+      daily: p.daily, muteUntil: p.muteUntil, stp: p.stp, eqp: p.eqp, look: p.look, runes: p.runes, as: p.as, rb: p.rb, ur: p.ur, peak: p.peak, bank: p.bank, dg: p.dg, tw: p.tw, eb: p.eb, uh: p.uh, stamps: Object.keys(p.stamps || {}), stampR: p.stampR || [], title: p.title || '', exped: p.exped || null, soul: p.soul, ta: p.ta, tp: p.tp, dc: p.dc, autoCfg: p.autoCfg, sart: p.sart, refM: p.refM, ref20: p.ref20, ref400: p.ref400, sk: p.sk, seen: p.seen,
     },
   };
 }
@@ -4050,6 +4100,8 @@ function handle(conn, msg) {
     case 'vclose': vendorClose(p); break;
     case 'undoll': command(p, '/undoll'); break;
     case 'stamps': send(p, stampMsg(p)); break;
+    case 'title': if (msg.a === 'set') setTitle(p, String(msg.id || '')); else send(p, titlesMsg(p)); break;
+    case 'exped': exped(p, msg.a, Number(msg.h)); break;
     case 'rank': {
       if (clock() - (p.rankT || 0) < 2) return;
       p.rankT = clock();
@@ -4244,6 +4296,8 @@ function login(conn, msg, gsub = null) {
   p.tw = x.tw && typeof x.tw === 'object' ? { w: Math.floor(x.tw.w) || 0, b: Math.max(0, Math.floor(x.tw.b) || 0), t: Math.floor(x.tw.t) || 0, all: Math.max(0, Math.floor(x.tw.all) || 0) } : null;
   p.stamps = Object.fromEntries((Array.isArray(x.stamps) ? x.stamps : []).filter((t) => STAMP_ALL.has(t)).map((t) => [t, 1]));
   p.stampR = (Array.isArray(x.stampR) ? x.stampR : []).filter((g) => STAMP_MAPS[g]);
+  p.title = TITLE_NAME[x.title] ? x.title : '';
+  p.exped = x.exped && EXPED.hours.includes(x.exped.h) && Number.isFinite(x.exped.until) ? { h: x.exped.h, until: x.exped.until, pow: Math.max(0, Math.min(EXPED.powCap, Math.floor(x.exped.pow) || 0)) } : null;
   p.eb = x.eb && typeof x.eb === 'object' ? { w: Math.floor(x.eb.w) || 0, b: Math.max(0, Math.floor(x.eb.b) || 0), t: Math.floor(x.eb.t) || 0, pw: Math.floor(x.eb.pw) || 0, pb: Math.max(0, Math.floor(x.eb.pb) || 0) } : null;
   p.uh = x.uh && typeof x.uh === 'object' ? { w: Math.floor(x.uh.w) || 0, n: Math.max(0, Math.floor(x.uh.n) || 0), done: !!x.uh.done } : null;
   { const lr = p.runes; p.runes = lr.out; for (const sp of lr.spare) { const r = runeOf(sp); p.inv.push({ id: r.id, n: 1, p: r.seed }); } }
@@ -4872,7 +4926,7 @@ function tickInner() {
       w: tier(p.eq.weapon), a: tier(p.eq.armor), b: Object.keys(p.buffs).length || p.linkedBy ? 1 : 0, bf: buffBits(p),
       g: p.guild || 0, cs: p.eq.cos || 0, ft: p.eq.fit || 0, dl: dollOf(p) ? p.doll.type : 0, ln: p.link ? 1 : 0, pt: p.party || 0,
       ga: p.gather ? 1 : 0, wl: WEAPON_LOOK[p.eq.weapon] || 0, wp: p.eqp.weapon || 0, al: ARMOR_LOOK[p.eq.armor] || 0, lk: p.look || 0,
-      du: p.duel ? p.duel.with : 0, rb: p.rb || 0, ur: p.ur || 0,
+      du: p.duel ? p.duel.with : 0, rb: p.rb || 0, ur: p.ur || 0, ...(p.title ? { ti: TITLE_NAME[p.title] } : {}),
       k: p.kin && p.kin.out && !p.link ? { t: p.kin.type, x: r1(p.kin.x), y: r1(p.kin.y), l: p.kin.lvl, d: p.kin.dir, e: p.kin.evo ? 1 : 0, s: p.kin.sh ? 1 : 0, ...(p.kin.sup ? { u: 1 } : {}), ...(p.kin.rb ? { r: p.kin.rb } : {}) } : null,
       cp: cpOf(p),
     }))).filter(Boolean);

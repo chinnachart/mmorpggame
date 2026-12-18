@@ -34,7 +34,13 @@
   sand texture, ash and storm rock the earth one). Waiting for the owner's yes before it is on for everyone.
 - **Timed events (idea 8).** On the Thai clock every day: 12:30-13:00 golden monsters appear 5x as often; 20:00-21:00
   EXP x1.5. Start and end are said in chat, the start also on Discord. `TIMED_EVENTS=0` switches them off (tests do).
-- Not done yet from the list of ten ideas: 1, 2, 3, 4, 5, 6, 7, 9, 10.
+- **Titles (idea 7).** 14 titles earned by deeds (level, rebirth, stamps, The Unbroken, tower, Kin, guild, gold),
+  worn above the name, looks only. Menu: "ฉายา". List: `TITLES` in `server/server.js`.
+- **Kin expeditions (idea 4).** From Lv 15 the Kin resting in the box go out for 1, 4 or 8 hours and bring back Kin
+  Treats, Rune Dust and a little gold (more with a higher total level of boxed Kin, capped; 8 hours has a 25% chance
+  of a Rune Cache). The Kin at your side keeps fighting. Button in the Kin panel. Numbers: `EXPED`.
+- Not done yet from the list of ten ideas: 1 (guild war), 2 (Battle Pass), 3 (house and garden), 5 (auction market),
+  6 (guild boss and skills), 9 (3v3 arena), 10 (mentors).
 
 ## 2026-12-18 UTC — น้องอ้วน animated from painted frames
 

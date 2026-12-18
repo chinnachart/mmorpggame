@@ -110,7 +110,7 @@ const srv = spawn(process.execPath, ['--disable-warning=ExperimentalWarning', 's
 });
 
 // ------------------------------------------------------------------ bot helpers
-const LISTEN = ['scene', 'scenes', 'rename', 'ref', 'bank', 'bosses', 'runes', 'enhanced', 'duel', 'quests', 'invite', 'trade', 'vsetup', 'vshop', 'rank', 'guild', 'daily', 'cast', 'dep', 'tile', 'job', 'craft', 'vendors', 'npcs', 'inspect', 'kins', 'junk', 'wb', 'gacha', 'online', 'world', 'stamps'];
+const LISTEN = ['scene', 'scenes', 'rename', 'ref', 'bank', 'bosses', 'runes', 'enhanced', 'duel', 'quests', 'invite', 'trade', 'vsetup', 'vshop', 'rank', 'guild', 'daily', 'cast', 'dep', 'tile', 'job', 'craft', 'vendors', 'npcs', 'inspect', 'kins', 'junk', 'wb', 'gacha', 'online', 'world', 'stamps', 'titles', 'exped'];
 // new characters start in the Training Grounds; most tests skip it (keepTraining = stay inside)
 function bot(name, job, pass = 'secret1', race = 'sylvan', look, keepTraining = false) {
   return new Promise((resolve, reject) => {
@@ -1503,6 +1503,20 @@ try {
       check(/เหลือ 0\/1/.test(z.dialogs.at(-2)?.opts.find((o) => o.k === 'eb')?.label || '') && !z.dialogs.at(-1).opts.some((o) => o.k === 'eb!'), 'one run a day');
       await gm(z, '/heal');
     }
+    section('titles and Kin expeditions');
+    z.send({ t: 'title' });
+    check(await wait(() => z.last.titles, 3000) && z.last.titles.list.find((r) => r.id === 'lv100')?.ok && z.last.titles.list.find((r) => r.id === 'eb')?.ok && !z.last.titles.list.find((r) => r.id === 'st3').ok, 'titles are earned by deeds (Lv 100 and The Unbroken yes, every stamp no)');
+    z.send({ t: 'title', a: 'set', id: 'st3' }); await sleep(400);
+    check(z.last.titles.cur === '', 'a title that is not earned cannot be worn');
+    z.send({ t: 'title', a: 'set', id: 'lv100' });
+    check(await wait(() => z.last.titles.cur === 'lv100', 3000) && await wait(() => z.snap.p.some((o) => o.id === z.id && o.ti === 'ตำนานร้อยเลเวล'), 3000), 'a worn title shows above the name');
+    await gm(z, '/astral mossling 1'); await gm(z, '/astral pipflare 1');
+    z.send({ t: 'exped' });
+    check(await wait(() => z.last.exped, 3000) && z.last.exped.pow >= 1 && !z.last.exped.run && z.last.exped.pay[2].treats > z.last.exped.pay[0].treats, `the Kin in the box make an expedition team (power ${z.last.exped?.pow})`);
+    z.send({ t: 'exped', a: 'go', h: 4 });
+    check(await wait(() => z.last.exped.run && z.last.exped.run.h === 4 && z.last.exped.run.left > 14000, 3000), 'an expedition of 4 hours starts');
+    z.send({ t: 'exped', a: 'claim' }); await sleep(400);
+    check(z.last.exped.run && said(z, /คินยังไม่กลับมา/), 'nothing can be claimed before the Kin are back');
     section('dungeons: rune sanctum, gilded vault, hall of tyrants');
     const runesOf = (b) => b.inv.filter((x) => x && /^rune_[a-z]+_\d$/.test(x.id)).reduce((n, x) => n + x.n, 0);
     const toTown = async () => { await gm(z, '/tp town 12.5 14.5'); await wait(() => z.map.id === 'town'); await gm(z, '/heal'); };

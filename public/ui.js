@@ -196,6 +196,7 @@ function spellText(def, st) {
 }
 const stars = (st) => '★'.repeat(st || 1) + '☆'.repeat(Math.max(0, (S.starMax || 5) - (st || 1)));
 const gachaBtn = () => btn('💎 อัญเชิญ Astral Kin', () => openWin('gacha'));
+const expedBtn = () => btn('🧭 ส่งคินไปสำรวจ', () => { S.send({ t: 'exped' }); openWin('exped', { pending: true }); });
 export function setKins(m) {
   S.kinBox = m.box || []; S.dex = m.dex || {}; S.dexR = m.dexR || []; S.kinMax = m.max || 11; S.pity = m.pity || 0; S.gpt = m.gpt || 0; S.shards = m.shards || 0; S.gUp = m.up; S.gUpAt = Date.now() + (m.upLeft || 0) * 1000;
   if (isOpen('kinPanel')) renderKin(true);
@@ -626,7 +627,7 @@ function renderKin(force) {
   if (!k) {
     body.append(el('p', { textContent: 'คุณยังไม่มี Kin · You do not have a Kin yet.' }),
       el('p', { textContent: 'ซื้อ 🥚 ไข่ Kin จาก แม่ค้าโนริ แล้วฟักจากกระเป๋า หรือซื้อ 🔷 ผลึกผนึก (Seal Crystal) แล้วจับมอนสเตอร์ในทุ่ง: ตีให้ HP ต่ำ เลือกเป็นเป้าหมาย แล้วกดปุ่ม 🔷 จับ (ถ้าเลเวลสูงกว่ามันมาก ไม่ต้องตีก่อน กดปุ่ม 🔷 ด้านล่างได้เลย)' }),
-      el('div', { class: 'btns' }, dexBtn(), sealBtn(), gachaBtn()));
+      el('div', { class: 'btns' }, dexBtn(), sealBtn(), gachaBtn(), expedBtn()));
     return;
   }
   const def = S.kins[k.type];
@@ -659,7 +660,7 @@ function renderKin(force) {
     el('div', { class: 'btns' },
       btn(k.out ? 'เก็บคิน' : 'เรียกคิน', () => S.send({ t: 'kin', a: 'out' })),
       count('kin_treat') && k.lvl < S.kinMaxLvl ? btn(`🍪 ให้ขนม (${count('kin_treat')})`, () => S.send({ t: 'use', id: 'kin_treat' })) : '',
-      dexBtn(), sealBtn(), gachaBtn()));
+      dexBtn(), sealBtn(), gachaBtn(), expedBtn()));
   // Super Kin: unlocked by 10 rebirths
   const SK = S.superKin;
   if (SK) {
@@ -1005,6 +1006,7 @@ const RENDER = {
       L(btn('🏰 กิลด์', () => { S.send({ t: 'guild', a: 'info' }); openWin('guild', { pending: true }); })),
       L(btn('🏆 อันดับ', () => { S.send({ t: 'rank' }); openWin('rank', { pending: true }); })),
       L(btn('📮 สมุดแสตมป์', () => { S.send({ t: 'stamps' }); openWin('stamps', { pending: true }); })),
+      L(btn('🎖️ ฉายา', () => { S.send({ t: 'title' }); openWin('titles', { pending: true }); })),
       btn('📖 คู่มือเกม', go('guide')), btn('⌨️ ตั้งค่าปุ่ม', go('keys')), btn('🔊 เสียงและภาพ', go('sound')), btn('🎛 ปรับปุ่มและหน้าจอ', go('hud')), btn('💡 เริ่มคำแนะนำใหม่', () => { closeWin(); S.hooks.restartTips?.(); }),
       btn('❓ วิธีเล่น', go('help')),
       btn('🚪 ออกจากระบบ · Log out', () => { if (confirm('ออกจากระบบ? · Log out?')) { try { window.google?.accounts?.id?.disableAutoSelect(); } catch {} window.__logout?.(); location.replace('/play?nointro'); } })));
@@ -1572,6 +1574,30 @@ const RENDER = {
     for (const m of d.members) tb.append(el('tr', {}, el('td', { textContent: m.name }), el('td', { textContent: m.lvl }), el('td', { textContent: JOB_LOOK[m.job]?.label || m.job }), el('td', { textContent: m.online ? '🟢' : '⚪' })));
     body.append(tb, el('p', { textContent: 'แชทกิลด์: พิมพ์ /g นำหน้าข้อความ', style: 'opacity:.7;font-size:12px' }),
       btn('ออกจากกิลด์', () => { S.send({ t: 'chat', text: '/guild leave' }); closeWin(); }, 'danger'));
+  },
+  titles(body, d, title) {
+    title('🎖️ ฉายา');
+    if (d.pending) { body.append(el('p', { textContent: 'กำลังโหลด…' })); return; }
+    body.append(el('p', { class: 'muted', textContent: 'ฉายาแสดงเหนือชื่อตัวละครให้ทุกคนเห็น · เป็นของประดับ ไม่เพิ่มสเตตัส' }));
+    for (const r of d.list || []) {
+      const on = d.cur === r.id;
+      body.append(el('div', { class: 'dexrow s' + (r.ok ? 2 : 0) }, el('span', { textContent: r.ok ? '🎖️' : '🔒' }), el('b', { textContent: r.name }), el('span', { class: 'muted', textContent: r.how }),
+        r.ok ? el('button', { textContent: on ? '✅ ใช้อยู่' : 'ใช้', style: 'margin-left:auto', onclick: () => S.send({ t: 'title', a: 'set', id: on ? '' : r.id }) }) : ''));
+    }
+  },
+  exped(body, d, title) {
+    title('🧭 ส่งคินไปสำรวจ');
+    if (d.pending) { body.append(el('p', { textContent: 'กำลังโหลด…' })); return; }
+    body.append(el('p', { class: 'muted', textContent: 'คินที่พักอยู่ในกล่องจะออกไปด้วยกันทั้งทีม แล้วนำ 🍪 Kin Treat ผงรูน และทองกลับมา · คินที่เดินตามคุณยังสู้ได้ตามปกติ' }),
+      el('p', { innerHTML: `พลังทีมสำรวจ <b>${d.pow}</b> / ${d.cap} (รวมเลเวลของคินในกล่อง)` }));
+    if (d.run) {
+      const left = d.run.left, hh = Math.floor(left / 3600), mm = Math.ceil((left % 3600) / 60);
+      body.append(el('p', { innerHTML: left > 0 ? `กำลังสำรวจ ${d.run.h} ชั่วโมง · เหลืออีก <b>${hh ? hh + ' ชม. ' : ''}${mm} นาที</b>` : '<b>คินกลับมาแล้ว!</b>' }),
+        el('div', { class: 'btns' }, btn(left > 0 ? '⏳ ยังไม่กลับ' : '🎁 รับของ', () => S.send({ t: 'exped', a: 'claim' }), left > 0 ? '' : 'primary')));
+      return;
+    }
+    (d.hours || []).forEach((h, i) => { const pay = d.pay[i];
+      body.append(el('div', { class: 'btns' }, btn(`🧭 ${h} ชั่วโมง — 🍪×${pay.treats} · ผงรูน×${pay.dust} · ${pay.gold.toLocaleString()}g${h >= 8 ? ' · ลุ้น Rune Cache' : ''}`, () => S.send({ t: 'exped', a: 'go', h })))); });
   },
   stamps(body, d, title) {
     title('📮 สมุดแสตมป์มอนสเตอร์');

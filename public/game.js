@@ -533,6 +533,8 @@ function onMsg(m) {
     case 'vshop': closeDialog(); onWin('vshop', m); break;
     case 'rank': if (winKind() === 'rank') openWin('rank', m); break;
     case 'stamps': if (winKind() === 'stamps') openWin('stamps', m); break;
+    case 'titles': if (winKind() === 'titles') openWin('titles', m); break;
+    case 'exped': if (winKind() === 'exped') openWin('exped', m); break;
     case 'guild': if (winKind() === 'guild' || winKind() === 'menu') openWin('guild', m); else openWin('guild', m); break;
     case 'inspect': openWin('inspect', m); break;
     case 'daily': { // the 7-day calendar: refreshed in place after a claim; at login it never opens over the training arena
@@ -1460,6 +1462,7 @@ function render(dt, t, now) {
       const ally = mineP && p.pt && p.pt === mineP.pt && p.id !== myId;
       label(ctx, s.x, s.y - 74, `${p.ur ? '🐦‍🔥'.repeat(p.ur) + ' ' : p.rb ? '🌟' + p.rb + ' ' : ''}${p.n}  Lv${p.l}`, p.id === myId ? '#9fe0ff' : ally ? '#8aff9a' : '#ffffff');
       if (p.g) label(ctx, s.x, s.y - 86, `«${p.g}»`, '#ffb86b');
+      if (p.ti) label(ctx, s.x, s.y - (p.g ? 98 : 86), `〈${p.ti}〉`, '#ffe9a8');
       if (p.ga) { ctx.font = '14px sans-serif'; ctx.textAlign = 'center'; ctx.fillText('✨', s.x + 14, s.y - 52 + Math.sin(t * 8) * 3); }
       if (p.id !== myId) hpBar(ctx, s.x, s.y - 68, p.hp / p.mh, '#7dff8a');
       const b = bubbles.get(p.id);
