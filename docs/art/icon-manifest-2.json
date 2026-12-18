@@ -95,7 +95,9 @@
   "p_second",
   "p_treasure",
   "p_echo",
-  "p_combo"
+  "p_combo",
+  "p_ruthless",
+  "p_slayer"
  ],
  "runes.png": [
   "atk",

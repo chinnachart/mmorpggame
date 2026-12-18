@@ -99,7 +99,7 @@ The original items-mat.png list continues with cell 47, phoenix_feather (Phoenix
 | 8 | bloodlust | Bloodlust | B |
 | 9 | execute | Execution | B |
 
-## public/art/icons/passives.png (18 icons, 3 rows)
+## public/art/icons/passives.png (20 icons, 3 rows)
 
 | # | id | name | group |
 |---|---|---|---|
@@ -121,6 +121,8 @@ The original items-mat.png list continues with cell 47, phoenix_feather (Phoenix
 | 16 | p_treasure | Treasure Sense | common |
 | 17 | p_echo | Mana Echo | common |
 | 18 | p_combo | Hunting Spree | common |
+| 19 | p_ruthless | Ruthless | Critical damage |
+| 20 | p_slayer | Slayer | Boss damage |
 
 ## public/art/icons/runes.png (8 icons, 1 rows)
 
