@@ -110,7 +110,7 @@ const srv = spawn(process.execPath, ['--disable-warning=ExperimentalWarning', 's
 });
 
 // ------------------------------------------------------------------ bot helpers
-const LISTEN = ['scene', 'scenes', 'rename', 'ref', 'bank', 'bosses', 'runes', 'enhanced', 'duel', 'quests', 'invite', 'trade', 'vsetup', 'vshop', 'rank', 'guild', 'daily', 'cast', 'dep', 'tile', 'job', 'craft', 'vendors', 'npcs', 'inspect', 'kins', 'junk', 'wb', 'gacha', 'online', 'world', 'stamps', 'titles', 'exped', 'mentor', 'bp'];
+const LISTEN = ['scene', 'scenes', 'rename', 'ref', 'bank', 'bosses', 'runes', 'enhanced', 'duel', 'quests', 'invite', 'trade', 'vsetup', 'vshop', 'rank', 'guild', 'daily', 'cast', 'dep', 'tile', 'job', 'craft', 'vendors', 'npcs', 'inspect', 'kins', 'junk', 'wb', 'gacha', 'online', 'world', 'stamps', 'titles', 'exped', 'market', 'mentor', 'bp'];
 // new characters start in the Training Grounds; most tests skip it (keepTraining = stay inside)
 function bot(name, job, pass = 'secret1', race = 'sylvan', look, keepTraining = false) {
   return new Promise((resolve, reject) => {
@@ -880,6 +880,28 @@ try {
   await walk(sm, 9.5, 21.5);
   sm.send({ t: 'vbuy', owner: 'duela', k: 0, n: 1 });
   check(await wait(() => sm.inv.some((x) => x.id === 'wood_sword' && x.p === 1)), 'bought from a stall keeps +1');
+  du.send({ t: 'vclose' });
+  await sleep(300);
+
+  section('market board');
+  await gm(du, '/give hp_potion 3');
+  du.last.vsetup = null; du.send({ t: 'use', id: 'shop_puppet' });
+  await wait(() => du.last.vsetup);
+  du.last.vendors = null; du.send({ t: 'vcreate', title: 'Potions', items: [{ i: du.inv.findIndex((x) => x.id === 'hp_potion'), n: 3, price: 100 }] });
+  await wait(() => du.last.vendors && du.last.vendors.list.some((v) => v.id === 'duela'));
+  if (sm.snap.me.lvl < 10) await gm(sm, '/level 10');
+  await gm(sm, '/gold 5000');
+  sm.send({ t: 'market' });
+  check(await wait(() => sm.last.market && sm.last.market.fee === 5 && sm.last.market.list.some((e) => e.o === 'duela' && e.id === 'hp_potion' && e.n === 3 && e.price === 100), 3000), 'the market board lists the goods of every stall');
+  {
+    const row = sm.last.market.list.find((e) => e.o === 'duela' && e.id === 'hp_potion'), sg = sm.snap.me.gold, hp0 = count(sm, 'hp_potion');
+    sm.send({ t: 'market', a: 'buy', owner: 'duela', k: row.k, n: 2, id: 'hp_potion', price: 100 });
+    check(await wait(() => count(sm, 'hp_potion') === hp0 + 2 && sm.snap.me.gold === sg - 210, 3000), `buying from afar costs the price and a 5% delivery fee (gold ${sg} → ${sm.snap.me.gold})`);
+    sm.send({ t: 'market', a: 'buy', owner: 'duela', k: row.k, n: 1, id: 'hp_potion', price: 90 }); await sleep(400);
+    check(count(sm, 'hp_potion') === hp0 + 2 && said(sm, /เปลี่ยนราคา/), 'an order with an old price is refused');
+    du.send({ t: 'market' });
+    check(await wait(() => du.last.market && !du.last.market.list.some((e) => e.o === 'duela'), 3000), 'your own stall is not on your board');
+  }
   du.send({ t: 'vclose' });
   await sleep(300);
 

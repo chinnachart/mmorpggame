@@ -52,8 +52,11 @@
   apprentices from the player menu. Levels 20/40/60/80 pay both sides (mentor: 3k, 10k + 5 dust, 30k + 10 diamonds,
   80k + 25 diamonds); the apprentice gets +10% EXP with the mentor near. The mentor's share waits in the new
   `mentor_pay` table until claimed in the menu "พี่เลี้ยง". One graduate gives the title "ครูผู้ใจดี". Numbers: `MENTOR`.
-- Not done yet from the list of ten ideas: 1 (guild war), 3 (house and garden), 5 (auction market),
-  9 (3v3 arena), and a separate guild boss fight for idea 6.
+- **Market board (idea 5, a first cut).** Menu "ตลาดกลาง" lists the goods of every player stall with a search box and
+  buys from anywhere for a 5% delivery fee that leaves the world (the seller still gets the normal amount). Opens at
+  Lv 10. It is not an auction: there is no bidding, and selling still needs a stall. Numbers: `MARKET`.
+- Not done yet from the list of ten ideas: 1 (guild war), 3 (house and garden), 9 (3v3 arena), bidding for idea 5,
+  and a separate guild boss fight for idea 6.
 
 ## 2026-12-18 UTC — น้องอ้วน animated from painted frames
 

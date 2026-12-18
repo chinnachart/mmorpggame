@@ -3233,18 +3233,26 @@ function vendorView(p, owner) {
   if (v.owner !== p.key && dist(v, p) > NPC_RANGE) return;
   send(p, { t: 'vshop', owner: v.owner, name: v.name, title: v.title, items: v.items, mine: v.owner === p.key, earnings: v.owner === p.key ? v.earnings : undefined });
 }
-function vendorBuy(p, owner, k, n) {
+// The market board lists every stall's goods and can buy from anywhere for a delivery fee that leaves the world.
+const MARKET = { fee: 0.05, minLvl: 10, max: 300 };
+const marketMsg = (p) => ({ t: 'market', fee: Math.round(MARKET.fee * 100), minLvl: MARKET.minLvl,
+  list: [...vendors.values()].filter((v) => v.owner !== p.key).flatMap((v) => v.items.map((e, k) => ({ o: v.owner, s: v.name, k, id: e.id, n: e.n, p: e.p || 0, price: e.price })))
+    .sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : a.price - b.price)).slice(0, MARKET.max) });
+function vendorBuy(p, owner, k, n, far = null) {
   const v = vendors.get(owner);
-  if (!v || p.map !== 'town' || dist(v, p) > NPC_RANGE || v.owner === p.key || p.dead) return;
+  if (!v || v.owner === p.key || p.dead) return;
+  if (far ? bestLvl(p) < MARKET.minLvl : p.map !== 'town' || dist(v, p) > NPC_RANGE) return;
   const e = v.items[Number(k)];
   n = Math.floor(Number(n) || 1);
+  if (far && (!e || e.id !== far.id || e.price !== far.price)) { sysMsg(p, 'ของชิ้นนี้ถูกซื้อไปแล้วหรือเปลี่ยนราคา'); return send(p, marketMsg(p)); }
   if (!e || n < 1 || n > e.n) return;
-  const cost = e.price * n;
-  if (p.gold < cost) return sysMsg(p, 'gold ไม่พอ');
+  const cost = e.price * n, fee = far ? Math.ceil(cost * MARKET.fee) : 0;
+  if (p.gold < cost + fee) return sysMsg(p, far ? `gold ไม่พอ (ราคา ${cost.toLocaleString()} + ค่าส่ง ${fee.toLocaleString()})` : 'gold ไม่พอ');
   const test = invCopy(p.inv);
   if (invAdd(test, e.id, n, e.p) < n) return sysMsg(p, 'กระเป๋าเต็ม');
   addItem(p, e.id, n, e.p, null);
   addGold(p, -cost, 'vendor_buy', e.id, { n, from: v.owner });
+  if (fee) addGold(p, -fee, 'market_fee', e.id);
   e.n -= n;
   if (!e.n) v.items.splice(Number(k), 1);
   const tax = cost >= TRADE_TAX.from ? Math.floor(cost * TRADE_TAX.rate) : 0; // dear sales lose a tenth: gold leaves the world
@@ -3252,10 +3260,10 @@ function vendorBuy(p, owner, k, n) {
   db.tx(() => { db.saveVendor(v); db.saveCharacter(p.key, charRecord(p)); });
   toSave.delete(p);
   log('vendor_buy', p.key, { from: v.owner, id: e.id, n, cost });
-  sysMsg(p, `ซื้อ ${ITEMS[e.id].name} ×${n} ราคา ${cost} gold`);
+  sysMsg(p, `ซื้อ ${ITEMS[e.id].name} ×${n} ราคา ${cost} gold${fee ? ` + ค่าส่ง ${fee} gold` : ''}`);
   const o = [...players.values()].find((x) => x.key === v.owner);
   if (o) sysMsg(o, `🎎 ร้านของคุณขาย ${ITEMS[e.id].name} ×${n} ได้ ${cost.toLocaleString()} gold!${tax ? ` (หักภาษีการค้า ${Math.round(TRADE_TAX.rate * 100)}% = ${tax.toLocaleString()} เหลือ ${(cost - tax).toLocaleString()})` : ''}`);
-  vendorView(p, owner);
+  if (far) send(p, marketMsg(p)); else vendorView(p, owner);
 }
 function vendorClose(p) {
   const v = vendors.get(p.key);
@@ -4243,6 +4251,7 @@ function handle(conn, msg) {
     case 'vcreate': createVendor(p, msg); break;
     case 'vopen': if (typeof msg.owner === 'string') vendorView(p, msg.owner); break;
     case 'vbuy': if (typeof msg.owner === 'string') vendorBuy(p, msg.owner, msg.k, msg.n); break;
+    case 'market': if (msg.a === 'buy' && typeof msg.owner === 'string') vendorBuy(p, msg.owner, msg.k, msg.n, { id: String(msg.id || ''), price: Number(msg.price) }); else send(p, marketMsg(p)); break;
     case 'vclose': vendorClose(p); break;
     case 'undoll': command(p, '/undoll'); break;
     case 'stamps': send(p, stampMsg(p)); break;

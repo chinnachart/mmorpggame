@@ -1004,6 +1004,7 @@ const RENDER = {
       L(btn('💎 กาชา Astral Kin', go('gacha'))),
       btn('🎒 กระเป๋า', () => { closeWin(); toggleBag(); }), L(btn('🐾 คิน', () => { closeWin(); toggleKin(); })),
       L(btn('🏰 กิลด์', () => { S.send({ t: 'guild', a: 'info' }); openWin('guild', { pending: true }); })),
+      L(btn('🏪 ตลาดกลาง', () => { S.send({ t: 'market' }); openWin('market', { pending: true }); })),
       L(btn('🏆 อันดับ', () => { S.send({ t: 'rank' }); openWin('rank', { pending: true }); })),
       L(btn('📮 สมุดแสตมป์', () => { S.send({ t: 'stamps' }); openWin('stamps', { pending: true }); })),
       L(btn('🎓 พี่เลี้ยง', () => { S.send({ t: 'mentor' }); openWin('mentor', { pending: true }); })),
@@ -1819,6 +1820,29 @@ const RENDER = {
         S.send({ t: 'vcreate', title: d.title, items: d.rows.map((r) => ({ i: slotOfKind(r.key), n: Math.min(r.n, S.inv[slotOfKind(r.key)]?.n || 0), price: r.price })) });
         closeWin();
       }), btn('ยกเลิก', closeWin, 'ghost')));
+  },
+  market(body, d, title) {
+    title('🏪 ตลาดกลาง');
+    if (d.pending) { body.append(el('p', { textContent: 'กำลังโหลด…' })); return; }
+    body.append(el('p', { style: 'font-size:13px', textContent: `ของจากแผงขายของผู้เล่นทุกร้าน ซื้อได้จากทุกที่ บวกค่าส่ง ${d.fee}% · อยากขายของ ให้ตั้งแผงด้วยตุ๊กตาร้านค้าในหมู่บ้าน` }));
+    const inp = el('input', { placeholder: '🔍 ค้นหาชื่อของ', maxLength: 24, value: S.marketQ || '' }), box = el('div', {});
+    const draw = () => {
+      box.innerHTML = '';
+      const q = inp.value.trim().toLowerCase(); S.marketQ = inp.value;
+      const rows = (d.list || []).filter((e) => { const it = S.items[e.id]; return it && (!q || plusName(it, e.p).toLowerCase().includes(q)); });
+      if (!rows.length) box.append(el('p', { style: 'opacity:.7', textContent: (d.list || []).length ? 'ไม่พบของที่ค้นหา' : 'ตอนนี้ยังไม่มีแผงขายของเปิดอยู่' }));
+      for (const e of rows.slice(0, 60)) {
+        const it = S.items[e.id], buy = (n) => S.send({ t: 'market', a: 'buy', owner: e.o, k: e.k, n, id: e.id, price: e.price });
+        box.append(el('div', { style: 'display:flex;gap:8px;align-items:center;padding:6px;border-radius:9px;background:rgba(255,255,255,.06);margin-bottom:5px' },
+          el('span', { style: 'font-size:24px' }, iconOf(it)),
+          el('span', { style: 'flex:1;font-size:12px' }, el('b', { textContent: `${plusName(it, e.p)} ×${e.n}` }), el('br'), `ร้านของ ${e.s}`),
+          btn(`${e.price.toLocaleString()}g`, () => buy(1)),
+          e.n > 1 ? btn(`ซื้อหมด ${(e.price * e.n).toLocaleString()}g`, () => buy(e.n), 'ghost') : ''));
+      }
+      if (rows.length > 60) box.append(el('p', { style: 'opacity:.7;font-size:12px', textContent: `แสดง 60 จาก ${rows.length} รายการ พิมพ์ค้นหาเพื่อกรอง` }));
+    };
+    inp.addEventListener('input', draw);
+    body.append(inp, box); draw();
   },
   vshop(body, d, title) {
     title(`🎎 ${d.title}`);
