@@ -361,3 +361,11 @@ Owner asked for 11 fixes and answered 8 questions first. Done here: items 1, 2, 
 **Still emoji:** chat lines, menu buttons, HUD chips, monster element marks, runes (they keep their own tinted sheet). The sheets for these (`ui-common`, `status`, `elements`) are already in the game files, not yet used.
 
 **Seen on a phone-size screen:** HUD skill bar, bag, item details, skill table, Kin window, summon cards. Not seen by eye: shop list, passives list, the list of all Astral Kin.
+
+## 2026-12-18 17:20 UTC — night round
+
+- Live: build 4e574e2964fb, `/diag` errors none, tick avg 1.7 ms (p95 2.6), CPU 2%, ping 47 ms, 2 online. Login test/test on iPhone portrait, landscape and 1280x720: 0 page errors.
+- Tests: smoke 1197 passed, story 227 passed, phone audit TOTAL PROBLEMS 1 (the allowed Craft button under the sticky close button).
+- Work this round: the animated Nong Uan had only been checked on a test page. `tools/ui-audit.cjs` now takes it out in the meadow, waits, walks and fights (steps kin-summon, kin-idle, kin-hop, kin-fight). Run on iPhone 13: 0 problems, 0 page errors; picture in `docs/screens/kin-nonguan-scene.jpg`.
+- Seen, not changed: right after the owner starts walking the Kin is about 3 tiles behind before it catches up. This is the server's follow speed and was there before the new art.
+- For the owner: whether to give the other 27 Astral Kin painted frames (about 135-190 Higgsfield credits); no credits were spent this round.

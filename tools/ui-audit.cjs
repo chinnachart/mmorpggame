@@ -243,6 +243,12 @@ function audit(scope) {
     await p.keyboard.press('Escape');
     await click('#btnKin'); await rec('kin_panel');
     await p.keyboard.press('Escape');
+    await p.evaluate(() => window.__dbg?.closeAll?.());
+    // the painted, animated Kin in the scene: coming out, hopping along, fighting
+    await gm('/tp meadow 22.5 22.5'); await gm('/heal'); await gm('/astral nong_uan 1'); await p.waitForTimeout(350); await rec('kin-summon');
+    await p.waitForTimeout(900); await rec('kin-idle');
+    await p.evaluate(() => window.__dbg.walkTo(27.5, 22.5)); await p.waitForTimeout(500); await rec('kin-hop');
+    await gm('/spawn jellopop 1'); await p.evaluate(() => { const m = window.__dbg.mobs?.()?.[0]; if (m) window.__dbg.send({ t: 'atk', id: m.id }); }); await p.waitForTimeout(900); await rec('kin-fight');
     report[`${dk} page errors`] = errs;
     await c.close();
   }
