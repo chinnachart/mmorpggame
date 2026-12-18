@@ -67,6 +67,13 @@ export function openDb(dir) {
   // the ID typed to log in, apart from the character's name (older accounts have none and log in with the character name)
   if (!acols.includes('login')) db.exec('ALTER TABLE accounts ADD COLUMN login TEXT');
   db.exec('CREATE UNIQUE INDEX IF NOT EXISTS accounts_login ON accounts(login) WHERE login IS NOT NULL');
+  // guild level, fund and weekly activity live in one JSON column
+  if (!db.prepare('PRAGMA table_info(guilds)').all().some((c) => c.name === 'extra')) db.exec("ALTER TABLE guilds ADD COLUMN extra TEXT NOT NULL DEFAULT '{}'");
+  // mentors: what an apprentice's level steps owe the mentor until the mentor collects
+  db.exec(`CREATE TABLE IF NOT EXISTS mentor_pay (
+    mentor TEXT NOT NULL, apprentice TEXT NOT NULL, lvl INTEGER NOT NULL, paid INTEGER NOT NULL DEFAULT 0,
+    PRIMARY KEY (mentor, apprentice, lvl)
+  )`);
   // invite-a-friend: each account's code, the device it last played on, and who invited whom
   if (!acols.includes('ref')) db.exec('ALTER TABLE accounts ADD COLUMN ref TEXT');
   if (!acols.includes('dev')) db.exec('ALTER TABLE accounts ADD COLUMN dev TEXT');
@@ -120,6 +127,12 @@ export function openDb(dir) {
     addGuild: db.prepare('INSERT INTO guilds (name, leader, created) VALUES (?, ?, ?)'),
     delGuild: db.prepare('DELETE FROM guilds WHERE name = ?'),
     setGuildLeader: db.prepare('UPDATE guilds SET leader = ? WHERE name = ?'),
+    setGuildExtra: db.prepare('UPDATE guilds SET extra = ? WHERE name = ? COLLATE NOCASE'),
+    allGuilds: db.prepare('SELECT name, extra FROM guilds'),
+    addMentorPay: db.prepare('INSERT OR IGNORE INTO mentor_pay (mentor, apprentice, lvl) VALUES (?, ?, ?)'),
+    mentorPays: db.prepare('SELECT * FROM mentor_pay WHERE mentor = ?'),
+    payMentor: db.prepare('UPDATE mentor_pay SET paid = 1 WHERE mentor = ? AND paid = 0'),
+    apprentices: db.prepare("SELECT a.name, c.lvl, json_extract(c.extra, '$.rb') AS rb FROM characters c JOIN accounts a ON a.key = c.account WHERE json_extract(c.extra, '$.mentor.key') = ?"),
     vendors: db.prepare('SELECT * FROM vendors'),
     putVendor: db.prepare(`INSERT INTO vendors (owner, name, title, x, y, items, earnings) VALUES (:owner, :name, :title, :x, :y, :items, :earnings)
       ON CONFLICT(owner) DO UPDATE SET name=excluded.name, title=excluded.title, x=excluded.x, y=excluded.y, items=excluded.items, earnings=excluded.earnings`),
@@ -184,6 +197,7 @@ export function openDb(dir) {
         db.prepare('UPDATE referrals SET invitee = ? WHERE invitee = ?').run(newKey, oldKey);
         db.prepare('UPDATE referrals SET inviter = ? WHERE inviter = ?').run(newKey, oldKey);
         db.prepare('UPDATE guilds SET leader = ? WHERE leader = ?').run(newKey, oldKey);
+        db.prepare('UPDATE mentor_pay SET mentor = ? WHERE mentor = ?').run(newKey, oldKey);
         db.prepare('UPDATE sessions SET key = ? WHERE key = ?').run(newKey, oldKey);
         db.prepare('DELETE FROM accounts WHERE key = ?').run(oldKey);
         return true;
@@ -220,6 +234,13 @@ export function openDb(dir) {
     createGuild: (name, leader) => q.addGuild.run(name, leader, Date.now()),
     deleteGuild: (name) => q.delGuild.run(name),
     setGuildLeader: (name, leader) => q.setGuildLeader.run(leader, name),
+    guildExtra: (name) => { try { return JSON.parse(q.getGuild.get(name)?.extra || '{}'); } catch { return {}; } },
+    setGuildExtra: (name, x) => q.setGuildExtra.run(JSON.stringify(x), name),
+    allGuilds: () => q.allGuilds.all(),
+    addMentorPay: (mentor, apprentice, lvl) => q.addMentorPay.run(mentor, apprentice, lvl),
+    mentorPays: (mentor) => q.mentorPays.all(mentor),
+    payMentor: (mentor) => q.payMentor.run(mentor),
+    apprentices: (mentor) => q.apprentices.all(mentor),
     guildMembers: (name) => q.guildMembers.all(name),
     getVendors: () => q.vendors.all().map((v) => ({ ...v, items: JSON.parse(v.items) })),
     saveVendor: (v) => q.putVendor.run({ owner: v.owner, name: v.name, title: v.title, x: v.x, y: v.y, items: JSON.stringify(v.items), earnings: v.earnings }),

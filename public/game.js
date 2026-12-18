@@ -535,6 +535,7 @@ function onMsg(m) {
     case 'stamps': if (winKind() === 'stamps') openWin('stamps', m); break;
     case 'titles': if (winKind() === 'titles') openWin('titles', m); break;
     case 'exped': if (winKind() === 'exped') openWin('exped', m); break;
+    case 'mentor': if (winKind() === 'mentor') openWin('mentor', m); break;
     case 'bp': if (winKind() === 'bp') openWin('bp', m); break;
     case 'guild': if (winKind() === 'guild' || winKind() === 'menu') openWin('guild', m); else openWin('guild', m); break;
     case 'inspect': openWin('inspect', m); break;

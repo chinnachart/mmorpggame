@@ -1006,6 +1006,7 @@ const RENDER = {
       L(btn('🏰 กิลด์', () => { S.send({ t: 'guild', a: 'info' }); openWin('guild', { pending: true }); })),
       L(btn('🏆 อันดับ', () => { S.send({ t: 'rank' }); openWin('rank', { pending: true }); })),
       L(btn('📮 สมุดแสตมป์', () => { S.send({ t: 'stamps' }); openWin('stamps', { pending: true }); })),
+      L(btn('🎓 พี่เลี้ยง', () => { S.send({ t: 'mentor' }); openWin('mentor', { pending: true }); })),
       L(btn('🎖️ ฉายา', () => { S.send({ t: 'title' }); openWin('titles', { pending: true }); })),
       L(btn('🎫 สมุดฤดูกาล', () => { S.send({ t: 'bp' }); openWin('bp', { pending: true }); }, 'primary')),
       btn('📖 คู่มือเกม', go('guide')), btn('⌨️ ตั้งค่าปุ่ม', go('keys')), btn('🔊 เสียงและภาพ', go('sound')), btn('🎛 ปรับปุ่มและหน้าจอ', go('hud')), btn('💡 เริ่มคำแนะนำใหม่', () => { closeWin(); S.hooks.restartTips?.(); }),
@@ -1573,8 +1574,33 @@ const RENDER = {
     body.append(el('p', {}, el('b', { textContent: `«${d.name}»` }), ` · หัวหน้า: ${d.leader}`));
     const tb = el('table', {}, el('tr', {}, el('th', { textContent: 'สมาชิก' }), el('th', { textContent: 'Lv' }), el('th', { textContent: 'อาชีพ' }), el('th', { textContent: '' })));
     for (const m of d.members) tb.append(el('tr', {}, el('td', { textContent: m.name }), el('td', { textContent: m.lvl }), el('td', { textContent: JOB_LOOK[m.job]?.label || m.job }), el('td', { textContent: m.online ? '🟢' : '⚪' })));
+    if (d.lv) {
+      const w = d.week || {}, don = d.don || {};
+      body.append(el('p', {}, el('b', { textContent: `กิลด์ Lv ${d.lv}` }), ` · แต้ม ${d.exp}${d.next ? ` / ${d.next}` : ' (สูงสุด)'} · สมาชิกได้ EXP จากมอนสเตอร์ +${d.bonus}%`),
+        el('p', { style: 'font-size:12px;opacity:.8', textContent: `แต้มกิลด์: สมาชิกท้าอสูรนิรันดร์ 1 รอบ = 1 แต้ม · บริจาค ${(don.cost || 0).toLocaleString()} ทอง = ${don.exp} แต้ม` }),
+        el('div', { class: 'btns' }, btn(`💰 บริจาค ${(don.cost || 0).toLocaleString()} ทอง (เหลือ ${don.left} ครั้งวันนี้)`, () => S.send({ t: 'guild', a: 'donate' }), don.left > 0 ? 'primary' : '')),
+        el('p', {}, el('b', { textContent: '🎁 หีบกิลด์รายสัปดาห์' }), ` · สัปดาห์นี้กิลด์ท้าอสูรนิรันดร์ ${w.n || 0} รอบ (ของคุณ ${w.mine || 0}) · ดาเมจรวม ${(w.dmg || 0).toLocaleString()}`),
+        el('p', { style: 'font-size:12px;opacity:.8', textContent: `ครบ ${(d.tiers || []).join(' / ')} รอบ = หีบขั้น 1 / 2 / 3 (ขั้นละ ${(d.chestGold || 0).toLocaleString()} ทอง + ผงรูน ${d.chestDust}, ขั้น 3 แถม Rune Cache) · รับได้ในสัปดาห์ถัดไป เฉพาะคนที่ร่วมท้าอย่างน้อย 1 รอบ` }),
+        el('div', { class: 'btns' }, btn(d.chest ? `🎁 รับหีบขั้น ${d.chest} ของสัปดาห์ก่อน` : '⏳ ยังไม่มีหีบให้รับ', () => S.send({ t: 'guild', a: 'chest' }), d.chest ? 'primary' : '')));
+    }
     body.append(tb, el('p', { textContent: 'แชทกิลด์: พิมพ์ /g นำหน้าข้อความ', style: 'opacity:.7;font-size:12px' }),
       btn('ออกจากกิลด์', () => { S.send({ t: 'chat', text: '/guild leave' }); closeWin(); }, 'danger'));
+  },
+  mentor(body, d, title) {
+    title('🎓 พี่เลี้ยงและลูกศิษย์');
+    if (d.pending) { body.append(el('p', { textContent: 'กำลังโหลด…' })); return; }
+    body.append(el('p', { style: 'font-size:13px', textContent: `ผู้เล่น Lv ${d.minLvl}+ หรือเคยจุติ รับผู้เล่นใหม่ (ไม่เกิน Lv ${d.maxApp}) เป็นลูกศิษย์ได้ ${d.max} คน: แตะที่ตัวเขาแล้วเลือก "รับเป็นลูกศิษย์" · ลูกศิษย์ได้ EXP +${d.exp}% เมื่อพี่เลี้ยงอยู่ใกล้ ๆ และเรียนจบที่ Lv ${d.grad}` }));
+    const tb = el('table', {}, el('tr', {}, el('th', { textContent: 'ถึง Lv' }), el('th', { textContent: 'ลูกศิษย์ได้' }), el('th', { textContent: 'พี่เลี้ยงได้' })));
+    for (const st of d.steps || []) tb.append(el('tr', {}, el('td', { textContent: st.lvl }), el('td', { textContent: st.a }), el('td', { textContent: st.m })));
+    body.append(tb);
+    if (d.mine) body.append(el('p', {}, '🎓 พี่เลี้ยงของคุณ: ', el('b', { textContent: d.mine.name }), d.mine.done ? ' · เรียนจบแล้ว' : ` · รับแล้ว ${d.mine.got.length}/${(d.steps || []).length} ขั้น`));
+    if (d.can) {
+      body.append(el('p', {}, el('b', { textContent: `ลูกศิษย์ของคุณ (${(d.apps || []).length})` }), ` · เรียนจบแล้ว ${d.grads} คน`));
+      for (const a of d.apps || []) body.append(el('p', { style: 'margin:2px 0', textContent: `• ${a.n} — ${a.rb ? 'จุติแล้ว' : 'Lv ' + a.lvl}` }));
+      if (!(d.apps || []).length) body.append(el('p', { style: 'opacity:.7', textContent: 'ยังไม่มีลูกศิษย์' }));
+      const n = (d.owed || []).length;
+      body.append(el('div', { class: 'btns' }, btn(n ? `🎁 รับรางวัลพี่เลี้ยง ${n} ขั้น` : '⏳ ยังไม่มีรางวัลให้รับ', () => S.send({ t: 'mentor', a: 'claim' }), n ? 'primary' : '')));
+    } else if (!d.mine) body.append(el('p', { style: 'opacity:.7', textContent: 'คุณยังไม่มีพี่เลี้ยง ให้ผู้เล่นเลเวลสูงแตะที่ตัวคุณแล้วเลือก "รับเป็นลูกศิษย์"' }));
   },
   bp(body, d, title) {
     title('🎫 สมุดฤดูกาล');
@@ -1830,6 +1856,7 @@ export function openPlayerMenu(p, sx, sy, mine) {
     act('💬 ส่งข้อความ (กระซิบ)', () => S.hooks.whisper(p.n)),
     act('💱 แลกของ', () => S.send({ t: 'tinvite', id: p.id })),
     act('💞 สิงร่าง (Soul Link)', () => S.send({ t: 'linvite', id: p.id })),
+    p.l <= 30 ? act('🎓 รับเป็นลูกศิษย์', () => S.send({ t: 'minvite', id: p.id })) : '',
     mine.guild && !p.g ? act('🏰 ชวนเข้ากิลด์', () => S.send({ t: 'ginvite', id: p.id })) : '',
     mine.leader && p.pt && p.pt === mine.pt ? act('🚪 เตะออกจากปาร์ตี้', () => S.send({ t: 'pkick', id: p.id })) : '',
     act('👤 ดูข้อมูล', () => S.send({ t: 'inspect', id: p.id })),

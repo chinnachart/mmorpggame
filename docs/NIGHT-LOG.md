@@ -43,8 +43,17 @@
   30 for the all-missions bonus, 10 per fight with The Unbroken (85 a day, so about 25 full days). Rewards: 5,000 gold
   and a small item on most steps, 15 diamonds every fifth step, 50 diamonds and a Rune Cache on step 30. Menu:
   "สมุดฤดูกาล". Numbers: `PASS` and `passReward` in `server/server.js`.
+- **Guild level and weekly chest (idea 6, a first cut).** A guild gains points when a member fights The Unbroken (1 a run)
+  or gives 100,000 gold to the fund (5 points, 10 gifts a day each). Ten levels; each level gives members +1% monster EXP.
+  A week with 10 / 30 / 70 runs earns chest tier 1 / 2 / 3 (20,000 gold and 10 Rune Dust a tier, a Rune Cache at tier 3),
+  claimed the week after by members who ran at least once. There is no separate guild boss yet: The Unbroken is the
+  shared target. Numbers: `GUILD` in `server/server.js`; guild data sits in the new `guilds.extra` column.
+- **Mentors (idea 10).** A player of Lv 60+ (or reborn) can take up to 3 new players (Lv 30 or less, never reborn) as
+  apprentices from the player menu. Levels 20/40/60/80 pay both sides (mentor: 3k, 10k + 5 dust, 30k + 10 diamonds,
+  80k + 25 diamonds); the apprentice gets +10% EXP with the mentor near. The mentor's share waits in the new
+  `mentor_pay` table until claimed in the menu "พี่เลี้ยง". One graduate gives the title "ครูผู้ใจดี". Numbers: `MENTOR`.
 - Not done yet from the list of ten ideas: 1 (guild war), 3 (house and garden), 5 (auction market),
-  6 (guild boss and skills), 9 (3v3 arena), 10 (mentors).
+  9 (3v3 arena), and a separate guild boss fight for idea 6.
 
 ## 2026-12-18 UTC — น้องอ้วน animated from painted frames
 

@@ -106,11 +106,11 @@ http.createServer((req, res) => {
   req.on('end', () => { try { hooked[req.url === '/bugs' ? 'bugs' : 'news'].push(JSON.parse(body)); } catch { /* not JSON */ } res.writeHead(204).end(); });
 }).listen(SINK, '127.0.0.1').unref();
 const srv = spawn(process.execPath, ['--disable-warning=ExperimentalWarning', 'server/server.js'], {
-  env: { ...process.env, TIMED_EVENTS: '0', PORT, DATA_DIR, GM_NAMES: 'trainee,autorun,storya,wingo,clouder,urie,fashia,tutor,gmo,smithy,duela,kira,betty,relica,gemma,autor,wanda,skilla,refa,refb,magi,fighta,racea,raceb', MOD_NAMES: 'modsy', GOOGLE_CLIENT_ID: '123-test.apps.googleusercontent.com', GOOGLE_TEST_TOKENS: '1', RELIC_RATE: '1000', EXP_RATE: '1', DISCORD_WEBHOOK: `http://127.0.0.1:${SINK}/news`, DISCORD_WEBHOOK_BUGS: `http://127.0.0.1:${SINK}/bugs` }, stdio: ['ignore', 'pipe', 'inherit'],
+  env: { ...process.env, TIMED_EVENTS: '0', PORT, DATA_DIR, GM_NAMES: 'trainee,autorun,storya,wingo,clouder,urie,fashia,tutor,gmo,smithy,duela,kira,betty,relica,gemma,autor,wanda,skilla,refa,refb,magi,fighta,racea,raceb,pupil', MOD_NAMES: 'modsy', GOOGLE_CLIENT_ID: '123-test.apps.googleusercontent.com', GOOGLE_TEST_TOKENS: '1', RELIC_RATE: '1000', EXP_RATE: '1', DISCORD_WEBHOOK: `http://127.0.0.1:${SINK}/news`, DISCORD_WEBHOOK_BUGS: `http://127.0.0.1:${SINK}/bugs` }, stdio: ['ignore', 'pipe', 'inherit'],
 });
 
 // ------------------------------------------------------------------ bot helpers
-const LISTEN = ['scene', 'scenes', 'rename', 'ref', 'bank', 'bosses', 'runes', 'enhanced', 'duel', 'quests', 'invite', 'trade', 'vsetup', 'vshop', 'rank', 'guild', 'daily', 'cast', 'dep', 'tile', 'job', 'craft', 'vendors', 'npcs', 'inspect', 'kins', 'junk', 'wb', 'gacha', 'online', 'world', 'stamps', 'titles', 'exped', 'bp'];
+const LISTEN = ['scene', 'scenes', 'rename', 'ref', 'bank', 'bosses', 'runes', 'enhanced', 'duel', 'quests', 'invite', 'trade', 'vsetup', 'vshop', 'rank', 'guild', 'daily', 'cast', 'dep', 'tile', 'job', 'craft', 'vendors', 'npcs', 'inspect', 'kins', 'junk', 'wb', 'gacha', 'online', 'world', 'stamps', 'titles', 'exped', 'mentor', 'bp'];
 // new characters start in the Training Grounds; most tests skip it (keepTraining = stay inside)
 function bot(name, job, pass = 'secret1', race = 'sylvan', look, keepTraining = false) {
   return new Promise((resolve, reject) => {
@@ -1528,6 +1528,42 @@ try {
     check(await wait(() => z.last.bp, 3000) && z.last.bp.steps.length === 30 && z.last.bp.pts >= 10 && z.last.bp.pts < 70 && z.last.bp.got === 0 && z.last.bp.steps[29].dia === 50, `the season book has 30 steps and counted the fight with The Unbroken (${z.last.bp?.pts} points)`);
     z.send({ t: 'bp', a: 'claim' }); await sleep(400);
     check(z.last.bp.got === 0, 'a step cannot be claimed before its points are earned');
+    section('guild level and mentors');
+    await gm(z, '/gold 3000000');
+    z.last.guild = null; z.send({ t: 'guild', a: 'info' }); await wait(() => z.last.guild, 3000);
+    if (!z.last.guild.name) { z.send({ t: 'chat', text: '/guild create Zeta Crew' }); await sleep(500); z.last.guild = null; z.send({ t: 'guild', a: 'info' }); await wait(() => z.last.guild, 3000); }
+    const gl0 = z.last.guild;
+    check(gl0.name && gl0.lv >= 1 && gl0.bonus === gl0.lv && gl0.don.left === 10 && gl0.chest === 0 && gl0.tiers.length === 3, `a guild has a level and an EXP bonus (Lv ${gl0.lv}, ${gl0.exp} points)`);
+    const zg = z.snap.me.gold;
+    for (let i = 0; i < 4; i++) { z.send({ t: 'guild', a: 'donate' }); await sleep(250); }
+    check(await wait(() => z.last.guild.exp === gl0.exp + 20 && z.last.guild.don.left === 6 && z.snap.me.gold === zg - 400000, 3000) && z.last.guild.lv === 2 && z.last.guild.bonus === 2, 'four gifts of 100,000 gold take the guild to level 2');
+    z.send({ t: 'guild', a: 'chest' }); await sleep(400);
+    check(said(z, /ยังไม่มีหีบกิลด์ให้รับ/), 'no guild chest before a week with runs has ended');
+    const pu = await bot('Pupil', 'archer');
+    await gm(pu, '/tp town 12.5 14.5'); await gm(z, '/tp town 13.5 14.5');
+    await wait(() => z.snap.p.some((o) => o.id === pu.id), 3000);
+    pu.send({ t: 'minvite', id: z.id }); await sleep(400);
+    check(said(pu, /เป็นพี่เลี้ยงได้ที่ Lv/), 'a new player cannot be a mentor');
+    z.send({ t: 'minvite', id: pu.id });
+    check(await wait(() => pu.last.invite && pu.last.invite.kind === 'mentor', 3000), 'a veteran offers to mentor a new player');
+    pu.send({ t: 'answer', yes: true }); await sleep(400);
+    const pg = pu.snap.me.gold;
+    await gm(pu, '/level 40');
+    check(await wait(() => pu.snap.me.gold === pg + 13000, 3000), 'the apprentice is paid for level 20 and level 40');
+    z.send({ t: 'mentor' });
+    check(await wait(() => z.last.mentor && z.last.mentor.owed.length === 2 && z.last.mentor.apps.some((a) => a.n === 'Pupil' && a.lvl === 40), 3000), 'the mentor sees the apprentice and two rewards waiting');
+    const mg = z.snap.me.gold;
+    z.send({ t: 'mentor', a: 'claim' });
+    check(await wait(() => z.last.mentor.owed.length === 0 && z.snap.me.gold === mg + 13000, 3000) && count(z, 'rune_dust') >= 5, 'the mentor collects them once');
+    z.send({ t: 'mentor', a: 'claim' }); await sleep(400);
+    check(z.snap.me.gold === mg + 13000, 'a second claim pays nothing');
+    await gm(pu, '/level 80'); pu.send({ t: 'mentor' });
+    check(await wait(() => pu.last.mentor && pu.last.mentor.mine?.done === 1 && pu.last.mentor.mine.got.length === 4, 3000), 'the apprentice graduates at level 80');
+    z.send({ t: 'mentor', a: 'claim' });
+    check(await wait(() => z.last.mentor.grads === 1, 3000), 'the mentor counts a graduate');
+    z.send({ t: 'title' });
+    check(await wait(() => z.last.titles.list.find((r) => r.id === 'mentor')?.ok, 3000), 'and earns the mentor title');
+    pu.ws.close();
     section('dungeons: rune sanctum, gilded vault, hall of tyrants');
     const runesOf = (b) => b.inv.filter((x) => x && /^rune_[a-z]+_\d$/.test(x.id)).reduce((n, x) => n + x.n, 0);
     const toTown = async () => { await gm(z, '/tp town 12.5 14.5'); await wait(() => z.map.id === 'town'); await gm(z, '/heal'); };
@@ -1973,11 +2009,16 @@ try {
     // watch for its spell, and that no called-up monster is left standing around you
     const old = new Set(u.snap.m.filter((x) => x.k === 'jellopop').map((x) => x.id));
     const k0 = (u.kfx || []).length;
-    await gm(u, '/spawn jellopop 4');
     const fresh = () => { const me = meOf(u); return u.snap.m.filter((x) => x.k === 'jellopop' && !old.has(x.id) && Math.hypot(x.x - me.x, x.y - me.y) < 6); };
-    const jp = fresh()[0]; if (jp) u.send({ t: 'atk', id: jp.id });
     const cast = () => (u.kfx || []).slice(k0).some((f) => f.k === 'kspell' && f.id === u.id);
-    check(await wait(() => cast() && fresh().length === 0, 30000), `Abyssal Maw wipes out the monsters around (spell cast: ${cast()}, left: ${fresh().length})`);
+    // the Kin's plain blows can clear a pack before its spell is ready: call up another pack until the spell has been seen
+    let maw = false;
+    for (let i = 0; i < 4 && !maw; i++) {
+      await gm(u, '/spawn jellopop 4'); await wait(() => fresh().length > 0, 1500);
+      const jp = fresh()[0]; if (jp) u.send({ t: 'atk', id: jp.id });
+      maw = await wait(() => cast() && fresh().length === 0, 10000);
+    }
+    check(maw, `Abyssal Maw wipes out the monsters around (spell cast: ${cast()}, left: ${fresh().length})`);
     // Seraph Lumina: brings its owner back at full HP
     await gm(u, '/astral seraph_lumina 1'); await wait(() => u.snap.me.kin?.type === 'seraph_lumina', 3000);
     await gm(u, '/god'); await gm(u, '/level 3'); await gm(u, '/heal');

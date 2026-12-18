@@ -101,6 +101,7 @@ const TITLES = [
   ['tw', 'นักไต่หอคอย', 'ไต่หอคอยถึงชั้น 10', (p) => !!p.tw && Math.max(p.tw.b || 0, p.tw.all || 0) >= 10],
   ['kin', 'เพื่อนรักของคิน', 'มีคิน 10 ตัว', (p) => (p.kins || []).length + (p.kin ? 1 : 0) >= 10],
   ['guild', 'ชาวกิลด์', 'อยู่ในกิลด์', (p) => !!p.guild],
+  ['mentor', 'ครูผู้ใจดี', 'มีลูกศิษย์เรียนจบ 1 คน', (p) => (p.mentG || 0) > 0],
   ['rich', 'เศรษฐีลูมินา', 'มีทอง 10 ล้าน', (p) => p.gold >= 10000000],
 ];
 const TITLE_NAME = Object.fromEntries(TITLES.map(([id, name]) => [id, name]));
@@ -545,6 +546,7 @@ function charRecord(p) {
       dia: p.dia || 0, diaLv: p.diaLv, pity: p.pity || 0, gpt: p.gpt || 0, gs: p.gs, kgift: p.kgift ? 1 : 0, cp: p.cp || 0,
       branch: p.branch, bagX: p.bagX, kins: p.kins, dex: p.dex, dexR: p.dexR, dm: p.dm,
       tier: p.tier, life: p.life, quests: p.quests, qdone: p.qdone, guild: p.guild, isle: p.isle, bty: p.bty,
+      mentor: p.mentor, mentG: p.mentG || 0, gr: p.gr,
       daily: p.daily, muteUntil: p.muteUntil, stp: p.stp, eqp: p.eqp, look: p.look, runes: p.runes, as: p.as, rb: p.rb, ur: p.ur, peak: p.peak, bank: p.bank, dg: p.dg, tw: p.tw, eb: p.eb, uh: p.uh, stamps: Object.keys(p.stamps || {}), stampR: p.stampR || [], title: p.title || '', exped: p.exped || null, bp: p.bp || null, soul: p.soul, ta: p.ta, tp: p.tp, dc: p.dc, autoCfg: p.autoCfg, sart: p.sart, refM: p.refM, ref20: p.ref20, ref400: p.ref400, sk: p.sk, seen: p.seen,
     },
   };
@@ -1053,7 +1055,7 @@ function eternalEnd(map, why) {
   sysMsg(p, `${ETERNAL.icon} ${why === 'time' ? '⌛ หมดเวลา!' : 'คุณล้มลง'} ดาเมจรอบนี้ ${dmg.toLocaleString()}${best ? ' 🏅 สถิติใหม่ของสัปดาห์' : ` (ดีที่สุดของสัปดาห์ ${e.b.toLocaleString()})`} · อันดับตอนนี้ ${rank} · รางวัลเข้าร่วม: +${gold.toLocaleString()} gold, ✨ Rune Dust ×${ETERNAL.join.dust} · รางวัลอันดับแจกเมื่อขึ้นสัปดาห์ใหม่`);
   if (best && rank === 1) herald(`${ETERNAL.icon} ${p.name} ขึ้นอันดับ 1 ของ ${ETERNAL.th} ด้วยดาเมจ ${dmg.toLocaleString()}!`, p);
   audit.add('eternal_end', g.key, { amount: dmg, data: { why, rank } });
-  passAdd(p, PASS.eternal);
+  passAdd(p, PASS.eternal); guildRun(p, dmg);
   setTimeout(() => { if (players.get(p.id) === p && p.map === map.id) { if (p.dead) { p.dead = false; p.hp = stats(p).maxHp; } enterMap(p, 'town'); closeDungeon(map.id); } }, 7000);
 }
 // Ultra Reborn characters: a weekly hunt of monsters near their own level pays Phoenix Feathers
@@ -1133,7 +1135,7 @@ function enterMap(p, mapId, x, y) {
 // late rebirths level slower; an Ultra Reborn character far slower still (never less than 1 EXP)
 const expAfter = (p, amount) => Math.round(amount > 0 && (p.ur || (p.rb || 0) >= 5) ? Math.max(1, amount * rebirthExpMult(p.rb) / (p.ur ? ULTRA.expDiv : 1)) : amount);
 // everything that adds to the EXP a monster gives this player (runes, relics, set, Kin, soul perk, a referral friend near)
-const expBonus = (o, near) => (near && near.some((x) => x !== o && (x.key === o.refBy || x.refBy === o.key)) ? REFERRAL.buddyExp : 0) + (setBonus(o.eq)?.fx?.exp || 0) + runeBonus(o.runes).exp + (passiveFx(o).exp || 0) + (relicFx(o.eq).exp || 0) + (kinAura(o).exp || 0) + SOUL_PERKS.exp.per * (o.soul?.exp || 0);
+const expBonus = (o, near) => (near && near.some((x) => x !== o && (x.key === o.refBy || x.refBy === o.key)) ? REFERRAL.buddyExp : 0) + (near && o.mentor && !o.mentor.done && near.some((x) => x.key === o.mentor.key) ? MENTOR.exp : 0) + guildExp(o) + (setBonus(o.eq)?.fx?.exp || 0) + runeBonus(o.runes).exp + (passiveFx(o).exp || 0) + (relicFx(o.eq).exp || 0) + (kinAura(o).exp || 0) + SOUL_PERKS.exp.per * (o.soul?.exp || 0);
 function gainExp(p, amount) {
   p.exp += expAfter(p, amount);
   let up = false;
@@ -1142,7 +1144,7 @@ function gainExp(p, amount) {
     const s = stats(p);
     p.hp = s.maxHp; p.mp = s.maxMp;
     p.invDirty = true; // rune slots open with levels
-    diaMilestones(p);
+    diaMilestones(p); mentorStep(p);
     if (p.refBy && p.lvl >= 20 && !p.ref20 && !p.rb) { p.ref20 = 1; addDia(p, REFERRAL.newbie20.dia, 'เพื่อนชวนมา: ถึง Lv 20'); }
     if (RUNE_SLOT_LVL.includes(p.lvl)) sysMsg(p, `🔮 ช่องรูนช่องที่ ${RUNE_SLOT_LVL.indexOf(p.lvl) + 1} เปิดแล้ว! เปิด ☰ → 🔮 รูน · A rune slot opened.`);
     fx(p.map, { k: 'lvl', id: p.id }); // owner's call: no chat line for a level up; the glow and the HUD badges say it
@@ -3304,6 +3306,7 @@ function invite(p, target, kind) {
     guild: `${p.name} ชวนคุณเข้ากิลด์ «${p.guild}»`,
     trade: `${p.name} ขอแลกเปลี่ยนของกับคุณ`,
     link: `${p.name} ขอ Soul Link เข้ามาในตัวคุณ วิญญาณของเขาจะเดินทางไปกับคุณและทำให้คุณแข็งแกร่งขึ้น`,
+    mentor: `🎓 ${p.name} ขอรับคุณเป็นลูกศิษย์ — เมื่อคุณถึง Lv 20, 40, 60, 80 ทั้งสองคนได้รางวัล และได้ EXP +${Math.round(MENTOR.exp * 100)}% เมื่อพี่เลี้ยงอยู่ใกล้ ๆ`,
     duel: `⚔️ ${p.name} ท้าคุณดวล! (ไม่มีใครตาย — ใครเลือดเหลือ 10% ก่อนแพ้)`,
   }[kind];
   send(target, { t: 'invite', kind, from: p.name, text });
@@ -3327,6 +3330,11 @@ function answerInvite(p, yes) {
     if (party.members.length >= PARTY_MAX) return sysMsg(p, 'ปาร์ตี้นั้นเต็มแล้ว');
     party.members.push(p.id); p.party = party.id;
     for (const id of party.members) { const o = players.get(id); if (o) sysMsg(o, `🤝 ${p.name} เข้าร่วมปาร์ตี้`); }
+  } else if (inv.kind === 'mentor') {
+    if (!canLearn(p) || !canMentor(from)) return;
+    p.mentor = { key: from.key, name: from.name, got: [], done: 0 }; markSave(p);
+    sysMsg(p, `🎓 ${from.name} เป็นพี่เลี้ยงของคุณแล้ว`); sysMsg(from, `🎓 ${p.name} เป็นลูกศิษย์ของคุณแล้ว`);
+    mentorStep(p);
   } else if (inv.kind === 'guild') {
     if (p.guild || !from.guild || !db.getGuild(from.guild)) return;
     p.guild = from.guild; markSave(p); flushSaves();
@@ -3425,6 +3433,45 @@ function breakLink(l, why) {
   fx(l.map, { k: 'puff2', x: r1(l.x), y: r1(l.y) });
   if (why) sysMsg(l, why);
 }
+// guild level (from runs against The Unbroken and gold given to the fund), its EXP bonus, and the weekly activity chest
+const GUILD = { lvls: [0, 20, 60, 140, 300, 600, 1000, 1600, 2400, 3500], expPer: 0.01, donate: 100000, donateExp: 5, donateDay: 10, chest: [10, 30, 70], chestGold: 20000, chestDust: 10 };
+const guildLv = new Map(); // lower-case guild name -> level
+const gLvOf = (exp) => GUILD.lvls.filter((n) => exp >= n).length;
+const guildLvl = (name) => { const k = name.toLowerCase(); if (!guildLv.has(k)) guildLv.set(k, gLvOf(Math.floor(db.guildExtra(name).exp) || 0)); return guildLv.get(k); };
+const guildExp = (p) => (p.guild ? guildLvl(p.guild) * GUILD.expPer : 0);
+// x: exp, w/n/dmg = this week's number, runs and damage; pw/pn = the week before it that had runs
+function gx(name) {
+  const x = db.guildExtra(name), w = weekNo();
+  x.exp = Math.max(0, Math.floor(x.exp) || 0);
+  if (x.w !== w) { if (x.n > 0) { x.pw = x.w; x.pn = x.n; } x.w = w; x.n = 0; x.dmg = 0; }
+  return x;
+}
+function gxSave(name, x) { db.setGuildExtra(name, x); guildLv.set(name.toLowerCase(), gLvOf(x.exp)); }
+function gAddExp(name, x, n) {
+  const was = gLvOf(x.exp); x.exp += n; gxSave(name, x);
+  if (gLvOf(x.exp) > was) guildMsg(name, `🏰 กิลด์ «${name}» ขึ้นเป็น Lv ${gLvOf(x.exp)}! สมาชิกได้ EXP จากมอนสเตอร์ +${gLvOf(x.exp)}%`);
+}
+// p.gr: w/n/g = this week's runs for guild g; lw/ln/lg = the week before; paid = the week whose chest was taken
+function grOf(p) {
+  const w = weekNo();
+  if (!p.gr) p.gr = { w, n: 0, g: '', lw: 0, ln: 0, lg: '', paid: 0 };
+  if (p.gr.w !== w) { if (p.gr.n > 0) { p.gr.lw = p.gr.w; p.gr.ln = p.gr.n; p.gr.lg = p.gr.g; } p.gr.w = w; p.gr.n = 0; p.gr.g = ''; }
+  return p.gr;
+}
+function guildRun(p, dmg) {
+  if (!p.guild || !db.getGuild(p.guild)) return;
+  const x = gx(p.guild), r = grOf(p);
+  x.n++; x.dmg = Math.round((x.dmg || 0) + dmg);
+  if (r.g.toLowerCase() !== p.guild.toLowerCase()) { r.g = p.guild; r.n = 0; }
+  r.n++; markSave(p);
+  gAddExp(p.guild, x, 1);
+}
+const chestTier = (n) => GUILD.chest.filter((c) => n >= c).length;
+function guildChest(p) {
+  const x = gx(p.guild), r = grOf(p);
+  const ok = x.pw && r.lw === x.pw && r.ln > 0 && r.paid !== x.pw && r.lg.toLowerCase() === p.guild.toLowerCase();
+  return ok ? chestTier(x.pn || 0) : 0;
+}
 function guildMsg(name, text) {
   broadcast({ t: 'chat', sys: true, text }, (o) => o.guild && o.guild.toLowerCase() === name.toLowerCase());
 }
@@ -3438,7 +3485,7 @@ function guildCommand(p, args) {
     if (db.getGuild(name)) return sysMsg(p, 'ชื่อกิลด์นี้มีคนใช้แล้ว');
     if (p.gold < GUILD_COST) return sysMsg(p, `ตั้งกิลด์ต้องใช้ ${GUILD_COST} gold`);
     addGold(p, -GUILD_COST, 'guild');
-    db.createGuild(name, p.key);
+    db.createGuild(name, p.key); guildLv.delete(name.toLowerCase());
     p.guild = name; markSave(p); flushSaves();
     log('guild_create', p.key, { name });
     broadcast({ t: 'chat', sys: true, text: `🏰 ${p.name} ก่อตั้งกิลด์ «${name}»!` });
@@ -3447,7 +3494,7 @@ function guildCommand(p, args) {
     const g = db.getGuild(p.guild), name = p.guild;
     p.guild = null; markSave(p);
     if (g && g.leader === p.key) {
-      db.deleteGuild(g.name);
+      db.deleteGuild(g.name); guildLv.delete(name.toLowerCase());
       for (const o of players.values()) if (o.guild && o.guild.toLowerCase() === name.toLowerCase()) { o.guild = null; markSave(o); }
       broadcast({ t: 'chat', sys: true, text: `🏰 กิลด์ «${name}» ถูกยุบแล้ว` });
     } else guildMsg(name, `🏰 ${p.name} ออกจากกิลด์`);
@@ -3458,8 +3505,78 @@ function guildCommand(p, args) {
     flushSaves();
     const g = db.getGuild(p.guild);
     const members = db.guildMembers(p.guild).map((m) => ({ ...m, job: m.job === 'cleric' ? 'assassin' : m.job, online: !!findPlayer(m.name) }));
-    send(p, { t: 'guild', name: p.guild, leader: g ? db.getAccount(g.leader)?.name : '', members });
+    const x = gx(p.guild), lv = gLvOf(x.exp);
+    send(p, { t: 'guild', name: p.guild, leader: g ? db.getAccount(g.leader)?.name : '', members, lv, exp: x.exp, next: GUILD.lvls[lv] || 0, bonus: Math.round(lv * GUILD.expPer * 100),
+      week: { n: x.n, dmg: x.dmg || 0, mine: grOf(p).g.toLowerCase() === p.guild.toLowerCase() ? p.gr.n : 0 }, tiers: GUILD.chest, chest: guildChest(p), chestGold: GUILD.chestGold, chestDust: GUILD.chestDust,
+      don: { cost: GUILD.donate, exp: GUILD.donateExp, left: Math.max(0, GUILD.donateDay - (dgToday(p).n.gdon || 0)) } });
+  } else if (sub === 'donate') {
+    if (!p.guild || !db.getGuild(p.guild)) return;
+    if ((dgToday(p).n.gdon || 0) >= GUILD.donateDay) return sysMsg(p, `วันนี้บริจาคครบ ${GUILD.donateDay} ครั้งแล้ว`);
+    if (p.gold < GUILD.donate) return sysMsg(p, `ต้องใช้ ${GUILD.donate.toLocaleString()} ทอง`);
+    addGold(p, -GUILD.donate, 'guild_fund'); p.dg.n.gdon = (p.dg.n.gdon || 0) + 1; markSave(p);
+    gAddExp(p.guild, gx(p.guild), GUILD.donateExp);
+    sysMsg(p, `🏰 บริจาค ${GUILD.donate.toLocaleString()} ทอง กิลด์ได้ ${GUILD.donateExp} แต้ม`);
+    return guildCommand(p, ['info']);
+  } else if (sub === 'chest') {
+    if (!p.guild || !db.getGuild(p.guild)) return;
+    const t = guildChest(p);
+    if (!t) return sysMsg(p, 'ยังไม่มีหีบกิลด์ให้รับ');
+    p.gr.paid = gx(p.guild).pw; markSave(p);
+    addGold(p, GUILD.chestGold * t, 'guild_chest'); giveOrDrop(p, 'rune_dust', GUILD.chestDust * t, 'guild_chest');
+    if (t >= 3) giveOrDrop(p, 'rune_cache', 1, 'guild_chest');
+    sysMsg(p, `🎁 หีบกิลด์ขั้น ${t}: ทอง ${(GUILD.chestGold * t).toLocaleString()} · ผงรูน×${GUILD.chestDust * t}${t >= 3 ? ' · Rune Cache 1 กล่อง' : ''}`);
+    return guildCommand(p, ['info']);
   }
+}
+
+// ---------------------------------------------------------------- mentors
+// A veteran takes a new player as an apprentice. The apprentice's level steps pay both; the mentor's share waits in the database until collected.
+const MENTOR = { minLvl: 60, maxApp: 30, max: 3, grad: 80, exp: 0.1,
+  steps: [[20, { gold: 3000 }, { gold: 3000 }], [40, { gold: 10000 }, { gold: 10000, items: [['rune_dust', 5]] }], [60, { gold: 30000 }, { gold: 30000, dia: 10 }], [80, { gold: 80000 }, { gold: 80000, dia: 25 }]] };
+const canMentor = (p) => bestLvl(p) >= MENTOR.minLvl || p.rb > 0 || p.ur > 0;
+const canLearn = (p) => !p.mentor && !p.rb && !p.ur && p.lvl <= MENTOR.maxApp;
+const myApprentices = (p) => { flushSaves(); return db.apprentices(p.key); };
+function mentorInvite(p, o) {
+  if (!o || o === p) return;
+  if (!canMentor(p)) return sysMsg(p, `🔒 เป็นพี่เลี้ยงได้ที่ Lv ${MENTOR.minLvl} หรือเคยจุติแล้ว`);
+  if (!canLearn(o)) return sysMsg(p, `${o.name} รับเป็นลูกศิษย์ไม่ได้ (ต้องไม่เกิน Lv ${MENTOR.maxApp} ยังไม่เคยจุติ และยังไม่มีพี่เลี้ยง)`);
+  if (myApprentices(p).filter((a) => a.lvl < MENTOR.grad && !a.rb).length >= MENTOR.max) return sysMsg(p, `มีลูกศิษย์ที่ยังไม่จบครบ ${MENTOR.max} คนแล้ว`);
+  invite(p, o, 'mentor');
+}
+function payReward(p, r, src) {
+  if (r.gold) addGold(p, r.gold, src);
+  if (r.dia) addDia(p, r.dia, src, false);
+  for (const [id, n] of r.items || []) giveOrDrop(p, id, n, src);
+}
+function mentorStep(p) {
+  const m = p.mentor;
+  if (!m || m.done || p.rb || p.ur) return;
+  for (const [lvl, mine] of MENTOR.steps) {
+    if (p.lvl < lvl || m.got.includes(lvl)) continue;
+    m.got.push(lvl); payReward(p, mine, 'mentor');
+    db.addMentorPay(m.key, p.name, lvl);
+    sysMsg(p, `🎓 ถึง Lv ${lvl}! รับ ${rewardText(mine)} · พี่เลี้ยง ${m.name} ก็ได้รางวัลด้วย`);
+    const o = [...players.values()].find((x) => x.key === m.key);
+    if (o) sysMsg(o, `🎓 ลูกศิษย์ ${p.name} ถึง Lv ${lvl} แล้ว! เปิด ☰ → 🎓 พี่เลี้ยง เพื่อรับรางวัล`);
+  }
+  if (p.lvl >= MENTOR.grad) { m.done = 1; sysMsg(p, `🎓 เรียนจบแล้ว! ขอบคุณพี่เลี้ยง ${m.name}`); }
+  markSave(p);
+}
+function mentorMsg(p) {
+  const owed = db.mentorPays(p.key).filter((r) => !r.paid);
+  return { t: 'mentor', can: canMentor(p) ? 1 : 0, minLvl: MENTOR.minLvl, maxApp: MENTOR.maxApp, max: MENTOR.max, grad: MENTOR.grad, exp: Math.round(MENTOR.exp * 100),
+    mine: p.mentor ? { name: p.mentor.name, got: p.mentor.got, done: p.mentor.done ? 1 : 0 } : null, grads: p.mentG || 0,
+    apps: canMentor(p) ? myApprentices(p).map((a) => ({ n: a.name, lvl: a.lvl, rb: a.rb || 0 })) : [],
+    owed: owed.map((r) => ({ n: r.apprentice, lvl: r.lvl })), steps: MENTOR.steps.map(([lvl, a, m]) => ({ lvl, a: rewardText(a), m: rewardText(m) })) };
+}
+function mentorClaim(p) {
+  const owed = db.mentorPays(p.key).filter((r) => !r.paid);
+  if (!owed.length) return sysMsg(p, 'ยังไม่มีรางวัลพี่เลี้ยงให้รับ');
+  db.payMentor(p.key);
+  for (const r of owed) { const st = MENTOR.steps.find((x) => x[0] === r.lvl); if (st) payReward(p, st[2], 'mentor'); if (r.lvl >= MENTOR.grad) p.mentG = (p.mentG || 0) + 1; }
+  markSave(p); flushSaves();
+  sysMsg(p, `🎓 รับรางวัลพี่เลี้ยง ${owed.length} ขั้นแล้ว`);
+  send(p, mentorMsg(p));
 }
 
 // ---------------------------------------------------------------- trading
@@ -3798,7 +3915,7 @@ function gmCommand(p, cmd, args, rest) {
     }
     case 'level': {
       const l = Math.max(1, Math.min(200, Number(args[0]) || 1));
-      p.lvl = l; p.exp = 0; const s = stats(p); p.hp = s.maxHp; p.mp = s.maxMp; p.qDirty = true; markSave(p); diaMilestones(p);
+      p.lvl = l; p.exp = 0; const s = stats(p); p.hp = s.maxHp; p.mp = s.maxMp; p.qDirty = true; markSave(p); diaMilestones(p); mentorStep(p);
       return sysMsg(p, `ตั้งเลเวลเป็น ${l}`);
     }
     case 'tier': p.tier = Math.max(1, Math.min(3, Number(args[0]) || 1)); if (args[1] === 'a' || args[1] === 'b') p.branch = args[1]; setBranch(p, p.branch); return;
@@ -4082,6 +4199,8 @@ function handle(conn, msg) {
       if (party && party.leader === p.id && o && o.party === party.id && o !== p) { sysMsg(o, 'คุณถูกเชิญออกจากปาร์ตี้'); leaveParty(o); }
       break;
     }
+    case 'minvite': mentorInvite(p, other()); break;
+    case 'mentor': if (msg.a === 'claim') mentorClaim(p); else send(p, mentorMsg(p)); break;
     case 'ginvite': {
       const o = other();
       if (!o || !p.guild) return;
@@ -4325,6 +4444,9 @@ function login(conn, msg, gsub = null) {
   p.stamps = Object.fromEntries((Array.isArray(x.stamps) ? x.stamps : []).filter((t) => STAMP_ALL.has(t)).map((t) => [t, 1]));
   p.stampR = (Array.isArray(x.stampR) ? x.stampR : []).filter((g) => STAMP_MAPS[g]);
   p.title = TITLE_NAME[x.title] ? x.title : '';
+  p.mentor = x.mentor && typeof x.mentor.key === 'string' ? { key: x.mentor.key, name: String(x.mentor.name || ''), got: (Array.isArray(x.mentor.got) ? x.mentor.got : []).filter((n) => MENTOR.steps.some((st) => st[0] === n)), done: x.mentor.done ? 1 : 0 } : null;
+  p.mentG = Math.max(0, Math.floor(x.mentG) || 0);
+  p.gr = x.gr && typeof x.gr === 'object' ? { w: Math.floor(x.gr.w) || 0, n: Math.max(0, Math.floor(x.gr.n) || 0), g: String(x.gr.g || ''), lw: Math.floor(x.gr.lw) || 0, ln: Math.max(0, Math.floor(x.gr.ln) || 0), lg: String(x.gr.lg || ''), paid: Math.floor(x.gr.paid) || 0 } : null;
   p.bp = x.bp && typeof x.bp.m === 'string' ? { m: x.bp.m, pts: Math.max(0, Math.min(PASS.per * PASS.steps, Math.floor(x.bp.pts) || 0)), got: Math.max(0, Math.min(PASS.steps, Math.floor(x.bp.got) || 0)) } : null;
   p.exped = x.exped && EXPED.hours.includes(x.exped.h) && Number.isFinite(x.exped.until) ? { h: x.exped.h, until: x.exped.until, pow: Math.max(0, Math.min(EXPED.powCap, Math.floor(x.exped.pow) || 0)) } : null;
   p.eb = x.eb && typeof x.eb === 'object' ? { w: Math.floor(x.eb.w) || 0, b: Math.max(0, Math.floor(x.eb.b) || 0), t: Math.floor(x.eb.t) || 0, pw: Math.floor(x.eb.pw) || 0, pb: Math.max(0, Math.floor(x.eb.pb) || 0) } : null;
