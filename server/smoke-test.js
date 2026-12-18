@@ -1909,7 +1909,7 @@ try {
     const bad = await fetch(`http://localhost:${PORT}/art/ui/intro.mp4`, { headers: { Range: `bytes=${size + 10}-` } });
     check(bad.status === 416, 'out-of-range request answers 416');
     const play = await (await fetch(`http://localhost:${PORT}/play`)).text();
-    check(['id="intro"', 'id="introSkip"', 'id="turnL"', 'id="turnR"', 'id="dlgFace"', 'id="name"', 'id="pass"', 'id="play"', 'id="jobs"', 'id="races"'].every((x) => play.includes(x)), 'select screen, story video and talk-window portrait are on the page');
+    check(['id="intro"', 'id="introSkip"', 'id="turnL"', 'id="turnR"', 'id="dlgFace"', 'id="name"', 'id="lid"', 'id="lpass"', 'id="gateLogin"', 'id="play"', 'id="jobs"', 'id="races"'].every((x) => play.includes(x)), 'select screen, story video and talk-window portrait are on the page');
   }
 
   section('sign in with Google');
@@ -1918,7 +1918,7 @@ try {
       const ws = new WebSocket(`ws://localhost:${PORT}/ws`);
       const got = [];
       ws.on('open', () => ws.send(JSON.stringify({ v: BUILD, ...m })));
-      ws.on('message', (r) => { const x = JSON.parse(r); got.push(x); if (x.t === 'loginFail' || x.t === 'map') { ws.close(); resolve(x); } });
+      ws.on('message', (r) => { const x = JSON.parse(r); got.push(x); if (x.t === 'loginFail' || x.t === 'map') { x.who = got.find((w) => w.t === 'welcome')?.name; ws.close(); resolve(x); } });
       setTimeout(() => { ws.close(); resolve(got[0] || null); }, 4000);
     });
     const play = await (await fetch(`http://localhost:${PORT}/play`)).text();
@@ -1938,6 +1938,27 @@ try {
     check((await raw({ t: 'login', g: 'test:bob22' })).t === 'map', 'after linking, Google alone opens the old character');
     check((await raw({ t: 'login', g: 'test:carol3', name: 'OldLinker', pass: 'linkpass1' })).t === 'loginFail', 'a character linked to one Google account cannot be linked to another');
     check((await raw({ t: 'login', name: 'OldLinker', pass: 'linkpass1' })).t === 'map', 'the old password still works after linking');
+    // login ID apart from the character name (sign up with ID + password first, name the character after)
+    check(play.includes('id="gate"') && play.includes('id="lid"') && play.includes('id="gateReg"'), 'the page opens on the log-in screen with an ID box and a sign-up button');
+    const idNo = await raw({ t: 'login', id: 'newbie_01', pass: 'idpass11' });
+    check(idNo.t === 'loginFail' && !idNo.needChar && /ID not found/.test(idNo.err), 'logging in with an unknown ID says the ID was not found');
+    check((await raw({ t: 'login', id: 'ab', pass: 'idpass11', reg: 1 })).t === 'loginFail', 'a sign-up ID shorter than 4 characters is refused');
+    check((await raw({ t: 'login', id: 'newbie_01', pass: 'abc', reg: 1 })).t === 'loginFail', 'a sign-up password shorter than 4 characters is refused');
+    const idStep = await raw({ t: 'login', id: 'Newbie_01', pass: 'idpass11', reg: 1 });
+    check(idStep.t === 'loginFail' && idStep.needChar && !idStep.err, 'a free ID with a good password moves on to the character screen');
+    const idTaken = await raw({ t: 'login', id: 'newbie_01', pass: 'idpass11', reg: 1, name: 'OldLinker', race: 'human', job: 'mage' });
+    check(idTaken.t === 'loginFail' && idTaken.needChar && /taken/.test(idTaken.err), 'signing up cannot take a character name that exists (even with a password)');
+    const idMade = await raw({ t: 'login', id: 'newbie_01', pass: 'idpass11', reg: 1, name: 'IdHero', race: 'human', job: 'archer' });
+    check(idMade.t === 'map' && idMade.who === 'IdHero', 'sign-up makes the character under its own name');
+    const idIn = await raw({ t: 'login', id: 'NEWBIE_01', pass: 'idpass11' });
+    check(idIn.t === 'map' && idIn.who === 'IdHero', 'the ID and password open that character (ID is not case sensitive)');
+    check((await raw({ t: 'login', id: 'newbie_01', pass: 'wrongpw1' })).t === 'loginFail', 'the ID with a wrong password is refused');
+    check((await raw({ t: 'login', id: 'idhero', pass: 'idpass11' })).t === 'loginFail', 'the character name does not work as the ID once the account has its own ID');
+    check((await raw({ t: 'login', id: 'newbie_01', pass: 'idpass11', reg: 1 })).t === 'loginFail', 'an ID in use cannot be signed up again');
+    check((await raw({ t: 'login', id: 'oldlinker', pass: 'other111', reg: 1 })).t === 'loginFail', 'a new ID cannot be the name an older account logs in with');
+    check((await raw({ t: 'login', name: 'Newbie_01', pass: 'sneak111', race: 'human', job: 'mage' })).t === 'loginFail', 'a character cannot be named after somebody else\'s login ID');
+    const oldIn = await raw({ t: 'login', id: 'OldLinker', pass: 'linkpass1' });
+    check(oldIn.t === 'map' && oldIn.who === 'OldLinker', 'an account from before IDs logs in with its character name as the ID');
     // link Gmail from inside the game (menu › ผูก Gmail), no log-out needed
     const lk = await bot('InGameLink', 'archer', 'linkpass2');
     let gl = null; lk.ws.on('message', (r) => { try { const m = JSON.parse(r); if (m.t === 'glink') gl = m; } catch {} });

@@ -94,15 +94,13 @@ let myJobNames = null, elInfo = {};
 let race = localStorage.getItem('lt.race') || 'human';
 let job = localStorage.getItem('lt.job') || 'swordsman';
 if (!JOB_LOOK[job]) job = 'swordsman'; // a job that was taken out (Cleric)
-$('name').value = localStorage.getItem('lt.name') || '';
+$('lid').value = localStorage.getItem('lt.lid') || '';
 // "stay signed in": the server gives this device a token at each login. With it the player can come back
 // (after a drop, a server update or closing the tab) without typing the password.
 const savedTok = () => { const t = localStorage.getItem('lt.tok'), n = localStorage.getItem('lt.tokName'); return t && n ? { t, n } : null; };
 const tokFor = (name) => { const s = savedTok(); return s && s.n.toLowerCase() === name.toLowerCase() ? s.t : null; };
 let noAuto = false; // set when the drop was on purpose (log out, signed in elsewhere)
 window.__logout = () => { noAuto = true; localStorage.removeItem('lt.tok'); localStorage.removeItem('lt.tokName'); try { ws && ws.close(); } catch {} };
-{ const s = savedTok(); if (s) { $('name').value = s.n; $('pass').placeholder = '🔓 จำการเข้าระบบไว้แล้ว ไม่ต้องใส่รหัส'; } }
-$('name').addEventListener('input', () => { $('pass').placeholder = tokFor($('name').value.trim()) ? '🔓 จำการเข้าระบบไว้แล้ว ไม่ต้องใส่รหัส' : 'อย่างน้อย 4 ตัวอักษร'; });
 // ---- character select: job cards with portraits, a turning character on a podium, job details
 const JOB_CARD = {
   swordsman: { th: 'นักดาบ', weapon: '🗡️ ดาบ · Sword', path: ['Swordsman', 'Knight', 'Paladin'], alt: ['Berserker', 'Warlord'], st: { HP: 110, MP: 30, ATK: 12, DEF: 5, ระยะ: 1 }, desc: 'นักสู้ระยะประชิด เลือดเยอะ ทนทาน เหมาะกับผู้เริ่มต้น' },
@@ -244,7 +242,32 @@ $('btnStory').onclick = playIntro;
 let introSeen = false; try { introSeen = localStorage.getItem('lt.introSeen') === '1'; } catch {}
 if (!introSeen && !/[?&]nointro\b/.test(location.search)) playIntro();
 
-$('play').onclick = () => { guestTry = 0; connect(); };
+// ---- signing in. The first screen takes Google, an ID + password, or guest play;
+// the character screen (race, job, look, name) comes after it, for a new account only.
+// auth = how this visit signs in: { k: 'id', id, pass, reg } | { k: 'g' } | { k: 'guest', name, pass } | { k: 'tok', name }; .char = the character screen is showing
+let auth = null, quietClose = false;
+const showStage = (s) => { $('gate').classList.toggle('hidden', s !== 'gate'); $('selGrid').classList.toggle('hidden', s !== 'char'); };
+const setErr = (t) => { $('loginErr').textContent = t; $('gateErr').textContent = t; };
+const gateBusy = (on) => { for (const id of ['play', 'gateLogin', 'gateReg', 'guestBtn', 'contBtn']) $(id).disabled = on; };
+function charStage(who, guest) {
+  auth.char = true;
+  $('charWho').textContent = who;
+  $('nameLbl').classList.toggle('hidden', !!guest);
+  if (!guest) $('name').value = '';
+  showStage('char');
+  if (!guest) $('name').focus();
+}
+$('play').onclick = () => { connect(); };
+$('backGate').onclick = () => { auth = null; gCred = null; $('gNote').textContent = ''; setErr(''); showStage('gate'); };
+const idAuth = (reg) => {
+  const id = $('lid').value.trim(), pass = $('lpass').value;
+  if (!id || !pass) { setErr('ใส่ไอดีและรหัสผ่าน หรือกดปุ่ม Google · Enter your ID and password, or use Google.'); return; }
+  auth = { k: 'id', id, pass, reg }; guestTry = 0; connect();
+};
+$('gateLogin').onclick = () => idAuth(false);
+$('gateReg').onclick = () => idAuth(true);
+$('lpass').addEventListener('keydown', (e) => { if (e.key === 'Enter') idAuth(false); });
+$('name').addEventListener('keydown', (e) => { if (e.key === 'Enter') connect(); });
 // Guest play: a name and a long random password made on this device and kept in it.
 // The guest can see both in ☰ → 🔑 to log in elsewhere, or link the name to Gmail later.
 let guestTry = 0, S_guest = null;
@@ -255,19 +278,23 @@ const newGuest = () => {
   const g = { name: 'Guest' + String(r[0] % 100000).padStart(5, '0'), pass: Array.from(r.slice(1), (n) => n.toString(36)).join('').slice(0, 20), fresh: 1 };
   localStorage.setItem('lt.guest', JSON.stringify(g)); return g;
 };
+const guestWho = (g) => `⚡ เล่นแบบ Guest · ชื่อชั่วคราว ${g.name} (ตั้งชื่อใหม่ได้ในเกมที่ ☰)`;
 { const g = guestRec(); if (g && !g.fresh) $('guestBtn').textContent = `⚡ เล่นต่อแบบ Guest (${g.name})`; }
+// this device is remembered: one button goes straight back in
+{ const s = savedTok(); if (s) { const b = $('contBtn'); b.textContent = `▶ เล่นต่อ: ${s.n}`; b.classList.remove('hidden'); b.onclick = () => { auth = { k: 'tok', name: s.n }; connect(); }; } }
 // back from an automatic reconnect: log straight in with the saved token
 if (sessionStorage.getItem('lt.auto') && savedTok()) {
   sessionStorage.removeItem('lt.auto');
-  $('name').value = savedTok().n; $('pass').value = '';
+  auth = { k: 'tok', name: savedTok().n };
   setTimeout(connect, 60);
 }
 $('guestBtn').onclick = () => {
-  const g = guestRec() || newGuest();
-  $('name').value = g.name; $('pass').value = g.pass; guestTry = 1;
-  connect();
+  const old = guestRec();
+  if (old && !old.fresh) { auth = { k: 'guest', name: old.name, pass: old.pass }; guestTry = 0; connect(); return; } // a guest who played before goes straight in
+  const g = old || newGuest();
+  auth = { k: 'guest', name: g.name, pass: g.pass }; guestTry = 1;
+  charStage(guestWho(g), true);
 };
-$('pass').addEventListener('keydown', (e) => { if (e.key === 'Enter') connect(); });
 
 // ---- Sign in with Google (shown only when the server has a Google Client ID)
 const GOOGLE_ID = (document.querySelector('meta[name="google-id"]') || {}).content || '';
@@ -277,7 +304,7 @@ function gSignedIn(resp) {
   gCred = resp && resp.credential;
   if (!gCred) return;
   $('gNote').textContent = '✅ ยืนยัน Gmail แล้ว · Google account confirmed';
-  $('play').textContent = 'เข้าสู่โลกด้วย Gmail · Enter with Google';
+  auth = { k: 'g' };
   connect();
 }
 if (/^[\w.-]+\.apps\.googleusercontent\.com$/.test(GOOGLE_ID)) {
@@ -299,21 +326,28 @@ window.__gButton = (box) => { try { if (!window.google) return false; google.acc
 window.__gOn = () => /^[\w.-]+\.apps\.googleusercontent\.com$/.test(GOOGLE_ID);
 
 function connect() {
-  const name = $('name').value.trim(), pass = $('pass').value;
-  $('loginErr').textContent = '';
-  const tok = !gCred && !pass && name ? tokFor(name) : null;
-  if (!gCred && !tok && (!name || !pass)) { $('loginErr').textContent = 'ใส่ชื่อและรหัสผ่าน หรือกดปุ่ม Google · Enter a name and password, or use Google.'; return; }
-  localStorage.setItem('lt.name', name); localStorage.setItem('lt.race', race); localStorage.setItem('lt.job', job);
-  $('play').disabled = true;
+  if (!auth) return;
+  const named = auth.char && auth.k !== 'guest';
+  const cname = named ? $('name').value.trim() : '';
+  setErr('');
+  if (named && !cname) { setErr('ตั้งชื่อตัวละครก่อน · Name your character first.'); return; }
+  const m = { t: 'login', race, job, look, v: BUILD, ...(refFromLink() ? { ref: refFromLink() } : {}) };
+  if (auth.k === 'id') Object.assign(m, { id: auth.id, pass: auth.pass, name: cname }, auth.reg ? { reg: 1 } : {});
+  else if (auth.k === 'g') Object.assign(m, { g: gCred, name: cname, pass: '' });
+  else if (auth.k === 'guest') Object.assign(m, { name: auth.name, pass: auth.pass });
+  else Object.assign(m, { name: auth.name, pass: '', tok: tokFor(auth.name) || 'x' });
+  localStorage.setItem('lt.race', race); localStorage.setItem('lt.job', job);
+  if (auth.k === 'id') localStorage.setItem('lt.lid', auth.id);
+  gateBusy(true); quietClose = false;
   if (ws) ws.close();
   ws = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws`);
-  ws.onopen = () => ws.send(JSON.stringify({ t: 'login', name, pass, race, job, look, v: BUILD, ...(gCred ? { g: gCred } : {}), ...(tok ? { tok } : {}), ...(refFromLink() ? { ref: refFromLink() } : {}) }));
+  ws.onopen = () => ws.send(JSON.stringify(m));
   ws.onmessage = (e) => { try { onMsg(JSON.parse(e.data)); } catch (err) { reportErr(err); } };
   ws.onclose = () => {
-    $('play').disabled = false;
+    gateBusy(false);
     if (myId && !noAuto && savedTok()) { reconnectSoon(); return; }
     if (myId) $('conn').classList.remove('hidden');
-    else if (!$('loginErr').textContent) $('loginErr').textContent = 'เชื่อมต่อเซิร์ฟเวอร์ไม่ได้';
+    else if (!quietClose && !$('loginErr').textContent) setErr('เชื่อมต่อเซิร์ฟเวอร์ไม่ได้');
   };
 }
 // A dropped game reconnects by itself: wait until the server answers again, then reload the page,
@@ -410,17 +444,20 @@ function onMsg(m) {
       break; // the server closes the socket; reconnectSoon() logs in again under the new name
     case 'pong': rtt = Math.round(performance.now() - m.c); showPing(); break;
     case 'loginFail':
-      $('loginErr').textContent = m.err; $('play').disabled = false; ws.close();
-      if (m.tokBad) { localStorage.removeItem('lt.tok'); localStorage.removeItem('lt.tokName'); $('pass').placeholder = 'อย่างน้อย 4 ตัวอักษร'; $('pass').focus(); }
-      if (guestTry && guestTry < 4 && guestRec()?.fresh && /Wrong password/.test(m.err)) { guestTry++; const g = newGuest(); $('name').value = g.name; $('pass').value = g.pass; $('loginErr').textContent = ''; setTimeout(connect, 200); break; } // the random guest name was taken: pick another
-      if (m.gRetry) { gCred = null; $('gNote').textContent = ''; $('play').textContent = 'เข้าสู่โลก · Enter World'; }
-      if (m.needName) $('name').focus();
+      quietClose = true; setErr(m.err || ''); gateBusy(false); ws.close();
+      if (m.tokBad) { localStorage.removeItem('lt.tok'); localStorage.removeItem('lt.tokName'); $('contBtn').classList.add('hidden'); auth = null; showStage('gate'); break; }
+      if (auth && auth.k === 'guest' && guestTry && guestTry < 4 && guestRec()?.fresh && /Wrong password/.test(m.err)) { guestTry++; const g = newGuest(); auth.name = g.name; auth.pass = g.pass; $('charWho').textContent = guestWho(g); setErr(''); setTimeout(connect, 200); break; } // the random guest name was taken: pick another
+      if (m.gRetry) { gCred = null; $('gNote').textContent = ''; auth = null; showStage('gate'); break; }
+      // the ID and password (or the Gmail) are fine and the account is new: make the character next
+      if ((m.needChar || m.needName) && auth && !auth.char) { charStage(auth.k === 'g' ? '✅ ยืนยัน Gmail แล้ว · เลือกเผ่า อาชีพ รูปลักษณ์ แล้วตั้งชื่อตัวละคร' : `✅ ไอดี ${auth.id} ใช้ได้ · เลือกเผ่า อาชีพ รูปลักษณ์ แล้วตั้งชื่อตัวละคร`); setErr(''); }
+      else if (m.needChar || m.needName) $('name').focus();
       if (m.reload && !sessionStorage.getItem('lt.reloaded')) { sessionStorage.setItem('lt.reloaded', '1'); location.reload(); }
       break;
     case 'welcome':
       myJobNames = m.jobNames; elInfo = m.elements || {};
       sessionStorage.removeItem('lt.reloaded');
-      if (m.tok) { localStorage.setItem('lt.tok', m.tok); localStorage.setItem('lt.tokName', m.name); localStorage.setItem('lt.name', m.name); $('name').value = m.name; }
+      if (m.tok) { localStorage.setItem('lt.tok', m.tok); localStorage.setItem('lt.tokName', m.name); localStorage.setItem('lt.name', m.name); }
+      if (m.name) $('name').value = m.name;
       myId = m.id; mobInfo = m.mobs; setMobVariants(mobInfo); setRareKins(m.kins); kinInfo = m.kins; items = m.items; events = m.events; myRace = race;
       $('login').classList.add('hidden'); $('hud').classList.remove('hidden');
       setGameData(m); setWb(m.wb);

@@ -64,6 +64,9 @@ export function openDb(dir) {
   if (!acols.includes('banned_until')) db.exec('ALTER TABLE accounts ADD COLUMN banned_until INTEGER NOT NULL DEFAULT 0');
   if (!acols.includes('google')) db.exec('ALTER TABLE accounts ADD COLUMN google TEXT');
   db.exec('CREATE UNIQUE INDEX IF NOT EXISTS accounts_google ON accounts(google) WHERE google IS NOT NULL');
+  // the ID typed to log in, apart from the character's name (older accounts have none and log in with the character name)
+  if (!acols.includes('login')) db.exec('ALTER TABLE accounts ADD COLUMN login TEXT');
+  db.exec('CREATE UNIQUE INDEX IF NOT EXISTS accounts_login ON accounts(login) WHERE login IS NOT NULL');
   // invite-a-friend: each account's code, the device it last played on, and who invited whom
   if (!acols.includes('ref')) db.exec('ALTER TABLE accounts ADD COLUMN ref TEXT');
   if (!acols.includes('dev')) db.exec('ALTER TABLE accounts ADD COLUMN dev TEXT');
@@ -94,6 +97,8 @@ export function openDb(dir) {
     refsBy: db.prepare(`SELECT r.invitee, r.ts, r.paid, a.name, a.dev, c.lvl, COALESCE(json_extract(c.extra, '$.peak'), 0) AS peak, COALESCE(json_extract(c.extra, '$.rb'), 0) AS rb
       FROM referrals r JOIN accounts a ON a.key = r.invitee LEFT JOIN characters c ON c.account = r.invitee WHERE r.inviter = ? ORDER BY r.ts`),
     getAccG: db.prepare('SELECT * FROM accounts WHERE google = ?'),
+    getAccL: db.prepare('SELECT * FROM accounts WHERE login = ?'),
+    setAccL: db.prepare('UPDATE accounts SET login = ? WHERE key = ?'),
     setAccG: db.prepare('UPDATE accounts SET google = ? WHERE key = ?'),
     addAcc: db.prepare('INSERT INTO accounts (key, name, salt, hash, created) VALUES (?, ?, ?, ?, ?)'),
     getChar: db.prepare('SELECT * FROM characters WHERE account = ?'),
@@ -129,6 +134,8 @@ export function openDb(dir) {
   const api = {
     getAccount: (key) => q.getAcc.get(key) || null,
     getAccountByGoogle: (sub) => q.getAccG.get(String(sub)) || null,
+    getAccountByLogin: (id) => q.getAccL.get(String(id)) || null,
+    setLogin: (key, id) => q.setAccL.run(id == null ? null : String(id), key),
     getAccountByRef: (code) => q.getAccRef.get(String(code)) || null,
     setRef: (key, code) => q.setAccRef.run(code, key),
     setDevice: (key, dev) => q.setAccDev.run(dev == null ? null : String(dev), key),
@@ -155,9 +162,9 @@ export function openDb(dir) {
       return api.tx(() => {
         const a = q.getAcc.get(oldKey);
         if (!a || q.getAcc.get(newKey)) return false;
-        db.prepare('UPDATE accounts SET ref = NULL, google = NULL WHERE key = ?').run(oldKey);
-        db.prepare('INSERT INTO accounts (key, name, salt, hash, created, banned_until, google, ref, dev) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)')
-          .run(newKey, newName, a.salt, a.hash, a.created, a.banned_until || 0, a.google ?? null, a.ref ?? null, a.dev ?? null);
+        db.prepare('UPDATE accounts SET ref = NULL, google = NULL, login = NULL WHERE key = ?').run(oldKey);
+        db.prepare('INSERT INTO accounts (key, name, salt, hash, created, banned_until, google, ref, dev, login) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
+          .run(newKey, newName, a.salt, a.hash, a.created, a.banned_until || 0, a.google ?? null, a.ref ?? null, a.dev ?? null, a.login ?? null);
         db.prepare('UPDATE characters SET account = ? WHERE account = ?').run(newKey, oldKey);
         db.prepare('UPDATE vendors SET owner = ?, name = ? WHERE owner = ?').run(newKey, newName, oldKey);
         db.prepare('UPDATE referrals SET invitee = ? WHERE invitee = ?').run(newKey, oldKey);

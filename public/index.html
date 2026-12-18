@@ -42,7 +42,19 @@
     <div><h1>Lumina Tales <span>Online</span></h1><p class="sub">Open Beta · EXP ×2</p></div>
     <button id="btnStory" type="button">▶ ดูเรื่องราว</button>
   </div>
-  <div class="selGrid">
+  <div id="gate" class="parch">
+    <h2>เข้าสู่โลก Lumina</h2>
+    <button id="contBtn" class="primary hidden" type="button"></button>
+    <div id="gBox" class="hidden"><div id="gBtn"></div><p id="gNote"></p><div class="orline"><span>หรือใช้ไอดี + รหัสผ่าน · or ID + password</span></div></div>
+    <label>ไอดี · ID <input id="lid" maxlength="20" autocomplete="username" autocapitalize="off" placeholder="ไอดีสำหรับเข้าเกม"></label>
+    <p class="hint">ผู้เล่นเดิม: ใส่ชื่อตัวละครเดิมเป็นไอดีได้เลย</p>
+    <label>รหัสผ่าน · Password <input id="lpass" type="password" maxlength="64" autocomplete="current-password" placeholder="อย่างน้อย 4 ตัวอักษร"></label>
+    <div class="gateRow"><button id="gateLogin" class="primary" type="button">เข้าเกม · Log in</button><button id="gateReg" class="guest" type="button">สมัครไอดีใหม่ · Sign up</button></div>
+    <button id="guestBtn" class="guest" type="button">⚡ เล่นทันที ไม่ต้องสมัคร · Play as guest</button>
+    <p id="gateErr" class="err"></p>
+    <p class="gateLinks"><a href="/privacy" target="_blank">นโยบายความเป็นส่วนตัว</a> · <a href="/terms" target="_blank">ข้อตกลงการใช้งาน</a></p>
+  </div>
+  <div class="selGrid hidden" id="selGrid">
     <div class="selLeft parch">
       <div class="pick-title">เผ่า · Race <small>(ตัวละครใหม่เท่านั้น)</small></div>
       <div class="pick" id="races"></div>
@@ -61,11 +73,10 @@
       <div id="jobStats"></div>
       <div class="pick-title">เส้นทางอาชีพ · Job path</div>
       <div id="jobPath"></div>
-      <div id="gBox" class="hidden"><div id="gBtn"></div><p id="gNote"></p><div class="orline"><span>หรือใช้ชื่อ + รหัสผ่าน · or name + password</span></div></div>
-      <label>ชื่อ · Name <input id="name" maxlength="14" autocomplete="username" placeholder="3-14 ตัวอักษร"></label>
-      <label>รหัสผ่าน · Password <input id="pass" type="password" maxlength="64" autocomplete="current-password" placeholder="อย่างน้อย 4 ตัวอักษร"></label>
+      <p id="charWho" class="who"></p>
+      <label id="nameLbl">ชื่อตัวละคร · Character name <input id="name" maxlength="14" autocomplete="off" placeholder="3-14 ตัวอักษร (ชื่อที่คนอื่นเห็นในเกม)"></label>
       <button id="play" class="primary">เข้าสู่โลก · Enter World</button>
-      <button id="guestBtn" class="guest">⚡ เล่นทันที ไม่ต้องสมัคร · Play as guest</button>
+      <button id="backGate" class="guest" type="button">← ย้อนกลับ · Back</button>
       <p id="loginErr" class="err"></p>
     </div>
   </div>

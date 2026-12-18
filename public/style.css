@@ -803,3 +803,17 @@ body.duel-on #firstQuest { display: none; }
 /* menu entries that have points waiting: gold ring and a red tag saying what */
 .menu button.need { position: relative; box-shadow: 0 0 0 2px #e0454f, 0 0 10px rgba(224,69,79,.5) !important; overflow: visible; }
 .menu button.need::after { content: attr(data-n); position: absolute; top: -9px; right: 6px; background: #e0454f; color: #fff; font-size: 11px; font-weight: 700; line-height: 18px; padding: 0 7px; border-radius: 9px; border: 2px solid #fff; white-space: nowrap; }
+
+/* the first screen: log in or sign up; the character screen comes after, for new accounts only */
+#gate { position: relative; max-width: 380px; margin: 18px auto 24px; padding: 16px 18px 14px; }
+#gate h2 { margin: 0 0 10px; font-size: 20px; color: #6a2e0c; text-align: center; }
+#gate label { display: block; color: #5a3418; font-weight: bold; margin-top: 8px; }
+#gate input { background: rgba(255,255,255,.7); color: #2a180a; border: 1px solid #b5884d; }
+#gate .err { color: #b3261e; min-height: 1.2em; }
+#gate .hint { margin: 3px 0 0; font-size: 12px; color: #7a5a3a; }
+#gate .gateRow { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 12px; align-items: stretch; }
+#gate .gateRow button { margin: 0; width: 100%; padding: 10px 6px; font-size: 14px; }
+#gate #contBtn { width: 100%; margin: 0 0 8px; }
+#gate .gateLinks { margin: 8px 0 0; font-size: 12px; text-align: center; } #gate .gateLinks a { color: #7a4a12; }
+.selRight .who { margin: 8px 0 2px; font-size: 13px; color: #5a3418; }
+#backGate { margin-top: 6px; }

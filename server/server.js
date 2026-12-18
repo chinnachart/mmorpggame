@@ -3562,6 +3562,7 @@ const LOGIN_FAILS_DEVICE = 30, LOGIN_FAILS_ACCOUNT = 50;
 // behind Render / Cloudflare the socket address is the proxy: take the address the proxy reports
 const clientIp = (req) => String(req.headers['cf-connecting-ip'] || String(req.headers['x-forwarded-for'] || '').split(',')[0] || req.socket.remoteAddress || '').trim();
 const NAME_RE = /^[\p{L}\p{M}\p{N}_]{3,14}$/u;
+const ID_RE = /^[a-z0-9_]{4,20}$/; // a new login ID (kept apart from the character's name)
 // the game's day is Thai time (UTC+7): daily rewards, missions and hunting jobs start over at midnight in Thailand
 const dayStr = (d) => { const t = new Date(d.getTime() + 7 * 3600 * 1000); return `${t.getUTCFullYear()}-${String(t.getUTCMonth() + 1).padStart(2, '0')}-${String(t.getUTCDate()).padStart(2, '0')}`; };
 const fixId = (id) => (id && ITEM_ALIASES[id]) || id;
@@ -3609,8 +3610,26 @@ function login(conn, msg, gsub = null) {
     if (!tAcc) return fail('เซสชันหมดอายุ กรุณาใส่รหัสผ่านอีกครั้ง · Please enter your password again.', { tokBad: true });
   }
   const gAcc = gsub ? db.getAccountByGoogle(gsub) : tAcc;
-  const name = gAcc ? gAcc.name : String(msg.name || '').trim();
   const pass = String(msg.pass || '');
+  // Login ID + password. The ID is not the character's name: nobody else sees it. An account made before IDs
+  // existed has none, so its character name works as the ID.
+  const lid = !gsub && !tAcc ? String(msg.id || '').trim().toLowerCase().slice(0, 40) : '';
+  let idAcc = null;
+  if (lid) {
+    if (msg.v !== BUILD) return fail('เกมมีอัปเดตใหม่ — กรุณารีโหลดหน้าเว็บ · Game updated, please reload.', { reload: true });
+    if (pass.length < 4 || pass.length > 64) return fail('รหัสผ่านต้องยาว 4-64 ตัวอักษร · Password: 4-64 characters');
+    idAcc = db.getAccountByLogin(lid);
+    if (!idAcc) { const a = db.getAccount(lid); if (a && !a.login) idAcc = a; }
+    if (msg.reg) {
+      if (!ID_RE.test(lid)) return fail('ไอดีต้องยาว 4-20 ตัว ใช้ได้เฉพาะ a-z 0-9 และ _ · ID: 4-20 letters, digits or _');
+      if (idAcc || db.getAccount(lid) || GUEST_RE.test(lid)) return fail('ไอดีนี้มีคนใช้แล้ว ลองไอดีอื่น (ถ้าเป็นของคุณ กด "เข้าเกม") · This ID is taken.');
+      const cn = String(msg.name || '').trim();
+      if (!cn) return fail('', { needChar: true }); // ID and password are fine: now make the character
+      if (!NAME_RE.test(cn)) return fail('ชื่อตัวละครต้องยาว 3-14 ตัว (ตัวอักษร ตัวเลข หรือ _)', { needChar: true });
+      if (db.getAccount(cn.toLowerCase()) || GUEST_RE.test(cn.toLowerCase())) return fail('ชื่อตัวละครนี้มีคนใช้แล้ว ลองชื่ออื่น · This character name is taken.', { needChar: true });
+    } else if (!idAcc) return fail('ไม่พบไอดีนี้ — ตรวจตัวสะกด หรือกด "สมัครไอดีใหม่" · ID not found.');
+  }
+  const name = gAcc ? gAcc.name : idAcc ? idAcc.name : String(msg.name || '').trim();
   if (gsub && !gAcc && !name) return fail('เข้าด้วย Gmail ครั้งแรก: ตั้งชื่อตัวละคร เลือกเผ่าและอาชีพ แล้วกด "เข้าสู่โลก" · First time with Gmail: pick a name, race and job, then press Enter World.', { needName: true });
   // A page left open from an older version would break on new data: make it reload.
   if (msg.v !== BUILD) return fail('เกมมีอัปเดตใหม่ — กรุณารีโหลดหน้าเว็บ (ปิดแท็บแล้วเปิดใหม่) · Game updated, please reload the page.', { reload: true });
@@ -3622,7 +3641,7 @@ function login(conn, msg, gsub = null) {
   let c;
   if (acc && !gAcc) {
     if (gsub && acc.google) return fail('ชื่อนี้ผูกกับ Gmail บัญชีอื่นแล้ว · This name belongs to another Google account.', { needName: true });
-    if (gsub && !pass) return fail(`มีตัวละครชื่อ ${acc.name} อยู่แล้ว — ถ้าเป็นของคุณ ใส่รหัสผ่านเดิมแล้วกด "เข้าสู่โลก" เพื่อผูกกับ Gmail หรือเปลี่ยนชื่อใหม่ · This name is taken. Enter its password to link it to your Google account, or pick another name.`, { needName: true });
+    if (gsub && !pass) return fail('ชื่อตัวละครนี้มีคนใช้แล้ว ลองชื่ออื่น (ถ้าเป็นตัวละครเดิมของคุณ เข้าเกมด้วยไอดีเดิมก่อน แล้วผูก Gmail ที่เมนู ☰) · This character name is taken.', { needName: true });
   }
   if (acc) {
     const rf = watch.recentFails(key, dev);
@@ -3645,11 +3664,13 @@ function login(conn, msg, gsub = null) {
     c = db.getCharacter(key);
   } else {
     if (!RACES[msg.race] || !JOBS[msg.job]) return fail('เลือกเผ่าและอาชีพก่อน');
+    { const o = db.getAccountByLogin(key); if (o && o.login !== lid) return fail('ชื่อตัวละครนี้ใช้ไม่ได้ ลองชื่ออื่น · This character name cannot be used.', lid ? { needChar: true } : gsub ? { needName: true } : undefined); } // it is somebody's login ID
     if (!gsub && pass.length < 4) return fail('รหัสผ่านต้องยาว 4-64 ตัวอักษร');
     const salt = crypto.randomBytes(16).toString('hex');
     // a Gmail-only account gets a long random password nobody knows; Google is its key
     db.createAccount(key, name, salt, hashPass(gsub && pass.length < 4 ? crypto.randomBytes(24).toString('hex') : pass, salt));
     if (gsub) db.setGoogle(key, gsub);
+    if (lid) db.setLogin(key, lid);
     acc = db.getAccount(key);
     audit.add('register', key, { data: { device: dev, race: msg.race, job: msg.job } });
   }
@@ -3820,7 +3841,7 @@ function guestRename(p, msg) {
   if (!NAME_RE.test(name)) return no('ชื่อต้องยาว 3-14 ตัว (ตัวอักษร ตัวเลข หรือ _)');
   if (GUEST_RE.test(key)) return no('ตั้งชื่อใหม่ที่ไม่ใช่ Guest');
   if (GM_NAMES.has(key) || MOD_NAMES.has(key) || /^(gm|admin|mod|system|lumina)/i.test(name)) return no('ใช้ชื่อนี้ไม่ได้');
-  if (db.getAccount(key)) return no('ชื่อนี้มีคนใช้แล้ว ลองชื่ออื่น');
+  if (db.getAccount(key) || db.getAccountByLogin(key)) return no('ชื่อนี้มีคนใช้แล้ว ลองชื่ออื่น');
   if (p.trade || p.duel || vendors.has(p.key)) return no('ปิดการแลกเปลี่ยน ดวล หรือแผงร้านก่อน แล้วค่อยเปลี่ยนชื่อ');
   const old = p.key;
   cleanupPlayer(p);

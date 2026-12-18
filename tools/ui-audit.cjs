@@ -90,12 +90,19 @@ function audit(scope) {
     await p.evaluate(() => { try { localStorage.setItem('lt.introSeen', '1'); } catch {} });
     if (await p.isVisible('#introSkip')) await p.click('#introSkip');
     await rec('login');
+    // guest play shows the character screen without a name box; back returns to the first screen
+    await click('#guestBtn'); await p.waitForTimeout(300); await rec('guest-character'); await click('#backGate'); await p.waitForTimeout(200);
+    // a wrong ID shows its message on the first screen
+    await p.fill('#lid', 'nobody_here'); await p.fill('#lpass', 'uiaudit1'); await click('#gateLogin'); await p.waitForTimeout(900); await rec('login-error');
+    // sign up with an ID and password: the character screen comes next
+    await p.fill('#lid', 'ua' + dk + '_id'); await p.fill('#lpass', 'uiaudit1'); await click('#gateReg');
+    await p.waitForSelector('#selGrid:not(.hidden)', { timeout: 8000 }); await p.waitForTimeout(300); await rec('character');
     for (const sel of ['#jobs > *:nth-child(2)', '#jobs > *:nth-child(3)', '#jobs > *:nth-child(4)', '#races > *:nth-child(2)', '#races > *:last-child']) {
       if (await p.$(sel)) { await click(sel); await rec('select ' + sel.replace(/[^a-z0-9]+/gi, '_')); }
     }
     await p.evaluate(() => scrollTo(0, 0));
     const nm = 'Ua' + dk;
-    await p.fill('#name', nm); await p.fill('#pass', 'uiaudit1'); await p.click('#play');
+    await p.fill('#name', nm); await rec('character-named'); await p.click('#play');
     await p.waitForSelector('#login.hidden', { state: 'attached', timeout: 15000 }); await p.waitForTimeout(1500);
     for (let i = 0; i < 4; i++) { if (await p.isVisible('#scene')) await p.keyboard.press('Escape'); if (await p.isVisible('#gwClose')) await click('#gwClose'); await p.waitForTimeout(250); }
     if (await p.isVisible('#btnRespawn')) { await p.click('#btnRespawn'); await p.waitForTimeout(1200); } // left dead by an earlier run
@@ -194,7 +201,8 @@ function audit(scope) {
     const c2 = await b.newContext({ ...dev }); const q = await c2.newPage(); q.setDefaultTimeout(8000);
     q.on('pageerror', (e) => errs.push('partner: ' + e.message));
     await q.goto(`http://localhost:${port}/play?debug&nointro`); await q.waitForTimeout(800);
-    await q.fill('#name', 'Ub' + dk); await q.fill('#pass', 'uiaudit1'); await q.click('#play');
+    await q.fill('#lid', 'ub' + dk + '_id'); await q.fill('#lpass', 'uiaudit1'); await q.click('#gateReg');
+    await q.waitForSelector('#selGrid:not(.hidden)', { timeout: 8000 }); await q.fill('#name', 'Ub' + dk); await q.click('#play');
     await q.waitForSelector('#login.hidden', { state: 'attached', timeout: 15000 }); await q.waitForTimeout(1200);
     for (let i = 0; i < 4; i++) { if (await q.isVisible('#scene')) await q.keyboard.press('Escape'); if (await q.isVisible('#gwClose')) await q.click('#gwClose'); await q.waitForTimeout(200); }
     await gm('/summon ub' + dk); await p.waitForTimeout(1200);

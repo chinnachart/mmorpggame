@@ -246,3 +246,11 @@ Night-shift rounds 05:20–08:20 (Bangkok) were queued while the day session abo
 
 - Google asks for a privacy policy page before the sign-in app can be published. Added /privacy and /terms (Thai with an English summary), linked from the home page footer. The policy says what the game really stores: for Google sign-in only the Google account ID, not the email address.
 - Checked: both pages answer 200 on a local server, fit an iPhone 13 screen, no page errors. Full smoke/story/ui-audit not run for this change (two static pages and two route lines).
+
+## 2026-12-18 06:10 UTC — Sign-in first, character name after
+
+- Owner asked for: sign in with Google or sign up with an ID and password, then name the character. /play now opens on a plain sign-in card (Google button, ID + password with Log in / Sign up, Play as guest, a Continue button when this device has a saved session). New accounts go on to the character screen (race, job, look, character name); existing accounts go straight into the game.
+- The login ID is stored apart from the character name (new `accounts.login` column, unique). Nobody in the game sees the ID. Old accounts have no ID, so they log in with their old character name as the ID. A character cannot be named after someone else's login ID, and an ID cannot be the name of an old account.
+- Guests keep the one-tap start. A guest still called Guest##### gets a "set character name" button in the Gmail window once Gmail is linked.
+- Checked: smoke 1113/1113 (15 new login-ID checks), story 227/227, ui-audit 5 phone sizes TOTAL PROBLEMS 1 (the allowed one); the flow by hand on an iPhone 13 screen with a test Google token. Screenshot: docs/screens/login-two-steps.png.
+- Not checked: the real Google button with the new flow on the live site; real iOS / Android phones.

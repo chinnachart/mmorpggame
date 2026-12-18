@@ -1365,6 +1365,8 @@ const RENDER = {
     if (d.linked) {
       body.append(el('p', { id: 'glState', textContent: '✅ ตัวละครนี้ผูกกับ Gmail แล้ว' }),
         el('p', { class: 'muted', textContent: 'เข้าเล่นจากเครื่องไหนก็ได้: ที่หน้าเข้าเกมกดปุ่ม Google แล้วเข้าตัวละครนี้ได้ทันที ไม่ต้องจำรหัสผ่าน (รหัสผ่านเดิมยังใช้ได้)' }));
+      // a guest who has just secured the character can give it a real name now
+      if (/^Guest\d{5}$/.test(window.__guest?.()?.name || '')) body.append(el('div', { class: 'btns' }, btn('✏️ ตั้งชื่อตัวละครใหม่', () => openWin('guest', {}), 'primary')));
       return;
     }
     body.append(el('p', { id: 'glState', textContent: 'ตัวละครนี้ยังไม่ได้ผูก Gmail' }),
