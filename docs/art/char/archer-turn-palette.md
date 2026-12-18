@@ -1,11 +1,11 @@
-# archer · Rank 1 · Short Bow
+# archer-turn
 
-512 px cells, in order S, SE, E, NE, N, NW, W, SW.
+Rank 1 · Short Bow · S, SE, E, NE / N, NW, W, SW.
 
 | Part | Base | Shade | Highlight |
 |---|---|---|---|
 | Ink | `#4a3020` | — | — |
-| Skin | `#ffdbb4` | `#e89d79` | `#fff0d2` |
+| Skin | `#ffe2be` | `#e89d79` | `#fff0d2` |
 | Cheeks | `#f88e83` | — | — |
 | Leather | `#975031` | `#623533` | `#cb8150` |
 | Oak | `#cc8241` | `#955029` | `#ffcd78` |
@@ -15,3 +15,4 @@
 | Trim | `#d9b27a` | `#a46a42` | `#ffe0a1` |
 | Hair | `#f2b951` | `#c27732` | `#ffe58e` |
 | Iris | `#30865b` | — | — |
+| Mouth | `#ad4937` | — | — |
