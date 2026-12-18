@@ -233,3 +233,11 @@ Night-shift rounds 05:20–08:20 (Bangkok) were queued while the day session abo
 **Tests:** smoke 1099/1099 (12 new Ultra Reborn / slow EXP checks). Story 227/227, ui-audit 5 sizes TOTAL PROBLEMS 1 (the allowed one) after moving the ☰ badge inside the button's right edge (the first try made the audit report the button as spilling 54 times).
 - Screenshot: docs/screens/menu-badge-ultra.png
 - Not checked: real iOS/Android devices; an Ultra Reborn run on the live server.
+
+## 2026-12-18 01:20 UTC — Last round of the night: live check and whole-night summary
+
+- Live after the 01:17 deploy: build 8d16e2d999c2, /diag no errors (tick avg 1.2 ms, cpu 1.4%, ping avg 54 ms, 2 players online); login as test/test on iPhone portrait, landscape and desktop 1280x720 with 0 page errors.
+- The three suites were not run again this round: the tree is the one that passed 20 minutes earlier (smoke 1099/1099, story 227/227, ui-audit 5 sizes TOTAL PROBLEMS 1, the allowed one) and nothing changed since.
+- Looked at the new ☰ badge on the 320 px phone and the small landscape phone: readable, nothing covered.
+- No code change this round. Whole-night summary given to the owner in chat.
+- Still not checked: real iOS Safari / Android Chrome; the new voice clips by ear; the real Google button; an Ultra Reborn on the live server.
