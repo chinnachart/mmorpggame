@@ -1213,7 +1213,7 @@ function onTap(sx, sy) {
   if (hit && hit.kind === 'pl' && duel && hit.e.id === duel.id) { sendMsg({ t: 'atk', id: hit.e.id }); return; }
   if (hit) {
     const mine = players.get(myId) || {};
-    openPlayerMenu(hit.e, sx, sy, { guild: me && me.guild, pt: mine.pt, leader: me && me.party && me.party.leader === myId });
+    openPlayerMenu(hit.e, sx, sy, { guild: me && me.guild, pt: mine.pt, leader: me && me.party && me.party.leader === myId, mentor: !!me && (me.lvl >= 60 || me.rb > 0 || me.ur > 0) });
     return;
   }
   // gathering nodes, crops and furniture: check the tapped tile and the one "behind" it (tall objects)

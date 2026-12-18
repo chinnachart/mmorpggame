@@ -1880,7 +1880,7 @@ export function openPlayerMenu(p, sx, sy, mine) {
     act('💬 ส่งข้อความ (กระซิบ)', () => S.hooks.whisper(p.n)),
     act('💱 แลกของ', () => S.send({ t: 'tinvite', id: p.id })),
     act('💞 สิงร่าง (Soul Link)', () => S.send({ t: 'linvite', id: p.id })),
-    p.l <= 30 ? act('🎓 รับเป็นลูกศิษย์', () => S.send({ t: 'minvite', id: p.id })) : '',
+    mine.mentor && p.l <= 30 ? act('🎓 รับเป็นลูกศิษย์', () => S.send({ t: 'minvite', id: p.id })) : '',
     mine.guild && !p.g ? act('🏰 ชวนเข้ากิลด์', () => S.send({ t: 'ginvite', id: p.id })) : '',
     mine.leader && p.pt && p.pt === mine.pt ? act('🚪 เตะออกจากปาร์ตี้', () => S.send({ t: 'pkick', id: p.id })) : '',
     act('👤 ดูข้อมูล', () => S.send({ t: 'inspect', id: p.id })),

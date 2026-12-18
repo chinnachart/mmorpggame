@@ -435,3 +435,7 @@ Owner asked for 11 fixes and answered 8 questions first. Done here: items 1, 2, 
 ## 2026-12-18 22:45 UTC (routine round)
 - Tests that were missing: the guild's weekly chest (runs counted, tier 1 the week after, paid once). Two GM commands
   for tests only: `/grun n` and `/gweek`. Smoke 1240 passed, story 227 passed, phone audit 1 known problem.
+
+## 2026-12-18 23:00 UTC (routine round)
+- The player menu showed "take as apprentice" to everyone; it now shows only to players who can be a mentor
+  (Lv 60+ or reborn). Look-only change: phone audit run, full suites not rerun (they passed 25 minutes earlier).
