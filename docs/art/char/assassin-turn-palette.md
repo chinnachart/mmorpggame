@@ -1,11 +1,11 @@
-# assassin · Rank 1 · Wooden Dagger
+# assassin-turn
 
-512 px cells, in order S, SE, E, NE, N, NW, W, SW.
+Rank 1 · Wooden Dagger · S, SE, E, NE / N, NW, W, SW.
 
 | Part | Base | Shade | Highlight |
 |---|---|---|---|
 | Ink | `#4a3020` | — | — |
-| Skin | `#ffdbb4` | `#e89d79` | `#fff0d2` |
+| Skin | `#ffe2be` | `#e89d79` | `#fff0d2` |
 | Cheeks | `#f88e83` | — | — |
 | Leather | `#975031` | `#623533` | `#cb8150` |
 | Oak | `#cc8241` | `#955029` | `#ffcd78` |
@@ -15,3 +15,4 @@
 | Trim | `#c6cbe1` | `#8186ab` | `#f5f8ff` |
 | Hair | `#d6d8ea` | `#9594bf` | `#ffffff` |
 | Iris | `#824ac2` | — | — |
+| Mouth | `#ad4937` | — | — |
