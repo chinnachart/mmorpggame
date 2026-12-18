@@ -60,8 +60,8 @@ export const RACE_LOOK = {
 export const JOB_LOOK = {
   swordsman: { body: '#c8463f', trim: '#f3c86b', label: 'Swordsman', icon: '⚔️', info: 'นักสู้ระยะประชิด HP สูง · สกิล: Power Slash' },
   archer:    { body: '#4f9a4a', trim: '#d9b27a', label: 'Archer',    icon: '🏹', info: 'โจมตีระยะไกล · สกิล: Double Shot' },
-  mage:      { body: '#4a5bc0', trim: '#ffd36b', label: 'Mage',      icon: '🔥', info: 'ตัวบาง แต่ดาเมจสูงมาก · สกิล: Fireball (ระเบิดเป็นวง)' },
-  assassin:  { body: '#3a3350', trim: '#d0384a', label: 'Assassin',  icon: '🔪', info: 'ตีเร็วที่สุดในเกม คริแรง แต่ตัวบาง · สกิล: Twin Fang (แทงรัว 3 ที)' },
+  mage:      { body: '#4b3fa8', trim: '#ffd36b', label: 'Mage',      icon: '🔥', info: 'ตัวบาง แต่ดาเมจสูงมาก · สกิล: Fireball (ระเบิดเป็นวง)' },
+  assassin:  { body: '#473c78', trim: '#d0384a', label: 'Assassin',  icon: '🔪', info: 'ตีเร็วที่สุดในเกม คริแรง แต่ตัวบาง · สกิล: Twin Fang (แทงรัว 3 ที)' },
 };
 export const SKILL_ICON = {
   slash: '⚔️', whirl: '🌀', guard: '🛡️', double: '🏹', rain: '🌧️', swift: '💨',
@@ -268,38 +268,34 @@ function drawMaceHead(ctx, line, plus, glowP, t) {
 // Torso: shoulders y -24 (x ±7) to hips y -6 (x ±9); legs below.
 function jobWear(ctx, job, v, body, trim, t, bk) { // bk: seen from behind (front-only details left out)
   const poly = (pts, c) => { ctx.fillStyle = c; ctx.beginPath(); pts.forEach(([x, y], i) => (i ? ctx.lineTo(x, y) : ctx.moveTo(x, y))); ctx.closePath(); ctx.fill(); };
-  if (job === 'swordsman' && v === 1) { // squire: red tunic, round shoulder guards, gold V collar, belt and hem
-    poly([[-8.8, -6], [8.8, -6], [7, -24], [-7, -24]], body);
-    poly([[-8.8, -6], [8.8, -6], [8.6, -8.2], [-8.6, -8.2]], trim);
-    if (!bk) { poly([[-3.4, -24], [3.4, -24], [0, -17.6]], '#fff2d3'); ctx.strokeStyle = trim; ctx.lineWidth = 1.3; ctx.beginPath(); ctx.moveTo(-3.9, -24); ctx.lineTo(0, -17); ctx.lineTo(3.9, -24); ctx.stroke(); }
-    else poly([[0, -20.5], [2.2, -17.5], [0, -14.5], [-2.2, -17.5]], trim);
+  // the shared cut of the first look (after the reference sheets): tunic, hem, V collar, round shoulder guards, belt
+  const tunic = (hem, hemCol, collar, len = -6, flare = 8.8) => {
+    poly([[-flare, len], [flare, len], [7, -24], [-7, -24]], body);
+    poly([[-flare, len], [flare, len], [flare - 0.2, len - 2.2], [-flare + 0.2, len - 2.2]], hemCol);
+    if (!bk) { poly([[-3.4, -24], [3.4, -24], [0, -17.6]], collar); ctx.strokeStyle = hem; ctx.lineWidth = 1.3; ctx.beginPath(); ctx.moveTo(-3.9, -24); ctx.lineTo(0, -17); ctx.lineTo(3.9, -24); ctx.stroke(); }
     for (const sd of [-1, 1]) { ctx.fillStyle = shade(body, 1.1); ctx.beginPath(); ctx.ellipse(sd * 7.8, -22.2, 4.5, 3.7, 0, 0, Math.PI * 2); ctx.fill();
-      ctx.fillStyle = 'rgba(255,255,255,.32)'; ctx.beginPath(); ctx.ellipse(sd * 7.8 - 1.3, -23.6, 1.7, 0.9, -0.4, 0, Math.PI * 2); ctx.fill(); }
-    ctx.fillStyle = '#975031'; ctx.fillRect(-8.7, -12.8, 17.4, 2.7);
-    if (!bk) { ctx.fillStyle = trim; ctx.fillRect(-1.8, -13.2, 3.6, 3.5); ctx.fillStyle = '#975031'; ctx.fillRect(-0.7, -12.1, 1.4, 1.3); }
+      ctx.fillStyle = 'rgba(255,255,255,.3)'; ctx.beginPath(); ctx.ellipse(sd * 7.8 - 1.3, -23.6, 1.7, 0.9, -0.4, 0, Math.PI * 2); ctx.fill(); }
+  };
+  const belt = (buckle) => { ctx.fillStyle = '#975031'; ctx.fillRect(-8.7, -12.8, 17.4, 2.7);
+    if (!bk) { ctx.fillStyle = buckle; ctx.fillRect(-1.8, -13.2, 3.6, 3.5); ctx.fillStyle = '#975031'; ctx.fillRect(-0.7, -12.1, 1.4, 1.3); } };
+  const strap = () => { ctx.strokeStyle = '#7a3f2a'; ctx.lineWidth = 2.2; ctx.beginPath(); ctx.moveTo(bk ? 6.6 : -6.6, -23.5); ctx.lineTo(bk ? -7.6 : 7.6, -12.5); ctx.stroke(); };
+  if (job === 'swordsman' && v === 1) { // squire: red tunic, round shoulder guards, gold V collar, belt and hem
+    tunic(trim, trim, '#fff2d3'); belt(trim);
   } else if (job === 'swordsman' && v === 2) { // wanderer: crossed robe, wide sash, split hem
     poly([[-9.5, -4], [9.5, -4], [7.4, -24], [-7.4, -24]], '#f0e8d8');
     poly([[-7.4, -24], [-2, -24], [4, -12], [-1, -12]], shade(body, 0.75)); poly([[7.4, -24], [2, -24], [-1, -15], [3, -15]], body);
     ctx.fillStyle = trim; ctx.fillRect(-9, -13.5, 18, 3.6); ctx.fillStyle = shade(trim, 0.7); ctx.fillRect(4, -13.5, 2, 6);
     poly([[-9.5, -4], [-1, -4], [-1, -10], [-9, -10]], '#3a3448'); poly([[1, -4], [9.5, -4], [9, -10], [1, -10]], '#3a3448');
-  } else if (job === 'archer' && v === 1) { // ranger: leather vest, quiver strap, capelet
-    poly([[-8.4, -6], [8.4, -6], [6.8, -23], [-6.8, -23]], '#7a5232');
-    if (!bk) poly([[-2, -23], [2, -23], [1.4, -6], [-1.4, -6]], body);
-    ctx.strokeStyle = '#4a3020'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(bk ? 7 : -7, -23); ctx.lineTo(bk ? -7 : 7, -8); ctx.stroke();
-    if (!bk) { ctx.fillStyle = '#d0a040'; ctx.fillRect(-0.8, -16.6, 1.6, 1.6); }
-    poly([[-9.5, -19], [9.5, -19], [7, -25.5], [-7, -25.5]], shade(body, 0.75)); // capelet
-    for (let i = 0; i < 5; i++) poly([[-9.5 + i * 3.8, -19], [-7.6 + i * 3.8, -16], [-5.7 + i * 3.8, -19]], shade(body, 0.75));
+  } else if (job === 'archer' && v === 1) { // ranger: green tunic, quiver strap, belt, cream collar
+    tunic('#f3d9a0', shade(body, 0.7), '#fff2d3'); strap(); belt('#f3d9a0');
   } else if (job === 'archer' && v === 2) { // scout: laced bodice, leaf skirt, bracer
     poly([[-8, -10], [8, -10], [6.6, -24], [-6.6, -24]], '#e8dcc0');
     poly([[-5.6, -21], [5.6, -21], [6.6, -10], [-6.6, -10]], shade(body, 0.85));
     ctx.strokeStyle = '#f0e6c8'; ctx.lineWidth = 0.7; for (let i = 0; i < 4; i++) { ctx.beginPath(); ctx.moveTo(-2, -19 + i * 2.4); ctx.lineTo(2, -18 + i * 2.4); ctx.moveTo(2, -19 + i * 2.4); ctx.lineTo(-2, -18 + i * 2.4); ctx.stroke(); }
     for (let i = 0; i < 6; i++) { ctx.fillStyle = i % 2 ? body : shade(body, 1.2); ctx.beginPath(); ctx.ellipse(-8 + i * 3.2, -6, 2.2, 4.6, (i - 2.5) * 0.12, 0, Math.PI * 2); ctx.fill(); }
-  } else if (job === 'mage' && v === 1) { // academy robe: long, flared, gold trim, star brooch
-    poly([[-11, 1], [11, 1], [7.2, -24], [-7.2, -24]], body);
-    poly([[-11, 1], [11, 1], [10.6, -1.4], [-10.6, -1.4]], trim);
-    if (!bk) { ctx.fillStyle = trim; ctx.fillRect(-0.7, -23, 1.4, 22); }
-    poly(bk ? [[-7.2, -24], [7.2, -24], [6.4, -21], [-6.4, -21]] : [[-7.2, -24], [7.2, -24], [4.5, -19], [0, -21], [-4.5, -19]], shade(body, 1.2));
-    if (!bk) { ctx.fillStyle = '#fff3a0'; ctx.beginPath(); for (let i = 0; i < 10; i++) { const a = -Math.PI / 2 + i * Math.PI / 5, r = i % 2 ? 1.1 : 2.6; ctx.lineTo(Math.cos(a) * r, -18 + Math.sin(a) * r); } ctx.fill(); }
+  } else if (job === 'mage' && v === 1) { // apprentice: short flared robe, gold hem and collar, a gold diamond on the skirt
+    tunic(trim, trim, shade(body, 0.6), -3.5, 10.2); belt(trim);
+    if (!bk) poly([[0, -10], [1.9, -7.6], [0, -5.2], [-1.9, -7.6]], trim);
   } else if (job === 'mage' && v === 2) { // witch dress: high collar capelet, bow, layered skirt
     poly([[-10.5, -3], [10.5, -3], [7, -13], [-7, -13]], shade(body, 0.85)); poly([[-9, -6], [9, -6], [6.4, -13], [-6.4, -13]], body);
     for (let i = 0; i < 7; i++) { ctx.fillStyle = shade(body, 0.7); ctx.beginPath(); ctx.arc(-9 + i * 3, -3, 1.6, 0, Math.PI); ctx.fill(); }
@@ -307,13 +303,8 @@ function jobWear(ctx, job, v, body, trim, t, bk) { // bk: seen from behind (fron
     poly([[-4, -25], [4, -25], [3, -28], [-3, -28]], '#2a2440');
     ctx.fillStyle = '#ff6a8a'; ctx.beginPath(); ctx.moveTo(0, -20.5); ctx.lineTo(-4, -23); ctx.lineTo(-4, -18); ctx.closePath(); ctx.moveTo(0, -20.5); ctx.lineTo(4, -23); ctx.lineTo(4, -18); ctx.closePath(); ctx.fill();
     ellipse(ctx, 0, -20.5, 1.3, 1.3, '#ffd0dc');
-  } else if (job === 'assassin' && v === 1) { // shinobi: wrap top, neck scarf, crossed belts with kunai
-    poly([[-8.4, -6], [8.4, -6], [6.8, -24], [-6.8, -24]], '#2a2438');
-    if (!bk) poly([[-6.8, -24], [0, -15], [6.8, -24]], '#3a3450');
-    ctx.strokeStyle = '#6a4a2a'; ctx.lineWidth = 1.6; ctx.beginPath(); ctx.moveTo(-7, -21); ctx.lineTo(8, -8); ctx.moveTo(7, -21); ctx.lineTo(-8, -8); ctx.stroke();
-    if (!bk) ctx.fillStyle = '#c8d0dc'; if (!bk) for (const k of [0.3, 0.55]) { ctx.fillRect(-7 + 15 * k - 0.6, -21 + 13 * k - 3, 1.2, 3.4); }
-    ctx.fillStyle = trim; ctx.beginPath(); ctx.ellipse(0, -25, 8.6, 3.4, 0, 0, Math.PI * 2); ctx.fill(); // scarf
-    const fl = Math.sin(t * 6) * 1.5; ctx.beginPath(); ctx.moveTo(-5, -25); ctx.quadraticCurveTo(-11, -22 + fl, -15, -17 + fl); ctx.lineTo(-12, -16 + fl); ctx.quadraticCurveTo(-9, -21, -4, -23); ctx.fill();
+  } else if (job === 'assassin' && v === 1) { // shadow: dark tunic, chest strap, belt, silver hem
+    tunic('#c9d2e4', '#c9d2e4', shade(body, 0.6)); strap(); belt('#c9d2e4');
   } else if (job === 'assassin' && v === 2) { // night thief: short hooded jacket, pouch belt
     poly([[-8.6, -8], [8.6, -8], [7, -24], [-7, -24]], '#4a4258');
     poly([[-1.8, -24], [1.8, -24], [1.2, -8], [-1.2, -8]], '#e8dcc0');
@@ -759,17 +750,23 @@ function drawCharRaw(ctx, x, y, o, t) {
     ctx.beginPath(); ctx.moveTo(2, -22); ctx.quadraticCurveTo(-12, -38 - flap, -6, -14); ctx.closePath(); ctx.fill();
   }
   // cape for advanced / master jobs (a fashion outfit is shown instead)
-  if (o.tier >= 2 && !fit) {
-    const sway = Math.sin(t * 3) * 1.5 + wk * (3.5 + stride * 1.5);
-    ctx.fillStyle = CAPE_COL[o.tier];
+  const jc = NEWLOOK && !o.fc && !!JOB_LOOK[o.job]; // player look after the reference sheets
+  if ((o.tier >= 2 || jc) && !fit) {
+    const sway = Math.sin(t * 3) * 1.5 + wk * (3.5 + stride * 1.5), sh = o.tier >= 2 ? 0 : 6; // the first rank's cape is short
+    ctx.fillStyle = jc ? shade(body, 0.74) : CAPE_COL[o.tier];
     if (back) { // seen from behind the cape hangs straight down the back and flutters at the hem
       const f = Math.sin(t * 4) * 1.2 + wk * stride * 1.5;
-      ctx.beginPath(); ctx.moveTo(-8, -25); ctx.lineTo(8, -25); ctx.lineTo(10 + f, -3); ctx.quadraticCurveTo(0, -1 - Math.abs(f), -10 + f, -3); ctx.closePath(); ctx.fill();
-      ctx.fillStyle = 'rgba(0,0,0,.12)'; ctx.fillRect(-0.7, -24, 1.4, 20);
-      if (o.tier >= 3) { ctx.fillStyle = '#fff4c0'; ctx.fillRect(-10 + f, -4.5, 20, 1.5); }
+      ctx.beginPath(); ctx.moveTo(-8, -25); ctx.lineTo(8, -25); ctx.lineTo(10 + f, -3 - sh);
+      if (jc && o.tier >= 2) { ctx.lineTo(6.5 + f, -5); ctx.lineTo(3.4 + f, -0.6); ctx.lineTo(0, -4.4); ctx.lineTo(-3.4 + f, -0.6); ctx.lineTo(-6.5 + f, -5); ctx.lineTo(-10 + f, -3); } // pointed hem
+      else ctx.quadraticCurveTo(0, -1 - sh - Math.abs(f), -10 + f, -3 - sh);
+      ctx.closePath(); ctx.fill();
+      if (jc) { ctx.fillStyle = trim; ctx.beginPath(); ctx.moveTo(0, -18.5); ctx.lineTo(2.3, -15.5); ctx.lineTo(0, -12.5); ctx.lineTo(-2.3, -15.5); ctx.closePath(); ctx.fill();
+        ctx.fillStyle = shade(body, 0.74); ctx.beginPath(); ctx.moveTo(0, -16.8); ctx.lineTo(1, -15.5); ctx.lineTo(0, -14.2); ctx.lineTo(-1, -15.5); ctx.closePath(); ctx.fill(); }
+      if (!jc) { ctx.fillStyle = 'rgba(0,0,0,.12)'; ctx.fillRect(-0.7, -24, 1.4, 20); }
+      if (o.tier >= 3) { ctx.fillStyle = jc ? trim : '#fff4c0'; ctx.fillRect(-9 + f, -7.2, 18, 1.3); }
     } else {
-      ctx.beginPath(); ctx.moveTo(-7, -24); ctx.lineTo(5, -24); ctx.lineTo(-4 - sway, -2); ctx.lineTo(-14 - sway, -4); ctx.closePath(); ctx.fill();
-      if (o.tier >= 3) { ctx.fillStyle = '#fff4c0'; ctx.fillRect(-13 - sway, -5, 10, 1.5); }
+      ctx.beginPath(); ctx.moveTo(-7, -24); ctx.lineTo(5, -24); ctx.lineTo(-4 - sway, -2 - sh); if (jc && o.tier >= 2) ctx.lineTo(-8.5 - sway, -5.5); ctx.lineTo(-14 - sway, -4 - sh * 0.8); ctx.closePath(); ctx.fill();
+      if (o.tier >= 3) { ctx.fillStyle = jc ? trim : '#fff4c0'; ctx.fillRect(-13 - sway, -7, 9, 1.4); }
     }
   }
   };
@@ -863,7 +860,8 @@ function drawCharRaw(ctx, x, y, o, t) {
   const bhx = (o.job === 'archer' ? -8 + (hx - 9) - P.pull * 9 : -8 + P.wx * 0.3 + armSw) - 2 * chUp, bhy = -16 + (o.job === 'archer' ? -P.pull * 2 : 0) - Math.abs(armSw) * 0.25 - 15 * chUp;
   // sleeves join each hand to its shoulder (the hands used to float beside the body)
   const sleeve = (sx, sy, ex, ey, c) => { ctx.strokeStyle = c; ctx.lineWidth = 4.4; ctx.lineCap = 'round'; ctx.beginPath(); ctx.moveTo(sx, sy); ctx.lineTo(sx + (ex - sx) * 0.82, sy + (ey - sy) * 0.82); ctx.stroke(); ctx.lineCap = 'butt'; };
-  const sbase = fit && fit.legs ? fit.legs : body, slv = shade(sbase, 0.88);
+  const lth = NEWLOOK && !fit && !o.fc && o.job !== 'mage' && !!JOB_LOOK[o.job]; // leather sleeves, as on the sheets
+  const sbase = lth ? '#a2573a' : fit && fit.legs ? fit.legs : body, slv = shade(sbase, 0.88);
   if (!NEWLOOK) { ellipse(ctx, bhx, bhy, 3, 4, skin); ellipse(ctx, hx - 1, hy - 1, 3, 4, skin); } else {
   sleeve(-5.5, -21.5, bhx, bhy, shade(sbase, 0.74)); ellipse(ctx, bhx, bhy, 3, 3.6, skin);
   sleeve(5.5, -21.5, hx - 1, hy - 1, slv); ellipse(ctx, hx - 1, hy - 1, 3, 3.6, skin); }
@@ -1027,7 +1025,7 @@ function drawCharRaw(ctx, x, y, o, t) {
       ctx.stroke(); ctx.lineCap = 'butt';
       ctx.strokeStyle = shade(hair, 1.32); ctx.lineWidth = 1.6; ctx.beginPath(); ctx.arc(0, -36, 9.5, 1.2 * Math.PI, 1.8 * Math.PI); ctx.stroke();
     } }
-  if (hs === 0 && !o.cos && !(fit && fit.hat)) { const sw = Math.sin(t * 2.6 + (o.seed || 0)) * 0.8; ctx.fillStyle = hair;
+  if (hs === 0 && !o.cos && !(fit && fit.hat) && !(NEWLOOK && !o.fc && ['mage', 'archer', 'assassin'].includes(o.job))) { const sw = Math.sin(t * 2.6 + (o.seed || 0)) * 0.8; ctx.fillStyle = hair;
     ctx.beginPath(); ctx.moveTo(-1.4, -49.6); ctx.quadraticCurveTo(-4 + sw, -54, 1.8 + sw, -55.6); ctx.quadraticCurveTo(-0.8 + sw, -53, 1.6, -49.6); ctx.closePath(); ctx.fill(); }
   ctx.restore();
   // race features
@@ -1057,9 +1055,21 @@ function drawCharRaw(ctx, x, y, o, t) {
     ctx.beginPath(); ctx.moveTo(-11, -45); ctx.quadraticCurveTo(-7, -58, 1, -65); ctx.quadraticCurveTo(9, -71, 16, -65); ctx.quadraticCurveTo(9, -64, 6, -58); ctx.quadraticCurveTo(4, -51, 11, -45); ctx.closePath(); ctx.fill();
     ctx.fillStyle = shade(body, 1.18); ctx.beginPath(); ctx.moveTo(-8, -47); ctx.quadraticCurveTo(-5, -57, 0, -62); ctx.lineTo(1, -60); ctx.quadraticCurveTo(-3, -55, -5, -47); ctx.closePath(); ctx.fill();
     ctx.fillStyle = trim; ctx.fillRect(-10.5, -49.5, 21, 3);
-    ctx.fillStyle = '#fff6c0'; ctx.fillRect(-1, -49.5, 2, 3); ctx.fillRect(-2, -48.5, 4, 1);
+    ctx.fillStyle = shade(body, 0.6); ctx.beginPath(); ctx.moveTo(0, -50.2); ctx.lineTo(1.7, -48); ctx.lineTo(0, -45.8); ctx.lineTo(-1.7, -48); ctx.closePath(); ctx.fill();
+    ellipse(ctx, 16.4, -65.2, 2, 2, trim);
     ctx.fillStyle = shade(body, 0.8); ctx.beginPath(); ctx.ellipse(0, -44.5, 17, 3.8, 0, 0, Math.PI * 2); ctx.fill();
     ctx.fillStyle = body; ctx.beginPath(); ctx.ellipse(0, -45.3, 16.4, 3, 0, 0, Math.PI * 2); ctx.fill();
+  } else if (NEWLOOK && !o.fc && (o.job === 'assassin' || o.job === 'archer')) {
+    // a hood that turns with the head: the face shows through an opening that slides to the side and closes from behind
+    const hc = shade(body, 0.92), rim = o.job === 'archer' ? '#f3d9a0' : '#c9d2e4';
+    const w = cy >= 0 ? HR * (0.5 + 0.42 * cy) : HR * 0.5 * Math.max(0, 1 + cy * 3), ox = sy * (4.6 - Math.min(0, cy) * 6);
+    ctx.fillStyle = hc; ctx.beginPath();
+    ctx.moveTo(-HR - 3.4, HY + 9); ctx.quadraticCurveTo(-HR - 4.8, HY - 12, 0, HY - 18.5); ctx.quadraticCurveTo(HR + 4.8, HY - 12, HR + 3.4, HY + 9); ctx.quadraticCurveTo(0, HY + 14.5, -HR - 3.4, HY + 9); ctx.closePath();
+    if (w > 1) { ctx.moveTo(ox + w, HY + 1.5); ctx.ellipse(ox, HY + 1.5, w, 11.2, 0, 0, Math.PI * 2, true); }
+    ctx.fill('evenodd');
+    if (w > 1) { ctx.strokeStyle = rim; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.ellipse(ox, HY + 1.5, w + 0.5, 11.7, 0, 0, Math.PI * 2); ctx.stroke(); }
+    if (cy > 0.2) { ctx.fillStyle = rim; ctx.beginPath(); ctx.moveTo(ox, HY - 12.4); ctx.lineTo(ox + 1.8, HY - 10); ctx.lineTo(ox, HY - 7.8); ctx.lineTo(ox - 1.8, HY - 10); ctx.closePath(); ctx.fill(); }
+    else if (cy < -0.1) { ctx.strokeStyle = shade(body, 1.22); ctx.lineWidth = 1.2; ctx.lineCap = 'round'; ctx.beginPath(); ctx.moveTo(-sy * 2, HY - 15); ctx.quadraticCurveTo(-sy * 3.4, HY - 6, -sy * 2.4, HY + 3); ctx.stroke(); ctx.lineCap = 'butt'; }
   } else if (o.job === 'assassin') { // a dark bandana with tails that flutter behind
     ctx.fillStyle = '#2a2438'; ctx.beginPath(); ctx.ellipse(0, -44.5, 13.6, 4.2, 0, Math.PI, 0); ctx.lineTo(13.6, -42.6); ctx.lineTo(-13.6, -42.6); ctx.closePath(); ctx.fill();
     ctx.fillStyle = trim; ctx.fillRect(-13.4, -44, 26.8, 1.6);
@@ -1080,6 +1090,23 @@ function drawCharRaw(ctx, x, y, o, t) {
     ctx.fillStyle = '#c89a3a'; ctx.fillRect(-12, -47.6, 24, 1.6);
     ctx.fillStyle = '#e04a4a'; ctx.beginPath(); ctx.moveTo(-7, -49); ctx.quadraticCurveTo(-16, -56, -21, -64); ctx.quadraticCurveTo(-12, -58, -4, -50); ctx.closePath(); ctx.fill();
     ctx.strokeStyle = '#fff2c0'; ctx.lineWidth = 0.7; ctx.beginPath(); ctx.moveTo(-6, -49.5); ctx.quadraticCurveTo(-14, -56, -20, -63); ctx.stroke();
+  }
+  if (!o.cos && NEWLOOK && !o.fc && o.tier >= 2 && !(fit && fit.hat)) {
+    const top = o.tier >= 3, bkv = cy < -0.3, sd = bkv ? 1 : -1; // ornaments sit on the far side of the head
+    if (o.job === 'swordsman') {
+      ctx.fillStyle = '#c8463f'; ctx.beginPath(); ctx.moveTo(sd * 9, -47); ctx.quadraticCurveTo(sd * 15, -58, sd * 22, -55); ctx.quadraticCurveTo(sd * 17, -52, sd * 14.5, -45); ctx.closePath(); ctx.fill(); // plume
+      ellipse(ctx, sd * 10.5, -46, 2.2, 2.2, trim);
+      if (top) { ctx.fillStyle = trim; ctx.beginPath(); ctx.moveTo(-8, -47.5); for (const [px, py] of [[-8.6, -54], [-4.6, -50.4], [-2.6, -55.6], [0, -51], [2.6, -55.6], [4.6, -50.4], [8.6, -54], [8, -47.5]]) ctx.lineTo(px, py); ctx.closePath(); ctx.fill(); ellipse(ctx, 0, -49.4, 1.1, 1.1, '#c8463f'); }
+    } else if (o.job === 'archer') {
+      for (const s2 of top ? [sd, -sd] : [sd]) { ctx.fillStyle = '#fff2d3'; ctx.beginPath(); ctx.moveTo(s2 * 8, -50); ctx.quadraticCurveTo(s2 * 15, -57, s2 * 19.5, -55.5); ctx.quadraticCurveTo(s2 * 16, -50.5, s2 * 10.5, -47.5); ctx.closePath(); ctx.fill(); }
+      if (top) ellipse(ctx, 0, -52.6, 1.8, 1.8, '#f3d9a0');
+    } else if (o.job === 'mage') {
+      ellipse(ctx, -5.6, -48, 2.4, 2.4, trim); ellipse(ctx, -5.6, -48, 1.1, 1.1, shade(body, 0.6)); // brooch on the band
+      if (top) { ctx.fillStyle = trim; ctx.beginPath(); ctx.arc(2, -55.5, 3.2, 0.25 * Math.PI, 1.75 * Math.PI); ctx.arc(3.6, -55.5, 2.5, 1.7 * Math.PI, 0.3 * Math.PI, true); ctx.closePath(); ctx.fill(); } // crescent
+    } else if (o.job === 'assassin') {
+      for (const s2 of top ? [sd, -sd] : [sd]) { ctx.fillStyle = '#c9d2e4'; ctx.beginPath(); ctx.moveTo(s2 * 8.5, -49.5); ctx.lineTo(s2 * 16.5, -59.5); ctx.lineTo(s2 * 13.6, -46.5); ctx.closePath(); ctx.fill(); }
+      if (top && !bkv) { ctx.fillStyle = '#c9d2e4'; ctx.beginPath(); ctx.moveTo(-3, -50.5); ctx.lineTo(0, -54.5); ctx.lineTo(3, -50.5); ctx.closePath(); ctx.fill(); }
+    }
   }
   if (o.cos) drawHat(ctx, o.cos, t);
   ctx.restore();

@@ -12,8 +12,11 @@
   Bug fixed: the row of bag buttons (sell duplicates, +10 slots, sort, runes) no longer disappears when an item is selected.
 - **Characters, stage 1 of matching Codex's sheets (`docs/art/char` on branch gpt/icons):** thin dark-brown ink line in
   place of the thick purple one, tousled classic hair with a lock on top, open smile, slate trousers and leather boots
-  with a gold cuff, and the swordsman's red tunic with round shoulder guards, V collar and belt. Other jobs' clothes
-  and the rank outfits are not redrawn yet.
+  with a gold cuff, and the swordsman's red tunic with round shoulder guards, V collar and belt.
+- **Stage 2:** archer (green hood, strap), mage (purple robe, hat with a bobble) and assassin (dark hood, silver trim)
+  redrawn the same way; hoods turn with the head; every player has a cape in the job's colour (short at rank 1, long and
+  pointed from rank 2, gold edge at rank 3); head ornaments for ranks 2 and 3 (plume and crown, feathers, brooch and
+  crescent, horns). Leather sleeves for the fighters. The second outfit choice of each job and the armour looks are unchanged.
 - **Bandwidth (Render suspended the site: the free 5 GB ran out; the owner moved to the Professional plan).** Files
   were sent uncompressed with nothing a browser could keep, so every load pulled all code, pictures and sound again.
   Now: text is gzip-compressed (ui.js 168 KB -> 48 KB), every file has an ETag and an unchanged one is answered 304,
