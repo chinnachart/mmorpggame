@@ -1,5 +1,12 @@
 # Night log
 
+## 2026-12-18 UTC — new home page, Discord news trimmed
+
+- Home page (`public/home.html`) rewritten in the cream storybook style by a separate session on `claude/website-refresh`, merged here after review: real game screenshots in `public/site/`, SEO text for "เกมออนไลน์บนมือถือ ไม่ต้องโหลด", `robots.txt`, `sitemap.xml`. The intro video no longer plays on the home page.
+- Server now serves `.txt` and `.xml` with the right content type.
+- Discord news channel receives only GM/admin announcements (game events no longer post there).
+- Checked: home page on iPhone 13 and 1440px (no overflow, no console errors, links to /play, /privacy.html, /terms.html, Discord). Game test suites not rerun for this merge (no game code changed).
+
 ## 2026-12-16 (evening)
 
 **Story check:** `npm run story` — a bot plays the whole main story, chapter 1 through the chapter 10 finale.
