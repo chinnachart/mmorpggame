@@ -268,5 +268,16 @@ Owner's answers to 12 questions decided the numbers.
 - **Gacha:** four new Astral Kin (2 SR, 2 SSR). One SSR is featured each week (half of all SSR calls, changes Monday UTC). Every call gives a call point; 200 points buy an SSR of your choice. A duplicate of a 5-star Kin gives Astral Shards (not diamonds any more), used at the Kin Keeper to awaken an Astral Kin: aura and magic +5% a step, 5 steps.
 - New file docs/AI-COLLAB.md and docs/art/ICON-LIST.md for a second helper AI that will draw the item icons.
 - Screenshot: docs/screens/kin-keeper-gacha-shop.png
-- Not built yet: Ultra Reborn part 2, endless tower, new-player numbers in /admin, cleaning the old referral rewards, painted icons in place of emoji.
+- Not built yet at that time: painted icons in place of emoji (the rest is in the next entry).
 - Not checked: real phones; walking speed with น้องอ้วน measured by hand; the weekly change of the featured Kin over a real Monday.
+
+## 2026-12-18 afternoon UTC — Owner's list, part 3 (Endless Spire, Ultra Reborn part 2, new-player numbers, referral clean-up)
+
+- **Endless Spire (หอคอยไร้สิ้นสุด):** a solo climb with no top floor, entered at แม่ค้าโนริ under the dungeon menu, from Lv 60, 3 climbs a day. Floor n is level 60+n (105 at most) and every floor adds 6% HP and 3.5% ATK on top. A boss every 5th floor. 150 seconds a floor; the run ends when you fall or time runs out, with no EXP lost. Pay: gold every floor; every boss floor that beats your best of the week gives 5 diamonds. Spire monsters give no gold, stones or runes themselves.
+- **Rankings:** two new tabs in the ranking window: Spire (best floor this week, new every Monday UTC) and Ultra (rounds, then level). No prize is paid for rank yet.
+- **Ultra Reborn part 2:** new item Phoenix Feather, only for Ultra Reborn characters. Sources: a weekly hunt (300 monsters no more than 10 levels below you = 5 feathers) and 1 feather for each Spire boss floor that beats the week's best. อาจารย์เคล has an Ultra shop: Rune Cache 2, Blessed Stone 3, Astral Shard ×5 for 3, Prism Shard 8.
+- **New-player numbers in /admin:** a card with visits to the home page, visits to the game page, characters made, reached Lv 5, reached Lv 20, and opens of an invite link, for 1 / 7 / 30 days. Visit counts start from this deploy; crawlers are skipped.
+- **Referral clean-up:** the inviter's first step paid 20 diamonds the moment a friend signed up, which an empty second account could farm. It now pays when the friend reaches Lv 10.
+- Screenshot: docs/screens/spire-ultra-rank.jpg
+- Not built: the phoenix trials (special Ultra-only boss fights) and prizes for ranking places.
+- Not checked: Spire difficulty with real characters past floor 10 (tests clear floors with a GM command); the weekly reset over a real Monday; visit counters against real traffic.

@@ -11,11 +11,11 @@ import {
   TICK_MS, INV_SLOTS, STACK_MAX, PARTY_MAX, GUILD_COST, RACES, JOBS, jobName, jobNames, skillsOf, TIER_MULT, ITEMS, SHOPS, STARTER_WEAPON, RUNE_KINDS, RUNE_MAX, RUNE_FUSE, RUNE_SLOT_LVL, runeFuseCost, runeBonus, relicFx, BANK_SLOTS, REBIRTH, rebirthLvl, SOUL_PERKS, SOUL_RESET_COST, CATCHUP, SEAL_SHOP,
   ELEMENTS, elMult, SETS, setBonus, GRADES, GRADE_INFO, BAG_STEP, BAG_COSTS, KIN_BOX, DEX_GROUPS, RARE_KINS, starMult, STAR_MAX, GACHA, DIAMONDS, SHINY_RATE, MISSIONS, MISSION_BONUS, MISSION_IDS, BOUNTY, WORLD_BOSS,
   RECIPES, LIFE, lifeExpToNext, NODES, FISHING, MOBS, DOLLS, DOLL_TIME, KINS, KIN_EVOLVE, KIN_AI_DEFAULT, KIN_MAX, KIN_REBIRTH, KIN_AWAKEN, kinRbMult, treatShare,
-  expToNext, kinExpToNext, rebirthExpMult, ULTRA, ultraMark, MOB_VARIANTS, dungeonStats, EVENTS, DAILY, ITEM_ALIASES, WEAPON_IDS, WEAPON_LOOK, ARMOR_LOOK,
+  expToNext, kinExpToNext, rebirthExpMult, ULTRA, ultraMark, ULTRA_HUNT, ULTRA_SHOP, MOB_VARIANTS, dungeonStats, EVENTS, DAILY, ITEM_ALIASES, WEAPON_IDS, WEAPON_LOOK, ARMOR_LOOK,
   SKILL_MAX, SKILL_RESET_COST, PASSIVES, PASSIVE_MAX, skillAt, skillPoints, passivesOf, REMOVED_PASSIVES, SUPER_KIN, REFERRAL, HALF_DROP,
 } from './data.js';
 import { G, O, buildMaps, buildRuins, buildArena, buildTraining, addBlocked } from './maps.js';
-import { ZONES, WINGS, DUNGEONS, DG_FLOOR_MULT, DG_RANKS } from './endgame.js';
+import { ZONES, WINGS, DUNGEONS, DG_FLOOR_MULT, DG_RANKS, TOWER, towerLvl } from './endgame.js';
 import { QUESTS, questState, questReady, questProgress, countItem } from './quests.js';
 import { SCENE_ON, SCENES, sceneFor } from './story.js';
 import { openDb } from './db.js';
@@ -405,7 +405,7 @@ function charRecord(p) {
       dia: p.dia || 0, diaLv: p.diaLv, pity: p.pity || 0, gpt: p.gpt || 0, kgift: p.kgift ? 1 : 0, cp: p.cp || 0,
       branch: p.branch, bagX: p.bagX, kins: p.kins, dex: p.dex, dexR: p.dexR, dm: p.dm,
       tier: p.tier, life: p.life, quests: p.quests, qdone: p.qdone, guild: p.guild, isle: p.isle, bty: p.bty,
-      daily: p.daily, muteUntil: p.muteUntil, stp: p.stp, eqp: p.eqp, look: p.look, runes: p.runes, as: p.as, rb: p.rb, ur: p.ur, peak: p.peak, bank: p.bank, dg: p.dg, soul: p.soul, ta: p.ta, tp: p.tp, dc: p.dc, autoCfg: p.autoCfg, sart: p.sart, refM: p.refM, ref20: p.ref20, ref400: p.ref400, sk: p.sk, seen: p.seen,
+      daily: p.daily, muteUntil: p.muteUntil, stp: p.stp, eqp: p.eqp, look: p.look, runes: p.runes, as: p.as, rb: p.rb, ur: p.ur, peak: p.peak, bank: p.bank, dg: p.dg, tw: p.tw, uh: p.uh, soul: p.soul, ta: p.ta, tp: p.tp, dc: p.dc, autoCfg: p.autoCfg, sart: p.sart, refM: p.refM, ref20: p.ref20, ref400: p.ref400, sk: p.sk, seen: p.seen,
     },
   };
 }
@@ -758,6 +758,92 @@ function dungeonEnd(map, cleared) {
   fx(map.id, { k: 'lvl', id: dgPlayers(map)[0]?.id });
 }
 
+// ---------------------------------------------------------------- the Endless Spire (endgame.js): a solo climb, best floor of the week is ranked
+const weekNo = () => Math.floor((Date.now() / 86400000 + 3) / 7); // weeks change on Monday 00:00 UTC
+const towerWeek = (p) => { const w = weekNo(); if (!p.tw || p.tw.w !== w) p.tw = { w, b: 0, t: 0, all: p.tw?.all || 0 }; return p.tw; };
+const towerLeft = (p) => Math.max(0, TOWER.daily - (dgToday(p).n.tower || 0));
+function enterTower(p) {
+  if (p.dead || p.link) return;
+  if (effLvl(p) < TOWER.minLvl) return sysMsg(p, `🔒 ${TOWER.th} เปิดที่ Lv ${TOWER.minLvl} · ${TOWER.name} opens at level ${TOWER.minLvl}.`);
+  const id = 'tw#' + p.id;
+  if (towerLeft(p) <= 0) return sysMsg(p, `วันนี้ขึ้น ${TOWER.th} ครบ ${TOWER.daily} รอบแล้ว กลับมาใหม่พรุ่งนี้ · No climbs left today.`);
+  if (maps[id]) closeDungeon(id);
+  const map = maps[id] = buildArena(id, TOWER, maps.town.spawn);
+  map.tw = { floor: 0, done: false, key: p.key, until: 0 };
+  dgToday(p).n.tower = (p.dg.n.tower || 0) + 1;
+  markSave(p);
+  enterMap(p, id);
+  const tw = towerWeek(p);
+  sysMsg(p, `${TOWER.icon} ${TOWER.th} · ${TOWER.name} — ไต่ไปเรื่อยๆ จนกว่าจะล้มหรือหมดเวลา (ชั้นละ ${TOWER.floorTime} วินาที) ทุก ${TOWER.bossEvery} ชั้นเจอบอส · สถิติสัปดาห์นี้: ชั้น ${tw.b} · เหลือ ${towerLeft(p)}/${TOWER.daily} รอบวันนี้`);
+  audit.add('tower', p.key, { amount: tw.b, data: { left: towerLeft(p) } });
+  setTimeout(() => { if (maps[id] === map) towerFloor(map); }, 4000);
+}
+function towerFloor(map) {
+  const g = map.tw;
+  if (g.done) return;
+  const f = ++g.floor, lvl = towerLvl(f), boss = f % TOWER.bossEvery === 0;
+  const hpM = Math.pow(TOWER.hpStep, f - 1), atkM = Math.pow(TOWER.atkStep, f - 1);
+  const wave = boss
+    ? [[TOWER.bosses[(f / TOWER.bossEvery - 1) % TOWER.bosses.length], 1], [TOWER.mobs[f % TOWER.mobs.length], 2]]
+    : [[TOWER.mobs[f % TOWER.mobs.length], 3], [TOWER.mobs[(f * 2 + 1) % TOWER.mobs.length], 2 + Math.min(3, Math.floor(f / 10))]];
+  for (const [type, count] of wave) {
+    const st = dungeonStats(type, lvl);
+    st.hp = Math.round(st.hp * hpM); st.atk = Math.round(st.atk * atkM);
+    st.gold = [0, 0]; st.exp = Math.round(st.exp * 0.5); // the floor prize is the pay, not the monsters
+    const sp = { type, count, area: MOBS[type].boss ? [12, 7, 4, 4] : [4, 3, 20, 13], noRespawn: true, st, tower: true };
+    for (let i = 0; i < count; i++) spawnMob(map, sp);
+  }
+  g.until = clock() + TOWER.floorTime;
+  setTimeout(() => { if (maps[map.id] === map && !g.done && g.floor === f) towerEnd(map, 'time'); }, TOWER.floorTime * 1000);
+  dgSay(map, `${TOWER.icon} ชั้น ${f}${boss ? ' 👹 ชั้นบอส!' : ''} · Lv ${lvl}: ${wave.map(([t, n]) => `${MOBS[t].name}${n > 1 ? ' ×' + n : ''}`).join(', ')} · เวลา ${TOWER.floorTime} วินาที`);
+}
+function towerKill(map) {
+  const g = map.tw;
+  if (g.done || g.next) return;
+  for (const mob of mobs.values()) if (mob.map === map.id) return; // floor still standing
+  const p = dgPlayers(map).find((o) => o.key === g.key);
+  if (!p || p.dead) return;
+  g.next = true;
+  const f = g.floor, tw = towerWeek(p), got = [];
+  const gold = Math.round(dgBase(towerLvl(f)) * TOWER.goldPerFloor * rate('gold'));
+  addGold(p, gold, 'tower'); got.push(`+${gold} gold`);
+  if (f > tw.b) {
+    tw.b = f; tw.t = Date.now(); tw.all = Math.max(tw.all || 0, f);
+    if (f % TOWER.bossEvery === 0) {
+      addDia(p, TOWER.dia, TOWER.th, false); got.push(`💎 ${TOWER.dia}`);
+      if (p.ur && giveOrDrop(p, 'phoenix_feather', TOWER.feather, 'tower')) got.push(`🪶 Phoenix Feather ×${TOWER.feather}`);
+    }
+    got.push('🏅 สถิติใหม่ของสัปดาห์');
+  }
+  sysMsg(p, `✅ ผ่านชั้น ${f}! รางวัล: ${got.join(', ')} · ชั้นต่อไปยากขึ้น`);
+  if (f % 10 === 0) broadcast({ t: 'chat', sys: true, text: `${TOWER.icon} ${p.name} ไต่ ${TOWER.th} ถึงชั้น ${f} แล้ว!` });
+  markSave(p);
+  setTimeout(() => { g.next = false; if (maps[map.id] === map && !g.done) towerFloor(map); }, 2500);
+}
+function towerEnd(map, why) {
+  const g = map.tw;
+  if (g.done) return;
+  g.done = true;
+  for (const mob of [...mobs.values()]) if (mob.map === map.id) { mobs.delete(mob.id); fx(map.id, { k: 'die', id: mob.id }); }
+  const cleared = g.floor - 1;
+  dgSay(map, `${TOWER.icon} ${why === 'time' ? '⌛ หมดเวลา!' : 'คุณล้มลง'} การไต่รอบนี้จบที่ชั้น ${g.floor} (ผ่านแล้ว ${cleared} ชั้น)${why === 'time' ? ' ออกทางประตูทิศใต้ได้เลย' : ''} · Your climb ends on floor ${g.floor}.`);
+  audit.add('tower_end', g.key, { amount: cleared, data: { why } });
+}
+// Ultra Reborn characters: a weekly hunt of monsters near their own level pays Phoenix Feathers
+const ultraHunt = (p) => { const w = weekNo(); if (!p.uh || p.uh.w !== w) p.uh = { w, n: 0, done: false }; return p.uh; };
+function ultraHuntKill(o, def) {
+  if (!o.ur || def.dungeon || def.trial || def.lvl < o.lvl - ULTRA_HUNT.gap) return;
+  const h = ultraHunt(o);
+  if (h.done) return;
+  h.n++;
+  if (h.n >= ULTRA_HUNT.n) {
+    h.done = true;
+    giveOrDrop(o, 'phoenix_feather', ULTRA_HUNT.feathers, 'ultrahunt');
+    sysMsg(o, `🐦‍🔥 ภารกิจล่า Ultra ประจำสัปดาห์สำเร็จ! ได้ 🪶 Phoenix Feather ×${ULTRA_HUNT.feathers} นำไปแลกของที่อาจารย์เคล · Weekly Ultra hunt done.`);
+    audit.add('ultra_hunt', o.key, { amount: ULTRA_HUNT.feathers });
+  } else if (h.n % 50 === 0) sysMsg(o, `🐦‍🔥 ภารกิจล่า Ultra: ${h.n}/${ULTRA_HUNT.n}`);
+}
+
 // close instances and isles that have been empty for a while
 setInterval(() => {
   const t = clock();
@@ -950,13 +1036,13 @@ function killMob(p, m) {
     else sysMsg(p, `กระเป๋าเต็ม! ${ITEMS[id].name} หล่นหายไป`);
   }
   // upgrade stones: ~3% from normal monsters (more from stronger ones, at most 7%), 2–4 guaranteed from bosses
-  const stones = def.boss ? randi(2, 4) : Math.random() < Math.min(0.07, 0.025 + def.lvl * 0.0015) ? 1 : 0;
+  const stones = m.sp.tower ? 0 : def.boss ? randi(2, 4) : Math.random() < Math.min(0.07, 0.025 + def.lvl * 0.0015) ? 1 : 0;
   if (stones) {
     if (addItem(p, 'upgrade_stone', stones, 0, 'mob')) { loot.push(`💠 Upgrade Stone ×${stones}`); drops.push('💠'); }
     else sysMsg(p, 'กระเป๋าเต็ม! Upgrade Stone หล่นหายไป');
   }
   // runes are rare: a quarter of the old chance from any monster, one boss in four; stronger monsters can drop level II
-  if (!def.trial && Math.random() < (def.boss ? RUNE_BOSS : Math.min(0.05, 0.015 + def.lvl * 0.001) * RUNE_RARE) * rate('drop')) {
+  if (!def.trial && !m.sp.tower && Math.random() < (def.boss ? RUNE_BOSS : Math.min(0.05, 0.015 + def.lvl * 0.001) * RUNE_RARE) * rate('drop')) {
     const kinds = Object.keys(RUNE_KINDS), id = `rune_${kinds[randi(0, kinds.length - 1)]}_${runeLvlFor(def)}`;
     if (addItem(p, id, 1, 0, 'mob')) { loot.push(`${ITEMS[id].icon} ${ITEMS[id].name}`); drops.push(ITEMS[id].icon); }
     else sysMsg(p, `กระเป๋าเต็ม! ${ITEMS[id].name} หล่นหายไป`);
@@ -970,7 +1056,7 @@ function killMob(p, m) {
   const near = partyMembers(p).filter((o) => o.map === m.map && !o.dead && (o === p || dist(o, m) < 15));
   const share = Math.ceil((def.exp * MOB_EXP * rich * rate('exp') * (1 + 0.1 * (near.length - 1))) / near.length);
   sysMsg(p, `ล้ม ${m.sh ? '🌟 Star-touched ' : ''}${def.name}: +${share} EXP, ${loot.join(', ')}`);
-  if (def.boss) broadcast({ t: 'chat', sys: true, text: `🏆 ${p.name} ล้มบอส ${def.name} ได้แล้ว!` });
+  if (def.boss && !m.sp.tower) broadcast({ t: 'chat', sys: true, text: `🏆 ${p.name} ล้มบอส ${def.name} ได้แล้ว!` });
   if (def.boss) fx(m.map, { k: 'cheer', x: Math.round(m.x * 10) / 10, y: Math.round(m.y * 10) / 10, id: p.id }); // everyone on the map jumps for joy
   if (def.trial) p.trialMob = null;
   if (def.world) worldBossFell(m, near);
@@ -986,6 +1072,7 @@ function killMob(p, m) {
     mission(o, 'hunt');
     if (def.boss) mission(o, 'boss');
     bountyKill(o, m.type);
+    ultraHuntKill(o, def);
     if (o !== p) sysMsg(o, `ปาร์ตี้: +${share} EXP`);
     const l = o.linkedBy && players.get(o.linkedBy);
     if (l) gainExp(l, Math.ceil(share * 0.5));
@@ -1005,6 +1092,7 @@ function killMob(p, m) {
   markSave(p);
   mobGone(m);
   if (maps[m.map]?.dg) dungeonKill(maps[m.map]);
+  if (maps[m.map]?.tw) towerKill(maps[m.map]);
   if (maps[m.map]?.tr) trainingKill(maps[m.map]);
 }
 // forget a monster that died or was captured, and bring a new one back later
@@ -1553,6 +1641,7 @@ function hurtPlayer(p, dmg, srcName) {
     if (p.linkedBy) breakLink(players.get(p.linkedBy), 'ร่างที่คุณสิงล้มลง — Soul Link ขาดแล้ว');
     if (p.duel) endDuel(p, null, `${p.name} ถูก ${srcName} ล้ม`);
     if (maps[p.map]?.training) sysMsg(p, `คุณถูก ${srcName} ล้ม — ในลานประลองไม่เสียอะไร กดฟื้นเพื่อสู้ต่อ · No loss in the Training Grounds.`);
+    else if (maps[p.map]?.tw) { sysMsg(p, `คุณถูก ${srcName} ล้ม — ในหอคอยไม่เสีย EXP · No EXP lost in the Spire.`); towerEnd(maps[p.map], 'dead'); }
     else {
       p.exp = Math.max(0, p.exp - Math.floor(expToNext(p.lvl) * 0.05));
       sysMsg(p, `คุณถูก ${srcName} ล้ม เสีย EXP ไปเล็กน้อย`);
@@ -2109,6 +2198,7 @@ function talkNpc(p, npc, quiet = false) {
     else if (p.quests.adv2) opts.push({ k: 'trial', label: '⚔️ เริ่มการทดสอบ: สู้กับร่างเงาของอาจารย์เคล · Begin the duel' });
     if ((p.rb || 0) < REBIRTH.max && p.lvl >= rebirthLvl(p.rb)) opts.push({ k: 'rb', label: `🌟 จุติ (ครั้งที่ ${(p.rb || 0) + 1}/${REBIRTH.max}) — ต้อง Lv ${rebirthLvl(p.rb)} · Rebirth` });
     if ((p.rb || 0) >= REBIRTH.max && (p.ur || 0) < ULTRA.max) opts.push({ k: 'ur', label: `🐦‍🔥 Ultra Reborn (รอบที่ ${(p.ur || 0) + 1}/${ULTRA.max}) — ต้อง Lv ${ULTRA.lvl}` });
+    if (p.ur) opts.push({ k: 'ush', label: `🪶 ร้าน Ultra และภารกิจล่าประจำสัปดาห์ · Ultra shop` });
     if ((p.tier || 1) >= 2) opts.push({ k: 'sw', label: `🔁 เปลี่ยนสายเป็น ${jobName(p.job, p.tier, p.branch === 'b' ? 'a' : 'b')} (${BRANCH_COST} gold)` });
   }
   // with only a shop and nothing else to say, open the shop right away
@@ -2151,9 +2241,16 @@ function npcOption(p, nid, k) {
   }
   if (k === 'dg' && does(npc, 'travel')) {
     const opts = Object.entries(DUNGEONS).map(([id, d]) => ({ k: 'dg:' + id, label: `${d.icon} ${d.th} · ${d.name} — Lv ${d.minLvl}+ · เหลือ ${dgLeft(p, id)}/${d.daily} รอบ` }));
+    opts.push({ k: 'tw', label: `${TOWER.icon} ${TOWER.th} · ${TOWER.name} — Lv ${TOWER.minLvl}+ · เหลือ ${towerLeft(p)}/${TOWER.daily} รอบ` });
     const text = Object.values(DUNGEONS).map((d) => `${d.icon} ${d.th}: ${d.about}`).join('\n') + '\nเลือกระดับความยากได้ เลเวลมอนคงที่ ไม่ปรับตามตัวคุณ เข้าพร้อมปาร์ตี้ได้ · Monsters match your level. Bring your party.';
     return send(p, { t: 'dialog', npc: npc.name, nid: npc.id, text, opts });
   }
+  if (k === 'tw' && does(npc, 'travel')) {
+    const tw = towerWeek(p);
+    const text = `${TOWER.icon} ${TOWER.th} · ${TOWER.name}\nไต่คนเดียว ไม่มีชั้นสุดท้าย ทุกชั้นมอนเลเวลสูงขึ้นและแรงขึ้น ชั้นละ ${TOWER.floorTime} วินาที ล้มหรือหมดเวลาคือจบรอบ (ไม่เสีย EXP)\nรางวัล: ทองทุกชั้น · ทุก ${TOWER.bossEvery} ชั้นที่ทำลายสถิติของสัปดาห์ได้ 💎 ${TOWER.dia}${p.ur ? ` และ 🪶 Phoenix Feather ×${TOWER.feather}` : ' (ผู้ที่ Ultra Reborn แล้วได้ 🪶 Phoenix Feather เพิ่ม)'}\nสถิติของคุณ: สัปดาห์นี้ชั้น ${tw.b} · สูงสุดตลอดกาลชั้น ${tw.all || 0}\nดูอันดับได้ที่หน้าต่างอันดับ แท็บหอคอย · เหลือ ${towerLeft(p)}/${TOWER.daily} รอบวันนี้`;
+    return send(p, { t: 'dialog', npc: npc.name, nid: npc.id, text, opts: [{ k: 'tw!', label: `${TOWER.icon} เริ่มไต่ · Start climbing` }] });
+  }
+  if (k === 'tw!' && does(npc, 'travel')) return enterTower(p);
   if (k.startsWith('dg:') && does(npc, 'travel')) {
     const [kind, r] = k.slice(3).split(':');
     const d = DUNGEONS[kind];
@@ -2207,6 +2304,21 @@ function npcOption(p, nid, k) {
     return send(p, { t: 'dialog', npc: npc.name, nid: npc.id, text: `🐦‍🔥 Ultra Reborn = เกิดใหม่จากเถ้าถ่าน กลับไป Lv 1 อีกครั้ง แต้มสเตตัสและแต้มสกิลถูกรีเซ็ต แลกกับ ATK / DEF / HP / MP +${pct}% ถาวร (มากกว่าจุติปกติ) และสัญลักษณ์ 🐦‍🔥 หน้าชื่อ ทำได้ ${ULTRA.max} รอบ · อาชีพ อุปกรณ์ ทอง รูน และ Kin อยู่ครบ อุปกรณ์เดิมใส่ได้ทันที · ⚠️ หลังจากนี้ EXP จะได้ช้าลง ${ULTRA.expDiv} เท่า (ตั้งใจให้เป็นเส้นทางยาว) และย้อนกลับไม่ได้`, opts: [{ k: 'ur!', label: `🐦‍🔥 ยืนยัน Ultra Reborn รอบที่ ${(p.ur || 0) + 1}` }] });
   }
   if (k === 'ur!' && does(npc, 'job')) return ultraReborn(p, npc);
+  if (k === 'ush' && does(npc, 'job') && p.ur) {
+    const h = ultraHunt(p);
+    const opts = ULTRA_SHOP.map(([id, n, q]) => ({ k: 'ush:' + id, label: `${ITEMS[id].icon} ${ITEMS[id].name}${q > 1 ? ' ×' + q : ''} — 🪶 ×${n}` }));
+    return send(p, { t: 'dialog', npc: npc.name, nid: npc.id, text: `คุณมี 🪶 Phoenix Feather ${countItem(p, 'phoenix_feather')} อัน\n🐦‍🔥 ภารกิจล่าประจำสัปดาห์: ล้มมอนสเตอร์ที่เลเวลไม่ต่ำกว่าคุณเกิน ${ULTRA_HUNT.gap} ให้ครบ ${ULTRA_HUNT.n} ตัว ได้ 🪶 ×${ULTRA_HUNT.feathers} — ${h.done ? 'สำเร็จแล้วสัปดาห์นี้ ✅' : `${h.n}/${ULTRA_HUNT.n}`}\n${TOWER.icon} ${TOWER.th}: ทุก ${TOWER.bossEvery} ชั้นที่ทำลายสถิติของสัปดาห์ได้ 🪶 ×${TOWER.feather} (เข้าได้ที่แม่ค้าโนริ)`, opts });
+  }
+  if (k.startsWith('ush:') && does(npc, 'job') && p.ur) {
+    const row = ULTRA_SHOP.find(([id]) => id === k.slice(4));
+    if (!row) return;
+    if (countItem(p, 'phoenix_feather') < row[1]) return sysMsg(p, `ต้องใช้ 🪶 Phoenix Feather ${row[1]} อัน · You need ${row[1]} Phoenix Feathers.`);
+    if (invFull(p)) return sysMsg(p, 'กระเป๋าเต็ม · Your bag is full.');
+    takeItem(p, 'phoenix_feather', row[1]);
+    giveOrDrop(p, row[0], row[2], 'ultrashop');
+    sysMsg(p, `🪶 แลกได้ ${ITEMS[row[0]].icon} ${ITEMS[row[0]].name}${row[2] > 1 ? ' ×' + row[2] : ''}`);
+    return npcOption(p, nid, 'ush');
+  }
   if (k === 'craft' && does(npc, 'craft')) { p.craftAt = npc.id; return send(p, { t: 'craft' }); }
   if (k === 'rune' && does(npc, 'rune')) return send(p, { t: 'runes' });
   if (k === 'event' && does(npc, 'event')) {
@@ -3212,6 +3324,7 @@ const adminOps = {
     players: [...players.values()].map((o) => ({ key: o.key, name: o.name, lvl: o.lvl, job: pJob(o), map: maps[o.map]?.name || o.map, gold: o.gold, device: o.iph || '' })),
     wb: wbInfo(), events: Object.keys(EVENTS).map((k) => ({ id: k, name: EVENTS[k].name, on: eventActive(k), forced: eventOverride[k] })),
     rates: { exp: rate('exp'), gold: rate('gold'), drop: rate('drop'), until: Date.now() < RATES.until ? RATES.until : 0 },
+    funnel: { d1: db.funnel(Date.now() - 86400000), d7: db.funnel(Date.now() - 7 * 86400000), d30: db.funnel(Date.now() - 30 * 86400000) },
     richest: db.richest(10), cloud: !!cloud, roles: { admins: [...GM_NAMES], mods: [...MOD_NAMES] },
   }),
   search: (q) => db.searchAccounts(q, 60).map((r) => ({ ...r, online: !!findPlayer(r.key) })),
@@ -3347,6 +3460,7 @@ function gmCommand(p, cmd, args, rest) {
     }
     case 'tier': p.tier = Math.max(1, Math.min(3, Number(args[0]) || 1)); if (args[1] === 'a' || args[1] === 'b') p.branch = args[1]; setBranch(p, p.branch); return;
     case 'ur': p.ur = (p.rb || 0) >= REBIRTH.max ? Math.max(0, Math.min(ULTRA.max, Number(args[0]) || 0)) : 0; markInv(p); markSave(p); return sysMsg(p, `ตั้ง Ultra Reborn เป็น ${p.ur}`);
+    case 'uh': { if (!p.ur) return sysMsg(p, 'Ultra Reborn first'); const h = ultraHunt(p); h.done = false; h.n = Math.max(0, (Number(args[0]) || 1) - 1); ultraHuntKill(p, { lvl: p.lvl }); markSave(p); return sysMsg(p, `Ultra hunt ${h.n}/${ULTRA_HUNT.n}`); } // test helper: counts one kill up to the given total
     case 'rb': p.rb = Math.max(0, Math.min(REBIRTH.max, Number(args[0]) || 0)); markInv(p); markSave(p); return sysMsg(p, `ตั้งจำนวนจุติเป็น ${p.rb}`);
     case 'worldboss': if (!wb.mob) spawnWorldBoss(); return;
     case 'lucky': p.lucky = !p.lucky; return sysMsg(p, `จับ Kin ติดแน่นอน: ${p.lucky ? 'เปิด' : 'ปิด'}`); // every Seal Crystal succeeds
@@ -3356,7 +3470,7 @@ function gmCommand(p, cmd, args, rest) {
       if (args[0] !== undefined) b.done = Math.max(0, Math.min(BOUNTY.perDay, Math.floor(Number(args[0])) || 0)); else if (b.cur) b.cur.c = BOUNTY.n;
       p.qDirty = true; return;
     }
-    case 'wave': { if (maps[p.map]?.dg) for (const m of [...mobs.values()]) if (m.map === p.map) killMob(p, m); return; } // clear the current dungeon wave
+    case 'wave': { if (maps[p.map]?.dg || maps[p.map]?.tw) for (const m of [...mobs.values()]) if (m.map === p.map) killMob(p, m); return; } // clear the current dungeon wave
     case 'slay': { const m = mobs.get(p.target); if (m) m.hp = 1; return; } // leave the target at 1 HP
     case 'quest': { // /quest id : mark a quest (and what leads to it) as done
       for (let id = args[0]; QUESTS[id] && !p.qdone.includes(id); id = QUESTS[id].prev) { p.qdone.push(id); delete p.quests[id]; }
@@ -3672,7 +3786,8 @@ function handle(conn, msg) {
       p.rankT = clock();
       flushSaves();
       { const pub = (r) => seesAll(p) || !GM_NAMES.has(String(r.name).toLowerCase());
-        send(p, { t: 'rank', list: db.ranking(20 + GM_NAMES.size).filter(pub).slice(0, 20), cp: db.rankingCp(20 + GM_NAMES.size).filter(pub).slice(0, 20) }); }
+        send(p, { t: 'rank', list: db.ranking(20 + GM_NAMES.size).filter(pub).slice(0, 20), cp: db.rankingCp(20 + GM_NAMES.size).filter(pub).slice(0, 20),
+          tw: db.rankingTower(weekNo(), 20 + GM_NAMES.size).filter(pub).slice(0, 20), ur: db.rankingUltra(20 + GM_NAMES.size).filter(pub).slice(0, 20), me: { tw: towerWeek(p).b, twAll: p.tw.all || 0 } }); }
       break;
     }
   }
@@ -3856,7 +3971,9 @@ function login(conn, msg, gsub = null) {
   p.refBy = db.getReferral(key)?.inviter || null;
   db.setDevice(key, dev);
   p.soul = Object.fromEntries(Object.entries(SOUL_PERKS).map(([k, perk]) => [k, Math.max(0, Math.min(perk.max, Math.floor(x.soul?.[k]) || 0))]));
-  p.dg = x.dg && typeof x.dg.d === 'string' && x.dg.n && typeof x.dg.n === 'object' ? { d: x.dg.d, n: Object.fromEntries(Object.keys(DUNGEONS).map((k) => [k, Math.max(0, Math.floor(x.dg.n[k]) || 0)])) } : null;
+  p.dg = x.dg && typeof x.dg.d === 'string' && x.dg.n && typeof x.dg.n === 'object' ? { d: x.dg.d, n: Object.fromEntries([...Object.keys(DUNGEONS), 'tower'].map((k) => [k, Math.max(0, Math.floor(x.dg.n[k]) || 0)])) } : null;
+  p.tw = x.tw && typeof x.tw === 'object' ? { w: Math.floor(x.tw.w) || 0, b: Math.max(0, Math.floor(x.tw.b) || 0), t: Math.floor(x.tw.t) || 0, all: Math.max(0, Math.floor(x.tw.all) || 0) } : null;
+  p.uh = x.uh && typeof x.uh === 'object' ? { w: Math.floor(x.uh.w) || 0, n: Math.max(0, Math.floor(x.uh.n) || 0), done: !!x.uh.done } : null;
   p.bank = (Array.isArray(x.bank) ? x.bank : []).map((s) => cleanSlot(fixId(s.id), s.n, s.p)).filter((s) => ITEMS[s.id] && s.n > 0).slice(0, BANK_SLOTS); p.bank.cap = BANK_SLOTS;
   // the old single-step job quest became the second of three trials
   if (p.quests.adv2 && !p.qdone.includes('adv2_2')) {
@@ -4524,6 +4641,11 @@ const BUILD = (() => {
 const server = http.createServer((req, res) => {
   let url;
   try { url = decodeURIComponent((req.url || '/').split('?')[0]); } catch { res.writeHead(400); return res.end(); }
+  // visits by day, for the new-player numbers in /admin (people, not crawlers)
+  if (req.method === 'GET' && (url === '/' || url === '/play' || url === '/play/') && !/bot|crawl|spider|preview|monitor|uptime|curl|wget|python|headless/i.test(String(req.headers['user-agent'] || ''))) {
+    audit?.econ(url === '/' ? 'v:home' : 'v:play', 0);
+    if (/[?&]ref=\w/.test(req.url || '')) audit?.econ('v:ref', 0);
+  }
   if (url === '/') url = '/home.html';          // the game's website
   if (url === '/play' || url === '/play/') url = '/index.html'; // the game itself
   if (url === '/admin' || url === '/admin/') url = '/admin.html';

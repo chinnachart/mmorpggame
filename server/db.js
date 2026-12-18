@@ -113,6 +113,8 @@ export function openDb(dir) {
     search: db.prepare(`SELECT a.key, a.name, a.created, a.banned_until, c.lvl, c.job, c.gold, c.map, c.updated FROM accounts a
       LEFT JOIN characters c ON c.account = a.key WHERE a.key LIKE ? ESCAPE '\\' ORDER BY c.updated DESC LIMIT ?`),
     counts: db.prepare('SELECT (SELECT COUNT(*) FROM accounts) AS accounts, (SELECT COALESCE(SUM(gold), 0) FROM characters) AS totalGold'),
+    funnel: db.prepare(`SELECT COUNT(*) AS n, SUM(CASE WHEN c.lvl >= 5 OR json_extract(c.extra, '$.rb') > 0 THEN 1 ELSE 0 END) AS l5, SUM(CASE WHEN c.lvl >= 20 OR json_extract(c.extra, '$.rb') > 0 THEN 1 ELSE 0 END) AS l20,
+      SUM(CASE WHEN c.updated >= ? THEN 1 ELSE 0 END) AS back FROM accounts a JOIN characters c ON c.account = a.key WHERE a.created >= ? AND a.created < ?`),
     richest: db.prepare('SELECT a.name, c.lvl, c.gold FROM characters c JOIN accounts a ON a.key = c.account ORDER BY c.gold DESC LIMIT ?'),
     getGuild: db.prepare('SELECT * FROM guilds WHERE name = ? COLLATE NOCASE'),
     addGuild: db.prepare('INSERT INTO guilds (name, leader, created) VALUES (?, ?, ?)'),
@@ -128,6 +130,12 @@ export function openDb(dir) {
       ORDER BY c.lvl DESC, c.exp DESC LIMIT ?`),
     rankingCp: db.prepare(`SELECT a.name, c.race, c.job, c.lvl, c.extra FROM characters c JOIN accounts a ON a.key = c.account
       ORDER BY CAST(COALESCE(json_extract(c.extra, '$.cp'), 0) AS INTEGER) DESC, c.lvl DESC LIMIT ?`),
+    rankingTower: db.prepare(`SELECT a.name, c.race, c.job, c.lvl, c.extra FROM characters c JOIN accounts a ON a.key = c.account
+      WHERE CAST(COALESCE(json_extract(c.extra, '$.tw.w'), 0) AS INTEGER) = ? AND CAST(COALESCE(json_extract(c.extra, '$.tw.b'), 0) AS INTEGER) > 0
+      ORDER BY CAST(json_extract(c.extra, '$.tw.b') AS INTEGER) DESC, CAST(json_extract(c.extra, '$.tw.t') AS INTEGER) ASC LIMIT ?`),
+    rankingUltra: db.prepare(`SELECT a.name, c.race, c.job, c.lvl, c.extra FROM characters c JOIN accounts a ON a.key = c.account
+      WHERE CAST(COALESCE(json_extract(c.extra, '$.ur'), 0) AS INTEGER) > 0
+      ORDER BY CAST(json_extract(c.extra, '$.ur') AS INTEGER) DESC, c.lvl DESC, c.exp DESC LIMIT ?`),
     guildMembers: db.prepare("SELECT a.name, c.lvl, c.job FROM characters c JOIN accounts a ON a.key = c.account WHERE json_extract(c.extra, '$.guild') = ? COLLATE NOCASE"),
   };
 
@@ -199,6 +207,8 @@ export function openDb(dir) {
     setPass: (key, salt, hash) => { q.setPass.run(salt, hash, key); db.prepare('DELETE FROM sessions WHERE key = ?').run(key); },
     searchAccounts: (text, n = 50) => q.search.all('%' + String(text).replace(/[\\%_]/g, (ch) => '\\' + ch) + '%', n),
     counts: () => q.counts.get(),
+    // new players made between two times: how many reached level 5 and 20, and how many played again a day or more after signing up
+    funnel: (from, to = Date.now()) => { const r = q.funnel.get(from + 86400000, from, to) || {}; return { n: r.n || 0, l5: r.l5 || 0, l20: r.l20 || 0 }; },
     richest: (n = 10) => q.richest.all(n),
     getGuild: (name) => q.getGuild.get(name) || null,
     createGuild: (name, leader) => q.addGuild.run(name, leader, Date.now()),
@@ -211,6 +221,8 @@ export function openDb(dir) {
     log: (kind, actor, data) => q.log.run(Date.now(), kind, actor, JSON.stringify(data)),
     getLogs: (kind, n = 50) => q.logs.all(kind, n).map((r) => ({ ...r, data: JSON.parse(r.data) })),
     ranking: (n = 20) => q.ranking.all(n).map((r) => ({ name: r.name, race: r.race, job: r.job === 'cleric' ? 'assassin' : r.job, lvl: r.lvl, exp: r.exp, tier: JSON.parse(r.extra || '{}').tier || 1 })),
+    rankingTower: (w, n = 20) => q.rankingTower.all(w, n).map((r) => { const x = JSON.parse(r.extra || '{}'); return { name: r.name, race: r.race, job: r.job === 'cleric' ? 'assassin' : r.job, lvl: r.lvl, tier: x.tier || 1, fl: x.tw?.b || 0 }; }),
+    rankingUltra: (n = 20) => q.rankingUltra.all(n).map((r) => { const x = JSON.parse(r.extra || '{}'); return { name: r.name, race: r.race, job: r.job === 'cleric' ? 'assassin' : r.job, lvl: r.lvl, tier: x.tier || 1, ur: x.ur || 0 }; }),
     rankingCp: (n = 20) => q.rankingCp.all(n).map((r) => { const x = JSON.parse(r.extra || '{}'); return { name: r.name, race: r.race, job: r.job === 'cleric' ? 'assassin' : r.job, lvl: r.lvl, tier: x.tier || 1, cp: x.cp || 0 }; }),
     raw: db,
     close: () => db.close(),

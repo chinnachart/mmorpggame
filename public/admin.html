@@ -199,7 +199,10 @@ const VIEWS = {
     const o = pre || await api('overview'); navAlerts = o.alerts; navFb = o.feedback || 0;
     const today = new Date().toISOString().slice(0, 10);
     const days = [...new Set(o.econ.map((e) => e.day))];
-    const econDay = (day) => { const rows = o.econ.filter((e) => e.day === day); return { rows, inn: rows.filter((e) => e.amount > 0).reduce((a, e) => a + e.amount, 0), out: rows.filter((e) => e.amount < 0).reduce((a, e) => a + e.amount, 0) }; };
+    const visits = (k, n) => { const from = new Date(Date.now() - (n - 1) * 86400000).toISOString().slice(0, 10); return o.econ.filter((e) => e.src === 'v:' + k && e.day >= from).reduce((a, e) => a + e.n, 0); };
+    const pc = (a, b) => (b ? Math.round((100 * a) / b) + '%' : '–');
+    const fRow = (label, n, f) => { const play = visits('play', n); return el('tr', {}, el('td', { text: label }), el('td', { class: 'num', text: fmt(visits('home', n)) }), el('td', { class: 'num', text: fmt(play) }), el('td', { class: 'num', text: `${fmt(f.n)} (${pc(f.n, play)})` }), el('td', { class: 'num', text: `${fmt(f.l5)} (${pc(f.l5, f.n)})` }), el('td', { class: 'num', text: `${fmt(f.l20)} (${pc(f.l20, f.n)})` }), el('td', { class: 'num', text: fmt(visits('ref', n)) })); };
+    const econDay = (day) => { const rows = o.econ.filter((e) => e.day === day && !e.src.startsWith('v:')); return { rows, inn: rows.filter((e) => e.amount > 0).reduce((a, e) => a + e.amount, 0), out: rows.filter((e) => e.amount < 0).reduce((a, e) => a + e.amount, 0) }; };
     const t = econDay(today);
     v.replaceChildren(
       el('div', { class: 'stats' },
@@ -209,6 +212,11 @@ const VIEWS = {
         el('div', { class: 'stat' }, el('b', { class: o.alerts ? 'minus' : '', text: o.alerts }), el('span', { text: 'แจ้งเตือนที่ยังไม่ตรวจ' })),
         el('div', { class: 'stat' }, el('b', { class: 'small', style: 'font-size:15px', text: dur(o.uptime) }), el('span', { text: 'เซิร์ฟเวอร์เปิดมาแล้ว · build ' + o.build })),
         el('div', { class: 'stat' }, el('b', { class: o.errors.length ? 'minus' : 'plus', text: o.errors.length }), el('span', { text: 'error ล่าสุดของเซิร์ฟเวอร์' }))),
+      o.funnel ? el('div', { class: 'card' }, el('h2', { text: '🌱 ผู้เล่นใหม่ (เข้าเว็บ → เปิดหน้าเกม → สร้างตัวละคร → Lv 5 → Lv 20)' }),
+        el('div', { class: 'scroll' }, el('table', {}, el('thead', {}, el('tr', {}, ['ช่วง', 'เข้าหน้าเว็บ', 'เปิดหน้าเกม', 'สร้างตัวละคร', 'ถึง Lv 5', 'ถึง Lv 20', 'มาจากลิงก์ชวนเพื่อน'].map((h) => el('th', { text: h })))),
+          el('tbody', {}, fRow('วันนี้ (24 ชม.)', 1, o.funnel.d1), fRow('7 วัน', 7, o.funnel.d7)))),
+        el('p', { class: 'small dim', text: `30 วัน: สร้างตัวละคร ${fmt(o.funnel.d30.n)} · ถึง Lv 5 ${fmt(o.funnel.d30.l5)} (${pc(o.funnel.d30.l5, o.funnel.d30.n)}) · ถึง Lv 20 ${fmt(o.funnel.d30.l20)} (${pc(o.funnel.d30.l20, o.funnel.d30.n)})` }),
+        el('p', { class: 'note', text: 'ตัวเลขเข้าเว็บ/เปิดหน้าเกม นับจำนวนครั้งที่เปิด (ไม่ใช่จำนวนคน) เริ่มนับตั้งแต่วันที่ระบบนี้ขึ้น และเก็บย้อนหลัง 7 วัน · % ในช่องสร้างตัวละคร = เทียบกับจำนวนครั้งที่เปิดหน้าเกม · ช่อง Lv = เทียบกับคนที่สร้างตัวละครในช่วงนั้น · ถ้า Lv 5 ต่ำ แปลว่าคนหลุดตอนสอนเล่น' })) : null,
       el('div', { class: 'cols' },
         el('div', { class: 'card' }, el('h2', { text: `👥 ผู้เล่นออนไลน์ (${o.players.length})` }),
           o.players.length ? el('div', { class: 'scroll' }, el('table', {}, el('thead', {}, el('tr', {}, ['ชื่อ', 'Lv', 'อาชีพ', 'แผนที่', 'ทอง', 'เครือข่าย'].map((h) => el('th', { text: h })))),

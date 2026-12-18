@@ -137,6 +137,7 @@ export const ITEMS = {
   hi_mp_potion: { name: 'Starlight Tea', type: 'use', icon: '🧋', price: 55, use: { mp: 0.65 }, desc: 'ฟื้นฟู MP 65%' },
   return_scroll:{ name: 'Return Feather', type: 'use', icon: '🪶', price: 30, use: { home: true }, desc: 'พากลับหมู่บ้าน Brightwell ทันที' },
   kin_egg:      { name: 'Kin Egg', type: 'use', icon: '🥚', price: 150, use: { kin: true }, desc: 'ฟักออกมาเป็น Kin คู่หูที่ช่วยต่อสู้ข้างกาย' },
+  phoenix_feather: { name: 'Phoenix Feather', type: 'mat', icon: '🪶', sell: 0, keep: true, desc: 'ขนฟีนิกซ์ ได้เฉพาะผู้ที่ Ultra Reborn แล้ว จากภารกิจล่าประจำสัปดาห์และหอคอยไร้สิ้นสุด นำไปแลกของกับอาจารย์เคล' },
   astral_shard: { name: 'Astral Shard', type: 'mat', icon: '✴️', sell: 0, desc: 'เศษดาวจาก Astral Kin ที่ซ้ำ ใช้ปลุกพลัง Astral Kin ที่ผู้ดูแล Kin' },
   kin_treat:    { name: 'Kin Treat', type: 'use', icon: '🍪', price: 40, use: { kinExp: 0.5 }, desc: 'ให้ Kin กินแล้วโตขึ้น (ครึ่งเลเวลตอน Kin ยังเล็ก ได้น้อยลงเมื่อ Kin เลเวลสูง) · ใช้ตอนจุติ Kin ด้วย' },
   shop_puppet:  { name: 'Shop Puppet', type: 'use', icon: '🎎', price: 800, use: { vendor: true }, desc: 'ตั้งแผงหุ่นขายของในหมู่บ้าน Brightwell ขายของให้แม้คุณออฟไลน์อยู่' },
@@ -372,6 +373,9 @@ export const rebirthExpMult = (rb) => ((rb || 0) >= 5 ? Math.max(0.6, 1 - 0.05 *
 // Ultra Reborn 🐦‍🔥: for those with every rebirth done. Back to level 1 once more, a bigger permanent bonus,
 // and EXP that comes far slower (the long road is the content). Three rounds at most.
 export const ULTRA = { max: 3, bonus: 0.25, lvl: 100, expDiv: 15, dia: 200 };
+// Ultra Reborn characters earn Phoenix Feathers: a weekly hunt (monsters near their own level) and boss floors of the Endless Spire.
+export const ULTRA_HUNT = { n: 300, gap: 10, feathers: 5 };
+export const ULTRA_SHOP = [['rune_cache', 2, 1], ['blessed_stone', 3, 1], ['astral_shard', 3, 5], ['prism_shard', 8, 1]]; // item, feathers, how many you get
 export const ultraMark = (ur) => '🐦‍🔥'.repeat(Math.max(0, Math.min(ULTRA.max, ur || 0)));
 // Soul perks: one point per rebirth, spent on small permanent bonuses of your choice
 export const SOUL_PERKS = {
@@ -764,7 +768,7 @@ export const REFERRAL = {
   newbie20: { dia: 100 }, // the new player again at Lv 20
   // what the inviter gets for each friend: when they join, reach Lv 20, reach Lv 50
   steps: [
-    { k: 'join', lvl: 0, dia: 20, th: 'เพื่อนเข้าเกม' },
+    { k: 'join', lvl: 10, dia: 20, th: 'เพื่อนถึง Lv 10' }, // not at sign-up: an empty second account must not pay diamonds
     { k: 'l20', lvl: 20, dia: 80, th: 'เพื่อนถึง Lv 20' },
     { k: 'l50', lvl: 50, dia: 150, items: [['upgrade_stone', 10]], th: 'เพื่อนถึง Lv 50' },
   ],

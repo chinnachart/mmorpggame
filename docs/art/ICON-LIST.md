@@ -33,7 +33,7 @@ One sheet per group. Cell = 128x128 px, 8 cells per row, left to right, top to b
 | 25 | rune_cache | Rune Cache | 🎁 | หายาก · เปิดแล้วได้รูนระดับ III ขึ้นไป (22% ระดับ IV, 3% ระดับ V) · Rare. Holds a rune of  |
 | 26 | astral_ticket | Astral Kin SR+ Ticket | 🎫 | ตั๋วอัญเชิญ Astral Kin ฟรี 1 ครั้ง การันตีระดับ SR ขึ้นไป (มีลุ้น SSR และ UR) · One free c |
 
-## public/art/icons/items-mat.png (46 icons, 6 rows)
+## public/art/icons/items-mat.png (47 icons, 6 rows)
 
 | # | id | name | now | what it is |
 |---|---|---|---|---|
@@ -83,6 +83,7 @@ One sheet per group. Cell = 128x128 px, 8 cells per row, left to right, top to b
 | 44 | blessed_stone | Blessed Stone | 🪬 | หายาก · เมื่อตีบวกพลาดที่ +7 ขึ้นไป หินนี้จะแตกแทน ระดับบวกไม่ลด · Rare. Shatters in place |
 | 45 | prism_shard | Prism Shard | 🌈 | หายากมาก · ขายได้ราคาสูง หรือใช้แลกของกับไกด์นำทาง · Very rare. Sells for a fortune. |
 | 46 | tyrant_seal | Tyrant Seal | 🔱 | หลักฐานว่าผ่าน Hall of Tyrants นำไปแลกของหายากกับไกด์นำเที่ยว |
+| 47 | phoenix_feather | Phoenix Feather | 🪶 | ขนฟีนิกซ์สีทองแดงเรืองแสง รางวัลของผู้ที่ Ultra Reborn (เพิ่มท้ายรายการ ลำดับเดิมไม่เปลี่ยน) |
 
 ## public/art/icons/items-seed.png (1 icons, 1 rows)
 

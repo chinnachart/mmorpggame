@@ -1527,10 +1527,20 @@ const RENDER = {
   rank(body, d, title) {
     title('🏆 อันดับ');
     if (d.pending) { body.append(el('p', { textContent: 'กำลังโหลด…' })); return; }
-    const byCp = S.rankTab === 'cp' && d.cp;
-    body.append(el('div', { class: 'tabs' }, btn('เลเวล · Level', () => { S.rankTab = 'lvl'; renderWin(); }, byCp ? '' : 'on'), btn('⚡ พลังรบ', () => { S.rankTab = 'cp'; renderWin(); }, byCp ? 'on' : '')));
-    const tb = el('table', {}, el('tr', {}, el('th', { textContent: '#' }), el('th', { textContent: 'ชื่อ' }), el('th', { textContent: byCp ? '⚡ พลังรบ' : 'Lv' }), el('th', { textContent: 'อาชีพ' })));
-    (byCp ? d.cp : d.list).forEach((r, i) => tb.append(el('tr', {}, el('td', { textContent: ['🥇', '🥈', '🥉'][i] || i + 1 }), el('td', { textContent: r.name }), el('td', { textContent: byCp ? (r.cp || 0).toLocaleString() : r.lvl }), el('td', { textContent: `${JOB_LOOK[r.job]?.icon || ''} ${JOB_LOOK[r.job]?.label || r.job}${r.tier > 1 ? ` (T${r.tier})` : ''}${byCp ? ` Lv ${r.lvl}` : ''}` }))));
+    const tab = ['cp', 'tw', 'ur'].includes(S.rankTab) && d[S.rankTab] ? S.rankTab : 'lvl';
+    const T = {
+      lvl: ['เลเวล', 'Lv', d.list, (r) => r.lvl],
+      cp: ['⚡ พลังรบ', '⚡ พลังรบ', d.cp, (r) => (r.cp || 0).toLocaleString()],
+      tw: ['🗼 หอคอย', 'ชั้น', d.tw, (r) => r.fl],
+      ur: ['🐦‍🔥 Ultra', 'Ultra', d.ur, (r) => `${'🐦‍🔥'.repeat(r.ur)} Lv ${r.lvl}`],
+    };
+    body.append(el('div', { class: 'tabs' }, ...Object.entries(T).filter(([, t]) => t[2]).map(([k, t]) => btn(t[0], () => { S.rankTab = k; renderWin(); }, k === tab ? 'on' : ''))));
+    const [, head, rows, val] = T[tab];
+    if (tab === 'tw') body.append(el('p', { class: 'rnote', textContent: `อันดับหอคอยไร้สิ้นสุดของสัปดาห์นี้ (เริ่มใหม่ทุกวันจันทร์) · ของคุณ: ชั้น ${d.me?.tw || 0} · สูงสุดตลอดกาล ชั้น ${d.me?.twAll || 0} · เข้าได้ที่แม่ค้าโนริ` }));
+    if (tab === 'ur') body.append(el('p', { class: 'rnote', textContent: 'ผู้ที่ Ultra Reborn แล้ว เรียงตามจำนวนรอบ แล้วตามเลเวล' }));
+    const tb = el('table', {}, el('tr', {}, el('th', { textContent: '#' }), el('th', { textContent: 'ชื่อ' }), el('th', { textContent: head }), el('th', { textContent: 'อาชีพ' })));
+    rows.forEach((r, i) => tb.append(el('tr', {}, el('td', { textContent: ['🥇', '🥈', '🥉'][i] || i + 1 }), el('td', { textContent: r.name }), el('td', { textContent: val(r) }), el('td', { textContent: `${JOB_LOOK[r.job]?.icon || ''} ${JOB_LOOK[r.job]?.label || r.job}${r.tier > 1 ? ` (T${r.tier})` : ''}${tab === 'lvl' || tab === 'ur' ? '' : ` Lv ${r.lvl}`}` }))));
+    if (!rows.length) body.append(el('p', { textContent: tab === 'tw' ? 'สัปดาห์นี้ยังไม่มีใครขึ้นหอคอย เป็นคนแรกเลย!' : 'ยังไม่มีข้อมูล' }));
     body.append(tb);
   },
   gacha(body, d, title) {

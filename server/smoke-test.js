@@ -797,6 +797,8 @@ try {
     const atk10 = sm.snap.me.atk;
     let up = null, down = null;
     for (let i = 0; i < 400 && !(up && down); i++) {
+      if (count(sm, 'upgrade_stone') < 40) await gm(sm, '/give upgrade_stone 100'); // many tries may be needed at 5%
+      if (sm.snap.me.gold < 2000000) await gm(sm, '/gold 20000000');
       await gm(sm, '/plus 10');
       const e = await enhOnce();
       if (e.r.ok) up = e; else down = e;
@@ -1409,7 +1411,7 @@ try {
     check(z.dialogs.at(-1).opts.some((o) => o.k === 'dg'), 'travel guides offer the dungeons');
     await opt(z, 'n8', 'dg');
     const dl = z.dialogs.at(-1).opts;
-    check(dl.length === 3 && dl.every((o) => /2\/2/.test(o.label)), `three dungeons, two entries each per day (${dl.map((o) => o.k).join(' ')})`);
+    check(dl.length === 4 && dl.filter((o) => o.k !== 'tw').every((o) => /2\/2/.test(o.label)) && /3\/3/.test(dl.find((o) => o.k === 'tw')?.label), `three dungeons with two entries a day, and the Spire with three (${dl.map((o) => o.k).join(' ')})`);
     z.send({ t: 'opt', npc: 'n8', k: 'dg:rune' });
     check(await wait(() => z.dialogs.at(-1).opts.some((o) => o.k === 'dg:rune:0'), 3000), 'a dungeon asks for a rank first');
     { const ro = z.dialogs.at(-1).opts;
@@ -1469,6 +1471,39 @@ try {
     z.send({ t: 'use', id: 'pyre_tyrant_doll' });
     check(await wait(() => meOf(z).dl === 'pyre_tyrant', 3000), 'a boss doll turns you into that boss');
     await gm(z, '/undoll');
+    section('Endless Spire: solo climb, floor prizes, weekly ranking');
+    await toTown(); await talk(z, 'n8'); z.send({ t: 'opt', npc: 'n8', k: 'dg' }); await sleep(300);
+    check(z.dialogs.at(-1).opts.some((o) => o.k === 'tw'), 'แม่ค้าโนริ lists the Endless Spire with the dungeons');
+    z.send({ t: 'opt', npc: 'n8', k: 'tw' }); await sleep(300);
+    check(z.dialogs.at(-1).opts.some((o) => o.k === 'tw!') && /ไม่เสีย EXP/.test(z.dialogs.at(-1).text), 'the Spire explains its rules before you start');
+    const twDia = z.snap.me.dia, twGold = z.snap.me.gold;
+    z.send({ t: 'opt', npc: 'n8', k: 'tw!' });
+    check(await wait(() => z.map.id.startsWith('tw#'), 4000) && await wait(() => z.snap.m.length >= 3 && z.snap.m.every((m) => m.l === 61), 9000), 'floor 1 of the Spire: a pack of monsters at level 61');
+    const twHp1 = Math.max(...z.snap.m.map((m) => m.mh));
+    for (let f = 2; f <= 5; f++) {
+      await gm(z, '/wave');
+      check(await wait(() => z.snap.m.length > 0 && z.snap.m.every((m) => m.l === 60 + f), 8000), `floor ${f}: monsters at level ${60 + f}`);
+    }
+    check(z.snap.m.some((m) => ['rune_arbiter', 'vault_keeper', 'ashen_tyrant', 'iron_matriarch', 'titan_revenant'].includes(m.k)), 'every fifth floor has a boss');
+    check(said(z, /ผ่านชั้น 4!/) && z.snap.me.gold > twGold, 'each cleared floor pays gold');
+    check(z.snap.me.dia === twDia, 'no diamonds before a boss floor is beaten');
+    const twStones = count(z, 'upgrade_stone');
+    await gm(z, '/wave');
+    check(await wait(() => said(z, /ผ่านชั้น 5!/) && z.snap.me.dia === twDia + 5, 5000), 'beating a boss floor that is a new weekly best pays 5 diamonds');
+    check(count(z, 'upgrade_stone') === twStones && count(z, 'phoenix_feather') === 0, 'Spire monsters drop no upgrade stones, and feathers are for Ultra Reborn characters only');
+    check(await wait(() => z.snap.m.length > 0 && z.snap.m.every((m) => m.l === 66), 8000) && Math.max(...z.snap.m.map((m) => m.mh)) > twHp1 * 1.3, 'the climb goes on past floor 5 and keeps getting tougher');
+    z.last.rank = null; await sleep(2100); z.send({ t: 'rank' });
+    check(await wait(() => z.last.rank && z.last.rank.tw, 3000) && z.last.rank.tw.some((r) => r.name === z.name && r.fl === 5) && z.last.rank.me.tw === 5, `the weekly Spire ranking shows the best floor (${JSON.stringify(z.last.rank?.tw)})`);
+    await toTown();
+    z.send({ t: 'opt', npc: 'n8', k: 'tw!' });
+    check(await wait(() => z.map.id.startsWith('tw#'), 4000) && await wait(() => z.snap.m.length > 0 && z.snap.m.every((m) => m.l === 61), 9000), 'a second climb starts again from floor 1');
+    const twDia2 = z.snap.me.dia;
+    for (let f = 2; f <= 6; f++) { await gm(z, '/wave'); await wait(() => z.snap.m.length > 0 && z.snap.m.every((m) => m.l === 60 + f), 8000); }
+    check(z.snap.me.dia === twDia2, 'a floor already beaten this week pays no diamonds again');
+    await toTown(); z.send({ t: 'opt', npc: 'n8', k: 'tw!' }); await wait(() => z.map.id.startsWith('tw#'), 4000); await toTown();
+    const twN = z.chats.length;
+    z.send({ t: 'opt', npc: 'n8', k: 'tw!' });
+    check(await wait(() => z.chats.slice(twN).some((c) => /ครบ 3 รอบ/.test(c.text)), 3000) && z.map.id === 'town', 'the fourth climb of the day is refused');
     await gm(z, '/gold 500000'); await gm(z, '/give upgrade_stone 60'); await gm(z, '/give blessed_stone 12');
     await gm(z, '/tp town 12.5 20.5'); await talk(z, 'n3'); z.send({ t: 'opt', npc: 'n3', k: 'shop' });
     await wait(() => z.shop && z.shop.smith, 3000);
@@ -1622,6 +1657,20 @@ try {
     check(z2.snap.me.atk > pre.atk * 1.1, `the Ultra bonus raises power at the same level (${pre.atk} → ${z2.snap.me.atk})`);
     await gm(z2, '/ur 3'); await talk(z2, 'n6');
     check(!z2.dialogs.at(-1).opts.some((o) => o.k === 'ur'), 'no more Ultra Reborn after the third round');
+    check(z2.dialogs.at(-1).opts.some((o) => o.k === 'ush'), 'อาจารย์เคล opens the Ultra shop for Ultra Reborn characters');
+    await gm(z2, '/uh 299'); await sleep(200);
+    check(count(z2, 'phoenix_feather') === 0, 'the weekly Ultra hunt pays nothing before the last kill');
+    await gm(z2, '/uh 300');
+    check(await wait(() => count(z2, 'phoenix_feather') === 5, 3000), 'finishing the weekly Ultra hunt pays 5 Phoenix Feathers');
+    z2.send({ t: 'opt', npc: 'n6', k: 'ush' }); await sleep(300);
+    check(/สำเร็จแล้วสัปดาห์นี้/.test(z2.dialogs.at(-1).text) && z2.dialogs.at(-1).opts.some((o) => o.k === 'ush:blessed_stone'), 'the Ultra shop shows the hunt as done and lists its goods');
+    const bs0 = count(z2, 'blessed_stone');
+    z2.send({ t: 'opt', npc: 'n6', k: 'ush:blessed_stone' });
+    check(await wait(() => count(z2, 'blessed_stone') === bs0 + 1 && count(z2, 'phoenix_feather') === 2, 3000), 'three feathers buy a Blessed Stone');
+    z2.send({ t: 'opt', npc: 'n6', k: 'ush:prism_shard' }); await sleep(400);
+    check(count(z2, 'phoenix_feather') === 2 && count(z2, 'prism_shard') === 0, 'too few feathers: nothing is handed over');
+    z2.last.rank = null; await sleep(2100); z2.send({ t: 'rank' });
+    check(await wait(() => z2.last.rank && z2.last.rank.ur, 3000) && z2.last.rank.ur[0]?.name === z2.name && z2.last.rank.ur[0].ur === 3, 'the Ultra ranking lists Ultra Reborn characters, most rounds first');
     z2.ws.close(); await sleep(500);
     const z3 = await bot('Kira', 'mage', 'kirapass');
     check(await wait(() => z3.snap && z3.snap.me.ur === 3 && z3.snap.me.rb === 10, 3000), 'Ultra Reborn is kept after logging in again');
@@ -2350,17 +2399,16 @@ try {
     check(await wait(() => said(A, /เข้าเกมด้วยโค้ดของคุณ/)), 'the inviter is told when a friend joins');
     const a0 = A.snap.me.dia;
     A.send({ t: 'ref', a: 'claim' });
-    check(await wait(() => A.snap.me.dia === a0 + 20), 'the inviter claims 20 diamonds for a friend who joined');
-    A.send({ t: 'ref', a: 'claim' }); await sleep(400);
-    check(A.snap.me.dia === a0 + 20 && said(A, /ยังไม่มีรางวัลใหม่/), 'the same reward cannot be claimed twice');
+    await sleep(500);
+    check(A.snap.me.dia === a0 && said(A, /ยังไม่มีรางวัลใหม่/), 'a friend who only signed up pays the inviter nothing yet (no diamonds from empty accounts)');
     check(A.last.ref.first && !A.last.ref.first.ready && !A.last.ref.first.done, 'the first-friend bonus waits while the friend is below Lv 20');
     await gm(B, '/level 25'); B.ws.close(); await sleep(800);
     A.send({ t: 'ref' }); await sleep(400);
     check(A.last.ref && A.last.ref.first && A.last.ref.first.dia === 400 && !A.last.ref.first.done && A.last.ref.first.ready === 1, 'the 400-diamond first-friend bonus is ready once the friend is Lv 20');
     A.send({ t: 'ref', a: 'claim' });
-    check(await wait(() => A.snap.me.dia === a0 + 20 + 400) && A.snap.me.gold >= 10000, 'the first friend past Lv 20 pays 400 diamonds once (in place of that friend\'s level steps) and the first milestone');
+    check(await wait(() => A.snap.me.dia === a0 + 400) && A.snap.me.gold >= 10000, 'the first friend past Lv 20 pays 400 diamonds once (in place of that friend\'s level steps) and the first milestone');
     A.send({ t: 'ref', a: 'claim' }); await sleep(400);
-    check(A.snap.me.dia === a0 + 20 + 400 && A.last.ref.first.done === 1, 'the first-friend bonus is paid only once');
+    check(A.snap.me.dia === a0 + 400 && A.last.ref.first.done === 1, 'the first-friend bonus is paid only once');
     check(await wait(() => A.last.ref && A.last.ref.active === 1 && A.last.ref.miles[0].done === 1 && A.last.ref.friends[0].steps[1] === 2), 'the window shows the friend and the milestone as claimed');
     const C = await bot('Refc', 'mage', 'refcpass1');
     C.send({ t: 'ref', a: 'enter', code }); await sleep(400);

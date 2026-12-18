@@ -241,6 +241,21 @@ export const DUNGEONS = {
 export const DG_RANKS = ['ธรรมดา · Normal', 'ยาก · Hard', 'ชำนาญ · Expert', 'ปรมาจารย์ · Master', 'ตำนาน · Legend', 'เทพ · Mythic'];
 export const DUNGEON_MAX_LVL = 105;
 
+// ---------------------------------------------------------------- the Endless Spire: a solo climb with no top
+// Every floor is one level higher and a step tougher than the one below. A run ends when you fall or the floor's
+// time runs out. Your best floor of the week goes on the ranking.
+export const TOWER = {
+  name: 'Endless Spire', th: 'หอคอยไร้สิ้นสุด', icon: '🗼', minLvl: 60, daily: 3, ground: 15, alt: 12, dark: true,
+  baseLvl: 60, floorTime: 150, bossEvery: 5,
+  hpStep: 1.06, atkStep: 1.035, // on top of the level growth, per floor
+  mobs: ['rune_sprite', 'glyph_knight', 'gilded_crab', 'treasure_wisp', 'coin_jelly'],
+  bosses: ['rune_arbiter', 'vault_keeper', 'ashen_tyrant', 'iron_matriarch', 'titan_revenant'],
+  goldPerFloor: 8, // × the gold of a monster of that floor's level
+  dia: 5, // for every boss floor that beats your best of the week
+  feather: 1, // Phoenix Feathers on those same floors, for Ultra Reborn characters only
+};
+export const towerLvl = (floor) => Math.min(DUNGEON_MAX_LVL, TOWER.baseLvl + floor);
+
 // ---------------------------------------------------------------- wings: 30 more fields chained east of the zones
 // Each zone opens east into a chain of wing fields (3 for the first 8 zones, 2 for the last 3 = 30 maps).
 // Every wing has 4 new kinds (recoloured cousins of the zone's monsters), a step tougher than the last,
