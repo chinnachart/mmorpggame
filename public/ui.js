@@ -1592,7 +1592,7 @@ const RENDER = {
     if (d.pending) { body.append(el('p', { textContent: 'กำลังโหลด…' })); return; }
     body.append(el('p', { style: 'font-size:13px', textContent: `ผู้เล่น Lv ${d.minLvl}+ หรือเคยจุติ รับผู้เล่นใหม่ (ไม่เกิน Lv ${d.maxApp}) เป็นลูกศิษย์ได้ ${d.max} คน: แตะที่ตัวเขาแล้วเลือก "รับเป็นลูกศิษย์" · ลูกศิษย์ได้ EXP +${d.exp}% เมื่อพี่เลี้ยงอยู่ใกล้ ๆ และเรียนจบที่ Lv ${d.grad}` }));
     const tb = el('table', {}, el('tr', {}, el('th', { textContent: 'ถึง Lv' }), el('th', { textContent: 'ลูกศิษย์ได้' }), el('th', { textContent: 'พี่เลี้ยงได้' })));
-    for (const st of d.steps || []) tb.append(el('tr', {}, el('td', { textContent: st.lvl }), el('td', { textContent: st.a }), el('td', { textContent: st.m })));
+    for (const st of d.steps || []) tb.append(el('tr', {}, el('td', { textContent: st.lvl }), el('td', { style: 'white-space:nowrap', textContent: st.a }), el('td', { textContent: st.m })));
     body.append(tb);
     if (d.mine) body.append(el('p', {}, '🎓 พี่เลี้ยงของคุณ: ', el('b', { textContent: d.mine.name }), d.mine.done ? ' · เรียนจบแล้ว' : ` · รับแล้ว ${d.mine.got.length}/${(d.steps || []).length} ขั้น`));
     if (d.can) {

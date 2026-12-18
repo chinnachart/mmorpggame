@@ -427,3 +427,7 @@ Owner asked for 11 fixes and answered 8 questions first. Done here: items 1, 2, 
 - Work this round: the animated Nong Uan had only been checked on a test page. `tools/ui-audit.cjs` now takes it out in the meadow, waits, walks and fights (steps kin-summon, kin-idle, kin-hop, kin-fight). Run on iPhone 13: 0 problems, 0 page errors; picture in `docs/screens/kin-nonguan-scene.jpg`.
 - Seen, not changed: right after the owner starts walking the Kin is about 3 tiles behind before it catches up. This is the server's follow speed and was there before the new art.
 - For the owner: whether to give the other 27 Astral Kin painted frames (about 135-190 Higgsfield credits); no credits were spent this round.
+
+## 2026-12-18 21:50 UTC (routine round)
+- Phone audit: `tools/ui-audit.cjs` now opens the seven new windows (stamp book, titles, expeditions, season book, guild,
+  mentors, market board) on all five screen sizes. Result: 1 known problem (the Craft button in the NPC dialog), none new.

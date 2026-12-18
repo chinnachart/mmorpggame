@@ -169,6 +169,11 @@ function audit(scope) {
     await p.keyboard.press('Escape'); await p.evaluate(() => window.__dbg?.closeAll?.());
     await p.evaluate(() => window.__dbg.openWin('runes')); await p.waitForTimeout(500); await rec('rune-window');
     await p.keyboard.press('Escape'); await p.evaluate(() => window.__dbg?.closeAll?.());
+    // the windows added on 2026-12-18: stamp book, titles, Kin expeditions, season book, guild, mentors, market board
+    for (const [kind, msg] of [['stamps', { t: 'stamps' }], ['titles', { t: 'title' }], ['exped', { t: 'exped' }], ['bp', { t: 'bp' }], ['guild', { t: 'guild', a: 'info' }], ['mentor', { t: 'mentor' }], ['market', { t: 'market' }]]) {
+      await p.evaluate(([k, m]) => { window.__dbg.openWin(k, { pending: true }); window.__dbg.send(m); }, [kind, msg]); await p.waitForTimeout(700); await rec('win-' + kind);
+      await p.keyboard.press('Escape'); await p.evaluate(() => window.__dbg?.closeAll?.());
+    }
     await p.keyboard.press('Escape'); await p.evaluate(() => window.__dbg?.closeAll?.());
     // bag with an item selected
     await click('#btnBag'); await p.waitForTimeout(300);
