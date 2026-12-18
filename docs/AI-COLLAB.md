@@ -126,3 +126,7 @@ empty or were unsure about. Claude then wires the sheets into the game and runs 
 - Proof-read Thai and English game text and list mistakes (file and line).
 - Draft content tables for review: new monsters, quests, item descriptions.
 - Promo pictures (square and vertical) in the style of `docs/UI-STYLE.md`.
+
+## 8. The art queue
+
+New art jobs are listed in `docs/art/CODEX-QUEUE.md`. When the owner says "do the next job in the queue", open that file and take the first job not marked DONE.
