@@ -145,7 +145,7 @@ The original items-mat.png list continues with cell 47, phoenix_feather (Phoenix
 | 4 | light | Light |  |
 | 5 | dark | Dark |  |
 
-## public/art/icons/kin-astral.png (23 icons, 6 rows)
+## public/art/icons/kin-astral.png (28 icons, 7 rows)
 
 | # | id | name | group |
 |---|---|---|---|
@@ -172,6 +172,11 @@ The original items-mat.png list continues with cell 47, phoenix_feather (Phoenix
 | 21 | chrono_wyrm | Chrono Wyrm | UR · light · starfall_drake |
 | 22 | seraph_lumina | Seraph Lumina | UR · light · kael_phantom |
 | 23 | abyss_leviathan | Abyss Leviathan | UR · dark · tidecaller |
+| 24 | moon_hare | Moon Hare | SR · silver hare with crescent |
+| 25 | storm_roc | Storm Roc | SR · lightning bird |
+| 26 | glacier_titan | Glacier Titan | SSR · ice golem |
+| 27 | ember_phoenix | Ember Phoenix | SSR · fiery chick |
+| 28 | nong_uan | น้องอ้วน | UR · gift mascot |
 
 ## To confirm
 
