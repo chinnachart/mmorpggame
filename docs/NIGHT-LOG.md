@@ -439,3 +439,9 @@ Owner asked for 11 fixes and answered 8 questions first. Done here: items 1, 2, 
 ## 2026-12-18 23:00 UTC (routine round)
 - The player menu showed "take as apprentice" to everyone; it now shows only to players who can be a mentor
   (Lv 60+ or reborn). Look-only change: phone audit run, full suites not rerun (they passed 25 minutes earlier).
+
+## 2026-12-19 00:30 UTC (routine round)
+- Phone audit now sets up a player stall with dear goods and opens both the stall window and the filled market board
+  as a buyer. Looking at the pictures showed a real fault the script did not flag: painted rune icons grew to about
+  90 px in these rows and squeezed the text to one word a line. Fixed with a fixed 38 px icon cell (`.vico`).
+  Picture: `docs/screens/2026-12-19-stall-market-320.jpg`. Smoke 1240 passed, story 227 passed, audit 1 known problem.

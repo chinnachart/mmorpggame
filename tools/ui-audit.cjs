@@ -231,6 +231,15 @@ function audit(scope) {
         await q.waitForTimeout(800); await q.keyboard.press('Escape'); await p.keyboard.press('Escape');
       }
     } else (report[`${dk} BLOCKED TAPS`] ||= []).push('could not find the second player for invite checks');
+    // ---- a player stall with dear goods: its window and the market board, as the buyer sees them
+    await gm('/give shop_puppet 1'); await gm('/tp town 9.5 22.5'); await p.waitForTimeout(500);
+    await p.evaluate(() => window.__dbg.send({ t: 'vcreate', title: 'Audit stall', items: [0, 1, 2, 3, 4, 5, 6, 7].map((i) => ({ i, n: 1, price: 1234567 + i })) })); await p.waitForTimeout(700);
+    await gm('/summon ub' + dk); await p.waitForTimeout(1200);
+    await q.evaluate((o) => window.__dbg.send({ t: 'vopen', owner: o }), 'ua' + dk); await recQ('stall');
+    await q.keyboard.press('Escape'); await q.evaluate(() => window.__dbg?.closeAll?.());
+    await q.evaluate(() => { window.__dbg.openWin('market', { pending: true }); window.__dbg.send({ t: 'market' }); }); await q.waitForTimeout(500); await recQ('market');
+    if (!(await q.evaluate(() => document.querySelectorAll('#gwBody button').length > 1))) (report[`${dk} BLOCKED TAPS`] ||= []).push('the market board showed no goods from the audit stall');
+    await p.evaluate(() => window.__dbg.send({ t: 'vclose' })); await p.waitForTimeout(400);
     await c2.close();
     // ---- gacha result and the Kin panel with a Kin
     await p.evaluate(() => window.__dbg.send({ t: 'gacha', n: 10 })); await p.waitForTimeout(2000);

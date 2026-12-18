@@ -1834,7 +1834,7 @@ const RENDER = {
       for (const e of rows.slice(0, 60)) {
         const it = S.items[e.id], buy = (n) => S.send({ t: 'market', a: 'buy', owner: e.o, k: e.k, n, id: e.id, price: e.price });
         box.append(el('div', { style: 'display:flex;gap:8px;align-items:center;padding:6px;border-radius:9px;background:rgba(255,255,255,.06);margin-bottom:5px' },
-          el('span', { style: 'font-size:24px' }, iconOf(it)),
+          el('span', { class: 'vico' }, iconOf(it)),
           el('span', { style: 'flex:1;font-size:12px' }, el('b', { textContent: `${plusName(it, e.p)} ×${e.n}` }), el('br'), `ร้านของ ${e.s}`),
           btn(`${e.price.toLocaleString()}g`, () => buy(1)),
           e.n > 1 ? btn(`ซื้อหมด ${(e.price * e.n).toLocaleString()}g`, () => buy(e.n), 'ghost') : ''));
@@ -1851,7 +1851,7 @@ const RENDER = {
     d.items.forEach((e, k) => {
       const it = S.items[e.id];
       body.append(el('div', { style: 'display:flex;gap:8px;align-items:center;padding:6px;border-radius:9px;background:rgba(255,255,255,.06);margin-bottom:5px' },
-        el('span', { style: 'font-size:24px' }, iconOf(it)),
+        el('span', { class: 'vico' }, iconOf(it)),
         el('span', { style: 'flex:1;font-size:12px' }, el('b', { textContent: `${plusName(it, e.p)} ×${e.n}` }), el('br'), describe(it, e.p)),
         d.mine ? `${e.price}g` : btn(`${e.price}g`, () => S.send({ t: 'vbuy', owner: d.owner, k, n: 1 })),
         !d.mine && e.n > 1 ? btn(`ซื้อหมด ${e.price * e.n}g`, () => S.send({ t: 'vbuy', owner: d.owner, k, n: e.n }), 'ghost') : ''));
