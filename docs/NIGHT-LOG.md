@@ -297,3 +297,15 @@ Owner's answers to 12 questions decided the numbers.
 - `/diag` shows counts only (sent, failed, dropped), never the link.
 
 **Not built:** slash-command bot and account linking (levels 2 and 3).
+
+## 2026-12-18 night UTC — Codex's painted pictures in the game
+
+**New:** pictures drawn by Codex (branch `gpt/icons`) now replace emoji in the windows.
+- `tools/build-icons.py` shrinks the sheets (7 MB PNG → 1.6 MB WebP, 96 px cells; Kin portraits 192 px) into `public/art/icons/` and writes `public/iconmap.js`.
+- `public/icons.js` gives `pic(kind, id)`; when a picture is missing the emoji still shows (only `phoenix_feather` has none).
+
+**Where pictures show:** bag, equipment slots, item details, shop lists, crafting, trade, market stall, boss drop list, inspect window, skill buttons, skill table, auto-skill picker, buffs, passives, Astral Kin portraits (Kin window, summon cards, result cards, the list of all Astral Kin).
+
+**Still emoji:** chat lines, menu buttons, HUD chips, monster element marks, runes (they keep their own tinted sheet). The sheets for these (`ui-common`, `status`, `elements`) are already in the game files, not yet used.
+
+**Seen on a phone-size screen:** HUD skill bar, bag, item details, skill table, Kin window, summon cards. Not seen by eye: shop list, passives list, the list of all Astral Kin.

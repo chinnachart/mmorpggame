@@ -4,6 +4,7 @@ import { drawKin, drawChar, charOutline, setCharOutline, SKILL_ICON, JOB_LOOK, H
 import { ACTIONS, getBinds, setBind, resetBinds, keyLabel } from './keys.js';
 import { getSound, setSound } from './sound.js';
 import { runeIcon } from './runeart.js';
+import { pic } from './icons.js';
 import { hudCfg, setHide, setSize, resetHud, HUD_HIDE, HUD_SIZE, SIZES, maxScale } from './hudedit.js';
 
 const $ = (id) => document.getElementById(id);
@@ -95,7 +96,8 @@ function compareRow(it, plus = 0) {
   return n ? row : '';
 }
 // what to show for an item: its painted picture when it has one, else its emoji
-const iconOf = (it) => runeIcon(it) || it.icon;
+const iconOf = (it) => runeIcon(it) || pic('item', it.id, it.name) || it.icon;
+const skIcon = (id) => pic('skill', id) || SKILL_ICON[id] || '⭐';
 const tierClass = (it) => (it.tier ? 't' + Math.min(6, it.tier) : '');
 // rarity grade badge: C B A S SSS UR
 const gradeBadge = (it) => (it && it.grade ? el('i', { class: 'grade g' + it.grade, textContent: it.grade, title: S.grades[it.grade]?.th || '' }) : '');
@@ -138,7 +140,8 @@ export function bestPotion(kind) {
 }
 
 export function setGameData(w) {
-  S.items = w.items; S.kins = w.kins; S.superKin = w.superKin; S.skills = w.skills; S.job = w.job; S.jobNames = w.jobNames; S.recipes = w.recipes; S.life = w.life; S.kinMaxLvl = w.kinMaxLvl || 100; S.kinRb = w.kinRb; S.kinAw = w.kinAw; S.kinEvolve = w.kinEvolve; S.gacha = w.gacha; S.starMax = w.starMax || 5;
+  S.items = w.items; for (const [id, it] of Object.entries(S.items)) it.id ??= id;
+  S.kins = w.kins; S.superKin = w.superKin; S.skills = w.skills; S.job = w.job; S.jobNames = w.jobNames; S.recipes = w.recipes; S.life = w.life; S.kinMaxLvl = w.kinMaxLvl || 100; S.kinRb = w.kinRb; S.kinAw = w.kinAw; S.kinEvolve = w.kinEvolve; S.gacha = w.gacha; S.starMax = w.starMax || 5;
   S.elements = w.elements || {}; S.sets = w.sets || {}; S.grades = w.grades || {}; S.bagCosts = w.bagCosts || []; S.bagStep = w.bagStep || 10; S.dexGroups = w.dexGroups || {};
   S.passives = w.passives || []; S.skillMax = w.skillMax || 10; S.passiveMax = w.passiveMax || 10; S.skillReset = w.skillReset || 500;
   S.soulPerks = w.soulPerks || {}; S.soulReset = w.soulReset || 0; S.rebirth = w.rebirth || { max: 10 }; S.ultra = w.ultra || null;
@@ -206,7 +209,7 @@ export function setWb(m) {
 function setupSkills() {
   S.skills.forEach((sk, i) => {
     const b = $('btnSkill' + i);
-    b.querySelector('.ic').textContent = SKILL_ICON[sk.id] || '⭐';
+    b.querySelector('.ic').replaceChildren(skIcon(sk.id));
     b.querySelector('small').textContent = sk.name;
     b.classList.toggle('tier', !!sk.tier);
     b.title = `${sk.name} (${i + 1}) · ${sk.mp} MP · ปลดล็อก Lv ${sk.lvl}${sk.tier ? ` (อาชีพ ${S.jobNames[sk.tier - 1]})` : ''}`;
@@ -226,7 +229,7 @@ function autoCfgBox() {
     const needJob = (sk.tier || 1) > tier, locked = sk.lvl > lvl || needJob;
     const b = el('button', { class: 'acsk' + (cfg.off.includes(sk.id) ? '' : ' on') + (locked ? ' locked' : '') });
     const paint = () => { const on = !cfg.off.includes(sk.id); b.classList.toggle('on', on); b.querySelector('.st').textContent = needJob ? 'ต้องเปลี่ยนอาชีพ' : locked ? `Lv ${sk.lvl}` : on ? 'ใช้' : 'ไม่ใช้'; };
-    b.append(el('span', { class: 'ic', textContent: SKILL_ICON[sk.id] || '⭐' }), el('span', { class: 'nm', textContent: sk.name }), el('span', { class: 'st' }));
+    b.append(el('span', { class: 'ic' }, skIcon(sk.id)), el('span', { class: 'nm', textContent: sk.name }), el('span', { class: 'st' }));
     b.onclick = () => { const i = cfg.off.indexOf(sk.id); if (i >= 0) cfg.off.splice(i, 1); else cfg.off.push(sk.id); paint(); save(); };
     paint(); grid.append(b);
   });
@@ -309,7 +312,7 @@ export function setMe(me) {
   if (bf.dataset.v !== html) {
     bf.dataset.v = html; bf.innerHTML = '';
     for (const b of me.buffs) {
-      const span = el('span', { textContent: `${SKILL_ICON[b.id] || '⭐'} ${b.name}${b.left ? ' ' + b.left + 's' : ''}` });
+      const span = el('span', {}, skIcon(b.id), ` ${b.name}${b.left ? ' ' + b.left + 's' : ''}`);
       if (b.id === 'doll') { span.className = 'click'; span.title = 'แตะเพื่อยกเลิก'; span.onclick = () => S.send({ t: 'undoll' }); }
       if (b.id === 'link') { span.className = 'click'; span.title = 'แตะเพื่อยกเลิก'; span.onclick = () => S.send({ t: 'unlink' }); }
       bf.append(span);
@@ -436,7 +439,7 @@ function renderBag() {
   for (const slotEl of document.querySelectorAll('.eslot')) {
     const slot = slotEl.dataset.slot, id = S.eq[slot], it = id && S.items[id];
     slotEl.innerHTML = '';
-    slotEl.append(it ? it.icon : '', it ? gradeBadge(it) : '', el('i', { class: 'sl', textContent: SLOT_SHORT[slot] }), it && S.eqp[slot] ? el('span', { class: 'plus', textContent: '+' + S.eqp[slot] }) : '');
+    slotEl.append(it ? iconOf(it) : '', it ? gradeBadge(it) : '', el('i', { class: 'sl', textContent: SLOT_SHORT[slot] }), it && S.eqp[slot] ? el('span', { class: 'plus', textContent: '+' + S.eqp[slot] }) : '');
     slotEl.classList.toggle('full', !!it);
     slotEl.classList.toggle('sel', !!(S.sel && S.sel.slot === slot));
     slotEl.onclick = () => { S.sel = it ? { slot } : null; S.confirmDiscard = false; renderBag(); };
@@ -491,7 +494,7 @@ function renderItemInfo() {
   if (S.sel.slot) {
     const it = S.items[S.eq[S.sel.slot]], pl = S.eqp[S.sel.slot] || 0;
     if (!it) return;
-    box.append(el('b', { textContent: `${it.icon} ${plusName(it, pl)}`, style: gradeCol(it) ? `color:${gradeCol(it)}` : '' }, ' ', gradeBadge(it)), it.grade ? el('div', { class: 'muted', textContent: `ระดับ ${it.grade} · ${S.grades[it.grade]?.th || ''}` }) : '', el('div', {}, describe(it, pl)),
+    box.append(el('b', { style: gradeCol(it) ? `color:${gradeCol(it)}` : '' }, iconOf(it), ` ${plusName(it, pl)} `, gradeBadge(it)), it.grade ? el('div', { class: 'muted', textContent: `ระดับ ${it.grade} · ${S.grades[it.grade]?.th || ''}` }) : '', el('div', {}, describe(it, pl)),
       el('div', { class: 'btns' }, btn('ถอด', () => { S.send({ t: 'unequip', slot: S.sel.slot }); S.sel = null; })));
     return;
   }
@@ -509,7 +512,7 @@ function renderItemInfo() {
       S.send({ t: 'discard', i }); S.sel = null; S.confirmDiscard = false;
     },
   }));
-  box.append(it.rune ? el('span', { class: 'runebig' }, iconOf(it)) : '', el('b', { textContent: `${it.rune ? '' : it.icon + ' '}${plusName(it, s.p)}${s.n > 1 ? ' ×' + s.n : ''}`, style: gradeCol(it) ? `color:${gradeCol(it)}` : '' }, ' ', gradeBadge(it)), it.grade ? el('div', { class: 'muted', textContent: `ระดับ ${it.grade} · ${S.grades[it.grade]?.th || ''}` }) : '', el('div', {}, describe(it, s.p)), compareRow(it, s.p),
+  box.append(it.rune ? el('span', { class: 'runebig' }, iconOf(it)) : '', el('b', { style: gradeCol(it) ? `color:${gradeCol(it)}` : '' }, it.rune ? '' : iconOf(it), `${it.rune ? '' : ' '}${plusName(it, s.p)}${s.n > 1 ? ' ×' + s.n : ''} `, gradeBadge(it)), it.grade ? el('div', { class: 'muted', textContent: `ระดับ ${it.grade} · ${S.grades[it.grade]?.th || ''}` }) : '', el('div', {}, describe(it, s.p)), compareRow(it, s.p),
     el('div', { textContent: it.sell ? `ขายได้ ${it.sell} ทอง` : 'ขายให้ร้านค้าไม่ได้', style: 'opacity:.6;font-size:11px' }), btns);
 }
 
@@ -536,7 +539,7 @@ function renderShop() {
       const it = S.items[id];
       const btns = [btn(it.dprice ? `💎${it.dprice}` : `${it.price}g`, () => S.send({ t: 'buy', id, n: 1 }))];
       if ((it.type === 'use' && !it.use.kin && !it.use.vendor) || it.type === 'seed') btns.push(btn('×5', () => S.send({ t: 'buy', id, n: 5 })));
-      list.append(el('div', { class: 'item' }, el('span', { class: 'ic', textContent: it.icon }),
+      list.append(el('div', { class: 'item' }, el('span', { class: 'ic' }, iconOf(it)),
         el('span', { class: 'nm' }, it.name, el('small', {}, describe(it)), compareRow(it)), ...btns));
     }
   } else {
@@ -546,7 +549,7 @@ function renderShop() {
       if (!it.sell) return;
       const btns = [btn(`ขาย ${it.sell}g`, () => S.send({ t: 'sell', i, n: 1 }))];
       if (s.n > 1) btns.push(btn(`ขายหมด ${it.sell * s.n}g`, () => S.send({ t: 'sell', i, n: s.n })));
-      list.append(el('div', { class: 'item' }, el('span', { class: 'ic', textContent: it.icon }),
+      list.append(el('div', { class: 'item' }, el('span', { class: 'ic' }, iconOf(it)),
         el('span', { class: 'nm' }, `${plusName(it, s.p)}${s.n > 1 ? ' ×' + s.n : ''}`, el('small', {}, it.type === 'equip' ? statText(it, s.p) || it.desc || '' : it.desc || '')), ...btns));
     });
   }
@@ -571,7 +574,7 @@ function renderEnhance(list) {
     const need = enhStones(plus), gold = enhGold(it, plus);
     const can = !max && stones >= need && S.me && S.me.gold >= gold;
     const info = max ? `สูงสุดแล้ว +${ENH_MAX} 🌈` : `→ +${plus + 1} · โอกาส ${ENH_RATE[plus]}% · 💠×${need} · ${gold}g${plus >= 7 ? ' · ⚠️ ล้มเหลวลด 1 ขั้น' : ''}${plus >= 10 ? ' · ยากมาก' : ''}`;
-    list.append(el('div', { class: 'item ' + tierClass(it) }, el('span', { class: 'ic', textContent: it.icon }),
+    list.append(el('div', { class: 'item ' + tierClass(it) }, el('span', { class: 'ic' }, iconOf(it)),
       el('span', { class: 'nm' }, `${plusName(it, plus)} ${r.where}`, el('small', {}, `${statText(it, plus)}${max ? '' : ` → ${statText(it, plus + 1)}`}`), el('small', {}, info)),
       btn(max ? 'MAX' : '🔨 ตีบวก', () => { S.enhRes = null; S.send({ t: 'enhance', ...r.msg }); }, can ? 'primary' : 'off')));
   }
@@ -598,7 +601,7 @@ function renderKin(force) {
   }
   const def = S.kins[k.type];
   const elOf = (type) => { const e = S.elements[S.kins[type]?.el]; return e ? `${e.icon} ${EL_TH[S.kins[type].el] || e.name}` : ''; };
-  const cv = el('canvas', { width: 90, height: 80 });
+  const kinArt = pic('kin', k.type, S.kins[k.type]?.name), cv = kinArt || el('canvas', { width: 90, height: 80 });
   const pct = Math.floor((100 * k.exp) / k.need);
   const ai = k.ai;
   const sel = (key, val, opts) => {
@@ -659,10 +662,11 @@ function renderKin(force) {
       d2.rare ? '' : el('button', { class: 'danger', textContent: S.relAsk === i ? 'ปล่อยจริง?' : 'ปล่อย', onclick: () => { if (S.relAsk !== i) { S.relAsk = i; renderKin(true); return; } S.relAsk = null; S.send({ t: 'kin', a: 'release', i }); } })));
   });
   body.append(list);
-  const g = cv.getContext('2d');
+  const g = kinArt ? null : cv.getContext('2d');
   const id = ++kinAnim;
   const loop = (t) => {
     if (id !== kinAnim || !isOpen('kinPanel')) return;
+    if (kinArt) return;
     g.clearRect(0, 0, 90, 80);
     g.save(); g.translate(45, 66); g.scale(2, 2); drawKin(g, 0, 0, k.type, t / 1000, 1, k.evo, k.sh); g.restore();
     requestAnimationFrame(loop);
@@ -1257,7 +1261,7 @@ const RENDER = {
       const sbox = el('div', { class: 'stats' });
       for (const [k, pk] of Object.entries(S.soulPerks)) {
         const lv = (me.soul && me.soul[k]) || 0;
-        sbox.append(el('div', { class: 'srow' }, el('b', { textContent: pk.icon }), el('span', { class: 'sval', textContent: `${lv}/${pk.max}` }),
+        sbox.append(el('div', { class: 'srow' }, el('b', {}, pic('passive', pk.id) || pk.icon), el('span', { class: 'sval', textContent: `${lv}/${pk.max}` }),
           el('small', { textContent: `${pk.th} · ${pk.desc}` }),
           el('button', { class: 'plus', textContent: '+1', disabled: me.sof < 1 || lv >= pk.max, onclick: () => { S.send({ t: 'soul', k }); setTimeout(() => openWin('char'), 250); } })));
       }
@@ -1274,7 +1278,7 @@ const RENDER = {
     body.append(el('h4', { textContent: '✨ สกิล' }));
     for (const sk of S.skills) {
       const locked = myLvl() < sk.lvl || (me.tier || 1) < (sk.tier || 1);
-      body.append(el('p', { class: locked ? 'bad' : '', textContent: `${SKILL_ICON[sk.id] || '⭐'} ${sk.name} — ${sk.mp} MP, ${sk.cd}s${locked ? ` (Lv ${sk.lvl}${sk.tier ? ', ' + S.jobNames[sk.tier - 1] : ''})` : ''}` }));
+      body.append(el('p', { class: locked ? 'bad' : '' }, skIcon(sk.id), ` ${sk.name} — ${sk.mp} MP, ${sk.cd}s${locked ? ` (Lv ${sk.lvl}${sk.tier ? ', ' + S.jobNames[sk.tier - 1] : ''})` : ''}`));
     }
   },
   runes(body, d, title) {
@@ -1310,7 +1314,7 @@ const RENDER = {
   bank(body, d, title) {
     title('📦 คลังเก็บของ · Storage');
     const items = d.items || [], cap = d.cap || 0;
-    const row = (s, label, msg) => { const it = S.items[s.id]; return el('div', { class: 'runerow' }, el('span', { textContent: it.icon }),
+    const row = (s, label, msg) => { const it = S.items[s.id]; return el('div', { class: 'runerow' }, el('span', {}, iconOf(it)),
       el('span', { class: 'nm' }, `${plusName(it, s.p)}${s.n > 1 ? ' ×' + s.n : ''}`, el('small', { textContent: it.type === 'equip' ? statText(it, s.p) || 'เรลิก' : it.type === 'rune' ? runeText(it) : '' })),
       s.n > 1 ? el('button', { class: 'ghost', textContent: label + ' 1', onclick: () => S.send({ ...msg, n: 1 }) }) : '', el('button', { textContent: s.n > 1 ? label + 'หมด' : label, onclick: () => S.send({ ...msg, n: 'all' }) })); };
     body.append(el('p', { class: 'muted', textContent: `ของในคลังไม่หายเมื่อตายหรือจุติ และใช้ร่วมกับกระเป๋าได้ทุกเมื่อที่มาหา แม่ค้าโนริ · คลัง ${items.length}/${cap} ช่อง · กระเป๋า ${S.inv.length}/${S.cap}` }),
@@ -1342,7 +1346,7 @@ const RENDER = {
     S.skills.forEach((x) => {
       const needJob = (x.tier || 1) > tier, locked = x.lvl > lvl || needJob, lv = x.lv || 1, max = lv >= S.skillMax;
       body.append(el('div', { class: 'skrow' + (locked ? ' locked' : '') },
-        el('span', { class: 'ic', textContent: SKILL_ICON[x.id] || '⭐' }),
+        el('span', { class: 'ic' }, skIcon(x.id)),
         el('div', { class: 'sknm' }, el('b', { textContent: `${x.name} ` }), el('span', { class: 'sklv', textContent: `Lv ${lv}/${S.skillMax}` }),
           el('small', { textContent: locked ? (needJob ? `เปิดเมื่อเปลี่ยนอาชีพเป็น ${S.jobNames[(x.tier || 1) - 1]}` : `เปิดที่ Lv ${x.lvl}`) : `${what(x)} · ${x.mp} MP · คูลดาวน์ ${x.cd}s` })),
         locked || max ? el('span', { class: 'skmax', textContent: max ? 'MAX' : '🔒' }) : pick(x.id, S.skillMax, lv)));
@@ -1366,7 +1370,7 @@ const RENDER = {
     for (const pv of S.passives) {
       const n = sk[pv.id] || 0, locked = (me.elv || lvl) < pv.lvl, max = n >= S.passiveMax;
       body.append(el('div', { class: 'skrow' + (locked ? ' locked' : '') },
-        el('span', { class: 'ic', textContent: pv.icon }),
+        el('span', { class: 'ic' }, pic('passive', pv.id) || pv.icon),
         el('div', { class: 'sknm' }, el('b', { textContent: `${pv.th} · ${pv.name} ` }), el('span', { class: 'sklv', textContent: `Lv ${n}/${S.passiveMax}` }),
           el('small', { textContent: locked ? `เปิดที่ Lv ${pv.lvl} · ${pv.about}` : pv.about })),
         locked || max ? el('span', { class: 'skmax', textContent: max ? 'MAX' : '🔒' }) : pick(pv.id, S.passiveMax, n)));
@@ -1486,9 +1490,9 @@ const RENDER = {
       const mins = Math.round(b.respawn / 60);
       const box = el('div', { class: 'bossbox' }, el('b', { textContent: `${S.elements?.[b.el]?.icon || ''} ${b.name} · Lv ${b.lvl}` }),
         el('small', { textContent: ` ${b.map}${b.world ? ' · บอสโลก มาทุก ' + mins + ' นาที' : ' · เกิดใหม่ทุก ' + mins + ' นาที'}` }));
-      if (b.relic && S.items[b.relic.id]) { const it = S.items[b.relic.id]; box.append(el('div', { class: 'droprow relic' }, el('span', { textContent: `${it.icon} ${it.name} ` }, gradeBadge(it)), el('b', { textContent: pct(b.relic.c) }), el('small', { textContent: it.desc })));
+      if (b.relic && S.items[b.relic.id]) { const it = S.items[b.relic.id]; box.append(el('div', { class: 'droprow relic' }, el('span', {}, iconOf(it), ` ${it.name} `, gradeBadge(it)), el('b', { textContent: pct(b.relic.c) }), el('small', { textContent: it.desc })));
       }
-      for (const dr of [...b.drops].sort((x, y) => x.c - y.c)) { const it = S.items[dr.id]; if (it) box.append(el('div', { class: 'droprow' }, el('span', { textContent: `${it.icon} ${it.name} `, style: gradeCol(it) ? `color:${gradeCol(it)}` : '' }, gradeBadge(it)), el('b', { textContent: pct(dr.c) }))); }
+      for (const dr of [...b.drops].sort((x, y) => x.c - y.c)) { const it = S.items[dr.id]; if (it) box.append(el('div', { class: 'droprow' }, el('span', { style: gradeCol(it) ? `color:${gradeCol(it)}` : '' }, iconOf(it), ` ${it.name} `, gradeBadge(it)), el('b', { textContent: pct(dr.c) }))); }
       box.append(el('div', { class: 'droprow' }, el('span', { textContent: '💠 หินตีบวก ×' + b.stones }), el('b', { textContent: '100%' })),
         el('div', { class: 'droprow' }, el('span', { textContent: `🔮 รูนสุ่มชนิด ระดับ ${b.rune === 2 ? 'II' : 'I'}` }), el('b', { textContent: '100%' })));
       body.append(box);
@@ -1501,9 +1505,9 @@ const RENDER = {
     S.recipes.forEach((r, i) => {
       const out = S.items[r.out];
       const can = lvl >= r.lvl && Object.entries(r.ing).every(([id, n]) => count(id) >= n);
-      const ing = Object.entries(r.ing).map(([id, n]) => el('span', { class: count(id) >= n ? 'ok' : 'bad', textContent: `${S.items[id].icon}${S.items[id].name} ${count(id)}/${n}  ` }));
+      const ing = Object.entries(r.ing).map(([id, n]) => el('span', { class: count(id) >= n ? 'ok' : 'bad' }, iconOf(S.items[id]), `${S.items[id].name} ${count(id)}/${n}  `));
       body.append(el('div', { class: 'item crow' },
-        el('span', { textContent: out.icon, style: 'font-size:24px' }),
+        el('span', { style: 'font-size:24px' }, iconOf(out)),
         el('span', { class: 'cnm' }, el('b', { textContent: `${out.name} ×${r.n}` }), lvl < r.lvl ? el('span', { class: 'bad', textContent: ` (ต้องการคราฟต์ Lv ${r.lvl})` }) : '', el('br'), ...ing),
         el('button', { class: 'cbtn', textContent: 'คราฟต์', disabled: !can, onclick: () => S.send({ t: 'craft', r: i, n: 1 }) }),
         el('button', { textContent: '×5', disabled: !can, class: 'ghost', onclick: () => S.send({ t: 'craft', r: i, n: 5 }) })));
@@ -1576,8 +1580,8 @@ const RENDER = {
       const grid = el('div', { class: 'gres' });
       const cvs = [];
       for (const r of d.res) {
-        const k = S.kins[r.type], cv = el('canvas', { width: 104, height: 96 });
-        cvs.push([cv, r.type]);
+        const k = S.kins[r.type], art = pic('kin', r.type, k.name), cv = art || el('canvas', { width: 104, height: 96 });
+        if (!art) cvs.push([cv, r.type]);
         grid.append(el('div', { class: 'gcard ' + r.g }, cv, el('b', { textContent: `${r.g} ${k.th}` }), el('span', { textContent: r.new ? '✨ ใหม่!' : r.sh ? `ซ้ำ → ✴️×${r.sh}` : `★${r.st}` })));
       }
       body.append(el('h4', { textContent: 'ผลการอัญเชิญ' }), grid);
@@ -1594,7 +1598,7 @@ const RENDER = {
     for (const gr of ['UR', 'SSR', 'SR', 'R']) for (const [id, k] of rare) {
       if (k.rare !== gr) continue;
       const st = owned[id], e = S.elements[k.el];
-      body.append(el('div', { class: 'grow' + (st ? '' : ' no') }, el('span', { class: 'gg ' + gr, textContent: gr }),
+      body.append(el('div', { class: 'grow' + (st ? '' : ' no') }, pic('kin', id, k.name) || '', el('span', { class: 'gg ' + gr, textContent: gr }),
         el('div', {}, el('b', { textContent: `${e ? e.icon : ''} ${k.th} (${k.name}) ${st ? stars(st) : k.gift ? '— ของขวัญจาก ผู้ดูแล Kin มายะ (Lv 10)' : '— ยังไม่มี'}${id === S.gUp ? ' ⭐ เรตอัพ' : ''}` }),
           el('small', { textContent: `ออร่า: ${auraText(k, st)}` }), el('small', { textContent: `เวท: ${spellText(k, st)}` }))));
     }
@@ -1604,7 +1608,7 @@ const RENDER = {
   inspect(body, d, title) {
     title(`👤 ${d.n}`);
     body.append(el('p', { textContent: `Lv ${d.l} ${d.jobName || JOB_LOOK[d.job]?.label || ''}${d.guild ? ` · 🏰 ${d.guild}` : ''}` }), el('p', { style: 'color:#ffe48a', textContent: `⚡ พลังรบ ${(d.cp || 0).toLocaleString()}` }));
-    for (const [slot, id] of Object.entries(d.eq)) if (id && S.items[id]) body.append(el('p', { textContent: `${SLOT_NAME[slot]}: ${S.items[id].icon} ${plusName(S.items[id], d.eqp?.[slot])}` }));
+    for (const [slot, id] of Object.entries(d.eq)) if (id && S.items[id]) body.append(el('p', {}, `${SLOT_NAME[slot]}: `, iconOf(S.items[id]), ` ${plusName(S.items[id], d.eqp?.[slot])}`));
   },
   daily(body, d, title) {
     title('📅 รางวัลล็อกอิน 7 วัน');
@@ -1635,7 +1639,7 @@ const RENDER = {
   trade(body, d, title) {
     title(`🤝 แลกของกับ ${d.with}`);
     if (!d.picks) d.picks = [];
-    const offerList = (o) => el('div', {}, ...(o.items.length ? o.items.map((e) => el('div', { textContent: `${S.items[e.id].icon} ${plusName(S.items[e.id], e.p)} ×${e.n}` })) : [el('div', { textContent: '—', style: 'opacity:.5' })]),
+    const offerList = (o) => el('div', {}, ...(o.items.length ? o.items.map((e) => el('div', {}, iconOf(S.items[e.id]), ` ${plusName(S.items[e.id], e.p)} ×${e.n}`)) : [el('div', { textContent: '—', style: 'opacity:.5' })]),
       el('div', { textContent: `💰 ${o.gold}` }), el('div', { class: o.ok ? 'ok' : '', textContent: o.ok ? '✅ ยืนยันแล้ว' : '…' }));
     body.append(el('div', { class: 'cols' },
       el('div', {}, el('b', { textContent: 'เราให้' }), offerList(d.mine)),
@@ -1671,7 +1675,7 @@ const RENDER = {
       const n = el('input', { type: 'number', min: 1, max: countKind(r.key), value: r.n, style: 'width:60px' });
       const pr = el('input', { type: 'number', min: 1, value: r.price, style: 'width:90px' });
       n.oninput = () => (r.n = Number(n.value)); pr.oninput = () => (r.price = Number(pr.value));
-      body.append(el('div', { class: 'row2' }, `${it.icon} ${plusName(it, r.p)}`, '×', n, 'for', pr, 'g each', btn('✕', () => { d.rows = d.rows.filter((x) => x !== r); renderWin(); }, 'ghost')));
+      body.append(el('div', { class: 'row2' }, iconOf(it), ` ${plusName(it, r.p)}`, '×', n, 'for', pr, 'g each', btn('✕', () => { d.rows = d.rows.filter((x) => x !== r); renderWin(); }, 'ghost')));
     }
     const grid = el('div', { class: 'grid small' });
     S.inv.forEach((s) => {
@@ -1696,7 +1700,7 @@ const RENDER = {
     d.items.forEach((e, k) => {
       const it = S.items[e.id];
       body.append(el('div', { style: 'display:flex;gap:8px;align-items:center;padding:6px;border-radius:9px;background:rgba(255,255,255,.06);margin-bottom:5px' },
-        el('span', { textContent: it.icon, style: 'font-size:24px' }),
+        el('span', { style: 'font-size:24px' }, iconOf(it)),
         el('span', { style: 'flex:1;font-size:12px' }, el('b', { textContent: `${plusName(it, e.p)} ×${e.n}` }), el('br'), describe(it, e.p)),
         d.mine ? `${e.price}g` : btn(`${e.price}g`, () => S.send({ t: 'vbuy', owner: d.owner, k, n: 1 })),
         !d.mine && e.n > 1 ? btn(`ซื้อหมด ${e.price * e.n}g`, () => S.send({ t: 'vbuy', owner: d.owner, k, n: e.n }), 'ghost') : ''));

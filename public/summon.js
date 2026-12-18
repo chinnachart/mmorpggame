@@ -2,6 +2,7 @@
 // (blue R, purple SR, gold SSR, rainbow UR with a shaking screen). Tap the star: a burst of light,
 // then the cards. Tap a card to flip it, or open them all; a tidy result list closes the scene.
 import { drawKin } from './art.js';
+import { pic } from './icons.js';
 import { sfx } from './sound.js';
 
 const COL = { R: '#6fb7ff', SR: '#c27bff', SSR: '#ffd24a', UR: 'rainbow' };
@@ -117,7 +118,8 @@ export function playSummon(res, kins, done, again) {
         <b>${r.g}</b><i>${k.th || k.name}</i><small>${r.new ? '✨ ใหม่!' : r.back ? `ซ้ำ ★MAX → 💎${r.back}` : `★${r.st}`}</small></div></div>`;
       c.onclick = () => flip(c, r);
       cards.append(c);
-      kinCanvases.push([c.querySelector('canvas'), r.type]);
+      const art = pic('kin', r.type, k.name), cvs = c.querySelector('canvas');
+      if (art) cvs.replaceWith(art); else kinCanvases.push([cvs, r.type]);
     });
     bar.classList.add('on');
     bar.querySelector('.small').classList.toggle('hidden', res.length === 1);

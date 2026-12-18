@@ -833,3 +833,14 @@ html.cream #sOn { background: #eaf6dc; border-color: #9cc27a; color: #3d6a2a; fo
 .gpts .btns button { font-size: 12px; }
 
 .rnote { font-size: 12px; opacity: .85; margin: 4px 0 6px; line-height: 1.4; }
+/* painted pictures (items, skills, passives) in place of emoji */
+.pic { display: inline-block; width: 1.3em; height: 1.3em; vertical-align: -.28em; background-repeat: no-repeat; flex: none; }
+.cell > .pic, .eslot > .pic, .slot > .pic { width: 84%; height: auto; aspect-ratio: 1; vertical-align: middle; }
+.list .item .ic .pic, .skrow .ic .pic, .runerow .pic { width: 32px; height: 32px; vertical-align: middle; }
+.pic-kin { width: 90px; height: 90px; border-radius: 14px; }
+.gcard .pic-kin { width: 56px; height: 56px; display: block; margin: 0 auto; }
+.grow .pic-kin { width: 44px; height: 44px; }
+#summon .smfront .pic-kin { width: 86%; height: auto; aspect-ratio: 1; }
+@media (orientation: landscape) and (max-height: 520px) { #summon .smfront .pic-kin { width: 56%; } }
+.eslot > .pic { width: 70%; margin-bottom: 12%; }
+html.cream .cell b { text-shadow: 0 0 2px #fff8e8, 0 0 2px #fff8e8, 0 0 3px #fff8e8, 0 0 3px #fff8e8; }
