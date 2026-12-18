@@ -1007,6 +1007,7 @@ const RENDER = {
       L(btn('🏆 อันดับ', () => { S.send({ t: 'rank' }); openWin('rank', { pending: true }); })),
       L(btn('📮 สมุดแสตมป์', () => { S.send({ t: 'stamps' }); openWin('stamps', { pending: true }); })),
       L(btn('🎖️ ฉายา', () => { S.send({ t: 'title' }); openWin('titles', { pending: true }); })),
+      L(btn('🎫 สมุดฤดูกาล', () => { S.send({ t: 'bp' }); openWin('bp', { pending: true }); }, 'primary')),
       btn('📖 คู่มือเกม', go('guide')), btn('⌨️ ตั้งค่าปุ่ม', go('keys')), btn('🔊 เสียงและภาพ', go('sound')), btn('🎛 ปรับปุ่มและหน้าจอ', go('hud')), btn('💡 เริ่มคำแนะนำใหม่', () => { closeWin(); S.hooks.restartTips?.(); }),
       btn('❓ วิธีเล่น', go('help')),
       btn('🚪 ออกจากระบบ · Log out', () => { if (confirm('ออกจากระบบ? · Log out?')) { try { window.google?.accounts?.id?.disableAutoSelect(); } catch {} window.__logout?.(); location.replace('/play?nointro'); } })));
@@ -1574,6 +1575,17 @@ const RENDER = {
     for (const m of d.members) tb.append(el('tr', {}, el('td', { textContent: m.name }), el('td', { textContent: m.lvl }), el('td', { textContent: JOB_LOOK[m.job]?.label || m.job }), el('td', { textContent: m.online ? '🟢' : '⚪' })));
     body.append(tb, el('p', { textContent: 'แชทกิลด์: พิมพ์ /g นำหน้าข้อความ', style: 'opacity:.7;font-size:12px' }),
       btn('ออกจากกิลด์', () => { S.send({ t: 'chat', text: '/guild leave' }); closeWin(); }, 'danger'));
+  },
+  bp(body, d, title) {
+    title('🎫 สมุดฤดูกาล');
+    if (d.pending || !d.steps) { body.append(el('p', { textContent: 'กำลังโหลด…' })); return; }
+    const lv = Math.floor(d.pts / d.per), can = d.got < d.steps.length && lv > d.got;
+    body.append(el('p', { class: 'muted', textContent: `ฟรีสำหรับทุกคน เริ่มใหม่ทุกเดือน · ได้แต้มจากภารกิจรายวัน (+${d.earn.mission} ต่อภารกิจ, ครบทุกข้อ +${d.earn.bonus}) และการท้าอสูรนิรันดร์ (+${d.earn.eternal})` }),
+      el('p', { innerHTML: `เดือน ${d.m} · แต้ม <b>${d.pts}</b> · ขั้น <b>${lv}/${d.steps.length}</b>${lv < d.steps.length ? ` · อีก ${d.per - (d.pts % d.per)} แต้มถึงขั้นถัดไป` : ''}` }),
+      el('div', { class: 'btns' }, btn(can ? `🎁 รับรางวัลขั้น ${d.got + 1}` : d.got >= d.steps.length ? '✅ รับครบแล้ว' : '⏳ ยังไม่ถึงขั้นถัดไป', () => { if (can) S.send({ t: 'bp', a: 'claim' }); }, can ? 'primary' : '')));
+    d.steps.forEach((r, k) => { const i = k + 1, st = i <= d.got ? 2 : i <= lv ? 1 : 0;
+      body.append(el('div', { class: 'dexrow s' + (st ? 2 : 0) }, el('span', { textContent: st === 2 ? '✅' : st === 1 ? '🎁' : '🔒' }), el('b', { textContent: 'ขั้น ' + i }),
+        el('span', { class: 'muted', textContent: [r.gold ? r.gold.toLocaleString() + ' ทอง' : '', r.dia ? '💎' + r.dia : '', ...r.items.map(([id, n]) => `${S.items[id]?.icon || ''} ${S.items[id]?.name || id} ×${n}`)].filter(Boolean).join(' · ') }))); });
   },
   titles(body, d, title) {
     title('🎖️ ฉายา');

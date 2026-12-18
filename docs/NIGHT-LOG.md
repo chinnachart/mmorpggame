@@ -39,7 +39,11 @@
 - **Kin expeditions (idea 4).** From Lv 15 the Kin resting in the box go out for 1, 4 or 8 hours and bring back Kin
   Treats, Rune Dust and a little gold (more with a higher total level of boxed Kin, capped; 8 hours has a 25% chance
   of a Rune Cache). The Kin at your side keeps fighting. Button in the Kin panel. Numbers: `EXPED`.
-- Not done yet from the list of ten ideas: 1 (guild war), 2 (Battle Pass), 3 (house and garden), 5 (auction market),
+- **Season book (idea 2).** A free monthly pass of 30 steps, 70 points a step. Points: 15 per daily mission claimed,
+  30 for the all-missions bonus, 10 per fight with The Unbroken (85 a day, so about 25 full days). Rewards: 5,000 gold
+  and a small item on most steps, 15 diamonds every fifth step, 50 diamonds and a Rune Cache on step 30. Menu:
+  "สมุดฤดูกาล". Numbers: `PASS` and `passReward` in `server/server.js`.
+- Not done yet from the list of ten ideas: 1 (guild war), 3 (house and garden), 5 (auction market),
   6 (guild boss and skills), 9 (3v3 arena), 10 (mentors).
 
 ## 2026-12-18 UTC — น้องอ้วน animated from painted frames

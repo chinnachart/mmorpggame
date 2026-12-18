@@ -110,7 +110,7 @@ const srv = spawn(process.execPath, ['--disable-warning=ExperimentalWarning', 's
 });
 
 // ------------------------------------------------------------------ bot helpers
-const LISTEN = ['scene', 'scenes', 'rename', 'ref', 'bank', 'bosses', 'runes', 'enhanced', 'duel', 'quests', 'invite', 'trade', 'vsetup', 'vshop', 'rank', 'guild', 'daily', 'cast', 'dep', 'tile', 'job', 'craft', 'vendors', 'npcs', 'inspect', 'kins', 'junk', 'wb', 'gacha', 'online', 'world', 'stamps', 'titles', 'exped'];
+const LISTEN = ['scene', 'scenes', 'rename', 'ref', 'bank', 'bosses', 'runes', 'enhanced', 'duel', 'quests', 'invite', 'trade', 'vsetup', 'vshop', 'rank', 'guild', 'daily', 'cast', 'dep', 'tile', 'job', 'craft', 'vendors', 'npcs', 'inspect', 'kins', 'junk', 'wb', 'gacha', 'online', 'world', 'stamps', 'titles', 'exped', 'bp'];
 // new characters start in the Training Grounds; most tests skip it (keepTraining = stay inside)
 function bot(name, job, pass = 'secret1', race = 'sylvan', look, keepTraining = false) {
   return new Promise((resolve, reject) => {
@@ -1148,7 +1148,13 @@ try {
     check(await wait(() => bt.last.quests.daily.bonus === 1) && bt.snap.me.gold >= g1 + 1000, 'claimed the bonus for all three');
     check(await wait(() => bt.snap.me.dia >= dia1 + 30), 'the bonus gives 30 diamonds');
     bt.send({ t: 'mclaim', k: 'bonus' }); bt.send({ t: 'mclaim', k: 0 }); await sleep(400);
-    check(bt.snap.me.gold < g1 + 1600, 'rewards cannot be claimed twice'); }
+    check(bt.snap.me.gold < g1 + 1600, 'rewards cannot be claimed twice');
+    bt.send({ t: 'bp' });
+    check(await wait(() => bt.last.bp, 3000) && bt.last.bp.pts === 75 && bt.last.bp.per === 70, `daily missions fill the season book (${bt.last.bp?.pts} points)`);
+    const g2 = bt.snap.me.gold; bt.send({ t: 'bp', a: 'claim' });
+    check(await wait(() => bt.last.bp.got === 1, 3000) && await wait(() => bt.snap.me.gold === g2 + 5000, 3000), 'step 1 of the season book pays its reward');
+    bt.send({ t: 'bp', a: 'claim' }); await sleep(400);
+    check(bt.last.bp.got === 1, 'the next step waits for more points'); }
   section('นายพรานรุก: daily hunting jobs');
   {
     await gm(bt, '/god'); // the job can name a strong monster (Betty is Lv 40 here); she must not die while testing it
@@ -1517,6 +1523,11 @@ try {
     check(await wait(() => z.last.exped.run && z.last.exped.run.h === 4 && z.last.exped.run.left > 14000, 3000), 'an expedition of 4 hours starts');
     z.send({ t: 'exped', a: 'claim' }); await sleep(400);
     check(z.last.exped.run && said(z, /คินยังไม่กลับมา/), 'nothing can be claimed before the Kin are back');
+    section('season book');
+    z.send({ t: 'bp' });
+    check(await wait(() => z.last.bp, 3000) && z.last.bp.steps.length === 30 && z.last.bp.pts >= 10 && z.last.bp.pts < 70 && z.last.bp.got === 0 && z.last.bp.steps[29].dia === 50, `the season book has 30 steps and counted the fight with The Unbroken (${z.last.bp?.pts} points)`);
+    z.send({ t: 'bp', a: 'claim' }); await sleep(400);
+    check(z.last.bp.got === 0, 'a step cannot be claimed before its points are earned');
     section('dungeons: rune sanctum, gilded vault, hall of tyrants');
     const runesOf = (b) => b.inv.filter((x) => x && /^rune_[a-z]+_\d$/.test(x.id)).reduce((n, x) => n + x.n, 0);
     const toTown = async () => { await gm(z, '/tp town 12.5 14.5'); await wait(() => z.map.id === 'town'); await gm(z, '/heal'); };

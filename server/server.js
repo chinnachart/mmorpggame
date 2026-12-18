@@ -111,6 +111,31 @@ function setTitle(p, id) {
   p.title = id || ''; markSave(p);
   send(p, titlesMsg(p));
 }
+// Season book: a free monthly pass of 30 steps. Points come from daily missions and The Unbroken; each step is claimed by hand.
+const PASS = { per: 70, steps: 30, mission: 15, bonus: 30, eternal: 10 };
+const passReward = (i) => (i === PASS.steps ? { dia: 50, items: [['rune_cache', 1]], gold: 0 } : i % 5 === 0 ? { dia: 15, items: [], gold: 0 }
+  : { dia: 0, gold: 5000, items: [[['kin_treat', 5], ['upgrade_stone', 8], ['rune_dust', 15], ['hi_hp_potion', 10]][i % 4]] });
+const passOf = (p) => { const m = dayStr(new Date()).slice(0, 7); if (!p.bp || p.bp.m !== m) p.bp = { m, pts: 0, got: 0 }; return p.bp; };
+const passMsg = (p) => { const b = passOf(p); return { t: 'bp', m: b.m, pts: b.pts, got: b.got, per: PASS.per, earn: { mission: PASS.mission, bonus: PASS.bonus, eternal: PASS.eternal },
+  steps: Array.from({ length: PASS.steps }, (_, k) => passReward(k + 1)) }; };
+function passAdd(p, n) {
+  const b = passOf(p), max = PASS.per * PASS.steps;
+  if (b.pts >= max) return;
+  const before = Math.floor(b.pts / PASS.per);
+  b.pts = Math.min(max, b.pts + n); markSave(p);
+  if (Math.floor(b.pts / PASS.per) > before) sysMsg(p, `🎫 สมุดฤดูกาลถึงขั้น ${Math.floor(b.pts / PASS.per)} แล้ว — รับรางวัลที่เมนู 🎫 สมุดฤดูกาล`);
+}
+function passClaim(p) {
+  const b = passOf(p), i = b.got + 1;
+  if (i > PASS.steps || b.pts < i * PASS.per) return send(p, passMsg(p));
+  const r = passReward(i);
+  b.got = i; markSave(p);
+  if (r.gold) addGold(p, r.gold, 'pass');
+  if (r.dia) addDia(p, r.dia, 'สมุดฤดูกาล', false);
+  for (const [id, n] of r.items) giveOrDrop(p, id, n, 'pass');
+  sysMsg(p, `🎫 รับรางวัลขั้น ${i}: ${[r.gold ? r.gold.toLocaleString() + ' ทอง' : '', r.dia ? '💎' + r.dia : '', ...r.items.map(([id, n]) => `${ITEMS[id].icon} ${ITEMS[id].name} ×${n}`)].filter(Boolean).join(', ')}`);
+  send(p, passMsg(p));
+}
 // Kin expeditions: the Kin resting in the box go out together for 1, 4 or 8 hours and bring back treats, Rune Dust and a little gold.
 const EXPED = { hours: [1, 4, 8], minLvl: 15, treats: 2, dust: 3, gold: 400, powCap: 600, cache8: 0.25 };
 const expedPower = (p) => Math.min(EXPED.powCap, (p.kins || []).reduce((a, k) => a + (k.lvl || 1), 0));
@@ -520,7 +545,7 @@ function charRecord(p) {
       dia: p.dia || 0, diaLv: p.diaLv, pity: p.pity || 0, gpt: p.gpt || 0, gs: p.gs, kgift: p.kgift ? 1 : 0, cp: p.cp || 0,
       branch: p.branch, bagX: p.bagX, kins: p.kins, dex: p.dex, dexR: p.dexR, dm: p.dm,
       tier: p.tier, life: p.life, quests: p.quests, qdone: p.qdone, guild: p.guild, isle: p.isle, bty: p.bty,
-      daily: p.daily, muteUntil: p.muteUntil, stp: p.stp, eqp: p.eqp, look: p.look, runes: p.runes, as: p.as, rb: p.rb, ur: p.ur, peak: p.peak, bank: p.bank, dg: p.dg, tw: p.tw, eb: p.eb, uh: p.uh, stamps: Object.keys(p.stamps || {}), stampR: p.stampR || [], title: p.title || '', exped: p.exped || null, soul: p.soul, ta: p.ta, tp: p.tp, dc: p.dc, autoCfg: p.autoCfg, sart: p.sart, refM: p.refM, ref20: p.ref20, ref400: p.ref400, sk: p.sk, seen: p.seen,
+      daily: p.daily, muteUntil: p.muteUntil, stp: p.stp, eqp: p.eqp, look: p.look, runes: p.runes, as: p.as, rb: p.rb, ur: p.ur, peak: p.peak, bank: p.bank, dg: p.dg, tw: p.tw, eb: p.eb, uh: p.uh, stamps: Object.keys(p.stamps || {}), stampR: p.stampR || [], title: p.title || '', exped: p.exped || null, bp: p.bp || null, soul: p.soul, ta: p.ta, tp: p.tp, dc: p.dc, autoCfg: p.autoCfg, sart: p.sart, refM: p.refM, ref20: p.ref20, ref400: p.ref400, sk: p.sk, seen: p.seen,
     },
   };
 }
@@ -1028,6 +1053,7 @@ function eternalEnd(map, why) {
   sysMsg(p, `${ETERNAL.icon} ${why === 'time' ? '⌛ หมดเวลา!' : 'คุณล้มลง'} ดาเมจรอบนี้ ${dmg.toLocaleString()}${best ? ' 🏅 สถิติใหม่ของสัปดาห์' : ` (ดีที่สุดของสัปดาห์ ${e.b.toLocaleString()})`} · อันดับตอนนี้ ${rank} · รางวัลเข้าร่วม: +${gold.toLocaleString()} gold, ✨ Rune Dust ×${ETERNAL.join.dust} · รางวัลอันดับแจกเมื่อขึ้นสัปดาห์ใหม่`);
   if (best && rank === 1) herald(`${ETERNAL.icon} ${p.name} ขึ้นอันดับ 1 ของ ${ETERNAL.th} ด้วยดาเมจ ${dmg.toLocaleString()}!`, p);
   audit.add('eternal_end', g.key, { amount: dmg, data: { why, rank } });
+  passAdd(p, PASS.eternal);
   setTimeout(() => { if (players.get(p.id) === p && p.map === map.id) { if (p.dead) { p.dead = false; p.hp = stats(p).maxHp; } enterMap(p, 'town'); closeDungeon(map.id); } }, 7000);
 }
 // Ultra Reborn characters: a weekly hunt of monsters near their own level pays Phoenix Feathers
@@ -1519,6 +1545,7 @@ function missionClaim(p, k) {
   const test = invCopy(p.inv);
   for (const [id, n] of r.items) if (invAdd(test, id, n) < n) return sysMsg(p, 'เคลียร์ที่ในกระเป๋าก่อนนะ');
   mark();
+  passAdd(p, k === 'bonus' ? PASS.bonus : PASS.mission);
   addGold(p, r.gold, 'mission');
   for (const [id, n] of r.items) addItem(p, id, n, 0, 'mission');
   gainExp(p, Math.ceil(expToNext(p.lvl) * (k === 'bonus' ? 0.25 : 0.08)));
@@ -4102,6 +4129,7 @@ function handle(conn, msg) {
     case 'stamps': send(p, stampMsg(p)); break;
     case 'title': if (msg.a === 'set') setTitle(p, String(msg.id || '')); else send(p, titlesMsg(p)); break;
     case 'exped': exped(p, msg.a, Number(msg.h)); break;
+    case 'bp': if (msg.a === 'claim') passClaim(p); else send(p, passMsg(p)); break;
     case 'rank': {
       if (clock() - (p.rankT || 0) < 2) return;
       p.rankT = clock();
@@ -4297,6 +4325,7 @@ function login(conn, msg, gsub = null) {
   p.stamps = Object.fromEntries((Array.isArray(x.stamps) ? x.stamps : []).filter((t) => STAMP_ALL.has(t)).map((t) => [t, 1]));
   p.stampR = (Array.isArray(x.stampR) ? x.stampR : []).filter((g) => STAMP_MAPS[g]);
   p.title = TITLE_NAME[x.title] ? x.title : '';
+  p.bp = x.bp && typeof x.bp.m === 'string' ? { m: x.bp.m, pts: Math.max(0, Math.min(PASS.per * PASS.steps, Math.floor(x.bp.pts) || 0)), got: Math.max(0, Math.min(PASS.steps, Math.floor(x.bp.got) || 0)) } : null;
   p.exped = x.exped && EXPED.hours.includes(x.exped.h) && Number.isFinite(x.exped.until) ? { h: x.exped.h, until: x.exped.until, pow: Math.max(0, Math.min(EXPED.powCap, Math.floor(x.exped.pow) || 0)) } : null;
   p.eb = x.eb && typeof x.eb === 'object' ? { w: Math.floor(x.eb.w) || 0, b: Math.max(0, Math.floor(x.eb.b) || 0), t: Math.floor(x.eb.t) || 0, pw: Math.floor(x.eb.pw) || 0, pb: Math.max(0, Math.floor(x.eb.pb) || 0) } : null;
   p.uh = x.uh && typeof x.uh === 'object' ? { w: Math.floor(x.uh.w) || 0, n: Math.max(0, Math.floor(x.uh.n) || 0), done: !!x.uh.done } : null;
