@@ -8,7 +8,7 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import { WebSocket } from 'ws';
 import { buildMaps, buildRuins, makeIsle, addBlocked, O } from './maps.js';
-import { NODES, ITEMS, RECIPES, MOBS, SHOPS, DAILY, KINS, JOBS, SETS, DEX_GROUPS, MISSIONS, ELEMENTS, GACHA, elMult, jobName, skillsOf } from './data.js';
+import { NODES, ITEMS, RECIPES, MOBS, SHOPS, DAILY, KINS, JOBS, RACES, SETS, DEX_GROUPS, MISSIONS, ELEMENTS, GACHA, elMult, jobName, skillsOf } from './data.js';
 import { QUESTS, questState } from './quests.js';
 import { SCENES, sceneFor, sceneAssets } from './story.js';
 import { ZONES, WINGS } from './endgame.js';
@@ -106,7 +106,7 @@ http.createServer((req, res) => {
   req.on('end', () => { try { hooked[req.url === '/bugs' ? 'bugs' : 'news'].push(JSON.parse(body)); } catch { /* not JSON */ } res.writeHead(204).end(); });
 }).listen(SINK, '127.0.0.1').unref();
 const srv = spawn(process.execPath, ['--disable-warning=ExperimentalWarning', 'server/server.js'], {
-  env: { ...process.env, PORT, DATA_DIR, GM_NAMES: 'trainee,autorun,storya,wingo,clouder,urie,fashia,tutor,gmo,smithy,duela,kira,betty,relica,gemma,autor,wanda,skilla,refa,refb,magi,fighta', MOD_NAMES: 'modsy', GOOGLE_CLIENT_ID: '123-test.apps.googleusercontent.com', GOOGLE_TEST_TOKENS: '1', RELIC_RATE: '1000', EXP_RATE: '1', DISCORD_WEBHOOK: `http://127.0.0.1:${SINK}/news`, DISCORD_WEBHOOK_BUGS: `http://127.0.0.1:${SINK}/bugs` }, stdio: ['ignore', 'pipe', 'inherit'],
+  env: { ...process.env, PORT, DATA_DIR, GM_NAMES: 'trainee,autorun,storya,wingo,clouder,urie,fashia,tutor,gmo,smithy,duela,kira,betty,relica,gemma,autor,wanda,skilla,refa,refb,magi,fighta,racea,raceb', MOD_NAMES: 'modsy', GOOGLE_CLIENT_ID: '123-test.apps.googleusercontent.com', GOOGLE_TEST_TOKENS: '1', RELIC_RATE: '1000', EXP_RATE: '1', DISCORD_WEBHOOK: `http://127.0.0.1:${SINK}/news`, DISCORD_WEBHOOK_BUGS: `http://127.0.0.1:${SINK}/bugs` }, stdio: ['ignore', 'pipe', 'inherit'],
 });
 
 // ------------------------------------------------------------------ bot helpers
@@ -1399,6 +1399,17 @@ try {
     check(z.map.portals.some((pt) => pt.minLvl === 52) && z.map.npcs.some((n) => n.id === 'z1'), 'the zone has a level-locked gate north and a camp keeper');
     await talk(z, 'z1'); await opt(z, 'z1', 'tv');
     check(z.dialogs.at(-1).opts.some((o) => o.k === 'tv:town'), 'the camp keeper can send you back to the village');
+    { // auto-quest for a monster that lives in a far zone (it once said the monster could not be found)
+      const at = meOf(z), nc = z.chats.length;
+      await gm(z, '/quest e5_1'); await talk(z, 'z1');
+      check(z.dialogs.at(-1).opts.some((o) => o.k === 'qa:e5_2'), 'the camp keeper offers the Emberwaste hunting quest');
+      await opt(z, 'z1', 'qa:e5_2'); await opt(z, 'z1', 'qy:e5_2');
+      z.send({ t: 'auto', q: 'e5_2' }); await sleep(1500);
+      const said = z.chats.slice(nc).map((c) => c.text).join(' | ');
+      check(!/หามอนสเตอร์ตัวนั้นไม่เจอ|หาทางไปไม่เจอ/.test(said), `auto-quest finds a monster of a far zone (${said.slice(-120)})`);
+      z.send({ t: 'auto', q: null }); await sleep(300);
+      await gm(z, `/tp ember ${at.x} ${at.y}`);
+    }
     // gear of the last zone, then a fight in the first
     await gm(z, '/level 100');
     for (const id of ['astral_staff', 'astral_plate', 'astral_band']) { await gm(z, `/give ${id} 1`); z.send({ t: 'equip', i: slot(z, id) }); await sleep(300); }
@@ -1644,6 +1655,16 @@ try {
     await talk(z2, 'n8'); await opt(z2, 'n8', 'dg');
     const d2 = z2.dialogs.at(-1).opts;
     check(/0\/2/.test(d2.find((o) => o.k === 'dg:rune').label) && /1\/2/.test(d2.find((o) => o.k === 'dg:gold').label), 'entries used today are remembered after logging in again');
+    { // every race is born with its own 15 status points
+      const tot = Object.values(RACES).map((r) => Object.values(r.st).reduce((a, n) => a + n, 0));
+      check(tot.every((n) => n === 15) && new Set(Object.values(RACES).map((r) => JSON.stringify(r.st))).size === 4, `the four races start with different status points, 15 each (${tot.join(' ')})`);
+      const ra = await bot('Racea', 'swordsman', 'racepass1', 'automa'), rb2 = await bot('Raceb', 'swordsman', 'racepass1', 'sylvan');
+      await sleep(600);
+      const ratio = ra.snap.me.mh / rb2.snap.me.mh;
+      check(ratio > 1.2, `an Automa starts tougher than a Sylvan of the same job by more than the race multiplier alone (HP ${ra.snap.me.mh} vs ${rb2.snap.me.mh})`);
+      check(ra.snap.me.stp.vit === 0 && ra.snap.me.sfree === 0, 'race points cost none of the points a player places');
+      ra.ws.close(); rb2.ws.close();
+    }
     // Ultra Reborn: only after every rebirth, at level 100; back to level 1 with a bigger bonus and far slower EXP
     await gm(z2, '/level 100'); await gm(z2, '/tp town 16.5 12.5'); await talk(z2, 'n6');
     check(!z2.dialogs.at(-1).opts.some((o) => o.k === 'ur'), 'อาจารย์เคล does not offer Ultra Reborn before the 10th rebirth');
@@ -1662,6 +1683,10 @@ try {
     z2.send({ t: 'opt', npc: 'n6', k: 'ur!' });
     check(await wait(() => z2.snap.me.ur === 1 && z2.snap.me.lvl === 1 && z2.snap.me.elv === 100 && z2.snap.me.rb === 10, 4000), 'Ultra Reborn returns to level 1, keeps the 10 rebirths and the best level');
     check(z2.snap.me.xm === 0.04 && z2.snap.me.cu === 1 && z2.snap.me.dia === pre.dia + 200, `after Ultra Reborn EXP is 15 times slower, no catch-up, 200 diamonds paid (${JSON.stringify([z2.snap.me.xm, z2.snap.me.cu, z2.snap.me.dia - pre.dia])})`);
+    // reborn at level 1, yet every road the best level had opened is still open
+    z2.last.world = null; z2.send({ t: 'world' });
+    check(await wait(() => z2.last.world, 3000) && z2.last.world.list.filter((m) => m.min && m.min <= 100).length > 5 && z2.last.world.list.every((m) => m.min > 100 || m.here || m.ok),
+      `a reborn level-1 character can still walk to every map it had opened (${(z2.last.world?.list || []).filter((m) => m.min <= 100 && !m.here && !m.ok).map((m) => m.id).join(' ') || 'all open'})`);
     await gm(z2, '/level 100'); await sleep(300);
     check(z2.snap.me.atk > pre.atk * 1.1, `the Ultra bonus raises power at the same level (${pre.atk} → ${z2.snap.me.atk})`);
     await gm(z2, '/ur 3'); await talk(z2, 'n6');

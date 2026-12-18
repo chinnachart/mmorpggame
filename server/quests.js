@@ -220,7 +220,7 @@ export function questState(p, id) {
   if (q.skipRace && p.race === q.skipRace) return 'done';
   if (p.quests[id]) return questReady(p, id) ? 'ready' : 'active';
   if (q.prev && questState(p, q.prev) !== 'done') return 'locked';
-  if (p.lvl < q.lvl) return 'locked';
+  if (Math.max(p.lvl, p.peak || 0) < q.lvl) return 'locked'; // a reborn character keeps the quests its best level had opened
   return 'available';
 }
 

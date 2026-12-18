@@ -165,7 +165,8 @@ function stats(p, steady = false) { // steady: leave out what comes and goes (bu
   const bm = steady ? () => 1 : (k) => buffMult(p, k), au = kinAura(p, steady);
   const sb = setBonus(p.eq) || { hp: 1, def: 1, atk: 1, fx: {} }, sf = sb.fx || {};
   const st = p.stp || {}, rb = runeBonus(p.runes), rf = relicFx(p.eq), rm = 1 + REBIRTH.bonus * (p.rb || 0) + ULTRA.bonus * (p.ur || 0);
-  const str = st.str || 0, agi = st.agi || 0, vit = st.vit || 0, int = st.int || 0, dex = st.dex || 0;
+  const rs = r.st || {}; // what the race is born with
+  const str = (st.str || 0) + (rs.str || 0), agi = (st.agi || 0) + (rs.agi || 0), vit = (st.vit || 0) + (rs.vit || 0), int = (st.int || 0) + (rs.int || 0), dex = (st.dex || 0) + (rs.dex || 0);
   const pv = passiveFx(p);
   // mages draw their attack from INT; DEX steadies the spell. Fighters use STR; assassins also a little AGI.
   const mag = j.weapon === 'staff';
@@ -907,10 +908,12 @@ function enterMap(p, mapId, x, y) {
 }
 
 // ---------------------------------------------------------------- progression
+// late rebirths level slower; an Ultra Reborn character far slower still (never less than 1 EXP)
+const expAfter = (p, amount) => Math.round(amount > 0 && (p.ur || (p.rb || 0) >= 5) ? Math.max(1, amount * rebirthExpMult(p.rb) / (p.ur ? ULTRA.expDiv : 1)) : amount);
+// everything that adds to the EXP a monster gives this player (runes, relics, set, Kin, soul perk, a referral friend near)
+const expBonus = (o, near) => (near && near.some((x) => x !== o && (x.key === o.refBy || x.refBy === o.key)) ? REFERRAL.buddyExp : 0) + (setBonus(o.eq)?.fx?.exp || 0) + runeBonus(o.runes).exp + (passiveFx(o).exp || 0) + (relicFx(o.eq).exp || 0) + (kinAura(o).exp || 0) + SOUL_PERKS.exp.per * (o.soul?.exp || 0);
 function gainExp(p, amount) {
-  // late rebirths level slower; an Ultra Reborn character far slower still (never less than 1 EXP)
-  if (amount > 0 && (p.ur || (p.rb || 0) >= 5)) amount = Math.max(1, amount * rebirthExpMult(p.rb) / (p.ur ? ULTRA.expDiv : 1));
-  p.exp += Math.round(amount);
+  p.exp += expAfter(p, amount);
   let up = false;
   while (p.exp >= expToNext(p.lvl)) { p.exp -= expToNext(p.lvl); p.lvl++; up = true; }
   if (up) {
@@ -1059,15 +1062,17 @@ function killMob(p, m) {
   // EXP is shared by party members nearby (+10% per extra member)
   const near = partyMembers(p).filter((o) => o.map === m.map && !o.dead && (o === p || dist(o, m) < 15));
   const share = Math.ceil((def.exp * MOB_EXP * rich * rate('exp') * (1 + 0.1 * (near.length - 1))) / near.length);
-  sysMsg(p, `ล้ม ${m.sh ? '🌟 Star-touched ' : ''}${def.name}: +${share} EXP, ${loot.join(', ')}`);
+  { // the number shown is what this player really gets, bonuses and all
+    const xb = expBonus(p, near);
+    sysMsg(p, `ล้ม ${m.sh ? '🌟 Star-touched ' : ''}${def.name}: +${expAfter(p, share * (1 + xb) * catchUp(p))} EXP${xb > 0.0001 ? ` (โบนัส +${Math.round(xb * 100)}%)` : ''}, ${loot.join(', ')}`);
+  }
   if (def.boss && !m.sp.tower) broadcast({ t: 'chat', sys: true, text: `🏆 ${p.name} ล้มบอส ${def.name} ได้แล้ว!` });
   if (def.world && !gmHidden(p)) discord.say(`🌕 บอสโลก ${def.name} ถูกปราบแล้ว! ดาบสุดท้ายโดย ${p.name}`);
   if (def.boss) fx(m.map, { k: 'cheer', x: Math.round(m.x * 10) / 10, y: Math.round(m.y * 10) / 10, id: p.id }); // everyone on the map jumps for joy
   if (def.trial) p.trialMob = null;
   if (def.world) worldBossFell(m, near);
   for (const o of near) {
-    const buddy = near.some((x) => x !== o && (x.key === o.refBy || x.refBy === o.key)) ? REFERRAL.buddyExp : 0;
-    gainExp(o, share * (1 + buddy + (setBonus(o.eq)?.fx?.exp || 0) + runeBonus(o.runes).exp + (passiveFx(o).exp || 0) + (relicFx(o.eq).exp || 0) + (kinAura(o).exp || 0) + SOUL_PERKS.exp.per * (o.soul?.exp || 0)) * catchUp(o));
+    gainExp(o, share * (1 + expBonus(o, near)) * catchUp(o));
     if (!def.trial && !def.world && !def.dungeon && def.lvl >= o.lvl - DIAMONDS.gap) {
       if (def.boss) addDia(o, DIAMONDS.boss(def.lvl), def.name);
       else if (def.lvl >= DIAMONDS.mobMinLvl && Math.random() < DIAMONDS.mobChance) addDia(o, 1, def.name);
@@ -2429,7 +2434,7 @@ function routeTo(p, dest) {
       if (to === dest) {
         let step = prev.get(to), need = 0;
         for (let k = step; k; k = prev.get(k.from)) { need = Math.max(need, k.pt.minLvl || 0); if (k.from === start) { step = k; break; } }
-        if (need > p.lvl) return { blocked: need };
+        if (need > effLvl(p)) return { blocked: need }; // a reborn character keeps the roads it had opened
         return { pt: step.pt };
       }
       q.push(to);
@@ -2541,8 +2546,9 @@ function itemSource(p, item) {
   return mob ? { kill: mob[0] } : null;
 }
 function mapWith(test) {
-  const order = ['meadow', 'cave', 'depths', 'ruins', 'highlands', 'cloudpass', 'town'];
-  return order.find(test) || null;
+  // every map of the world, nearest lands first and the village last (it was only the first seven once,
+  // so quests for monsters of the far zones said the monster could not be found)
+  return WORLD_ORDER.find((id) => id !== 'town' && test(id)) || (test('town') ? 'town' : null);
 }
 // walk somewhere on another map, or return false when already there
 function autoTravel(p, dest) {

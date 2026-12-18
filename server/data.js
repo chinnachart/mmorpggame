@@ -9,11 +9,13 @@ export const STACK_MAX = 99;
 export const PARTY_MAX = 4;
 export const GUILD_COST = 500;
 
+// st: status points a race is born with (15 in all for every race). They come on top of the points a player
+// places, cost nothing, and stay through resets and rebirths. public/art.js RACE_LOOK shows the same numbers.
 export const RACES = {
-  human:    { name: 'Human',    hp: 1.0,  mp: 1.0,  atk: 1.0,  def: 1.0,  aspd: 1.0 },
-  sylvan:   { name: 'Sylvan',   hp: 0.95, mp: 1.2,  atk: 1.0,  def: 0.95, aspd: 0.92 },
-  nocturne: { name: 'Nocturne', hp: 0.95, mp: 1.05, atk: 1.12, def: 0.9,  aspd: 1.0 },
-  automa:   { name: 'Automa',   hp: 1.1,  mp: 0.9,  atk: 1.0,  def: 1.2,  aspd: 1.05 },
+  human:    { name: 'Human',    hp: 1.0,  mp: 1.0,  atk: 1.0,  def: 1.0,  aspd: 1.0,  st: { str: 3, agi: 3, vit: 3, int: 3, dex: 3 } },
+  sylvan:   { name: 'Sylvan',   hp: 0.95, mp: 1.2,  atk: 1.0,  def: 0.95, aspd: 0.92, st: { str: 1, agi: 2, vit: 1, int: 6, dex: 5 } },
+  nocturne: { name: 'Nocturne', hp: 0.95, mp: 1.05, atk: 1.12, def: 0.9,  aspd: 1.0,  st: { str: 6, agi: 5, vit: 1, int: 1, dex: 2 } },
+  automa:   { name: 'Automa',   hp: 1.1,  mp: 0.9,  atk: 1.0,  def: 1.2,  aspd: 1.05, st: { str: 3, agi: 1, vit: 8, int: 2, dex: 1 } },
 };
 
 // Job tiers: 1 = base job, 2 = advanced (Lv 20 + quest), 3 = master (Lv 40 + quest).
@@ -898,7 +900,7 @@ export function runeBonus(runes) {
 // fx: gold/exp = bonus from monsters, guard = survive a fatal hit (cooldown in seconds), leech = heal from damage dealt,
 // boss = bonus damage to bosses, power = skill power, mp = max MP, crit = crit chance, critM = crit damage multiplier
 export const RELICS = {
-  relic_crown: { boss: 'gelatus',        chance: 0.016, name: 'Jelly Crown',      icon: '👑', lvl: 5,  fx: { gold: 0.2, exp: 0.1 },      desc: 'ทอง +20% และ EXP +10% จากมอนสเตอร์ · +20% gold, +10% EXP' },
+  relic_crown: { boss: 'gelatus',        chance: 0.016, name: 'Jelly Crown',      icon: '👑', lvl: 5,  fx: { gold: 0.2, exp: 0.15 },      desc: 'ทอง +20% และ EXP +15% จากมอนสเตอร์ · +20% gold, +10% EXP' },
   relic_heart: { boss: 'warden',         chance: 0.02,  name: "Warden's Heart",   icon: '💎', lvl: 12, fx: { guard: 180 },               desc: 'รอดจากการโจมตีที่ทำให้ตาย 1 ครั้ง (เหลือ HP 30%) ทุก 3 นาที · Survive a fatal hit every 3 min' },
   relic_fang:  { boss: 'matriarch',      chance: 0.024, name: "Matriarch's Fang", icon: '🦷', lvl: 16, fx: { leech: 0.03 },              desc: 'ดูดเลือด 3% ของดาเมจที่ทำกับมอนสเตอร์ · 3% lifesteal' },
   relic_moon:  { boss: 'titan',          chance: 0.06,  name: 'Moonfall Shard',   icon: '🌙', lvl: 20, fx: { boss: 0.2 },                desc: 'ดาเมจใส่บอส +20% · +20% damage to bosses' },

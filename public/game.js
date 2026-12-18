@@ -142,7 +142,7 @@ function buildPicks() {
   }
   const c = JOB_CARD[job];
   $('jobTitle').textContent = `${JOB_LOOK[job].icon} ${c.th} · ${JOB_LOOK[job].label}`;
-  $('jobInfo').textContent = `${c.desc}\n${c.weapon}\nเผ่า ${RACE_LOOK[race].label}: ${RACE_LOOK[race].info}`;
+  $('jobInfo').textContent = `${c.desc}\n${c.weapon}\nเผ่า ${RACE_LOOK[race].label}: ${RACE_LOOK[race].info}\nแต้มติดตัวเผ่า: ${Object.entries(RACE_LOOK[race].st).map(([k, v]) => `${k.toUpperCase()} ${v}`).join(' · ')}`;
   const st = $('jobStats'); st.innerHTML = '';
   for (const [n, v] of Object.entries(c.st)) {
     const row = document.createElement('div'); row.className = 'stat';
@@ -897,10 +897,11 @@ function updateHud() {
 }
 $('tgSeal').onclick = (e) => { e.stopPropagation(); sendMsg({ t: 'use', id: 'seal_crystal' }); };
 
-// chat tabs: all · party · guild · whisper. Typing in a tab sends to that channel.
+// chat tabs: chat (what players say, every channel) · system (the game's own lines) · party · guild · whisper.
+// System lines have a tab of their own so they never push a friend's message out of sight.
 let chatTab = 'all', whisperPeer = '';
-const unread = { p: 0, g: 0, w: 0 };
-const TAB_HINT = { all: 'พิมพ์ข้อความ… (Enter)', p: 'แชทปาร์ตี้…', g: 'แชทกิลด์…', w: 'กระซิบ…' };
+const unread = { s: 0, p: 0, g: 0, w: 0 };
+const TAB_HINT = { all: 'พิมพ์ข้อความ… (Enter)', s: 'พิมพ์ข้อความ… (Enter)', p: 'แชทปาร์ตี้…', g: 'แชทกิลด์…', w: 'กระซิบ…' };
 function setChatTab(tab) {
   chatTab = tab;
   if (unread[tab] !== undefined) unread[tab] = 0;
@@ -913,7 +914,7 @@ function setChatTab(tab) {
 function renderUnread() {
   for (const b of document.querySelectorAll('#chatTabs button')) {
     const n = unread[b.dataset.tab] || 0;
-    b.querySelector('i').textContent = n ? (n > 9 ? '9+' : n) : '';
+    b.querySelector('i').textContent = n ? (b.dataset.tab === 's' ? '•' : n > 9 ? '9+' : n) : '';
   }
   const total = unread.p + unread.g + unread.w;
   $('btnChat').dataset.n = total ? (total > 9 ? '9+' : total) : '';
@@ -928,7 +929,7 @@ function whisperTo(name) {
 function addChat(from, text, sys, ch, peer) {
   const log = $('chatLog');
   const div = document.createElement('div');
-  if (sys) { div.className = 'sys'; div.textContent = text; } else {
+  if (sys) { div.className = 'sys'; div.textContent = text; if (chatTab !== 's' && !unread.s) { unread.s = 1; renderUnread(); } } else {
     const b = document.createElement('b'); b.textContent = (ch === 'p' ? '[Party] ' : ch === 'g' ? '[Guild] ' : ch === 'w' ? '[Whisper] ' : '') + from + ': ';
     div.className = 'ch-' + (ch || 'all');
     div.appendChild(b); div.appendChild(document.createTextNode(text));
@@ -936,7 +937,9 @@ function addChat(from, text, sys, ch, peer) {
     if (ch && ch !== chatTab && !from.startsWith('→')) { unread[ch] = (unread[ch] || 0) + 1; renderUnread(); }
   }
   log.appendChild(div);
-  while (log.children.length > 80) log.firstChild.remove();
+  // each kind keeps its own 60 lines: a burst of system lines can not push chat out, nor the other way round
+  const kind = log.querySelectorAll(sys ? ':scope > .sys' : ':scope > :not(.sys)');
+  if (kind.length > 60) kind[0].remove();
   log.scrollTop = log.scrollHeight;
 }
 

@@ -50,11 +50,12 @@ export const viewMatrix = () => {
 };
 
 // ------------------------------------------------------------------ looks
+// st: the status points a race is born with (the server's RACES in server/data.js holds the same numbers)
 export const RACE_LOOK = {
-  human:    { skin: '#ffdcc0', hair: '#7a4a2a', label: 'Human',    info: 'สมดุลทุกด้าน' },
-  sylvan:   { skin: '#fff0dc', hair: '#a8e07a', label: 'Sylvan',   info: 'เผ่ามีปีกแห่งแสง MP มากกว่า โจมตีเร็วกว่า' },
-  nocturne: { skin: '#eedaf4', hair: '#4a3270', label: 'Nocturne', info: 'เผ่ามีเขาแห่งสนธยา โจมตีแรงกว่า แต่ป้องกันน้อยกว่า' },
-  automa:   { skin: '#d4dde6', hair: '#4fd0dc', label: 'Automa',   info: 'ชาวกลไก ทนทาน แต่ตีช้าลงเล็กน้อย' },
+  human:    { skin: '#ffdcc0', hair: '#7a4a2a', label: 'Human',    info: 'สมดุลทุกด้าน', st: { str: 3, agi: 3, vit: 3, int: 3, dex: 3 } },
+  sylvan:   { skin: '#fff0dc', hair: '#a8e07a', label: 'Sylvan',   info: 'เผ่ามีปีกแห่งแสง MP มากกว่า โจมตีเร็วกว่า', st: { str: 1, agi: 2, vit: 1, int: 6, dex: 5 } },
+  nocturne: { skin: '#eedaf4', hair: '#4a3270', label: 'Nocturne', info: 'เผ่ามีเขาแห่งสนธยา โจมตีแรงกว่า แต่ป้องกันน้อยกว่า', st: { str: 6, agi: 5, vit: 1, int: 1, dex: 2 } },
+  automa:   { skin: '#d4dde6', hair: '#4fd0dc', label: 'Automa',   info: 'ชาวกลไก ทนทาน แต่ตีช้าลงเล็กน้อย', st: { str: 3, agi: 1, vit: 8, int: 2, dex: 1 } },
 };
 export const JOB_LOOK = {
   swordsman: { body: '#c8463f', trim: '#f3c86b', label: 'Swordsman', icon: '⚔️', info: 'นักสู้ระยะประชิด HP สูง · สกิล: Power Slash' },

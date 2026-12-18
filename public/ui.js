@@ -1,6 +1,6 @@
 // HUD windows: hotbar, bag/equipment, shop, Kin, quests, crafting, social, trading, vendors, ranking.
 import { playSummon } from './summon.js';
-import { drawKin, drawChar, charOutline, setCharOutline, SKILL_ICON, JOB_LOOK, HAIR_STYLES, HAIR_COLS, EYE_COLS, OUTFIT_COLS, ARMOR_LOOK_IDS } from './art.js';
+import { drawKin, drawChar, charOutline, setCharOutline, SKILL_ICON, JOB_LOOK, RACE_LOOK, HAIR_STYLES, HAIR_COLS, EYE_COLS, OUTFIT_COLS, ARMOR_LOOK_IDS } from './art.js';
 import { ACTIONS, getBinds, setBind, resetBinds, keyLabel } from './keys.js';
 import { getSound, setSound } from './sound.js';
 import { runeIcon } from './runeart.js';
@@ -1227,12 +1227,13 @@ const RENDER = {
       if (!MAGIC_JOB() && (me.stp.dex || 0) > (me.stp.str || 0) && (me.stp.dex || 0) >= 10)
         body.append(el('p', { class: 'bad', textContent: '⚠️ สายนี้ตีแรงขึ้นจาก STR · DEX เพิ่มแค่โอกาสคริติคอล ลอง ↺ รีเซ็ตแต้มแล้วลง STR' }));
     }
+    const RACE_ST = RACE_LOOK[S.hooks.myRace()]?.st || {};
     const box = el('div', { class: 'stats' });
     for (const [k, label, desc] of STATS) {
       const step = (n, text, cls) => el('button', { class: cls, textContent: text, disabled: n > 0 ? left < 1 : !pend[k],
         onclick: () => { pend[k] = Math.max(0, (pend[k] || 0) + (n > 0 ? Math.min(n, left) : n)); if (!pend[k]) delete pend[k]; renderWin(); } });
       box.append(el('div', { class: 'srow' }, el('b', { textContent: label }),
-        el('span', { class: 'sval' }, String(me.stp[k]), pend[k] ? el('i', { class: 'spend', textContent: ` +${pend[k]}` }) : ''),
+        el('span', { class: 'sval' }, String(me.stp[k]), RACE_ST[k] ? el('i', { class: 'srace', title: 'แต้มติดตัวเผ่า', textContent: ` +${RACE_ST[k]}` }) : '', pend[k] ? el('i', { class: 'spend', textContent: ` +${pend[k]}` }) : ''),
         el('small', { textContent: desc }), step(-1, '−', 'plus minus'), step(1, '+1', 'plus'), step(5, '+5', 'plus')));
     }
     body.append(box);
