@@ -1,5 +1,11 @@
 # Night log
 
+## 2026-12-18 UTC — น้องอ้วน animated from painted frames
+
+- The owner asked for a Higgsfield trial on one Astral Kin. Nong Uan now has 30 painted frames (6 each for idle, move, attack, skill, summon) in `public/art/kin/nong_uan.webp`, made from the Kin icon sheet as the style reference (6 credits in all).
+- `public/art.js`: `KIN_SHEETS` lists Kin that have a sheet; `drawKin` takes a last argument `an = { a, p }` and falls back to the code drawing until the sheet has loaded. `public/game.js`: `kinAnim` picks the action (came out, spell, attack, hopping, standing).
+- Other Kin are unchanged. To give another Kin a sheet: same 6 × 5 layout, 176 px cells, add one line to `KIN_SHEETS`.
+
 ## 2026-12-18 UTC — runes with stars, selling many items at once, characters after Codex's sheets
 
 - **Runes reworked (owner's item 6).** No more fusing. Runes have 1–6 stars; a monster's level decides the stars

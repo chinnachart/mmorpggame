@@ -1265,10 +1265,43 @@ function drawAstralRing(ctx, x, y, t, g) {
   }
   ctx.restore();
 }
-export function drawKin(ctx, x, y, type, t, dir = 1, evo = false, shiny = false) {
+// Painted, animated Kin: one sheet per Kin, 6 frames across, rows = idle, move, attack, skill, summon. Frames face right.
+const KIN_SHEETS = { nong_uan: { f: 'kin/nong_uan.webp', c: 176, sc: 0.3, base: 6 } };
+const KIN_ROWS = { idle: 0, move: 1, attack: 2, skill: 3, summon: 4 };
+/** How far above its feet a Kin's name label sits. */
+export const kinTop = (type) => (KIN_SHEETS[type] ? 50 : 30);
+function kinSheet(type) {
+  const k = KIN_SHEETS[type];
+  if (!k || typeof Image === 'undefined') return null;
+  if (!k.im) { k.im = new Image(); k.im.onload = () => { k.ok = true; }; k.im.src = 'art/' + k.f; }
+  return k.ok ? k : null;
+}
+/** an = { a: 'move' | 'attack' | 'skill' | 'summon', p: 0..1 } for a one-off or looping action; none = standing and blinking. */
+function drawKinSheet(ctx, k, x, y, t, dir, an) {
+  let row = 0, fr = 0, sx = 1, sy = 1, ox = 0;
+  if (an && KIN_ROWS[an.a]) {
+    row = KIN_ROWS[an.a];
+    const p = an.a === 'move' ? ((an.p % 1) + 1) % 1 : Math.max(0, Math.min(0.999, an.p));
+    fr = Math.floor(p * 6);
+    if (an.a === 'attack') ox = Math.sin(Math.min(1, p / 0.8) * Math.PI) * 9; // lunges at the enemy
+  } else { // breathes, and blinks about every three seconds
+    const b = t % 3.2, w = Math.sin(t * 2.4) * 0.025;
+    fr = b > 3.02 ? 2 : b > 2.94 ? 3 : b > 2.86 ? 4 : 0;
+    sx = 1 + w; sy = 1 - w;
+  }
+  const s = k.c * k.sc;
+  ctx.save(); ctx.translate(x + ox * dir, y + 1); ctx.scale(dir * sx, sy);
+  if (row !== 4) ellipse(ctx, 0, 0, 15, 4.6, 'rgba(60,40,30,.22)');
+  ctx.imageSmoothingQuality = 'high';
+  ctx.drawImage(k.im, fr * k.c, row * k.c, k.c, k.c, -s / 2, -s + k.base * k.sc + 2, s, s);
+  ctx.restore();
+}
+export function drawKin(ctx, x, y, type, t, dir = 1, evo = false, shiny = false, an = null) {
   const as = ASTRAL[type];
   if (as) {
     drawAstralRing(ctx, x, y, t, as.g);
+    const ks = kinSheet(type);
+    if (ks) { drawKinSheet(ctx, ks, x, y, t, dir, an); drawShiny(ctx, x, y - 14, t, 20); return; }
     if (as.fat) { // น้องอ้วน: a round, wide little friend that wobbles as it breathes
       const wob = 1 + Math.sin(t * 2.4) * 0.04;
       const fl = Math.sin(t * 3) * 2;

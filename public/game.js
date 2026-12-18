@@ -2,7 +2,7 @@
 import {
   TW, TH, iso, NPC_FACE, RACE_LOOK, JOB_LOOK, ellipse, drawChar, drawBuffFront, drawMob, drawKin, drawShiny, drawTree, drawRock, drawWall, drawLamp,
   drawPortal, drawCrystal, onArtReady, paintedMap, drawHouse, houseBox, drawFountain, drawSign, artImage, drawNode, drawPillar, drawFurn, drawCrop, drawStall, prerenderGround, prerenderEdge, mistPuff, prerenderMini,
-  attackPose, ATK_RELEASE, ATK_RELEASE_NL, HAIR_COLS, EYE_COLS, OUTFIT_COLS, setMobVariants, setView, viewRot, setRareKins, unIso, depthOf, screenVec, worldDir, viewMatrix,
+  attackPose, ATK_RELEASE, ATK_RELEASE_NL, HAIR_COLS, EYE_COLS, OUTFIT_COLS, setMobVariants, setView, viewRot, setRareKins, kinTop, unIso, depthOf, screenVec, worldDir, viewMatrix,
   charOutline, setCharOutline, charOutlineAuto,
   NEWLOOK,
 } from './art.js';
@@ -28,6 +28,14 @@ const refFromLink = () => { try { return localStorage.getItem('lt.ref') || ''; }
 try { const r = new URLSearchParams(location.search).get('ref'); if (r && /^[A-Za-z0-9]{4,12}$/.test(r)) localStorage.setItem('lt.ref', r.toUpperCase()); } catch {}
 // which way something faces on screen (1 right, -1 left). The server sends it for the unturned view;
 // in the two side views it is worked out from the way the thing actually moves.
+// What an animated Kin is doing right now: coming out, casting, attacking, hopping along, or (null) standing
+function kinAnim(k, now) {
+  if (k.bornT && now - k.bornT < 720) return { a: 'summon', p: (now - k.bornT) / 720 };
+  if (k.skT && now - k.skT < 900) return { a: 'skill', p: (now - k.skT) / 900 };
+  if (k.atkT && now - k.atkT < 480) return { a: 'attack', p: (now - k.atkT) / 480 };
+  if ((k.walkAmt || 0) > 0.4) return { a: 'move', p: (k.walkPh || 0) / (Math.PI * 2) };
+  return null;
+}
 function faceOf(e) {
   const r = viewRot(), d = e.d || 1;
   if (r === 0 && e.id !== myId) return d;
@@ -624,7 +632,7 @@ function syncEnt(store, list, fields, ts) {
     for (const f of fields) e[f] = d[f];
     pushSample(e, ts, d.x, d.y);
     if (d.k && typeof d.k === 'object') { // Kin
-      if (!e.kin || e.kin.t !== d.k.t) e.kin = { ...d.k, dx: d.k.x, dy: d.k.y };
+      if (!e.kin || e.kin.t !== d.k.t) e.kin = { ...d.k, dx: d.k.x, dy: d.k.y, bornT: performance.now() };
       Object.assign(e.kin, { x: d.k.x, y: d.k.y, l: d.k.l, d: d.k.d, e: d.k.e, s: d.k.s });
       pushSample(e.kin, ts, d.k.x, d.k.y);
     } else if ('k' in d && store === players) e.kin = null;
@@ -736,6 +744,7 @@ function onFx(f) {
   } else if (f.k === 'katk') {
     const p = players.get(f.id);
     if (!p || !p.kin) return;
+    p.kin.atkT = now;
     if (f.r) effects.push({ k: 'proj', from: { x: p.kin.dx, y: p.kin.dy + 0.3 }, to: { x: f.tx, y: f.ty }, job: p.kin.t === 'emberkit' ? 'fire' : 'leaf', t0: now, life: 260, small: 1 });
     else effects.push({ k: 'slash', x: f.tx, y: f.ty, t0: now, life: 200 });
   } else if (f.k === 'ksave') { // a guardian Kin jumps in and saves its owner
@@ -780,6 +789,7 @@ function onFx(f) {
     if (p) effects.push({ k: 'bolt', pts: [[p.dx, p.dy], ...f.pts], t0: now, life: 350 });
   } else if (f.k === 'kspell') { // an Astral Kin casts its magic on its owner
     const p = players.get(f.id), sp = p && p.kin && kinInfo[p.kin.t]?.spell;
+    if (p && p.kin) p.kin.skT = now;
     if (p) {
       effects.push({ k: 'ring', x: p.dx, y: p.dy, t0: now, life: 600, color: '190,160,255' });
       if (sp) effects.push({ k: 'text', x: p.dx, y: p.dy, text: `✨ ${sp.th}`, color: '#e6d0ff', t0: now, life: 1500 });
@@ -791,6 +801,7 @@ function onFx(f) {
     if (f.s === 'emberkit') effects.push({ k: 'boom', x: f.tx, y: f.ty, t0: now, life: 500, color: '255,140,50' });
     else if (f.s === 'fluffkin') effects.push({ k: 'slash', x: f.tx, y: f.ty, t0: now, life: 300, big: 1 });
     else effects.push({ k: 'sparkle', x: f.tx, y: f.ty, t0: now, life: 900 });
+    if (p.kin) p.kin.atkT = now;
     if (p.kin) effects.push({ k: 'text', x: p.kin.dx, y: p.kin.dy, text: '★', color: '#ffc8f0', t0: now, life: 700 });
   } else if (f.k === 'seal') { // a Seal Crystal flies to the monster
     const p = players.get(f.id);
@@ -1392,8 +1403,8 @@ function render(dt, t, now) {
       }
       const kc = cheerOf((d.owner.seed || 0) + 7, now), kh = kc == null ? 0 : Math.abs(Math.sin(Math.min(1, kc / 0.85) * Math.PI * 4)) * 12 * (kc < 0.85 ? 1 : 0);
       const kj = d.owner.ksaveT && now - d.owner.ksaveT < 900 ? Math.sin(((now - d.owner.ksaveT) / 900) * Math.PI) * 34 : 0; // the life-saving jump
-      drawKin(ctx, s.x, s.y - kh - kj, d.kin.t, t + d.owner.seed, faceOf(d.kin), d.kin.e, d.kin.s);
-      if (d.owner.id === myId) label(ctx, s.x, s.y - 30, `${d.kin.u ? '🌟 ' : ''}${d.kin.r ? '✦'.repeat(d.kin.r) + ' ' : ''}Lv${d.kin.l}`, d.kin.u ? '#ffe08a' : '#ffc8f0');
+      drawKin(ctx, s.x, s.y - kh - kj, d.kin.t, t + d.owner.seed, faceOf(d.kin), d.kin.e, d.kin.s, kinAnim(d.kin, now));
+      if (d.owner.id === myId) label(ctx, s.x, s.y - kinTop(d.kin.t), `${d.kin.u ? '🌟 ' : ''}${d.kin.r ? '✦'.repeat(d.kin.r) + ' ' : ''}Lv${d.kin.l}`, d.kin.u ? '#ffe08a' : '#ffc8f0');
     } else if (d.npc) {
       const n = d.npc, s = iso(n.x, n.y);
       if (n.kind === 'sign') drawSign(ctx, s.x, s.y, t);
