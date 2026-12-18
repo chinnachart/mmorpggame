@@ -145,5 +145,27 @@
   "glacier_titan",
   "ember_phoenix",
   "nong_uan"
+ ],
+ "status.png": [
+  "attack_up",
+  "defence_up",
+  "speed_up",
+  "regen",
+  "shield",
+  "crit_up",
+  "exp_boost",
+  "gold_boost",
+  "drop_boost",
+  "poison",
+  "burn",
+  "freeze",
+  "slow",
+  "stun",
+  "silence",
+  "bleed",
+  "curse",
+  "invincible",
+  "auto_hunt_on",
+  "party_bonus"
  ]
 }

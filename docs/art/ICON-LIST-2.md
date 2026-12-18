@@ -180,6 +180,31 @@ The original items-mat.png list continues with cell 47, phoenix_feather (Phoenix
 | 27 | ember_phoenix | Ember Phoenix | SSR · fiery chick |
 | 28 | nong_uan | น้องอ้วน | UR · gift mascot |
 
+## public/art/icons/status.png (20 icons, 3 rows)
+
+| # | id | name | group |
+|---|---|---|---|
+| 1 | attack_up | attack up | status |
+| 2 | defence_up | defence up | status |
+| 3 | speed_up | speed up | status |
+| 4 | regen | regen | status |
+| 5 | shield | shield | status |
+| 6 | crit_up | crit up | status |
+| 7 | exp_boost | exp boost | status |
+| 8 | gold_boost | gold boost | status |
+| 9 | drop_boost | drop boost | status |
+| 10 | poison | poison | status |
+| 11 | burn | burn | status |
+| 12 | freeze | freeze | status |
+| 13 | slow | slow | status |
+| 14 | stun | stun | status |
+| 15 | silence | silence | status |
+| 16 | bleed | bleed | status |
+| 17 | curse | curse | status |
+| 18 | invincible | invincible | status |
+| 19 | auto_hunt_on | auto hunt on | status |
+| 20 | party_bonus | party bonus | status |
+
 ## To confirm
 
 UI keys are proposed art IDs because the HUD and menus use separate controls and inline symbols. Plus, minus, sound_on and sound_off have separate cells. Arrow points right. Confirm these names when integrating.
