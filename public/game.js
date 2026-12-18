@@ -1,7 +1,7 @@
 // Lumina Tales Online - browser client (desktop + mobile).
 import {
   TW, TH, iso, NPC_FACE, RACE_LOOK, JOB_LOOK, ellipse, drawChar, drawBuffFront, drawMob, drawKin, drawShiny, drawTree, drawRock, drawWall, drawLamp,
-  drawPortal, drawCrystal, onArtReady, paintedMap, drawHouse, houseBox, drawFountain, drawSign, artImage, drawNode, drawPillar, drawFurn, drawCrop, drawStall, prerenderGround, prerenderEdge, mistPuff, prerenderMini,
+  drawPortal, drawCrystal, onArtReady, paintedMap, GROUND_TEX, drawHouse, houseBox, drawFountain, drawSign, artImage, drawNode, drawPillar, drawFurn, drawCrop, drawStall, prerenderGround, prerenderEdge, mistPuff, prerenderMini,
   attackPose, ATK_RELEASE, ATK_RELEASE_NL, HAIR_COLS, EYE_COLS, OUTFIT_COLS, setMobVariants, setView, viewRot, setRareKins, kinTop, unIso, depthOf, screenVec, worldDir, viewMatrix,
   charOutline, setCharOutline, charOutlineAuto,
   NEWLOOK,
@@ -18,6 +18,7 @@ import { SKILL_FX } from './skillfx.js';
 import { unlock, sfx, setMusicMood, setBossMusic, musicNow, setMusicTrack } from './sound.js';
 import { playScene } from './story.js';
 import { initHudEdit, closeTop } from './hudedit.js';
+import { powerFrame } from './power.js';
 // audio may only start after the player interacts with the page
 for (const ev of ['pointerdown', 'keydown']) window.addEventListener(ev, unlock, { passive: true });
 document.addEventListener('click', (e) => { if (e.target.closest('button')) sfx('click'); });
@@ -57,7 +58,7 @@ function faceV(e) {
 }
 let viewTurn = Number(localStorage.getItem('lto_view')) || 0;
 // painted images load in the background; redraw the ground once they are in
-onArtReady(() => { if (map && paintedMap(map.id)) { ground = prerenderGround(map); edge = prerenderEdge(map); } });
+onArtReady(() => { if (map && (paintedMap(map.id) || GROUND_TEX)) { ground = prerenderGround(map); edge = prerenderEdge(map); } });
 function turnView(by) {
   viewTurn = (viewTurn + by + 4) % 4;
   recenter();
@@ -531,6 +532,7 @@ function onMsg(m) {
     case 'vsetup': closeWindows(); openWin('vsetup'); break;
     case 'vshop': closeDialog(); onWin('vshop', m); break;
     case 'rank': if (winKind() === 'rank') openWin('rank', m); break;
+    case 'stamps': if (winKind() === 'stamps') openWin('stamps', m); break;
     case 'guild': if (winKind() === 'guild' || winKind() === 'menu') openWin('guild', m); else openWin('guild', m); break;
     case 'inspect': openWin('inspect', m); break;
     case 'daily': { // the 7-day calendar: refreshed in place after a claim; at login it never opens over the training arena
@@ -1241,6 +1243,7 @@ function furnMenu(x, y, sx, sy) {
 // ------------------------------------------------------------------ render
 let lastT = performance.now();
 function frame(now) {
+  if (powerFrame(now, !!(me && me.auto))) { requestAnimationFrame(frame); return; } // battery saver: draw fewer pictures
   const dt = Math.min(0.1, (now - lastT) / 1000);
   lastT = now;
   const t = now / 1000;

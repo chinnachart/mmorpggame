@@ -448,16 +448,18 @@ export function makeIsle(ownerKey, ownerName, isle) {
 
 // A dungeon arena: a walled hall with pillars. Monsters arrive in the north half, the way out is the south door.
 export function buildArena(instId, d, exit) {
-  const w = 28, h = 28, r = rng(instId.length * 97 + d.ground);
+  const w = d.size || 28, h = w, r = rng(instId.length * 97 + d.ground), cx = w / 2; // d.size: a smaller hall keeps the fight close
   const ground = grid(w, h, d.ground), obj = grid(w, h, O.NONE);
   for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) if (r() < 0.14) ground[j][i] = d.alt;
-  rect(ground, 12, 20, 4, 8, G.STONE);
-  border(obj, w, h, [[13, h - 1], [14, h - 1]], O.WALL);
-  for (const [x, y] of [[5, 5], [22, 5], [5, 18], [22, 18], [9, 12], [18, 12]]) obj[y][x] = O.PILLAR;
+  rect(ground, cx - 2, h - 8, 4, 8, G.STONE);
+  border(obj, w, h, [[cx - 1, h - 1], [cx, h - 1]], O.WALL);
+  const q = Math.round(w * 0.18), mid = Math.round(h * 0.43);
+  const pillars = w >= 24 ? [[q, q], [w - 1 - q, q], [q, h - 10], [w - 1 - q, h - 10], [cx - 5, mid], [cx + 4, mid]] : [[q, q], [w - 1 - q, q], [q, h - 8], [w - 1 - q, h - 8]];
+  for (const [x, y] of pillars) obj[y][x] = O.PILLAR;
   return addBlocked({
     id: instId, name: d.name, w, h, ground, obj, safe: false, dark: !!d.dark, instance: true,
-    spawn: { x: 14, y: 24.5 },
-    portals: portal2(13, h - 1, 1, 0, 'town', exit.x, exit.y, 0.6, 0),
+    spawn: { x: cx, y: h - 3.5 },
+    portals: portal2(cx - 1, h - 1, 1, 0, 'town', exit.x, exit.y, 0.6, 0),
     npcs: [], spawns: [],
   });
 }

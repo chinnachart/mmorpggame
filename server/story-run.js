@@ -29,7 +29,7 @@ const ORDER = ['c1_2', 'c1_3', 'c1_4', 'c1_5', 'c1_6', 'd_1', 'd_2', 'd_3', 'd_4
   ...Object.keys(QUESTS).filter((id) => /^e\d+_/.test(id))];
 
 const srv = spawn(process.execPath, ['--disable-warning=ExperimentalWarning', 'server/server.js'], {
-  env: { ...process.env, PORT: String(PORT), DATA_DIR, GM_NAMES: 'storyrun,storynoc,storyauto', DATABASE_URL: '' }, stdio: ['ignore', 'pipe', 'pipe'],
+  env: { ...process.env, TIMED_EVENTS: '0', PORT: String(PORT), DATA_DIR, GM_NAMES: 'storyrun,storynoc,storyauto', DATABASE_URL: '' }, stdio: ['ignore', 'pipe', 'pipe'],
 });
 let srvLog = '';
 srv.stdout.on('data', (d) => { srvLog += d; });

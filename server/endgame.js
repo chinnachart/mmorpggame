@@ -212,6 +212,7 @@ export const DUNGEON_MOBS = [
   ['ashen_tyrant', 'Ashen Tyrant', 'starfall_drake', 0, 'fire', { boss: true, hpM: 0.4, atkM: 1.1, scale: 2.4, range: 2.6, sat: 0.2, light: 0.6 }],
   ['iron_matriarch', 'Iron Matriarch', 'matriarch', 0, 'dark', { boss: true, hpM: 0.45, atkM: 1.15, scale: 2.4, range: 2.4, sat: 0.25, light: 0.85 }],
   ['titan_revenant', 'Titan Revenant', 'titan', 120, 'dark', { boss: true, hpM: 0.55, atkM: 1.2, scale: 2.3, range: 2.5, light: 0.7 }],
+  ['eternal_tyrant', 'The Unbroken', 'titan', 300, 'dark', { boss: true, scale: 3, range: 2.9, light: 0.55, sat: 0.5 }],
 ];
 // Each run climbs 5 floors. The level is fixed by the rank you pick (not by your own level):
 // floor 1 is easy, every floor is a step harder, the last floor (a boss) is the hardest.
@@ -231,7 +232,7 @@ export const DUNGEONS = {
     waves: [[['coin_jelly', 6]], [['coin_jelly', 5], ['treasure_wisp', 3]], [['gilded_crab', 5], ['treasure_wisp', 2]], [['gilded_crab', 5], ['coin_jelly', 4]], [['vault_keeper', 1], ['treasure_wisp', 4]]],
   },
   rune: {
-    name: 'Rune Sanctum', th: 'วิหารรูน', icon: '🔮', minLvl: 20, daily: 2, ground: 3, alt: 15, dark: true,
+    name: 'Rune Sanctum', th: 'วิหารรูน', icon: '🔮', minLvl: 20, daily: 2, size: 18, ground: 3, alt: 15, dark: true,
     about: 'ไต่ 5 ชั้น ชั้น 2 และ 4 ได้รูน ชั้น 5 ได้ 2 เม็ด มีลุ้นรูนระดับสูง · runes on floors 2, 4 and 5',
     tiers: [20, 35, 50, 65, 80, 95],
     waves: [[['rune_sprite', 5]], [['rune_sprite', 7]], [['glyph_knight', 4]], [['glyph_knight', 4], ['rune_sprite', 3]], [['rune_arbiter', 1]]],
@@ -254,6 +255,17 @@ export const TOWER = {
   dia: 5, // for every boss floor that beats your best of the week
   feather: 1, // Phoenix Feathers on those same floors, for Ultra Reborn characters only
 };
+// ---------------------------------------------------------------- The Unbroken: a Lv 1000 boss nobody can beat
+// One fight a day, three minutes long. It never dies; the damage you deal is your score. The best score of the
+// week goes on the ranking, and the week's prizes are paid when the next week begins.
+export const ETERNAL = {
+  type: 'eternal_tyrant', name: 'The Unbroken', th: 'อสูรนิรันดร์', icon: '☠️', lvl: 1000, minLvl: 30, daily: 1, time: 180, ground: 15, alt: 6, dark: true, size: 22,
+  hit: 0.1, rage: 20, rageStep: 0.1, // each blow takes 10% of your max HP, and a tenth more of that every 20 seconds
+  defLvl: 100, // its armour is that of a Lv 100 monster for everyone, so scores can be compared
+  join: { gold: 20, dust: 5 }, // every run: gold (× a monster's gold at your level) and Rune Dust
+  prizes: [[1, 3000000, 300, 50], [3, 1500000, 200, 30], [10, 700000, 120, 15], [Infinity, 200000, 50, 5]], // up to this rank: gold, Rune Dust, diamonds
+};
+export const eternalPrize = (rank) => ETERNAL.prizes.find(([to]) => rank <= to);
 export const towerLvl = (floor) => Math.min(DUNGEON_MAX_LVL, TOWER.baseLvl + floor);
 
 // ---------------------------------------------------------------- wings: 30 more fields chained east of the zones

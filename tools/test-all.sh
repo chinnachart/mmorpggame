@@ -14,7 +14,7 @@ if [ "$mode" != look ]; then
   (timeout 1500 node --disable-warning=ExperimentalWarning server/smoke-test.js > "$out/smoke.log" 2>&1; echo "EXIT $?" >> "$out/smoke.log") &
   (timeout 1200 npm run story > "$out/story.log" 2>&1; echo "EXIT $?" >> "$out/story.log") &
 fi
-(PORT=$port DATA_DIR=$out/audit-data GM_NAMES=uase,uai13,uaand,ualand,uasel DATABASE_URL= node --disable-warning=ExperimentalWarning server/server.js > "$out/audit-server.log" 2>&1 &
+(TIMED_EVENTS=0 PORT=$port DATA_DIR=$out/audit-data GM_NAMES=uase,uai13,uaand,ualand,uasel DATABASE_URL= node --disable-warning=ExperimentalWarning server/server.js > "$out/audit-server.log" 2>&1 &
  sp=$!; sleep 4
  timeout 2400 node tools/ui-audit.cjs "$out/audit" "$port" > "$out/audit.log" 2>&1; echo "EXIT $?" >> "$out/audit.log"; kill $sp) &
 wait

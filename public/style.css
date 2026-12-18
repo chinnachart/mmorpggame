@@ -850,3 +850,9 @@ html.cream .cell b { text-shadow: 0 0 2px #fff8e8, 0 0 2px #fff8e8, 0 0 3px #fff
 .runerow button.ghost { opacity: .9; }
 #bagGrid .cell.picked { box-shadow: inset 0 0 0 3px #3fae5a; background: #e3f6dc; }
 #itemInfo > .btns + .btns { margin-top: 6px; }
+
+/* battery saver: a dark sheet over the game while auto runs untouched */
+#saverDim { position: fixed; inset: 0; z-index: 9000; background: rgba(0,0,0,.86); display: flex; align-items: center; justify-content: center; text-align: center; color: #d9d2c2; touch-action: none; }
+#saverDim.hidden { display: none; }
+#saverDim div { display: flex; flex-direction: column; gap: 6px; font-size: 15px; opacity: .75; }
+#saverDim b { font-size: 18px; } #saverDim small { opacity: .6; }

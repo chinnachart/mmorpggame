@@ -752,7 +752,25 @@ export const RARE_KINS = {
 RARE_KINS.nong_uan = { rare: 'UR', gift: true, name: 'Nong Uan', th: 'น้องอ้วน', el: 'light', atk: 10, grow: 1.6, look: { base: 'fluffkin', hue: 25, sat: 1.25, light: 1.12, fat: 1.3 }, skill: hitSk('Belly Flop'),
   aura: { speed: 0.1 }, ur: 'chubby', guard: 300, guardHp: 0.2, guardWord: '🐾 น้องอ้วนกระโดดมาช่วย!',
   spell: { name: 'Warm Hug', th: 'กอดอุ่น', heal: 0.05, cd: 30 } };
-const RARE_BASE = { R: [14, 2.2], SR: [20, 2.8], SSR: [28, 3.5], UR: [40, 4.6] }; // attack at Lv 1 and growth a level
+// Grade balance (owner's rule): R : SR : SSR : UR = 1 : 1.25 : 1.6 : 2 in attack, aura and magic.
+// Only SSR and UR carry special abilities (freeze, time stop, the angel, the maw), and those are not scaled.
+const RARE_BASE = { R: [14, 2.2], SR: [17.5, 2.75], SSR: [22.5, 3.5], UR: [28, 4.4] }; // attack at Lv 1 and growth a level
+// what one point of each aura stat is worth next to a point of ATK, so every Kin of a grade gets the same total
+const AURA_WORTH = { atk: 1, crit: 2, cdr: 1.2, def: 0.6, hp: 0.6, exp: 0.6, gold: 0.5, speed: 0.5, mp: 0.4 };
+const AURA_BUDGET = { R: 0.072, SR: 0.09, SSR: 0.115, UR: 0.144 };
+const R_SPELL = 1.45; // R magic was about half of SR's; this brings it to SR ÷ 1.25
+const r3 = (v) => Math.round(v * 1000) / 1000;
+for (const k of Object.values(RARE_KINS)) {
+  if (k.gift) continue; // gifts keep their own numbers
+  const worth = Object.entries(k.aura || {}).reduce((t, [st, v]) => t + v * (AURA_WORTH[st] || 1), 0);
+  if (worth > 0) { const f = AURA_BUDGET[k.rare] / worth; for (const st of Object.keys(k.aura)) k.aura[st] = r3(k.aura[st] * f); }
+  const sp = k.spell;
+  if (k.rare === 'R' && sp) {
+    if (sp.heal) sp.heal = r3(sp.heal * R_SPELL);
+    if (sp.mp) sp.mp = r3(sp.mp * R_SPELL);
+    if (sp.mod) for (const [st, v] of Object.entries(sp.mod)) sp.mod[st] = r3(1 + (v - 1) * R_SPELL); // works for buffs above 1 and attack-speed below 1
+  }
+}
 for (const [id, k] of Object.entries(RARE_KINS)) {
   const [atk, grow] = RARE_BASE[k.rare];
   KINS[id] = { atk, grow, range: 1.6, aspd: 1.3, desc: k.gift ? 'ของขวัญจากผู้ดูแล Kin' : `${k.rare} · Astral Kin`, ...k };

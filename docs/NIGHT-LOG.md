@@ -1,5 +1,41 @@
 # Night log
 
+## 2026-12-18 UTC (night) — the owner's 13-item list, painted frames for every Astral Kin, ground trial, first timed events
+
+- **Rebirth and maps.** A reborn character opens maps, travel, dungeons and the tower at half their level
+  (`mapLvl`: twice its level counts, capped at its best level). A reborn Lv 1 can no longer warp to end-game towns.
+- **Monsters change target by threat** (`damageMob`): each attacker's damage is counted; another attacker takes the
+  target once it has dealt 20% more than the current one (1.5 s between switches). When the target is lost, the next
+  attacker within 9 tiles takes over before the monster walks home.
+- **Possession (Soul Link).** The linked player can use skills and items; the Kin that was out comes back when the link
+  ends; the linker's share of the host's kill EXP is 10% (was 50%).
+- **Dungeons.** Rune Sanctum hall is 18 tiles (was 28). A party member who opens a dungeon invites the others (30 s);
+  monster HP is x(1 + 0.6 per extra player). Auto-hunt works in dungeons, the tower and The Unbroken, bosses included,
+  and stays on from floor to floor.
+- **The Unbroken (Lv 1000).** At the travel guide's dungeon list, from Lv 30, once a day, 3 minutes. It cannot be hurt
+  for good (HP refills); damage dealt is the score. It hits for 10% of max HP and 10% harder every 20 s. Weekly
+  ranking in the ranking window; prizes paid at the first login of the next week (rank 1: 3M gold, 300 Rune Dust,
+  50 diamonds; ranks 2-3, 4-10, everyone else lower). Every run pays a small join reward. Numbers: `ETERNAL` in
+  `server/endgame.js`.
+- **Monster stamps.** The first kill of each kind of monster on the world's own maps gives a stamp (247 kinds).
+  25% / 50% / 75% / 100% of all stamps give +2 / +4 / +6 / +10% to all stats; finishing one map pays 5 diamonds once.
+  Menu: "สมุดแสตมป์". Everyone starts empty. Numbers: `STAMP_TIERS` in `server/server.js`.
+- **Astral Kin by grade** (owner chose 1 / 1.25 / 1.6 / 2). Base attack R 14, SR 17.5, SSR 22.5, UR 28 (was 14 / 20 /
+  28 / 40). Auras are rescaled to a budget per grade (`AURA_BUDGET` in `server/data.js`): R auras about 1.8x stronger,
+  SR about the same, SSR about 0.72x, UR about 0.35-0.7x (Chrono Wyrm atk 15% -> 5.2%, Seraph hp 20% -> 13.7%).
+  SSR/UR special abilities are untouched. To undo: restore `RARE_BASE` and drop the aura rescale.
+- **Phone screen and battery.** `public/power.js`: the screen stays awake while playing (wake lock); after 60 s of
+  auto-hunt with no touch the game dims and draws at 10 fps until tapped. Two switches in the sound and picture window.
+- **Painted frames for all 27 other Astral Kin** (Higgsfield, 135 strips, 135 credits, ordered by the owner). Packed
+  with `tools/kin-pack.py` into `public/art/kin/<id>.webp`; each loads the first time that Kin is seen. Rarer Kin
+  stand a little taller.
+- **Painted ground trial** (3 textures, 2.25 credits): `public/art/ground/`. Off for players. `?ground=1` turns it on
+  for your browser (`?ground=0` off): grass, sand and earth are recoloured in code for each land (snow and ice use the
+  sand texture, ash and storm rock the earth one). Waiting for the owner's yes before it is on for everyone.
+- **Timed events (idea 8).** On the Thai clock every day: 12:30-13:00 golden monsters appear 5x as often; 20:00-21:00
+  EXP x1.5. Start and end are said in chat, the start also on Discord. `TIMED_EVENTS=0` switches them off (tests do).
+- Not done yet from the list of ten ideas: 1, 2, 3, 4, 5, 6, 7, 9, 10.
+
 ## 2026-12-18 UTC — น้องอ้วน animated from painted frames
 
 - The owner asked for a Higgsfield trial on one Astral Kin. Nong Uan now has 30 painted frames (6 each for idle, move, attack, skill, summon) in `public/art/kin/nong_uan.webp`, made from the Kin icon sheet as the style reference (6 credits in all).

@@ -133,6 +133,12 @@ export function openDb(dir) {
     rankingTower: db.prepare(`SELECT a.name, c.race, c.job, c.lvl, c.extra FROM characters c JOIN accounts a ON a.key = c.account
       WHERE CAST(COALESCE(json_extract(c.extra, '$.tw.w'), 0) AS INTEGER) = ? AND CAST(COALESCE(json_extract(c.extra, '$.tw.b'), 0) AS INTEGER) > 0
       ORDER BY CAST(json_extract(c.extra, '$.tw.b') AS INTEGER) DESC, CAST(json_extract(c.extra, '$.tw.t') AS INTEGER) ASC LIMIT ?`),
+    rankingEternal: db.prepare(`SELECT a.name, c.race, c.job, c.lvl, c.extra FROM characters c JOIN accounts a ON a.key = c.account
+      WHERE CAST(COALESCE(json_extract(c.extra, '$.eb.w'), 0) AS INTEGER) = ? AND CAST(COALESCE(json_extract(c.extra, '$.eb.b'), 0) AS INTEGER) > 0
+      ORDER BY CAST(json_extract(c.extra, '$.eb.b') AS INTEGER) DESC LIMIT ?`),
+    eternalAbove: db.prepare(`SELECT COUNT(*) AS n FROM characters c
+      WHERE (CAST(COALESCE(json_extract(c.extra, '$.eb.w'), 0) AS INTEGER) = ?1 AND CAST(COALESCE(json_extract(c.extra, '$.eb.b'), 0) AS INTEGER) > ?2)
+         OR (CAST(COALESCE(json_extract(c.extra, '$.eb.pw'), 0) AS INTEGER) = ?1 AND CAST(COALESCE(json_extract(c.extra, '$.eb.pb'), 0) AS INTEGER) > ?2)`),
     rankingUltra: db.prepare(`SELECT a.name, c.race, c.job, c.lvl, c.extra FROM characters c JOIN accounts a ON a.key = c.account
       WHERE CAST(COALESCE(json_extract(c.extra, '$.ur'), 0) AS INTEGER) > 0
       ORDER BY CAST(json_extract(c.extra, '$.ur') AS INTEGER) DESC, c.lvl DESC, c.exp DESC LIMIT ?`),
@@ -222,6 +228,8 @@ export function openDb(dir) {
     getLogs: (kind, n = 50) => q.logs.all(kind, n).map((r) => ({ ...r, data: JSON.parse(r.data) })),
     ranking: (n = 20) => q.ranking.all(n).map((r) => ({ name: r.name, race: r.race, job: r.job === 'cleric' ? 'assassin' : r.job, lvl: r.lvl, exp: r.exp, tier: JSON.parse(r.extra || '{}').tier || 1 })),
     rankingTower: (w, n = 20) => q.rankingTower.all(w, n).map((r) => { const x = JSON.parse(r.extra || '{}'); return { name: r.name, race: r.race, job: r.job === 'cleric' ? 'assassin' : r.job, lvl: r.lvl, tier: x.tier || 1, fl: x.tw?.b || 0 }; }),
+    rankingEternal: (w, n = 20) => q.rankingEternal.all(w, n).map((r) => { const x = JSON.parse(r.extra || '{}'); return { name: r.name, race: r.race, job: r.job === 'cleric' ? 'assassin' : r.job, lvl: r.lvl, tier: x.tier || 1, dmg: x.eb?.b || 0 }; }),
+    eternalAbove: (w, dmg) => q.eternalAbove.get(w, dmg).n,
     rankingUltra: (n = 20) => q.rankingUltra.all(n).map((r) => { const x = JSON.parse(r.extra || '{}'); return { name: r.name, race: r.race, job: r.job === 'cleric' ? 'assassin' : r.job, lvl: r.lvl, tier: x.tier || 1, ur: x.ur || 0 }; }),
     rankingCp: (n = 20) => q.rankingCp.all(n).map((r) => { const x = JSON.parse(r.extra || '{}'); return { name: r.name, race: r.race, job: r.job === 'cleric' ? 'assassin' : r.job, lvl: r.lvl, tier: x.tier || 1, cp: x.cp || 0 }; }),
     raw: db,

@@ -17,7 +17,7 @@ import {
   SKILL_MAX, SKILL_RESET_COST, PASSIVES, PASSIVE_MAX, skillAt, skillPoints, passivesOf, REMOVED_PASSIVES, SUPER_KIN, REFERRAL, HALF_DROP,
 } from './data.js';
 import { G, O, buildMaps, buildRuins, buildArena, buildTraining, addBlocked } from './maps.js';
-import { ZONES, WINGS, DUNGEONS, DG_FLOOR_MULT, DG_RANKS, TOWER, towerLvl } from './endgame.js';
+import { ZONES, WINGS, DUNGEONS, DG_FLOOR_MULT, DG_RANKS, TOWER, towerLvl, ETERNAL, eternalPrize, DUNGEON_MAX_LVL } from './endgame.js';
 import { QUESTS, questState, questReady, questProgress, countItem } from './quests.js';
 import { SCENE_ON, SCENES, sceneFor } from './story.js';
 import { openDb } from './db.js';
@@ -59,6 +59,33 @@ let audit = null, watch = null, adminApi = null; // history, anomaly alerts and 
 
 // ---------------------------------------------------------------- world state
 const maps = buildMaps();          // id -> map (static maps + live instances and isles)
+// Monster stamps: one stamp for each kind of monster that lives on the world's own maps (no event, trial or dungeon monsters)
+const STAMP_MAPS = {}, STAMP_ALL = new Set(), STAMP_TIERS = [[1, 0.1], [0.75, 0.06], [0.5, 0.04], [0.25, 0.02]], STAMP_MAP_DIA = 5;
+for (const [id, m] of Object.entries(maps)) {
+  if (m.safe || m.training) continue;
+  const types = [...new Set((m.spawns || []).filter((sp) => !sp.event && MOBS[sp.type] && !MOBS[sp.type].trial && !MOBS[sp.type].world).map((sp) => sp.type))];
+  if (types.length) { STAMP_MAPS[id] = { name: m.name, types }; for (const t of types) STAMP_ALL.add(t); }
+}
+const stampTier = (n) => (STAMP_TIERS.find(([f]) => n >= Math.ceil(STAMP_ALL.size * f)) || [0, 0])[1];
+const stampBonus = (p) => (p.stampB ??= stampTier(Object.keys(p.stamps || {}).length));
+const stampMsg = (p) => ({ t: 'stamps', have: Object.keys(p.stamps || {}), done: p.stampR || [], bonus: stampBonus(p), total: STAMP_ALL.size });
+function stampMark(p, type) {
+  if (!STAMP_ALL.has(type) || (p.stamps ||= {})[type]) return;
+  const before = stampBonus(p), hp0 = stats(p).maxHp;
+  p.stamps[type] = 1; p.stampB = undefined; markSave(p);
+  const n = Object.keys(p.stamps).length, now = stampBonus(p);
+  sysMsg(p, `📮 แสตมป์ใหม่: ${MOBS[type].name} (${n}/${STAMP_ALL.size})`);
+  for (const [id, g] of Object.entries(STAMP_MAPS)) {
+    if ((p.stampR ||= []).includes(id) || !g.types.includes(type) || !g.types.every((t) => p.stamps[t])) continue;
+    p.stampR.push(id); addDia(p, STAMP_MAP_DIA, 'stamp');
+    sysMsg(p, `📮 เก็บแสตมป์ครบทั้งแผนที่ ${g.name} · รับ 💎${STAMP_MAP_DIA}`);
+  }
+  if (now > before) {
+    const hp1 = stats(p).maxHp; if (hp1 > hp0) p.hp += hp1 - hp0;
+    sysMsg(p, `📮 สมุดแสตมป์ถึงขั้นใหม่: สเตตัสทั้งหมด +${Math.round(now * 100)}% ถาวร`);
+    fx(p.map, { k: 'word', x: r1(p.x), y: r1(p.y), text: '📮', col: '#ffe9a8' });
+  }
+}
 const players = new Map();         // id -> player
 const mobs = new Map();            // id -> mob
 const parties = new Map();         // id -> { id, leader, members: [playerId] }
@@ -162,7 +189,10 @@ const STAT_PER_LVL = 3, STAT_RESET_COST = 200;
 const statTotal = (p) => (p.lvl - 1) * STAT_PER_LVL;
 const statSpent = (p) => STAT_KEYS.reduce((a, k) => a + (p.stp[k] || 0), 0);
 // a reborn character keeps what its best level had opened: gear, skills, rune slots and roads
-const effLvl = (p) => Math.max(p.lvl, p.peak || 0);
+// A reborn character opens maps, travel and dungeons at half their level: there twice its level counts, up to its best level
+const bestLvl = (p) => Math.max(p.lvl, p.peak || 0);
+const effLvl = (p) => bestLvl(p); // skills, passives and features stay as the best level opened them
+const mapLvl = (p) => (p.peak ? Math.max(p.lvl, Math.min(p.peak, p.lvl * 2)) : p.lvl); // maps, travel, dungeons, the tower
 const statFree = (p) => Math.max(0, statTotal(p) - statSpent(p));
 function stats(p, steady = false) { // steady: leave out what comes and goes (buffs, dolls, links), for the Combat Power number
   const j = JOBS[p.job], r = RACES[p.race], l = p.lvl - 1, tm = TIER_MULT[p.tier] || 1;
@@ -177,7 +207,7 @@ function stats(p, steady = false) { // steady: leave out what comes and goes (bu
   const link = !steady && p.linkedBy ? 1.15 : 1;
   const bm = steady ? () => 1 : (k) => buffMult(p, k), au = kinAura(p, steady);
   const sb = setBonus(p.eq) || { hp: 1, def: 1, atk: 1, fx: {} }, sf = sb.fx || {};
-  const st = p.stp || {}, rb = runeBonus(p.runes), rf = relicFx(p.eq), rm = 1 + REBIRTH.bonus * (p.rb || 0) + ULTRA.bonus * (p.ur || 0);
+  const st = p.stp || {}, rb = runeBonus(p.runes), rf = relicFx(p.eq), rm = (1 + REBIRTH.bonus * (p.rb || 0) + ULTRA.bonus * (p.ur || 0)) * (1 + stampBonus(p));
   const rs = r.st || {}; // what the race is born with
   const str = (st.str || 0) + (rs.str || 0) + rb.st.str, agi = (st.agi || 0) + (rs.agi || 0) + rb.st.agi, vit = (st.vit || 0) + (rs.vit || 0) + rb.st.vit, int = (st.int || 0) + (rs.int || 0) + rb.st.int, dex = (st.dex || 0) + (rs.dex || 0) + rb.st.dex;
   for (const k of ['atk', 'def', 'hp', 'mp']) e[k] += rb.f[k]; // plain numbers from rune lines count like gear
@@ -390,7 +420,22 @@ function flushFarm(p) {
 // EXP / gold / drop boosts an admin can switch on for a while
 const RATES = { exp: 1, gold: 1, drop: 1, until: 0 };
 const BASE_EXP = Math.max(0.1, Number(process.env.EXP_RATE ?? 2) || 1); // open beta: EXP ×2 (set EXP_RATE=1 to end it)
-const rate = (k) => (Date.now() < RATES.until ? RATES[k] : 1) * (k === 'exp' ? BASE_EXP : 1);
+// Daily timed events on the Thai clock (UTC+7). TIMED_EVENTS=0 switches them off (the tests do, so their numbers hold at any hour).
+const TIMED = process.env.TIMED_EVENTS === '0' ? [] : [
+  { id: 'gold', at: [12, 30], mins: 30, shiny: 5, on: '🌟 มอนสเตอร์ทองบุก! 30 นาทีนี้มอนสเตอร์สีทองเกิดบ่อยขึ้น 5 เท่า (ถึง 13:00 น.)', off: '🌟 มอนสเตอร์ทองกลับไปแล้ว พรุ่งนี้ 12:30 น. มาใหม่' },
+  { id: 'exp', at: [20, 0], mins: 60, exp: 1.5, on: '⏰ ชั่วโมง EXP เริ่มแล้ว! EXP ×1.5 ทั้งเซิร์ฟเวอร์ถึง 21:00 น.', off: '⏰ ชั่วโมง EXP จบแล้ว พรุ่งนี้ 20:00 น. เจอกันใหม่' },
+];
+const thaiMin = () => { const d = new Date(Date.now() + 7 * 3600000); return d.getUTCHours() * 60 + d.getUTCMinutes(); };
+const timedOn = (e) => { const s0 = e.at[0] * 60 + e.at[1], m = thaiMin(); return m >= s0 && m < s0 + e.mins; };
+const timedMult = (k) => TIMED.reduce((a, e) => a * (e[k] && timedOn(e) ? e[k] : 1), 1);
+function timedTick() { // tells everyone when one starts and ends; the start also goes to Discord
+  for (const e of TIMED) {
+    const on = timedOn(e);
+    if (e.was === undefined) { e.was = on; continue; }
+    if (on !== e.was) { e.was = on; if (on) announce(e.on); else herald(e.off); }
+  }
+}
+const rate = (k) => (Date.now() < RATES.until ? RATES[k] : 1) * (k === 'exp' ? BASE_EXP * timedMult('exp') : 1);
 function takeItem(p, id, n = 1) {
   const ok = invTake(p.inv, id, n);
   if (ok) markInv(p);
@@ -425,7 +470,7 @@ function charRecord(p) {
       dia: p.dia || 0, diaLv: p.diaLv, pity: p.pity || 0, gpt: p.gpt || 0, gs: p.gs, kgift: p.kgift ? 1 : 0, cp: p.cp || 0,
       branch: p.branch, bagX: p.bagX, kins: p.kins, dex: p.dex, dexR: p.dexR, dm: p.dm,
       tier: p.tier, life: p.life, quests: p.quests, qdone: p.qdone, guild: p.guild, isle: p.isle, bty: p.bty,
-      daily: p.daily, muteUntil: p.muteUntil, stp: p.stp, eqp: p.eqp, look: p.look, runes: p.runes, as: p.as, rb: p.rb, ur: p.ur, peak: p.peak, bank: p.bank, dg: p.dg, tw: p.tw, uh: p.uh, soul: p.soul, ta: p.ta, tp: p.tp, dc: p.dc, autoCfg: p.autoCfg, sart: p.sart, refM: p.refM, ref20: p.ref20, ref400: p.ref400, sk: p.sk, seen: p.seen,
+      daily: p.daily, muteUntil: p.muteUntil, stp: p.stp, eqp: p.eqp, look: p.look, runes: p.runes, as: p.as, rb: p.rb, ur: p.ur, peak: p.peak, bank: p.bank, dg: p.dg, tw: p.tw, eb: p.eb, uh: p.uh, stamps: Object.keys(p.stamps || {}), stampR: p.stampR || [], soul: p.soul, ta: p.ta, tp: p.tp, dc: p.dc, autoCfg: p.autoCfg, sart: p.sart, refM: p.refM, ref20: p.ref20, ref400: p.ref400, sk: p.sk, seen: p.seen,
     },
   };
 }
@@ -456,7 +501,7 @@ function spawnMob(map, sp) {
   // dungeon monsters carry their own numbers, scaled to the dungeon's level
   if (sp.st) { m.def = Object.assign(Object.create(def), sp.st); m.hp = m.maxHp = sp.st.hp; }
   // star-touched: a rare, tougher, more rewarding monster (and a prize to capture)
-  if (sp.shiny || (!def.boss && !sp.event && !sp.st && Math.random() < SHINY_RATE)) { m.sh = 1; m.hp = m.maxHp = def.hp * 2; }
+  if (sp.shiny || (!def.boss && !sp.event && !sp.st && Math.random() < SHINY_RATE * timedMult('shiny'))) { m.sh = 1; m.hp = m.maxHp = def.hp * 2; }
   mobs.set(m.id, m);
   return m;
 }
@@ -662,8 +707,8 @@ function closeDungeon(id) {
   for (const mob of [...mobs.values()]) if (mob.map === id) mobs.delete(mob.id);
 }
 const DG_STEP = 2; // each floor is this many levels above the one before
-const dgRankOpen = (p, d, r) => effLvl(p) >= Math.max(d.minLvl, d.tiers[r] - 5);
-const dgBestRank = (p, d) => { let r = 0; d.tiers.forEach((t, i) => { if (effLvl(p) >= t) r = i; }); return r; };
+const dgRankOpen = (p, d, r) => mapLvl(p) >= Math.max(d.minLvl, d.tiers[r] - 5);
+const dgBestRank = (p, d) => { let r = 0; d.tiers.forEach((t, i) => { if (mapLvl(p) >= t) r = i; }); return r; };
 function dungeonRanks(p, npc, kind) {
   const d = DUNGEONS[kind];
   if (!d) return;
@@ -679,7 +724,7 @@ function enterDungeon(p, kind, rank) {
   const d = DUNGEONS[kind];
   if (!d || p.dead || p.link) return;
   rank = Math.max(0, Math.min(d.tiers.length - 1, Math.floor(Number(rank)) || 0));
-  if (effLvl(p) < d.minLvl) return sysMsg(p, `🔒 ${d.th} เปิดที่ Lv ${d.minLvl} · ${d.name} opens at level ${d.minLvl}.`);
+  if (mapLvl(p) < d.minLvl) return sysMsg(p, `🔒 ${d.th} เปิดที่ Lv ${d.minLvl} · ${d.name} opens at level ${d.minLvl}.`);
   const party = p.party && parties.get(p.party);
   const id = `dg:${kind}#` + (party ? 'p' + party.id : p.id);
   if (maps[id] && (maps[id].dg.done || !dgPlayers(maps[id]).length)) closeDungeon(id); // a finished or abandoned run: start over
@@ -693,10 +738,19 @@ function enterDungeon(p, kind, rank) {
     map = maps[id] = buildArena(id, d, maps.town.spawn);
     map.dg = { kind, rank, lvl, wave: -1, done: false, paid: new Set(), until: d.time ? clock() + d.time : 0 };
     if (d.time) setTimeout(() => { if (maps[id] === map && !map.dg.done) dungeonEnd(map, false); }, d.time * 1000);
-    setTimeout(() => { if (maps[id] === map) dungeonWave(map); }, 4000);
+    setTimeout(() => { if (maps[id] === map) dungeonWave(map); }, party ? 9000 : 4000); // a party gets a moment to gather
+    if (party) for (const mid of party.members) { // call the rest of the party in: one tap and they stand beside you
+      const o = players.get(mid);
+      if (!o || o === p || o.dead || o.link || o.trade || o.duel || maps[o.map]?.instance || o.invite) continue;
+      if (mapLvl(o) < d.minLvl || !dgRankOpen(o, d, rank) || dgLeft(o, kind) <= 0) { sysMsg(o, `${d.icon} ${p.name} เปิด ${d.th} ระดับ ${DG_RANKS[rank]} แต่คุณยังเข้าไม่ได้ (เลเวลไม่ถึงหรือรอบวันนี้หมด) · You cannot join this run.`); continue; }
+      o.invite = { from: p.id, kind: 'dg', dg: kind, rank, until: clock() + 30 };
+      send(o, { t: 'invite', kind: 'dg', from: p.name, text: `${d.icon} ${p.name} เปิด ${d.th} ระดับ ${DG_RANKS[rank]} — เข้าไปด้วยกันไหม? (ใช้ 1 รอบของวันนี้) · Join the party's dungeon run?` });
+    }
   }
   if (!map.dg.paid.has(p.key)) { map.dg.paid.add(p.key); dgToday(p).n[kind] = (p.dg.n[kind] || 0) + 1; markSave(p); }
+  const keepAuto = !!p.auto?.hunt;
   enterMap(p, id);
+  if (keepAuto) p.auto = { q: null, hunt: '*', map: id, t: 0, wait: 0 };
   sysMsg(p, `${d.icon} ${d.th} · ${d.name} ระดับ ${DG_RANKS[map.dg.rank]} (Lv ${map.dg.lvl}–${map.dg.lvl + DG_STEP * (d.waves.length - 1)}) — ${d.about}. เหลือ ${dgLeft(p, kind)}/${d.daily} รอบวันนี้${d.time ? ` · เวลา ${Math.round(d.time / 60)} นาที` : ''}`);
   audit.add('dungeon', p.key, { item: kind, amount: map.dg.lvl, data: { left: dgLeft(p, kind) } });
 }
@@ -708,8 +762,9 @@ function dungeonWave(map) {
   const lvl = dgFloorLvl(g), mult = DG_FLOOR_MULT[g.wave] ?? 1;
   for (const [type, count] of wave) {
     const st = dungeonStats(type, lvl);
-    st.hp = Math.round(st.hp * mult); st.atk = Math.round(st.atk * mult);
-    const sp = { type, count, area: MOBS[type].boss ? [12, 7, 4, 4] : [4, 3, 20, 13], noRespawn: true, st };
+    const crowd = 1 + 0.6 * Math.max(0, dgPlayers(map).length - 1);
+    st.hp = Math.round(st.hp * mult * crowd); st.atk = Math.round(st.atk * mult);
+    const sp = { type, count, area: MOBS[type].boss ? [map.w / 2 - 2, Math.round(map.h / 4), 4, 4] : [4, 3, map.w - 8, Math.round(map.h * 0.46)], noRespawn: true, st };
     for (let i = 0; i < count; i++) spawnMob(map, sp);
   }
   const last = g.wave === d.waves.length - 1;
@@ -789,7 +844,7 @@ const towerWeek = (p) => { const w = weekNo(); if (!p.tw || p.tw.w !== w) p.tw =
 const towerLeft = (p) => Math.max(0, TOWER.daily - (dgToday(p).n.tower || 0));
 function enterTower(p) {
   if (p.dead || p.link) return;
-  if (effLvl(p) < TOWER.minLvl) return sysMsg(p, `🔒 ${TOWER.th} เปิดที่ Lv ${TOWER.minLvl} · ${TOWER.name} opens at level ${TOWER.minLvl}.`);
+  if (mapLvl(p) < TOWER.minLvl) return sysMsg(p, `🔒 ${TOWER.th} เปิดที่ Lv ${TOWER.minLvl} · ${TOWER.name} opens at level ${TOWER.minLvl}.`);
   const id = 'tw#' + p.id;
   if (towerLeft(p) <= 0) return sysMsg(p, `วันนี้ขึ้น ${TOWER.th} ครบ ${TOWER.daily} รอบแล้ว กลับมาใหม่พรุ่งนี้ · No climbs left today.`);
   if (maps[id]) closeDungeon(id);
@@ -797,7 +852,9 @@ function enterTower(p) {
   map.tw = { floor: 0, done: false, key: p.key, until: 0 };
   dgToday(p).n.tower = (p.dg.n.tower || 0) + 1;
   markSave(p);
+  const keepAuto = !!p.auto?.hunt;
   enterMap(p, id);
+  if (keepAuto) p.auto = { q: null, hunt: '*', map: id, t: 0, wait: 0 };
   const tw = towerWeek(p);
   sysMsg(p, `${TOWER.icon} ${TOWER.th} · ${TOWER.name} — ไต่ไปเรื่อยๆ จนกว่าจะล้มหรือหมดเวลา (ชั้นละ ${TOWER.floorTime} วินาที) ทุก ${TOWER.bossEvery} ชั้นเจอบอส · สถิติสัปดาห์นี้: ชั้น ${tw.b} · เหลือ ${towerLeft(p)}/${TOWER.daily} รอบวันนี้`);
   audit.add('tower', p.key, { amount: tw.b, data: { left: towerLeft(p) } });
@@ -853,6 +910,75 @@ function towerEnd(map, why) {
   const cleared = g.floor - 1;
   dgSay(map, `${TOWER.icon} ${why === 'time' ? '⌛ หมดเวลา!' : 'คุณล้มลง'} การไต่รอบนี้จบที่ชั้น ${g.floor} (ผ่านแล้ว ${cleared} ชั้น)${why === 'time' ? ' ออกทางประตูทิศใต้ได้เลย' : ''} · Your climb ends on floor ${g.floor}.`);
   audit.add('tower_end', g.key, { amount: cleared, data: { why } });
+}
+// ---------------------------------------------------------------- The Unbroken (endgame.js): a Lv 1000 boss that cannot die
+// p.eb: w/b/t = this week's number, best damage and when; pw/pb = an earlier week still waiting for its prize
+function ebWeek(p) {
+  const w = weekNo();
+  if (!p.eb) p.eb = { w, b: 0, t: 0, pw: 0, pb: 0 };
+  if (p.eb.w !== w) { // a new week: last week's score waits for its prize
+    if (p.eb.b > 0) { ebPay(p); p.eb.pw = p.eb.w; p.eb.pb = p.eb.b; }
+    p.eb.w = w; p.eb.b = 0; p.eb.t = 0;
+  }
+  ebPay(p);
+  return p.eb;
+}
+// the prize of a finished week, by how many characters scored higher
+function ebPay(p) {
+  const e = p.eb;
+  if (!e || !e.pw || !e.pb || e.pw >= weekNo()) return;
+  const rank = db.eternalAbove(e.pw, e.pb) + 1, [, gold, dust, dia] = eternalPrize(rank);
+  e.pw = 0; e.pb = 0;
+  addGold(p, gold, 'eternal'); giveOrDrop(p, 'rune_dust', dust, 'eternal'); addDia(p, dia, ETERNAL.th, false);
+  sysMsg(p, `${ETERNAL.icon} รางวัล ${ETERNAL.th} ของสัปดาห์ที่แล้ว: อันดับ ${rank} — +${gold.toLocaleString()} gold, ✨ Rune Dust ×${dust}, 💎 ${dia} · Last week's prize for rank ${rank}.`);
+  audit.add('eternal_prize', p.key, { amount: rank, data: { gold, dust, dia } });
+  markSave(p);
+}
+const ebLeft = (p) => Math.max(0, ETERNAL.daily - (dgToday(p).n.eternal || 0));
+function enterEternal(p) {
+  if (p.dead || p.link) return;
+  if (mapLvl(p) < ETERNAL.minLvl) return sysMsg(p, `🔒 ${ETERNAL.th} เปิดที่ Lv ${ETERNAL.minLvl} · ${ETERNAL.name} opens at level ${ETERNAL.minLvl}.`);
+  if (ebLeft(p) <= 0) return sysMsg(p, `วันนี้ท้า ${ETERNAL.th} ไปแล้ว กลับมาใหม่พรุ่งนี้ · You have already fought ${ETERNAL.name} today.`);
+  ebWeek(p);
+  const id = 'eb#' + p.id;
+  if (maps[id]) closeDungeon(id);
+  const map = maps[id] = buildArena(id, ETERNAL, maps.town.spawn);
+  map.eb = { key: p.key, dmg: 0, done: false, start: 0, until: 0 };
+  dgToday(p).n.eternal = (p.dg.n.eternal || 0) + 1;
+  markSave(p);
+  const keepAuto = !!p.auto?.hunt;
+  enterMap(p, id);
+  if (keepAuto) p.auto = { q: null, hunt: '*', map: id, t: 0, wait: 0 };
+  sysMsg(p, `${ETERNAL.icon} ${ETERNAL.th} · ${ETERNAL.name} Lv ${ETERNAL.lvl} — ไม่มีใครล้มมันได้ ทำดาเมจให้มากที่สุดใน ${ETERNAL.time} วินาที มันตีแรงขึ้นเรื่อยๆ · It cannot die. Deal as much damage as you can in ${ETERNAL.time} seconds.`);
+  audit.add('eternal', p.key, {});
+  setTimeout(() => {
+    if (maps[id] !== map || map.eb.done) return;
+    const st = dungeonStats(ETERNAL.type, ETERNAL.defLvl);
+    spawnMob(map, { type: ETERNAL.type, count: 1, area: [map.w / 2 - 1, Math.round(map.h / 3), 2, 2], noRespawn: true,
+      st: { lvl: ETERNAL.lvl, hp: 999999999, atk: 1, def: st.def, exp: 0, gold: [0, 0], drops: [], eternal: true, aggro: true, slam: null } });
+    map.eb.start = clock(); map.eb.until = map.eb.start + ETERNAL.time;
+    dgSay(map, `${ETERNAL.icon} ${ETERNAL.name} ตื่นแล้ว! เวลา ${ETERNAL.time} วินาที`);
+    for (const left of [120, 60, 20]) setTimeout(() => { if (maps[id] === map && !map.eb.done) dgSay(map, `${ETERNAL.icon} ดาเมจรวม ${map.eb.dmg.toLocaleString()} · เหลือ ${left} วินาที`); }, (ETERNAL.time - left) * 1000);
+    setTimeout(() => { if (maps[id] === map) eternalEnd(map, 'time'); }, ETERNAL.time * 1000);
+  }, 4000);
+}
+function eternalEnd(map, why) {
+  const g = map.eb;
+  if (g.done) return;
+  g.done = true;
+  for (const mob of [...mobs.values()]) if (mob.map === map.id) { mobs.delete(mob.id); fx(map.id, { k: 'die', id: mob.id }); }
+  const p = [...players.values()].find((o) => o.key === g.key);
+  if (!p) return;
+  const e = ebWeek(p), dmg = Math.round(g.dmg), best = dmg > e.b;
+  if (best) { e.b = dmg; e.t = Date.now(); }
+  const gold = Math.round(dgBase(Math.min(DUNGEON_MAX_LVL, p.lvl)) * ETERNAL.join.gold * rate('gold'));
+  addGold(p, gold, 'eternal'); giveOrDrop(p, 'rune_dust', ETERNAL.join.dust, 'eternal');
+  db.saveCharacter(p.key, charRecord(p)); // the ranking reads the saved record
+  const rank = db.eternalAbove(e.w, e.b) + 1;
+  sysMsg(p, `${ETERNAL.icon} ${why === 'time' ? '⌛ หมดเวลา!' : 'คุณล้มลง'} ดาเมจรอบนี้ ${dmg.toLocaleString()}${best ? ' 🏅 สถิติใหม่ของสัปดาห์' : ` (ดีที่สุดของสัปดาห์ ${e.b.toLocaleString()})`} · อันดับตอนนี้ ${rank} · รางวัลเข้าร่วม: +${gold.toLocaleString()} gold, ✨ Rune Dust ×${ETERNAL.join.dust} · รางวัลอันดับแจกเมื่อขึ้นสัปดาห์ใหม่`);
+  if (best && rank === 1) herald(`${ETERNAL.icon} ${p.name} ขึ้นอันดับ 1 ของ ${ETERNAL.th} ด้วยดาเมจ ${dmg.toLocaleString()}!`, p);
+  audit.add('eternal_end', g.key, { amount: dmg, data: { why, rank } });
+  setTimeout(() => { if (players.get(p.id) === p && p.map === map.id) { if (p.dead) { p.dead = false; p.hp = stats(p).maxHp; } enterMap(p, 'town'); closeDungeon(map.id); } }, 7000);
 }
 // Ultra Reborn characters: a weekly hunt of monsters near their own level pays Phoenix Feathers
 const ultraHunt = (p) => { const w = weekNo(); if (!p.uh || p.uh.w !== w) p.uh = { w, n: 0, done: false }; return p.uh; };
@@ -990,12 +1116,16 @@ function damageMob(p, m, mult, opts = {}) {
   const rf = ps && !opts.kin ? relicFx(p.eq) : {}; // relics work on the player's own hits, not the Kin's
   const dmg = Math.max(1, Math.round((atk * mult * rand(0.9, 1.1) * (crit ? (ps ? ps.critM : 1.6) : 1) - def.def * 0.6 * (opts.defMult ?? 1)) * em * (def.boss ? 1 + (rf.boss || 0) + (ps && !opts.kin ? (passiveFx(p).boss || 0) : 0) + (ps && !opts.kin ? SOUL_PERKS.boss.per * (p.soul?.boss || 0) : 0) : 1)));
   m.hp -= dmg;
+  if (def.eternal) { const g = maps[m.map]?.eb; if (g && !g.done) g.dmg += dmg; m.hp = m.maxHp; } // The Unbroken: the blow is counted, the wound closes
   if (opts.kin && m.hp > 0 && !def.boss && !def.world) { // Super Art Reaper: the Kin finishes off weakened monsters
     const art = superArt(p);
     if (art?.execute && m.hp < m.maxHp * art.execute) { fx(m.map, { k: 'word', x: r1(m.x), y: r1(m.y), text: '💀', col: '#d9b3ff' }); m.hp = 0; }
   }
   if (rf.leech && !p.dead && p.hp < ps.maxHp) p.hp = Math.min(ps.maxHp, p.hp + Math.max(1, Math.round(dmg * rf.leech)));
+  // threat: whoever has hurt it most holds its attention; another attacker pulls it away once they pass the current target by 20%
+  const thr = (m.thr ||= new Map()); thr.set(p.id, (thr.get(p.id) || 0) + dmg);
   if (!m.target) m.target = p.id;
+  else if (m.target !== p.id && !m.owner && !p.link && clock() >= (m.swapAt || 0) && thr.get(p.id) > (thr.get(m.target) || 0) * 1.2) { m.target = p.id; m.swapAt = clock() + 1.5; }
   m.lastCrit = crit;
   if (def.world) { (m.hitters ||= new Set()).add(p.id); (m.dmgBy ||= new Map()).set(p.id, (m.dmgBy.get(p.id) || 0) + dmg); }
   if (opts.slow) { m.slow = opts.slow; m.slowUntil = clock() + opts.slowDur; }
@@ -1093,13 +1223,14 @@ function killMob(p, m) {
     }
     if (!def.world) rollRelic(o, def);
     dexMark(o, m.type, 1);
+    stampMark(o, m.type);
     mission(o, 'hunt');
     if (def.boss) mission(o, 'boss');
     bountyKill(o, m.type);
     ultraHuntKill(o, def);
     if (o !== p) sysMsg(o, `ปาร์ตี้: +${share} EXP`);
     const l = o.linkedBy && players.get(o.linkedBy);
-    if (l) gainExp(l, Math.ceil(share * 0.5));
+    if (l) gainExp(l, Math.ceil(share * 0.1)); // a rider earns a little, on top of the host's own EXP
     for (const [id, st] of Object.entries(o.quests)) {
       const q = QUESTS[id];
       if (q.obj.kill === m.type && st.c < q.obj.n) {
@@ -1512,7 +1643,7 @@ function rebirth(p, npc) {
   if (p.gold < fee) return sysMsg(p, `จุติครั้งที่ ${(p.rb || 0) + 1} ต้องใช้ ${fee.toLocaleString()} gold (มี ${p.gold.toLocaleString()}) · This rebirth costs ${fee.toLocaleString()} gold.`);
   if (fee) addGold(p, -fee, 'rebirth');
   const from = p.lvl;
-  p.peak = effLvl(p); p.rb = (p.rb || 0) + 1;
+  p.peak = bestLvl(p); p.rb = (p.rb || 0) + 1;
   p.lvl = 1; p.exp = 0; p.stp = Object.fromEntries(STAT_KEYS.map((k) => [k, 0]));
   p.sk = {}; p.skVer = (p.skVer || 0) + 1; send(p, { ...jobMsg(p), quiet: 1 });
   const s = stats(p);
@@ -1538,7 +1669,7 @@ function ultraReborn(p, npc) {
   if (p.gold < fee) return sysMsg(p, `🐦‍🔥 Ultra Reborn รอบที่ ${(p.ur || 0) + 1} ต้องใช้ ${fee.toLocaleString()} gold (มี ${p.gold.toLocaleString()}) · This round costs ${fee.toLocaleString()} gold.`);
   addGold(p, -fee, 'ultra');
   const from = p.lvl;
-  p.peak = effLvl(p); p.ur = (p.ur || 0) + 1;
+  p.peak = bestLvl(p); p.ur = (p.ur || 0) + 1;
   p.lvl = 1; p.exp = 0; p.stp = Object.fromEntries(STAT_KEYS.map((k) => [k, 0]));
   p.sk = {}; p.skVer = (p.skVer || 0) + 1; send(p, { ...jobMsg(p), quiet: 1 });
   const s = stats(p);
@@ -1719,6 +1850,7 @@ function hurtPlayer(p, dmg, srcName) {
     if (p.linkedBy) breakLink(players.get(p.linkedBy), 'ร่างที่คุณสิงล้มลง — Soul Link ขาดแล้ว');
     if (p.duel) endDuel(p, null, `${p.name} ถูก ${srcName} ล้ม`);
     if (maps[p.map]?.training) sysMsg(p, `คุณถูก ${srcName} ล้ม — ในลานประลองไม่เสียอะไร กดฟื้นเพื่อสู้ต่อ · No loss in the Training Grounds.`);
+    else if (maps[p.map]?.eb) { sysMsg(p, `คุณถูก ${srcName} ล้ม — ที่นี่ไม่เสีย EXP · No EXP lost here.`); eternalEnd(maps[p.map], 'dead'); }
     else if (maps[p.map]?.tw) { sysMsg(p, `คุณถูก ${srcName} ล้ม — ในหอคอยไม่เสีย EXP · No EXP lost in the Spire.`); towerEnd(maps[p.map], 'dead'); }
     else {
       p.exp = Math.max(0, p.exp - Math.floor(expToNext(p.lvl) * 0.05));
@@ -1731,7 +1863,7 @@ function hurtPlayer(p, dmg, srcName) {
 
 function useSkill(p, i) {
   const sk = pSkills(p)[i];
-  if (!sk || p.dead || p.link || !skillUnlocked(p, sk) || p.skillCds[i] > 0 || p.mp < sk.mp) return;
+  if (!sk || p.dead || !skillUnlocked(p, sk) || p.skillCds[i] > 0 || p.mp < sk.mp) return;
   if (dollOf(p)) return sysMsg(p, 'ใช้สกิลไม่ได้ขณะอยู่ในร่าง Doll');
   const s = stats(p);
   const t = clock();
@@ -2282,10 +2414,10 @@ function talkNpc(p, npc, quiet = false) {
   if (does(npc, 'guide')) opts.push({ k: 'guide', label: '📖 คู่มือเกมฉบับเต็ม · Game guide' });
   if (does(npc, 'bank')) opts.push({ k: 'bank', label: '📦 เปิดคลังเก็บของ · Open storage' });
   if (does(npc, 'trainer')) opts.push({ k: 'train', label: p.tp ? '⚔️ เข้าลานประลองฝึกซ้อม (ไม่มีรางวัลซ้ำ) · Train again' : `⚔️ เข้าลานประลอง — ผ่านครั้งแรกได้ 💎 ${TRAIN_DIA} · Training Grounds` });
-  if (does(npc, 'travel') && effLvl(p) >= ZONES[0].minLvl) opts.push({ k: 'tv', label: '🧭 เดินทางไปโซนระดับสูง · Travel' });
+  if (does(npc, 'travel') && mapLvl(p) >= ZONES[0].minLvl) opts.push({ k: 'tv', label: '🧭 เดินทางไปโซนระดับสูง · Travel' });
   if (does(npc, 'travel') && effLvl(p) >= GOLD_SHOP.lvl) opts.push({ k: 'gsh', label: '🏛️ ห้องแลกทองคำ (Lv 80+) · Gold Exchange' });
   if (does(npc, 'travel') && countItem(p, 'tyrant_seal') > 0) opts.push({ k: 'seal', label: `🔱 แลก Tyrant Seal (มี ${countItem(p, 'tyrant_seal')}) · Trade seals` });
-  if (does(npc, 'travel') && effLvl(p) >= 20) opts.push({ k: 'dg', label: '🏰 ดันเจี้ยน (ล่าบอส / หาเงิน / หารูน) · Dungeons' });
+  if (does(npc, 'travel') && mapLvl(p) >= 20) opts.push({ k: 'dg', label: '🏰 ดันเจี้ยน (ล่าบอส / หาเงิน / หารูน) · Dungeons' });
   if (does(npc, 'job')) {
     const next = (p.tier || 1) + 1;
     if (next === 2) text += ` เส้นทางของเจ้า: ${pJob(p)} → ${jobName(p.job, 2, 'a')} หรือ ${jobName(p.job, 2, 'b')} (Lv 20 ผ่านบททดสอบ 3 ด่าน)`;
@@ -2312,7 +2444,7 @@ function openShop(p, npc, second = false) {
 
 // places a guide can take you: the village and every high-level zone your level has opened
 function travelSpots(p) {
-  const l = effLvl(p);
+  const l = mapLvl(p);
   return [{ id: 'town', name: maps.town.name, icon: '🏠', cost: 200 },
     ...ZONES.map((z, i) => ({ id: z.id, name: `${z.name} (Lv ${z.lvl[0]}–${z.lvl[1]})`, icon: '⚔️', cost: 500 * (i + 1), min: z.minLvl })).filter((d) => l >= d.min)];
 }
@@ -2355,6 +2487,7 @@ function npcOption(p, nid, k) {
   if (k === 'dg' && does(npc, 'travel')) {
     const opts = Object.entries(DUNGEONS).map(([id, d]) => ({ k: 'dg:' + id, label: `${d.icon} ${d.th} · ${d.name} — Lv ${d.minLvl}+ · เหลือ ${dgLeft(p, id)}/${d.daily} รอบ` }));
     opts.push({ k: 'tw', label: `${TOWER.icon} ${TOWER.th} · ${TOWER.name} — Lv ${TOWER.minLvl}+ · เหลือ ${towerLeft(p)}/${TOWER.daily} รอบ` });
+    opts.push({ k: 'eb', label: `${ETERNAL.icon} ${ETERNAL.th} · ${ETERNAL.name} — Lv ${ETERNAL.lvl} · เหลือ ${ebLeft(p)}/${ETERNAL.daily} รอบ` });
     const text = Object.values(DUNGEONS).map((d) => `${d.icon} ${d.th}: ${d.about}`).join('\n') + '\nเลือกระดับความยากได้ เลเวลมอนคงที่ ไม่ปรับตามตัวคุณ เข้าพร้อมปาร์ตี้ได้ · Monsters match your level. Bring your party.';
     return send(p, { t: 'dialog', npc: npc.name, nid: npc.id, text, opts });
   }
@@ -2364,6 +2497,12 @@ function npcOption(p, nid, k) {
     return send(p, { t: 'dialog', npc: npc.name, nid: npc.id, text, opts: [{ k: 'tw!', label: `${TOWER.icon} เริ่มไต่ · Start climbing` }] });
   }
   if (k === 'tw!' && does(npc, 'travel')) return enterTower(p);
+  if (k === 'eb' && does(npc, 'travel')) {
+    const e = ebWeek(p);
+    const text = `${ETERNAL.icon} ${ETERNAL.th} · ${ETERNAL.name} Lv ${ETERNAL.lvl}\nบอสที่ไม่มีใครล้มได้ สู้คนเดียว ${ETERNAL.time} วินาที วันละ ${ETERNAL.daily} รอบ ดาเมจรวมคือคะแนน มันตีแรงขึ้นทุก ${ETERNAL.rage} วินาที ล้มแล้วไม่เสีย EXP\nทุกรอบได้ทองและ ✨ Rune Dust ×${ETERNAL.join.dust}\nรางวัลอันดับประจำสัปดาห์ (แจกวันจันทร์): ${ETERNAL.prizes.map(([to, g, d, dia], i) => `${i === 0 ? 'อันดับ 1' : to === Infinity ? 'ที่เหลือ' : `ถึงอันดับ ${to}`}: ${(g / 1e6).toFixed(1)}M gold, ผงรูน ${d}, 💎 ${dia}`).join(' · ')}\nดีที่สุดของคุณสัปดาห์นี้: ${e.b.toLocaleString()} · It cannot be killed. Your total damage is your score.`;
+    return send(p, { t: 'dialog', npc: npc.name, nid: npc.id, text, opts: ebLeft(p) > 0 ? [{ k: 'eb!', label: `${ETERNAL.icon} ท้าสู้ · Fight` }] : [] });
+  }
+  if (k === 'eb!' && does(npc, 'travel')) return enterEternal(p);
   if (k.startsWith('dg:') && does(npc, 'travel')) {
     const [kind, r] = k.slice(3).split(':');
     const d = DUNGEONS[kind];
@@ -2529,7 +2668,7 @@ function routeTo(p, dest) {
       if (to === dest) {
         let step = prev.get(to), need = 0;
         for (let k = step; k; k = prev.get(k.from)) { need = Math.max(need, k.pt.minLvl || 0); if (k.from === start) { step = k; break; } }
-        if (need > effLvl(p)) return { blocked: need }; // a reborn character keeps the roads it had opened
+        if (need > mapLvl(p)) return { blocked: need }; // a reborn character opens roads at half their level
         return { pt: step.pt };
       }
       q.push(to);
@@ -2733,7 +2872,7 @@ function autoHuntHere(p, a) {
   let best = null, bd = Infinity;
   for (const m of mobs.values()) {
     if (m.map !== p.map || (a.hunt !== '*' && m.type !== a.hunt)) continue;
-    if (a.hunt === '*' && MOBS[m.type].boss) continue;
+    if (a.hunt === '*' && MOBS[m.type].boss && !maps[p.map].instance) continue; // in a private hall auto takes the bosses too
     const d = dist(p, m);
     if (d < bd) { bd = d; best = m; }
   }
@@ -3100,6 +3239,10 @@ function answerInvite(p, yes) {
   const from = players.get(inv.from);
   if (!from) return sysMsg(p, 'ผู้เล่นคนนั้นออฟไลน์ไปแล้ว');
   if (!yes) return sysMsg(from, `${p.name} ปฏิเสธ`);
+  if (inv.kind === 'dg') {
+    if (p.party && p.party === from.party && !maps[p.map]?.instance) enterDungeon(p, inv.dg, inv.rank);
+    return;
+  }
   if (inv.kind === 'party') {
     if (p.party) leaveParty(p);
     let party = from.party && parties.get(from.party);
@@ -3125,10 +3268,10 @@ function answerInvite(p, yes) {
     if (from.map !== p.map || dist(from, p) > 5) return sysMsg(p, 'อยู่ไกลกันเกินไปที่จะ Soul Link');
     from.link = p.id; p.linkedBy = from.id;
     from.path = []; from.target = null; from.act = null; stopGather(from);
-    if (from.kin) from.kin.out = false;
+    if (from.kin) { from.kinBack = !!from.kin.out; from.kin.out = false; } // the Kin waits and comes back out when the link ends
     fx(p.map, { k: 'link', id: p.id, from: from.id });
     sysMsg(p, `💞 ${from.name} Soul Link กับคุณแล้ว! ATK และ DEF +15%`);
-    sysMsg(from, `💞 คุณ Soul Link กับ ${p.name} แล้ว ได้ EXP ครึ่งหนึ่งของเขาและช่วยลดดาเมจที่เขาโดน`);
+    sysMsg(from, `💞 คุณ Soul Link กับ ${p.name} แล้ว ใช้สกิลได้จากในร่าง ได้ EXP 10% ของเขา และช่วยลดดาเมจที่เขาโดน`);
   }
 }
 // ---------------------------------------------------------------- duels (friendly PvP: nobody dies, loser stops at 10% HP)
@@ -3198,6 +3341,8 @@ function breakLink(l, why) {
   if (!l || !l.link) return;
   const host = players.get(l.link);
   l.link = null;
+  if (l.kin && l.kinBack) { l.kin.out = true; l.kin.target = null; }
+  l.kinBack = false;
   if (host) { host.linkedBy = null; clampVitals(host); if (why) sysMsg(host, `💔 Soul Link กับ ${l.name} สิ้นสุดลง`); }
   if (host) { l.x = host.x + 0.6; l.y = host.y + 0.6; if (maps[l.map].blocked(l.x, l.y)) { l.x = host.x; l.y = host.y; } }
   fx(l.map, { k: 'puff2', x: r1(l.x), y: r1(l.y) });
@@ -3539,6 +3684,7 @@ setInterval(() => {
     for (const p of players.values()) if (p.farm && Date.now() - p.farm.t > 5 * 60000) flushFarm(p);
     audit.flush();
     watch.tick([...players.values()], countItem);
+    timedTick();
     if (RATES.until && Date.now() >= RATES.until && !RATES.told) { RATES.told = true; broadcast({ t: 'chat', sys: true, text: '🎉 กิจกรรมโบนัสสิ้นสุดแล้ว' }); }
   });
 }, 60000);
@@ -3666,7 +3812,7 @@ function handle(conn, msg) {
   const idx = (v) => (Number.isInteger(v) ? v : -1);
   const other = () => { const o = players.get(msg.id); return o && o !== p && o.map === p.map && !o.link ? o : null; };
   if (msg.t === 'clientErr') { if ((p.clientErrs = (p.clientErrs || 0) + 1) <= 5) noteError('client', { message: String(msg.msg || '').slice(0, 300), stack: String(msg.stack || '').slice(0, 1500) }, p.name); return; }
-  if (p.link && !['chat', 'unlink', 'answer', 'rank', 'quests', 'kin', 'equip', 'unequip', 'discard'].includes(msg.t)) return;
+  if (p.link && !['chat', 'unlink', 'answer', 'rank', 'quests', 'kin', 'equip', 'unequip', 'discard', 'skill', 'use', 'slots'].includes(msg.t)) return;
   switch (msg.t) {
     case 'move': {
       if (p.dead) return;
@@ -3754,6 +3900,7 @@ function handle(conn, msg) {
     case 'auto':
       if (typeof msg.hunt === 'string') startHunt(p, msg.hunt);
       else if (msg.q === null || msg.q === false) autoStop(p, p.auto?.hunt ? '🎯 ปิดล่าอัตโนมัติ' : '🧭 ปิดทำเควสอัตโนมัติ');
+      else if (maps[p.map]?.instance && !maps[p.map].safe && !maps[p.map].training && typeof msg.q !== 'string') startHunt(p, '*'); // inside a dungeon the auto button fights the run
       else startAuto(p, typeof msg.q === 'string' ? msg.q : null);
       break;
     case 'bounty': // from the quest window: walk to นายพรานรุก, or to where the job's monster lives
@@ -3902,13 +4049,14 @@ function handle(conn, msg) {
     case 'vbuy': if (typeof msg.owner === 'string') vendorBuy(p, msg.owner, msg.k, msg.n); break;
     case 'vclose': vendorClose(p); break;
     case 'undoll': command(p, '/undoll'); break;
+    case 'stamps': send(p, stampMsg(p)); break;
     case 'rank': {
       if (clock() - (p.rankT || 0) < 2) return;
       p.rankT = clock();
       flushSaves();
       { const pub = (r) => seesAll(p) || !GM_NAMES.has(String(r.name).toLowerCase());
         send(p, { t: 'rank', list: db.ranking(20 + GM_NAMES.size).filter(pub).slice(0, 20), cp: db.rankingCp(20 + GM_NAMES.size).filter(pub).slice(0, 20),
-          tw: db.rankingTower(weekNo(), 20 + GM_NAMES.size).filter(pub).slice(0, 20), ur: db.rankingUltra(20 + GM_NAMES.size).filter(pub).slice(0, 20), me: { tw: towerWeek(p).b, twAll: p.tw.all || 0 } }); }
+          tw: db.rankingTower(weekNo(), 20 + GM_NAMES.size).filter(pub).slice(0, 20), ur: db.rankingUltra(20 + GM_NAMES.size).filter(pub).slice(0, 20), eb: db.rankingEternal(weekNo(), 20 + GM_NAMES.size).filter(pub).slice(0, 20), me: { tw: towerWeek(p).b, twAll: p.tw.all || 0, eb: ebWeek(p).b } }); }
       break;
     }
   }
@@ -4092,8 +4240,11 @@ function login(conn, msg, gsub = null) {
   p.refBy = db.getReferral(key)?.inviter || null;
   db.setDevice(key, dev);
   p.soul = Object.fromEntries(Object.entries(SOUL_PERKS).map(([k, perk]) => [k, Math.max(0, Math.min(perk.max, Math.floor(x.soul?.[k]) || 0))]));
-  p.dg = x.dg && typeof x.dg.d === 'string' && x.dg.n && typeof x.dg.n === 'object' ? { d: x.dg.d, n: Object.fromEntries([...Object.keys(DUNGEONS), 'tower'].map((k) => [k, Math.max(0, Math.floor(x.dg.n[k]) || 0)])) } : null;
+  p.dg = x.dg && typeof x.dg.d === 'string' && x.dg.n && typeof x.dg.n === 'object' ? { d: x.dg.d, n: Object.fromEntries([...Object.keys(DUNGEONS), 'tower', 'eternal'].map((k) => [k, Math.max(0, Math.floor(x.dg.n[k]) || 0)])) } : null;
   p.tw = x.tw && typeof x.tw === 'object' ? { w: Math.floor(x.tw.w) || 0, b: Math.max(0, Math.floor(x.tw.b) || 0), t: Math.floor(x.tw.t) || 0, all: Math.max(0, Math.floor(x.tw.all) || 0) } : null;
+  p.stamps = Object.fromEntries((Array.isArray(x.stamps) ? x.stamps : []).filter((t) => STAMP_ALL.has(t)).map((t) => [t, 1]));
+  p.stampR = (Array.isArray(x.stampR) ? x.stampR : []).filter((g) => STAMP_MAPS[g]);
+  p.eb = x.eb && typeof x.eb === 'object' ? { w: Math.floor(x.eb.w) || 0, b: Math.max(0, Math.floor(x.eb.b) || 0), t: Math.floor(x.eb.t) || 0, pw: Math.floor(x.eb.pw) || 0, pb: Math.max(0, Math.floor(x.eb.pb) || 0) } : null;
   p.uh = x.uh && typeof x.uh === 'object' ? { w: Math.floor(x.uh.w) || 0, n: Math.max(0, Math.floor(x.uh.n) || 0), done: !!x.uh.done } : null;
   { const lr = p.runes; p.runes = lr.out; for (const sp of lr.spare) { const r = runeOf(sp); p.inv.push({ id: r.id, n: 1, p: r.seed }); } }
   p.bank = (Array.isArray(x.bank) ? x.bank : []).map((s) => cleanSlot(noCrit(fixId(s.id)), s.n, s.p)).filter((s) => ITEMS[s.id] && s.n > 0).slice(0, BANK_SLOTS); p.bank.cap = BANK_SLOTS;
@@ -4128,15 +4279,17 @@ function login(conn, msg, gsub = null) {
   const okPos = c.map && maps[c.map] && !maps[c.map].instance && !maps[c.map].isle && Number.isFinite(c.x) && !maps[c.map].blocked(c.x, c.y);
   send(p, {
     t: 'welcome', tok: newSession(key, msg.tok), name: p.name, id: p.id, job: p.job, tier: p.tier, branch: p.branch, passives: passivesOf(p.job), skillMax: SKILL_MAX, passiveMax: PASSIVE_MAX, skillReset: SKILL_RESET_COST, jobNames: jobNames(p.job, p.branch), skills: pSkills(p), items: ITEMS, kins: KINS,
-    rebirth: REBIRTH, ultra: ULTRA, soulPerks: SOUL_PERKS, soulReset: SOUL_RESET_COST, expRate: BASE_EXP, elements: ELEMENTS, sets: SETS, grades: GRADE_INFO, bagCosts: BAG_COSTS, bagStep: BAG_STEP, dexGroups: DEX_GROUPS, wb: wbInfo(),
+    rebirth: REBIRTH, ultra: ULTRA, soulPerks: SOUL_PERKS, soulReset: SOUL_RESET_COST, expRate: BASE_EXP, elements: ELEMENTS, sets: SETS, grades: GRADE_INFO, bagCosts: BAG_COSTS, bagStep: BAG_STEP, dexGroups: DEX_GROUPS, stampMaps: STAMP_MAPS, stampTiers: STAMP_TIERS, wb: wbInfo(),
     recipes: RECIPES, life: LIFE, events: activeEvents(), gm: isGm(p), kinEvolve: KIN_EVOLVE, kinMaxLvl: KIN_MAX, kinRb: { max: KIN_REBIRTH.max, bonus: KIN_REBIRTH.bonus }, kinAw: { max: KIN_AWAKEN.max, bonus: KIN_AWAKEN.bonus }, superKin: SUPER_KIN, gacha: GACHA, starMax: STAR_MAX,
     runes: { kinds: RUNE_KINDS, slots: RUNE_SLOT_LVL, max: RUNE_MAX, dust: RUNE_DUST },
     mobs: Object.fromEntries(Object.entries(MOBS).map(([k, v]) => [k, { name: v.name, lvl: v.lvl, boss: !!v.boss, scale: v.scale || 1, flying: !!v.flying, el: v.el || null, tame: !!KINS[k], ...(MOB_VARIANTS[k] || {}) }])),
   });
   if (!p.ta) enterTraining(p);
   else enterMap(p, okPos ? c.map : 'town', okPos ? c.x : undefined, okPos ? c.y : undefined);
+  if (p.eb) ebWeek(p); // pays last week's prize of The Unbroken, if one is waiting
   if (!gmHidden(p)) broadcast({ t: 'chat', sys: true, text: `${p.name} เข้าสู่โลกแล้ว` });
   for (const ev of activeEvents()) sysMsg(p, `🏮 ${EVENTS[ev].name}: ${EVENTS[ev].desc}`);
+  for (const e of TIMED) if (timedOn(e)) sysMsg(p, e.on);
   dailyReward(p);
   diaMilestones(p);
   if (p.guild) guildMsg(p.guild, `🏰 ${p.name} ออนไลน์แล้ว`);
@@ -4536,7 +4689,7 @@ function tickPlayer(p, dt) {
 
   const portal = map.portals.find((o) => o.x === Math.floor(p.x) && o.y === Math.floor(p.y));
   if (portal) {
-    if (portal.minLvl && effLvl(p) < portal.minLvl) {
+    if (portal.minLvl && mapLvl(p) < portal.minLvl) {
       p.x = p.lastSafe.x; p.y = p.lastSafe.y; p.path = [];
       if (t - (p.portalMsgT || 0) > 3) { p.portalMsgT = t; sysMsg(p, `🔒 ต้อง Lv ${portal.minLvl} ถึงจะไปทางนี้ได้`); }
     } else if (p.trade) {
@@ -4578,7 +4731,15 @@ function tickMob(m, dt) {
   const speedMul = m.slowUntil > t ? m.slow : 1;
   m.cd = Math.max(0, m.cd - dt);
   let p = m.target ? players.get(m.target) : null;
-  if (p && (p.dead || p.link || p.map !== m.map || Math.hypot(m.x - m.hx, m.y - m.hy) > (def.boss ? 16 : 12))) { m.target = null; p = null; m.goal = { x: m.hx, y: m.hy }; }
+  if (p && (p.dead || p.link || p.map !== m.map || Math.hypot(m.x - m.hx, m.y - m.hy) > (def.boss ? 16 : 12))) {
+    if (m.thr) m.thr.delete(m.target);
+    m.target = null; p = null;
+    // the next most threatening attacker still in reach takes over before it walks home
+    let nb = null, nv = 0;
+    if (m.thr) for (const [id, v] of m.thr) { const o = players.get(id); if (o && !o.dead && !o.link && o.map === m.map && dist(o, m) < 9 && v > nv) { nb = o; nv = v; } }
+    if (nb && Math.hypot(m.x - m.hx, m.y - m.hy) <= (def.boss ? 16 : 12)) { m.target = nb.id; p = nb; }
+    else { m.thr = null; m.goal = { x: m.hx, y: m.hy }; }
+  }
   if (!p && def.aggro && !m.goal) {
     for (const o of players.values()) {
       // Doll Form disguises you from non-boss monsters
@@ -4610,7 +4771,9 @@ function tickMob(m, dt) {
     else if (m.cd <= 0) {
       m.cd = def.aspd;
       const ps = stats(p);
-      const dmg = Math.max(1, Math.round(def.atk * rand(0.85, 1.15) - ps.def * 0.5));
+      const dmg = def.eternal
+        ? Math.round(ps.maxHp * ETERNAL.hit * (1 + ETERNAL.rageStep * Math.floor((t - (maps[m.map]?.eb?.start || t)) / ETERNAL.rage))) // a share of your HP that grows as it rages
+        : Math.max(1, Math.round(def.atk * rand(0.85, 1.15) - ps.def * 0.5));
       fx(m.map, { k: 'matk', id: m.id });
       hurtPlayer(p, dmg, def.name);
       if (p.gather) stopGather(p);

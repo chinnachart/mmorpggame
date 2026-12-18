@@ -106,11 +106,11 @@ http.createServer((req, res) => {
   req.on('end', () => { try { hooked[req.url === '/bugs' ? 'bugs' : 'news'].push(JSON.parse(body)); } catch { /* not JSON */ } res.writeHead(204).end(); });
 }).listen(SINK, '127.0.0.1').unref();
 const srv = spawn(process.execPath, ['--disable-warning=ExperimentalWarning', 'server/server.js'], {
-  env: { ...process.env, PORT, DATA_DIR, GM_NAMES: 'trainee,autorun,storya,wingo,clouder,urie,fashia,tutor,gmo,smithy,duela,kira,betty,relica,gemma,autor,wanda,skilla,refa,refb,magi,fighta,racea,raceb', MOD_NAMES: 'modsy', GOOGLE_CLIENT_ID: '123-test.apps.googleusercontent.com', GOOGLE_TEST_TOKENS: '1', RELIC_RATE: '1000', EXP_RATE: '1', DISCORD_WEBHOOK: `http://127.0.0.1:${SINK}/news`, DISCORD_WEBHOOK_BUGS: `http://127.0.0.1:${SINK}/bugs` }, stdio: ['ignore', 'pipe', 'inherit'],
+  env: { ...process.env, TIMED_EVENTS: '0', PORT, DATA_DIR, GM_NAMES: 'trainee,autorun,storya,wingo,clouder,urie,fashia,tutor,gmo,smithy,duela,kira,betty,relica,gemma,autor,wanda,skilla,refa,refb,magi,fighta,racea,raceb', MOD_NAMES: 'modsy', GOOGLE_CLIENT_ID: '123-test.apps.googleusercontent.com', GOOGLE_TEST_TOKENS: '1', RELIC_RATE: '1000', EXP_RATE: '1', DISCORD_WEBHOOK: `http://127.0.0.1:${SINK}/news`, DISCORD_WEBHOOK_BUGS: `http://127.0.0.1:${SINK}/bugs` }, stdio: ['ignore', 'pipe', 'inherit'],
 });
 
 // ------------------------------------------------------------------ bot helpers
-const LISTEN = ['scene', 'scenes', 'rename', 'ref', 'bank', 'bosses', 'runes', 'enhanced', 'duel', 'quests', 'invite', 'trade', 'vsetup', 'vshop', 'rank', 'guild', 'daily', 'cast', 'dep', 'tile', 'job', 'craft', 'vendors', 'npcs', 'inspect', 'kins', 'junk', 'wb', 'gacha', 'online', 'world'];
+const LISTEN = ['scene', 'scenes', 'rename', 'ref', 'bank', 'bosses', 'runes', 'enhanced', 'duel', 'quests', 'invite', 'trade', 'vsetup', 'vshop', 'rank', 'guild', 'daily', 'cast', 'dep', 'tile', 'job', 'craft', 'vendors', 'npcs', 'inspect', 'kins', 'junk', 'wb', 'gacha', 'online', 'world', 'stamps'];
 // new characters start in the Training Grounds; most tests skip it (keepTraining = stay inside)
 function bot(name, job, pass = 'secret1', race = 'sylvan', look, keepTraining = false) {
   return new Promise((resolve, reject) => {
@@ -450,6 +450,8 @@ try {
   await killNearest(b);
   await sleep(300);
   check(a.snap.me.exp !== aExp || a.snap.me.lvl !== aLvl, 'linker shares the host\'s EXP');
+  b.skillFx = []; a.send({ t: 'skill', i: 0 });
+  check(await wait(() => (b.skillFx || []).some((f) => f.id === a.id), 3000), 'a linked player can still use skills from inside the host');
   a.send({ t: 'unlink' });
   check(await wait(() => !a.snap.me.link && !b.snap.me.linked), 'Soul Link can be ended');
 
@@ -1476,6 +1478,31 @@ try {
     z.send({ t: 'bossInfo' });
     check(await wait(() => z.last.bosses, 3000) && z.last.bosses.list.some((b) => b.type === 'pyre_tyrant' && b.map && b.relic && b.relic.id === 'relic_pyre')
       && z.last.bosses.list.some((b) => b.type === 'aeon_drake' && b.relic.id === 'relic_aeon'), 'zone bosses appear in the boss list with their relics');
+    section('monster stamps and The Unbroken');
+    z.send({ t: 'stamps' });
+    check(await wait(() => z.last.stamps, 3000) && z.last.stamps.have.length >= 1 && z.last.stamps.total > 50 && z.last.stamps.bonus === 0, `a first kill of a kind earns a stamp (${z.last.stamps?.have.length}/${z.last.stamps?.total})`);
+    check(said(z, /แสตมป์ใหม่/), 'a new stamp is announced to the player');
+    {
+      await gm(z, '/tp town 12.5 14.5'); await wait(() => z.map.id === 'town'); await gm(z, '/heal');
+      await opt(z, 'n8', 'dg'); await opt(z, 'n8', 'eb');
+      check(z.dialogs.at(-1).opts.some((o) => o.k === 'eb!'), 'the travel guide explains The Unbroken and offers the fight');
+      z.send({ t: 'opt', npc: 'n8', k: 'eb!' });
+      check(await wait(() => z.map.id.startsWith('eb#'), 4000), 'entered a private hall for The Unbroken');
+      check(await wait(() => z.snap.m.some((m) => m.k === 'eternal_tyrant' && m.l === 1000), 12000), 'The Unbroken is level 1000');
+      const boss = z.snap.m.find((m) => m.k === 'eternal_tyrant');
+      z.send({ t: 'atk', id: boss.id });
+      await sleep(6000);
+      const b2 = z.snap.m.find((m) => m.k === 'eternal_tyrant');
+      check(b2 && b2.hp === b2.mh, 'its wounds close: no blow lowers its HP');
+      check(await wait(() => said(z, /ดาเมจรอบนี้ [1-9]/), 200000), 'the run ends and reports the damage dealt');
+      check(await wait(() => z.map.id === 'town', 12000), 'the player is returned to the village afterwards');
+      z.last.rank = null; await sleep(2100); z.send({ t: 'rank' });
+      check(await wait(() => z.last.rank && z.last.rank.eb, 3000) && z.last.rank.eb.some((r) => r.name === z.name && r.dmg > 0), 'the weekly damage ranking lists the run');
+      await gm(z, '/tp town 12.5 14.5');
+      await opt(z, 'n8', 'dg'); await opt(z, 'n8', 'eb');
+      check(/เหลือ 0\/1/.test(z.dialogs.at(-2)?.opts.find((o) => o.k === 'eb')?.label || '') && !z.dialogs.at(-1).opts.some((o) => o.k === 'eb!'), 'one run a day');
+      await gm(z, '/heal');
+    }
     section('dungeons: rune sanctum, gilded vault, hall of tyrants');
     const runesOf = (b) => b.inv.filter((x) => x && /^rune_[a-z]+_\d$/.test(x.id)).reduce((n, x) => n + x.n, 0);
     const toTown = async () => { await gm(z, '/tp town 12.5 14.5'); await wait(() => z.map.id === 'town'); await gm(z, '/heal'); };
@@ -1484,7 +1511,7 @@ try {
     check(z.dialogs.at(-1).opts.some((o) => o.k === 'dg'), 'travel guides offer the dungeons');
     await opt(z, 'n8', 'dg');
     const dl = z.dialogs.at(-1).opts;
-    check(dl.length === 4 && dl.filter((o) => o.k !== 'tw').every((o) => /2\/2/.test(o.label)) && /3\/3/.test(dl.find((o) => o.k === 'tw')?.label), `three dungeons with two entries a day, and the Spire with three (${dl.map((o) => o.k).join(' ')})`);
+    check(dl.length === 5 && dl.some((o) => o.k === 'eb' && /0\/1/.test(o.label)) && dl.filter((o) => o.k !== 'tw' && o.k !== 'eb').every((o) => /2\/2/.test(o.label)) && /3\/3/.test(dl.find((o) => o.k === 'tw')?.label), `three dungeons with two entries a day, and the Spire with three (${dl.map((o) => o.k).join(' ')})`);
     z.send({ t: 'opt', npc: 'n8', k: 'dg:rune' });
     check(await wait(() => z.dialogs.at(-1).opts.some((o) => o.k === 'dg:rune:0'), 3000), 'a dungeon asks for a rank first');
     { const ro = z.dialogs.at(-1).opts;
@@ -1749,10 +1776,14 @@ try {
     check(await wait(() => z2.snap.me.ur === 1, 4000) && z2.snap.me.gold === ug0 - ULTRA.gold(0), `the first Ultra Reborn takes ${ULTRA.gold(0).toLocaleString()} gold`);
     check(await wait(() => z2.snap.me.ur === 1 && z2.snap.me.lvl === 1 && z2.snap.me.elv === 100 && z2.snap.me.rb === 10, 4000), 'Ultra Reborn returns to level 1, keeps the 10 rebirths and the best level');
     check(z2.snap.me.xm === 0.04 && z2.snap.me.cu === 1 && z2.snap.me.dia === pre.dia + 200, `after Ultra Reborn EXP is 15 times slower, no catch-up, 200 diamonds paid (${JSON.stringify([z2.snap.me.xm, z2.snap.me.cu, z2.snap.me.dia - pre.dia])})`);
-    // reborn at level 1, yet every road the best level had opened is still open
+    // reborn at level 1: maps open at half their level, so the far ones are closed again until it has grown
+    z2.last.world = null; z2.send({ t: 'world' });
+    check(await wait(() => z2.last.world, 3000) && z2.last.world.list.some((m) => m.min > 2 && m.min <= 100 && !m.here && !m.ok) && z2.last.world.list.every((m) => !m.min || m.min > 2 || m.here || m.ok),
+      `a reborn level-1 character cannot walk to the far maps (${(z2.last.world?.list || []).filter((m) => m.min > 2 && m.min <= 100 && m.ok).map((m) => m.id).join(' ') || 'all closed'})`);
+    await gm(z2, '/level 50'); await sleep(300);
     z2.last.world = null; z2.send({ t: 'world' });
     check(await wait(() => z2.last.world, 3000) && z2.last.world.list.filter((m) => m.min && m.min <= 100).length > 5 && z2.last.world.list.every((m) => m.min > 100 || m.here || m.ok),
-      `a reborn level-1 character can still walk to every map it had opened (${(z2.last.world?.list || []).filter((m) => m.min <= 100 && !m.here && !m.ok).map((m) => m.id).join(' ') || 'all open'})`);
+      `at level 50 a reborn character reaches every map up to level 100 (${(z2.last.world?.list || []).filter((m) => m.min <= 100 && !m.here && !m.ok).map((m) => m.id).join(' ') || 'all open'})`);
     await gm(z2, '/level 100'); await sleep(300);
     check(z2.snap.me.atk > pre.atk * 1.1, `the Ultra bonus raises power at the same level (${pre.atk} → ${z2.snap.me.atk})`);
     { // the Gold Exchange: late-game gold buys a few useful things each week
@@ -1910,7 +1941,7 @@ try {
       u.send({ t: 'skill', i: 1 });
       await wait(() => u.snap.me.cds[1] > 0, 3000);
       const c1 = u.snap.me.cds[1];
-      check(c1 > 3.9 && c1 <= 4.41, `the Chrono Wyrm's aura shortens skill cooldowns (Whirlwind ${c1} s instead of 5)`); }
+      check(c1 > 4.2 && c1 < 4.95, `the Chrono Wyrm's aura shortens skill cooldowns (Whirlwind ${c1} s instead of 5)`); }
     // Abyss Leviathan: Abyssal Maw hits everything around and swallows the weak
     await gm(u, '/astral abyss_leviathan 1'); await wait(() => u.snap.me.kin?.type === 'abyss_leviathan', 3000);
     // the Leviathan is strong enough that the monsters can die before a snapshot shows them:

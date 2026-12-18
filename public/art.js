@@ -10,12 +10,15 @@ export const viewRot = () => VR;
 // Painted images replace the code-drawn shapes where they exist. Until an image has loaded, and anywhere
 // it is missing, the code art below is drawn instead, so the game never waits on an image.
 const ART = {};
+// Painted ground for every map (grass, sand, earth, recoloured in code for each land). A trial: on with ?ground=1, off with ?ground=0 (remembered).
+export const GROUND_TEX = (() => { try { const q = new URLSearchParams(location.search).get('ground'); if (q != null) localStorage.setItem('groundTex', q); return localStorage.getItem('groundTex') === '1'; } catch { return false; } })();
 const artWaiters = [];
 const ART_FILES = {
   // the village still uses the painted grass, dirt, trees and rock
   grass: 'meadow/grass.jpg', dirt: 'meadow/dirt.jpg', tree1: 'meadow/tree1.png', tree2: 'meadow/tree2.png', tree3: 'meadow/tree3.png', rock: 'meadow/rock.png',
   stone: 'town/stone.jpg', house1: 'town/house1.png', house2: 'town/house2.png', fountain: 'town/fountain.png', lamp: 'town/lamp.png', board: 'town/board.png',
   podium: 'ui/podium.png',
+  ...(GROUND_TEX ? { gGrass: 'ground/grass.jpg', gSand: 'ground/sand.jpg', gDirt: 'ground/dirt.jpg' } : {}),
 };
 let artLeft = Object.keys(ART_FILES).length;
 if (typeof Image !== 'undefined') for (const [k, f] of Object.entries(ART_FILES)) {
@@ -1266,7 +1269,14 @@ function drawAstralRing(ctx, x, y, t, g) {
   ctx.restore();
 }
 // Painted, animated Kin: one sheet per Kin, 6 frames across, rows = idle, move, attack, skill, summon. Frames face right.
+// Painted Astral Kin: one sheet each (6 frames x 5 poses), loaded the first time that Kin is seen. Rarer Kin stand a little taller.
 const KIN_SHEETS = { nong_uan: { f: 'kin/nong_uan.webp', c: 176, sc: 0.3, base: 6 } };
+for (const [sc, ids] of [
+  [0.3, 'mossling pipflare brookjelly glimhop shellby duskpip pebblit emberboar sparkmite thornpup'],
+  [0.33, 'aurora_fluff frostveil gilded_sprite obsidian_knight verdant_golem cinder_fox tide_oracle moon_hare storm_roc'],
+  [0.38, 'glacier_titan ember_phoenix solar_drake void_empress worldseed'],
+  [0.44, 'chrono_wyrm seraph_lumina abyss_leviathan'],
+]) for (const id of ids.split(' ')) KIN_SHEETS[id] = { f: `kin/${id}.webp`, c: 176, sc, base: 6 };
 const KIN_ROWS = { idle: 0, move: 1, attack: 2, skill: 3, summon: 4 };
 /** How far above its feet a Kin's name label sits. */
 export const kinTop = (type) => (KIN_SHEETS[type] ? 50 : 30);
@@ -1506,6 +1516,23 @@ const GROUND_COL = { 0: ['#79c25a', '#73bb55', '#80c860'], 1: ['#cfa872', '#c8a0
   // high-level zones: ash, ice, gloom grass, storm rock, abyss, astral
   11: ['#6b4a42', '#74504a', '#63433c', '#8a4a34'], 12: ['#bfe4f4', '#b4dcf0', '#cceaf8'], 13: ['#3f6a4c', '#3a6247', '#456f52'], 14: ['#8a90a8', '#8288a0', '#949ab2'],
   15: ['#3a2f55', '#342a4e', '#41355e'], 16: ['#f0e4b8', '#f6ecc8', '#e8dcb0', '#f4e0d0'] };
+// which painted texture each kind of ground uses; the texture is recoloured to that ground's own colour
+const GROUND_TEX_OF = { 0: 'gGrass', 4: 'gGrass', 13: 'gGrass', 1: 'gDirt', 8: 'gDirt', 11: 'gDirt', 14: 'gDirt', 7: 'gSand', 16: 'gSand', 10: 'gSand', 12: 'gSand' };
+const tintedTex = {};
+function groundTexture(t) {
+  const k = GROUND_TEX_OF[t], im = GROUND_TEX && k && ART[k];
+  if (!im) return null;
+  if (tintedTex[t]) return tintedTex[t];
+  const N = 384, c = document.createElement('canvas'); c.width = c.height = N;
+  const g = c.getContext('2d'); g.drawImage(im, 0, 0, N, N);
+  const d = g.getImageData(0, 0, N, N), a = d.data, m = [0, 0, 0], want = [0, 0, 0], cols = GROUND_COL[t];
+  for (let i = 0; i < a.length; i += 4) { m[0] += a[i]; m[1] += a[i + 1]; m[2] += a[i + 2]; }
+  for (const h of cols) for (let j = 0; j < 3; j++) want[j] += parseInt(h.slice(1 + j * 2, 3 + j * 2), 16) / cols.length;
+  const f = want.map((w, j) => w / (m[j] / (a.length / 4)));
+  for (let i = 0; i < a.length; i += 4) for (let j = 0; j < 3; j++) a[i + j] = Math.min(255, a[i + j] * f[j]);
+  g.putImageData(d, 0, 0);
+  return (tintedTex[t] = c);
+}
 export function prerenderGround(map) {
   const offX = (VR % 2 ? map.w : map.h) * TW / 2;
   const c = document.createElement('canvas');
@@ -1520,6 +1547,7 @@ export function prerenderGround(map) {
     pat[t] = g.createPattern(ART[k], 'repeat');
     pat[t].setTransform(new DOMMatrix().scale(0.5, 0.5));
   }
+  else if (GROUND_TEX) for (const t of Object.keys(GROUND_TEX_OF)) { const tx = groundTexture(+t); if (tx) pat[t] = g.createPattern(tx, 'repeat'); }
   for (let y = 0; y < map.h; y++) for (let x = 0; x < map.w; x++) {
     const t = map.ground[y][x], cols = GROUND_COL[t];
     if (pat[t]) {

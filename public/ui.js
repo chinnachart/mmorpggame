@@ -3,6 +3,7 @@ import { playSummon } from './summon.js';
 import { drawKin, drawChar, charOutline, setCharOutline, SKILL_ICON, JOB_LOOK, RACE_LOOK, HAIR_STYLES, HAIR_COLS, EYE_COLS, OUTFIT_COLS, ARMOR_LOOK_IDS } from './art.js';
 import { ACTIONS, getBinds, setBind, resetBinds, keyLabel } from './keys.js';
 import { getSound, setSound } from './sound.js';
+import { getPower, setPower } from './power.js';
 import { runeIcon } from './runeart.js';
 import { runeSubs, subText } from './runesub.js';
 import { pic } from './icons.js';
@@ -146,7 +147,7 @@ export function bestPotion(kind) {
 export function setGameData(w) {
   S.items = w.items; for (const [id, it] of Object.entries(S.items)) it.id ??= id;
   S.kins = w.kins; S.superKin = w.superKin; S.skills = w.skills; S.job = w.job; S.jobNames = w.jobNames; S.recipes = w.recipes; S.life = w.life; S.kinMaxLvl = w.kinMaxLvl || 100; S.kinRb = w.kinRb; S.kinAw = w.kinAw; S.kinEvolve = w.kinEvolve; S.gacha = w.gacha; S.starMax = w.starMax || 5;
-  S.elements = w.elements || {}; S.sets = w.sets || {}; S.grades = w.grades || {}; S.bagCosts = w.bagCosts || []; S.bagStep = w.bagStep || 10; S.dexGroups = w.dexGroups || {};
+  S.elements = w.elements || {}; S.sets = w.sets || {}; S.grades = w.grades || {}; S.bagCosts = w.bagCosts || []; S.bagStep = w.bagStep || 10; S.dexGroups = w.dexGroups || {}; S.stampMaps = w.stampMaps || {}; S.stampTiers = w.stampTiers || [];
   S.passives = w.passives || []; S.skillMax = w.skillMax || 10; S.passiveMax = w.passiveMax || 10; S.skillReset = w.skillReset || 500;
   S.soulPerks = w.soulPerks || {}; S.soulReset = w.soulReset || 0; S.rebirth = w.rebirth || { max: 10 }; S.ultra = w.ultra || null;
   S.runeInfo = w.runes || { kinds: {}, slots: [], max: 6, dust: { grind: [], reroll: [], cache: 0 } };
@@ -932,6 +933,11 @@ const RENDER = {
     title('🎯 ออโต้ล่ามอนสเตอร์');
     body.append(autoCfgBox());
     const types = (S.map && S.map.hunt) || [];
+    if (S.map && S.map.instance && !S.map.safe) { // dungeons, the tower and other private halls: one button fights everything, floor after floor
+      body.append(el('p', { class: 'muted', textContent: 'ในด่านส่วนตัว ออโต้จะตีทุกตัวรวมบอส และตีต่อเองทุกชั้นจนจบด่าน แตะพื้นเมื่ออยากคุมเอง · Auto fights everything here, bosses too, floor after floor.' }));
+      body.append(el('div', { class: 'btns' }, btn('🌀 ออโต้ตลอดด่าน (รวมบอส)', () => { S.send({ t: 'auto', hunt: '*' }); closeWin(); }, 'primary')));
+      return;
+    }
     if (!types.length) { body.append(el('p', { textContent: 'แผนที่นี้ไม่มีมอนสเตอร์ ออกไปที่ทุ่งหรือดันเจี้ยนก่อน แล้วค่อยเปิดหน้าต่างนี้' })); return; }
     body.append(el('p', { class: 'muted', textContent: 'เลือกมอนสเตอร์ที่อยากให้ตีอัตโนมัติในแผนที่นี้ ตัวละครจะเดินหาและตีเฉพาะตัวนั้น สู้กลับเมื่อโดนตี และดื่มยาเมื่อ HP ต่ำ · แตะพื้นหรือกด 🎯 อีกครั้งเพื่อหยุด' }));
     const lvl = S.me ? S.me.lvl : 1;
@@ -998,6 +1004,7 @@ const RENDER = {
       btn('🎒 กระเป๋า', () => { closeWin(); toggleBag(); }), L(btn('🐾 คิน', () => { closeWin(); toggleKin(); })),
       L(btn('🏰 กิลด์', () => { S.send({ t: 'guild', a: 'info' }); openWin('guild', { pending: true }); })),
       L(btn('🏆 อันดับ', () => { S.send({ t: 'rank' }); openWin('rank', { pending: true }); })),
+      L(btn('📮 สมุดแสตมป์', () => { S.send({ t: 'stamps' }); openWin('stamps', { pending: true }); })),
       btn('📖 คู่มือเกม', go('guide')), btn('⌨️ ตั้งค่าปุ่ม', go('keys')), btn('🔊 เสียงและภาพ', go('sound')), btn('🎛 ปรับปุ่มและหน้าจอ', go('hud')), btn('💡 เริ่มคำแนะนำใหม่', () => { closeWin(); S.hooks.restartTips?.(); }),
       btn('❓ วิธีเล่น', go('help')),
       btn('🚪 ออกจากระบบ · Log out', () => { if (confirm('ออกจากระบบ? · Log out?')) { try { window.google?.accounts?.id?.disableAutoSelect(); } catch {} window.__logout?.(); location.replace('/play?nointro'); } })));
@@ -1097,6 +1104,11 @@ const RENDER = {
       el('h4', { textContent: '🎨 ภาพ' }),
       el('label', { class: 'srow2' }, el('input', { type: 'checkbox', checked: charOutline, onchange: (e) => setCharOutline(e.target.checked, true) }),
         ' ✏️ เส้นขอบตัวละครแบบการ์ตูน (ปิดได้ถ้าเครื่องกระตุก)'),
+      el('h4', { textContent: '🔋 หน้าจอและแบต' }),
+      el('label', { class: 'srow2' }, el('input', { type: 'checkbox', checked: getPower().wake, onchange: (e) => setPower({ wake: e.target.checked }) }),
+        ' 💡 ไม่ให้จอดับเองระหว่างเล่น' + (getPower().wakeOk ? '' : ' (เบราว์เซอร์นี้ไม่รองรับ — ตั้งเวลาปิดจอในเครื่องแทน)')),
+      el('label', { class: 'srow2' }, el('input', { type: 'checkbox', checked: getPower().saver, onchange: (e) => setPower({ saver: e.target.checked }) }),
+        ' 🔋 โหมดประหยัดแบตตอนออโต้ (ไม่แตะจอ 1 นาที จอจะมืดลงและวาดภาพช้าลง แตะเพื่อกลับ)'),
       el('p', { class: 'muted', textContent: 'มือถือ: ถ้าไม่มีเสียง ให้ปิดโหมดเงียบ (สวิตช์ข้างเครื่อง) แล้วแตะหน้าจอหนึ่งครั้ง' }));
   },
   keys(body, d, title) {
@@ -1561,19 +1573,37 @@ const RENDER = {
     body.append(tb, el('p', { textContent: 'แชทกิลด์: พิมพ์ /g นำหน้าข้อความ', style: 'opacity:.7;font-size:12px' }),
       btn('ออกจากกิลด์', () => { S.send({ t: 'chat', text: '/guild leave' }); closeWin(); }, 'danger'));
   },
+  stamps(body, d, title) {
+    title('📮 สมุดแสตมป์มอนสเตอร์');
+    if (d.pending) { body.append(el('p', { textContent: 'กำลังโหลด…' })); return; }
+    const have = new Set(d.have || []), n = have.size, tot = d.total || 1;
+    body.append(el('p', { class: 'muted', textContent: 'ปราบมอนสเตอร์แต่ละชนิดครั้งแรกจะได้แสตมป์ 1 ดวง · สะสมถึงขั้นจะได้สเตตัสทั้งหมดเพิ่มถาวร และเก็บครบทั้งแผนที่รับ 💎5' }),
+      el('p', { innerHTML: `สะสมแล้ว <b>${n}/${tot}</b> · โบนัสตอนนี้ <b>+${Math.round((d.bonus || 0) * 100)}%</b>` }),
+      el('p', { class: 'muted', textContent: [...S.stampTiers].reverse().map(([f, b]) => `${n >= Math.ceil(tot * f) ? '✅' : '⬜'} ${Math.ceil(tot * f)} ดวง +${Math.round(b * 100)}%`).join(' · ') }));
+    for (const [id, g] of Object.entries(S.stampMaps)) {
+      const got = g.types.filter((t) => have.has(t)).length;
+      body.append(el('h4', { textContent: `${(d.done || []).includes(id) ? '✅ ' : ''}${g.name} (${got}/${g.types.length})` }));
+      for (const t of g.types) {
+        const mi = S.hooks.mob(t) || {}, ok = have.has(t);
+        body.append(el('div', { class: 'dexrow s' + (ok ? 2 : 0) }, el('span', { textContent: ok ? '📮' : '❔' }), el('b', { textContent: ok ? (mi.name || t) : '???' }), el('span', { class: 'muted', textContent: mi.lvl ? `Lv ${mi.lvl}${mi.boss ? ' · บอส' : ''}` : '' })));
+      }
+    }
+  },
   rank(body, d, title) {
     title('🏆 อันดับ');
     if (d.pending) { body.append(el('p', { textContent: 'กำลังโหลด…' })); return; }
-    const tab = ['cp', 'tw', 'ur'].includes(S.rankTab) && d[S.rankTab] ? S.rankTab : 'lvl';
+    const tab = ['cp', 'tw', 'ur', 'eb'].includes(S.rankTab) && d[S.rankTab] ? S.rankTab : 'lvl';
     const T = {
       lvl: ['เลเวล', 'Lv', d.list, (r) => r.lvl],
       cp: ['⚡ พลังรบ', '⚡ พลังรบ', d.cp, (r) => (r.cp || 0).toLocaleString()],
       tw: ['🗼 หอคอย', 'ชั้น', d.tw, (r) => r.fl],
       ur: ['🐦‍🔥 Ultra', 'Ultra', d.ur, (r) => `${'🐦‍🔥'.repeat(r.ur)} Lv ${r.lvl}`],
+      eb: ['☠️ อสูรนิรันดร์', 'ดาเมจ', d.eb, (r) => (r.dmg || 0).toLocaleString()],
     };
     body.append(el('div', { class: 'tabs' }, ...Object.entries(T).filter(([, t]) => t[2]).map(([k, t]) => btn(t[0], () => { S.rankTab = k; renderWin(); }, k === tab ? 'on' : ''))));
     const [, head, rows, val] = T[tab];
     if (tab === 'tw') body.append(el('p', { class: 'rnote', textContent: `อันดับหอคอยไร้สิ้นสุดของสัปดาห์นี้ (เริ่มใหม่ทุกวันจันทร์) · ของคุณ: ชั้น ${d.me?.tw || 0} · สูงสุดตลอดกาล ชั้น ${d.me?.twAll || 0} · เข้าได้ที่แม่ค้าโนริ` }));
+    if (tab === 'eb') body.append(el('p', { class: 'rnote', textContent: `ดาเมจสูงสุดต่อ 1 รอบกับ อสูรนิรันดร์ Lv 1000 ของสัปดาห์นี้ (เริ่มใหม่ทุกวันจันทร์ รางวัลแจกตอนขึ้นสัปดาห์ใหม่) · ของคุณ: ${(d.me?.eb || 0).toLocaleString()} · ท้าได้ที่ไกด์นำทาง › ดันเจี้ยน` }));
     if (tab === 'ur') body.append(el('p', { class: 'rnote', textContent: 'ผู้ที่ Ultra Reborn แล้ว เรียงตามจำนวนรอบ แล้วตามเลเวล' }));
     const tb = el('table', {}, el('tr', {}, el('th', { textContent: '#' }), el('th', { textContent: 'ชื่อ' }), el('th', { textContent: head }), el('th', { textContent: 'อาชีพ' })));
     rows.forEach((r, i) => tb.append(el('tr', {}, el('td', { textContent: ['🥇', '🥈', '🥉'][i] || i + 1 }), el('td', { textContent: r.name }), el('td', { textContent: val(r) }), el('td', { textContent: `${JOB_LOOK[r.job]?.icon || ''} ${JOB_LOOK[r.job]?.label || r.job}${r.tier > 1 ? ` (T${r.tier})` : ''}${tab === 'lvl' || tab === 'ur' ? '' : ` Lv ${r.lvl}`}` }))));
