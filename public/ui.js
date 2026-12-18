@@ -46,15 +46,17 @@ function coinBurst(host) {
 }
 
 // enhancement: each + adds 8% of the item's stat (at least +1); mirrors the server
-const plusStat = (v, plus) => (v && plus ? v + Math.max(plus, Math.ceil(v * 0.08 * plus)) : v);
-const ENH_RATE = [100, 95, 90, 80, 70, 60, 50, 40, 30, 20];
-const enhStones = (plus) => (plus < 4 ? 1 : plus < 7 ? 2 : 3);
-const enhGold = (it, plus) => 40 * (plus + 1) * Math.max(1, it.tier || 1);
+const ENH_HIGH = [0, 0.12, 0.29, 0.5, 0.76, 1.08];
+const plusPct = (plus, wpn) => (wpn && plus > 10 ? 0.8 + ENH_HIGH[Math.min(5, plus - 10)] : 0.08 * plus);
+const plusStat = (v, plus, wpn) => (v && plus ? v + Math.max(plus, Math.ceil(v * plusPct(plus, wpn))) : v);
+const ENH_MAX = 15, ENH_RATE = [100, 95, 90, 80, 70, 60, 50, 40, 30, 20, 5, 3, 2, 1, 0.5];
+const enhStones = (plus) => (plus < 4 ? 1 : plus < 7 ? 2 : plus < 10 ? 3 : 5);
+const enhGold = (it, plus) => 40 * (plus + 1) * Math.max(1, it.tier || 1) * (plus >= 10 ? 3 : 1);
 const MAGIC_JOB = () => S.job === 'mage';
 const plusName = (it, plus) => `${it.name}${plus ? ` +${plus}` : ''}`;
 function statText(it, plus = 0) {
   const parts = [];
-  for (const [k, lab] of [['atk', 'ATK'], ['def', 'DEF'], ['hp', 'HP'], ['mp', 'MP']]) if (it[k]) parts.push(`${lab} +${plusStat(it[k], plus)}`);
+  for (const [k, lab] of [['atk', 'ATK'], ['def', 'DEF'], ['hp', 'HP'], ['mp', 'MP']]) if (it[k]) parts.push(`${lab} +${plusStat(it[k], plus, it.slot === 'weapon')}`);
   return parts.join(' · ');
 }
 // weapon line / armour look for drawing a character preview with your gear
@@ -85,7 +87,7 @@ function compareRow(it, plus = 0) {
   const row = el('div', { class: 'cmp' }, el('i', { textContent: cur ? `เทียบกับที่ใส่อยู่ (${plusName(cur, cp)}):` : 'ช่องนี้ยังว่าง:' }));
   let n = 0;
   for (const [k, lab] of [['atk', 'ATK'], ['def', 'DEF'], ['hp', 'HP'], ['mp', 'MP']]) {
-    const a = it[k] ? plusStat(it[k], plus) : 0, b = cur && cur[k] ? plusStat(cur[k], cp) : 0, d = a - b;
+    const a = it[k] ? plusStat(it[k], plus, it.slot === 'weapon') : 0, b = cur && cur[k] ? plusStat(cur[k], cp, cur.slot === 'weapon') : 0, d = a - b;
     if (!a && !b) continue;
     n++;
     row.append(el('b', { class: d > 0 ? 'up' : d < 0 ? 'down' : 'same', textContent: `${lab} ${a} ${d > 0 ? '▲' + d : d < 0 ? '▼' + -d : '='}` }));
@@ -136,7 +138,7 @@ export function bestPotion(kind) {
 }
 
 export function setGameData(w) {
-  S.items = w.items; S.kins = w.kins; S.superKin = w.superKin; S.skills = w.skills; S.job = w.job; S.jobNames = w.jobNames; S.recipes = w.recipes; S.life = w.life; S.kinEvolve = w.kinEvolve; S.gacha = w.gacha; S.starMax = w.starMax || 5;
+  S.items = w.items; S.kins = w.kins; S.superKin = w.superKin; S.skills = w.skills; S.job = w.job; S.jobNames = w.jobNames; S.recipes = w.recipes; S.life = w.life; S.kinMaxLvl = w.kinMaxLvl || 100; S.kinRb = w.kinRb; S.kinAw = w.kinAw; S.kinEvolve = w.kinEvolve; S.gacha = w.gacha; S.starMax = w.starMax || 5;
   S.elements = w.elements || {}; S.sets = w.sets || {}; S.grades = w.grades || {}; S.bagCosts = w.bagCosts || []; S.bagStep = w.bagStep || 10; S.dexGroups = w.dexGroups || {};
   S.passives = w.passives || []; S.skillMax = w.skillMax || 10; S.passiveMax = w.passiveMax || 10; S.skillReset = w.skillReset || 500;
   S.soulPerks = w.soulPerks || {}; S.soulReset = w.soulReset || 0; S.rebirth = w.rebirth || { max: 10 }; S.ultra = w.ultra || null;
@@ -150,19 +152,23 @@ export function setJob(m) {
   if (S.win && (S.win.kind === 'char' || S.win.kind === 'skills')) renderWin();
 }
 export function setGacha(m) {
-  S.pity = m.pity || 0;
+  S.pity = m.pity || 0; if (m.gpt !== undefined) S.gpt = m.gpt;
   if (S.me) S.me.dia = m.dia;
+  if (m.pick) { if (S.win && S.win.kind === 'gacha') { S.win.data = { res: m.res }; renderWin(); } return; }
   // the meteor scene first; the gacha window with the result list follows when it closes
   const show = () => { if (S.win && S.win.kind === 'gacha') { S.win.data = { res: m.res }; renderWin(); } else openWin('gacha', { res: m.res }); };
   closeWin();
   playSummon(m.res, S.kins, show, m.ticket ? null : () => S.send({ t: 'gacha', n: m.res.length === 10 ? 10 : 1 }));
 }
 // Astral Kin: what the aura and the spell do, in words (stronger with every star)
-const starMult = (st) => 1 + 0.2 * (Math.max(1, st || 1) - 1);
-const AURA_TH = { atk: 'โจมตี', def: 'ป้องกัน', hp: 'HP', mp: 'MP', crit: 'คริติคอล', exp: 'EXP', gold: 'ทอง', cdr: 'คูลดาวน์สกิลลดลง' };
+const starMult0 = (st) => 1 + 0.2 * (Math.max(1, st || 1) - 1);
+// stars alone (a number) or a whole Kin: stars, rebirths and awakenings together
+const starMult = (k) => (k && typeof k === 'object' ? starMult0(k.st) * (1 + (S.kinRb?.bonus || 0.1) * (k.rb || 0)) * (1 + (S.kinAw?.bonus || 0.05) * (k.aw || 0)) : starMult0(k));
+const rbMark = (k) => (k?.rb ? '✦'.repeat(k.rb) + ' ' : '') + (k?.aw ? `✴️${k.aw} ` : '');
+const AURA_TH = { speed: 'เดินเร็ว', atk: 'โจมตี', def: 'ป้องกัน', hp: 'HP', mp: 'MP', crit: 'คริติคอล', exp: 'EXP', gold: 'ทอง', cdr: 'คูลดาวน์สกิลลดลง' };
 const pct1 = (v) => Math.round(v * 1000) / 10;
 function auraText(def, st) {
-  return Object.entries(def.aura || {}).map(([k, v]) => `${AURA_TH[k] || k} +${pct1(v * starMult(st))}%`).join(' · ');
+  return Object.entries(def.aura || {}).map(([k, v]) => `${AURA_TH[k] || k} +${pct1(k === 'speed' ? v : v * starMult(st))}%`).join(' · ');
 }
 function spellText(def, st) {
   const sp = def.spell, m = starMult(st), out = [];
@@ -177,13 +183,13 @@ function spellText(def, st) {
   if (sp.stop) out.push(`มอนสเตอร์รอบตัว ${sp.stop.radius} ช่องหยุดนิ่ง ${sp.stop.dur} วิ (บอสครึ่งเดียว)`);
   if (sp.reset) out.push('รีเซ็ตคูลดาวน์สกิลทั้งหมด');
   if (sp.nuke) out.push(`โจมตีมอนสเตอร์รอบตัว ${sp.nuke.radius} ช่องแรง ${pct1(sp.nuke.mult * m)}% · กลืนมอนที่เลือดเหลือต่ำกว่า ${pct1(sp.nuke.exec)}% ทันที (ยกเว้นบอส)`);
-  const urTxt = def.guard ? ` · 👼 พิเศษ: ตายแล้วฟื้นด้วย HP เต็ม (ทุก ${Math.round(def.guard / m)} วิ)` : '';
+  const urTxt = def.guard ? ` · ${def.gift ? '🐾 พิเศษ: กระโดดมาช่วยตอนกำลังจะล้ม' : '👼 พิเศษ: ตายแล้วฟื้น'} HP ${def.guardHp ? `${Math.round(def.guardHp * 100)}%` : 'เต็ม'} (ทุก ${Math.round(def.guard / starMult0(typeof st === 'object' ? st.st : st))} วิ)` : '';
   return `${sp.th}: ${out.join(' · ')}${sp.dur ? ` นาน ${sp.dur} วิ` : ''} (ทุก ${sp.cd} วิ)${urTxt}`;
 }
 const stars = (st) => '★'.repeat(st || 1) + '☆'.repeat(Math.max(0, (S.starMax || 5) - (st || 1)));
 const gachaBtn = () => btn('💎 อัญเชิญ Astral Kin', () => openWin('gacha'));
 export function setKins(m) {
-  S.kinBox = m.box || []; S.dex = m.dex || {}; S.dexR = m.dexR || []; S.kinMax = m.max || 11; S.pity = m.pity || 0;
+  S.kinBox = m.box || []; S.dex = m.dex || {}; S.dexR = m.dexR || []; S.kinMax = m.max || 11; S.pity = m.pity || 0; S.gpt = m.gpt || 0; S.shards = m.shards || 0; S.gUp = m.up; S.gUpAt = Date.now() + (m.upLeft || 0) * 1000;
   if (isOpen('kinPanel')) renderKin(true);
   if (S.win && (S.win.kind === 'dex' || S.win.kind === 'gacha')) renderWin();
 }
@@ -546,7 +552,7 @@ function renderShop() {
   }
 }
 
-// ช่างตีเหล็กกาโร่: enhance (+1 … +10) with Upgrade Stones dropped by monsters
+// ช่างตีเหล็กกาโร่: enhance (+1 … +15) with Upgrade Stones dropped by monsters
 function renderEnhance(list) {
   const stones = count('upgrade_stone');
   if (S.enhRes) {
@@ -554,17 +560,17 @@ function renderEnhance(list) {
     list.append(el('div', { class: 'enh-res ' + (r.ok ? 'ok' : 'bad'), textContent: r.ok ? `✨ สำเร็จ! ${r.name} +${r.to}` : r.to < r.from ? `💥 ล้มเหลว… ${r.name} ลดเหลือ +${r.to}` : `💨 ล้มเหลว… ${r.name} ยังเป็น +${r.to}` }));
   }
   list.append(el('p', { class: 'muted', textContent: `💠 หินตีบวก: ${stones} ก้อน (ดรอปจากมอนสเตอร์ทุกตัว บอสดรอป 2–4 ก้อน) · 💰 ${S.me ? S.me.gold : 0}` }),
-    el('p', { class: 'muted', style: 'font-size:11px', textContent: 'ตีบวก +1 ถึง +6 ล้มเหลวก็ไม่ลด · ตั้งแต่ +7 ถ้าล้มเหลวจะลดลง 1 ขั้น · ของไม่มีวันแตก · ทุก + เพิ่มค่าพลัง 8%' }));
+    el('p', { class: 'muted', style: 'font-size:11px', textContent: 'ตีบวก +1 ถึง +6 ล้มเหลวก็ไม่ลด · ตั้งแต่ +7 ถ้าล้มเหลวจะลดลง 1 ขั้น · ของไม่มีวันแตก · ทุก + เพิ่มค่าพลัง 8% · +11 ถึง +15 สำเร็จยากมาก (5% ลงไปถึง 0.5%) แต่อาวุธจะแรงขึ้นทีละมาก: +15 แรงกว่า +10 ราว 60%' }));
   const rows = [];
   for (const slot of ['weapon', 'armor', 'acc']) if (S.eq[slot]) rows.push({ it: S.items[S.eq[slot]], plus: S.eqp[slot] || 0, msg: { eq: slot }, where: '(สวมอยู่)' });
   S.inv.forEach((s, i) => { const it = S.items[s.id]; if (it && it.type === 'equip' && it.slot !== 'cos' && it.slot !== 'fit' && it.slot !== 'relic') rows.push({ it, plus: s.p || 0, msg: { i }, where: '' }); });
   if (!rows.length) list.append(el('p', { textContent: 'ไม่มีอาวุธหรือเกราะให้ตีบวก' }));
   for (const r of rows) {
     const { it, plus } = r;
-    const max = plus >= 10;
+    const max = plus >= ENH_MAX;
     const need = enhStones(plus), gold = enhGold(it, plus);
     const can = !max && stones >= need && S.me && S.me.gold >= gold;
-    const info = max ? 'สูงสุดแล้ว +10 🌈' : `→ +${plus + 1} · โอกาส ${ENH_RATE[plus]}% · 💠×${need} · ${gold}g${plus >= 7 ? ' · ⚠️ ล้มเหลวลด 1 ขั้น' : ''}`;
+    const info = max ? `สูงสุดแล้ว +${ENH_MAX} 🌈` : `→ +${plus + 1} · โอกาส ${ENH_RATE[plus]}% · 💠×${need} · ${gold}g${plus >= 7 ? ' · ⚠️ ล้มเหลวลด 1 ขั้น' : ''}${plus >= 10 ? ' · ยากมาก' : ''}`;
     list.append(el('div', { class: 'item ' + tierClass(it) }, el('span', { class: 'ic', textContent: it.icon }),
       el('span', { class: 'nm' }, `${plusName(it, plus)} ${r.where}`, el('small', {}, `${statText(it, plus)}${max ? '' : ` → ${statText(it, plus + 1)}`}`), el('small', {}, info)),
       btn(max ? 'MAX' : '🔨 ตีบวก', () => { S.enhRes = null; S.send({ t: 'enhance', ...r.msg }); }, can ? 'primary' : 'off')));
@@ -602,10 +608,12 @@ function renderKin(force) {
   };
   body.append(
     el('div', { class: 'kinhead' }, cv, el('div', {},
-      el('b', { textContent: `${k.sh ? '🌟 ' : ''}${k.evo ? 'ร่างโต ' : ''}${def.rare ? `${def.th} (${def.name})` : def.name}  Lv ${k.lvl}` }),
-      def.rare ? el('div', { style: 'color:#ffd66e;font-size:12px', textContent: `${def.rare} ${stars(k.st)}` }) : '',
-      def.rare ? el('div', { style: 'font-size:12px;color:#bfe8ff', textContent: `ออร่า: ${auraText(def, k.st)}` }) : '',
-      def.rare ? el('div', { style: 'font-size:12px;color:#e6d0ff', textContent: `เวท: ${spellText(def, k.st)}` }) : '',
+      el('b', { textContent: `${rbMark(k)}${k.sh ? '🌟 ' : ''}${k.evo ? 'ร่างโต ' : ''}${def.rare ? `${def.th} (${def.name})` : def.name}  Lv ${k.lvl}/${S.kinMaxLvl}` }),
+      k.rb || k.aw ? el('div', { style: 'font-size:12px;color:#c98a1e;font-weight:600', textContent: `${k.rb ? `✦ จุติแล้ว ${k.rb}/${S.kinRb?.max || 5} ครั้ง (พลัง +${Math.round((S.kinRb?.bonus || 0.1) * 100 * k.rb)}%)` : ''}${k.rb && k.aw ? ' · ' : ''}${k.aw ? `✴️ ปลุกพลังขั้น ${k.aw}/${S.kinAw?.max || 5} (ออร่าและเวท +${Math.round((S.kinAw?.bonus || 0.05) * 100 * k.aw)}%)` : ''}` }) : '',
+      k.lvl >= S.kinMaxLvl ? el('div', { style: 'font-size:12px;color:#2f7a3a;font-weight:600', textContent: (k.rb || 0) >= (S.kinRb?.max || 5) ? '🌟 โตเต็มที่และจุติครบแล้ว' : '🌟 โตเต็มที่แล้ว! ไปหา ผู้ดูแล Kin มายะ ในหมู่บ้านเพื่อจุติ (พลังถาวร +10%)' }) : '',
+      def.rare ? el('div', { style: 'color:#b8860b;font-size:12px;font-weight:600', textContent: `${def.rare} ${stars(k.st)}` }) : '',
+      def.rare ? el('div', { style: 'font-size:12px;color:#1f6f9a', textContent: `ออร่า: ${auraText(def, k)}` }) : '',
+      def.rare ? el('div', { style: 'font-size:12px;color:#6a3fa0', textContent: `เวท: ${spellText(def, k)}` }) : '',
       el('div', { textContent: def.desc, style: 'font-size:12px;opacity:.85;margin-top:3px' }),
       el('div', { class: 'kinel', textContent: `ธาตุ ${elOf(k.type)} — ขณะ Kin อยู่ข้างตัว การโจมตีของคุณเป็นธาตุนี้ (ชนะทาง ×1.5 · แพ้ทาง ×0.75)` }),
       el('div', { class: 'bar xp', style: 'margin-top:6px' }, el('i', { style: `width:${pct}%` })),
@@ -617,7 +625,7 @@ function renderKin(force) {
       'ฮีลเราเมื่อ HP ต่ำกว่า', sel('healAt', ai.healAt, [[30, '30% HP'], [50, '50% HP'], [70, '70% HP'], [90, '90% HP']])),
     el('div', { class: 'btns' },
       btn(k.out ? 'เก็บคิน' : 'เรียกคิน', () => S.send({ t: 'kin', a: 'out' })),
-      count('kin_treat') ? btn(`🍪 ให้ขนม (${count('kin_treat')})`, () => S.send({ t: 'use', id: 'kin_treat' })) : '',
+      count('kin_treat') && k.lvl < S.kinMaxLvl ? btn(`🍪 ให้ขนม (${count('kin_treat')})`, () => S.send({ t: 'use', id: 'kin_treat' })) : '',
       dexBtn(), sealBtn(), gachaBtn()));
   // Super Kin: unlocked by 10 rebirths
   const SK = S.superKin;
@@ -646,7 +654,7 @@ function renderKin(force) {
   box.forEach((b, i) => {
     const d2 = S.kins[b.type] || { name: b.type };
     list.append(el('div', { class: 'kb' },
-      el('span', { textContent: `${b.sh ? '🌟 ' : ''}${b.evo ? 'ร่างโต ' : ''}${d2.rare ? `[${d2.rare}${'★'.repeat(b.st || 1)}] ${d2.th}` : d2.name} Lv ${b.lvl} · ${elOf(b.type)}` }),
+      el('span', { textContent: `${rbMark(b)}${b.sh ? '🌟 ' : ''}${b.evo ? 'ร่างโต ' : ''}${d2.rare ? `[${d2.rare}${'★'.repeat(b.st || 1)}] ${d2.th}` : d2.name} Lv ${b.lvl} · ${elOf(b.type)}` }),
       btn('สลับ', () => S.send({ t: 'kin', a: 'swap', i })),
       d2.rare ? '' : el('button', { class: 'danger', textContent: S.relAsk === i ? 'ปล่อยจริง?' : 'ปล่อย', onclick: () => { if (S.relAsk !== i) { S.relAsk = i; renderKin(true); return; } S.relAsk = null; S.send({ t: 'kin', a: 'release', i }); } })));
   });
@@ -727,10 +735,11 @@ const GUIDE = [
     'มอนสเตอร์ทุกตัวมีโอกาสดรอปอาวุธของอาชีพคุณ บอสดรอปบ่อยมาก',
     'ขายของที่ไม่ใช้กับร้านไหนก็ได้ (แท็บ Sell)',
   ]],
-  ['🔨 ตีบวกอาวุธ/เกราะ (+1 ถึง +10)', [
+  ['🔨 ตีบวกอาวุธ/เกราะ (+1 ถึง +15)', [
     'มอนสเตอร์ทุกตัวมีโอกาสดรอป 💠 หินตีบวก (ตัวเลเวลสูงดรอปบ่อยขึ้น) บอสดรอปทีละ 2–4 ก้อน',
     'คุยกับ ช่างตีเหล็กกาโร่ แล้วกดแท็บ 🔨 ตีบวก เลือกอาวุธ เกราะ หรือเครื่องประดับ ใช้หิน + ทอง',
     'ทุก + เพิ่มค่าพลังของไอเทม 8% · +1 ถึง +6 ล้มเหลวก็ไม่ลด · ตั้งแต่ +7 ถ้าล้มเหลวลด 1 ขั้น · ของไม่มีวันแตก',
+    '+11 ถึง +15 สำเร็จยากมาก (5% · 3% · 2% · 1% · 0.5%) ใช้หิน 5 ก้อนต่อครั้ง แต่อาวุธ +15 แรงกว่า +10 ราว 60% · Blessed Stone กันระดับลดได้',
     'อาวุธ +4 เรืองแสงฟ้า · +7 แสงทองมีประกาย · +10 แสงรุ้ง ทุกคนมองเห็น',
   ]],
   ['👗 แต่งตัว', [
@@ -1271,7 +1280,7 @@ const RENDER = {
   runes(body, d, title) {
     title('🔮 รูน · Runes');
     const R = S.runeInfo, me = S.me || { lvl: 1, gold: 0 };
-    body.append(el('p', { class: 'muted', textContent: `รูนดรอปจากมอนสเตอร์ทุกตัว (บอสดรอปแน่นอน) ใส่ได้ชนิดละ 1 ชิ้น · รวม ${R.fuse} ชิ้นที่เหมือนกันเป็นระดับถัดไป` }));
+    body.append(el('p', { class: 'muted', textContent: `รูนเป็นของหายาก ดรอปจากมอนสเตอร์และบอสเป็นบางครั้ง หาได้แน่นอนจากดันเจี้ยนรูน ใส่ได้ชนิดละ 1 ชิ้น · รวม ${R.fuse} ชิ้นที่เหมือนกันเป็นระดับถัดไป` }));
     const slots = el('div', { class: 'runeslots' });
     R.slots.forEach((lv, i) => {
       const id = S.runes[i], it = id && S.items[id], open = i < S.rslots;
@@ -1338,7 +1347,22 @@ const RENDER = {
           el('small', { textContent: locked ? (needJob ? `เปิดเมื่อเปลี่ยนอาชีพเป็น ${S.jobNames[(x.tier || 1) - 1]}` : `เปิดที่ Lv ${x.lvl}`) : `${what(x)} · ${x.mp} MP · คูลดาวน์ ${x.cd}s` })),
         locked || max ? el('span', { class: 'skmax', textContent: max ? 'MAX' : '🔒' }) : pick(x.id, S.skillMax, lv)));
     });
+    // "recommend": spreads the free points over the open passives, best ones for this job first, one level at a time
+    const recommend = () => {
+      let left = free;
+      const open = S.passives.filter((pv) => (me.elv || lvl) >= pv.lvl).sort((x, y) => (x.rec || 9) - (y.rec || 9));
+      const at = (pv) => (sk[pv.id] || 0) + (pend[pv.id] || 0);
+      while (left > 0) {
+        // the best passive first, but never more than 3 levels ahead of the next one
+        const pv = open.find((x, i) => at(x) < S.passiveMax && (i === 0 || open.slice(0, i).every((y) => at(y) >= S.passiveMax || at(y) >= at(x) + 3))) || open.find((x) => at(x) < S.passiveMax);
+        if (!pv) break;
+        pend[pv.id] = (pend[pv.id] || 0) + 1; left--;
+      }
+      renderWin();
+    };
     body.append(el('h4', { textContent: '🌿 สกิลติดตัว (Passive) · ทำงานตลอดเวลา' }));
+    if (free > 0 && S.passives.some((pv) => (me.elv || lvl) >= pv.lvl && (sk[pv.id] || 0) + (pend[pv.id] || 0) < S.passiveMax)) body.append(el('div', { class: 'btns' },
+      btn(`แนะนำ: ลงแต้มที่เหลือ ${free} แต้มให้`, recommend, 'primary'), el('small', { class: 'muted', textContent: 'เลือกให้ตามอาชีพของคุณ ยังแก้ได้ก่อนกดยืนยัน' })));
     for (const pv of S.passives) {
       const n = sk[pv.id] || 0, locked = (me.elv || lvl) < pv.lvl, max = n >= S.passiveMax;
       body.append(el('div', { class: 'skrow' + (locked ? ' locked' : '') },
@@ -1516,19 +1540,35 @@ const RENDER = {
     if (S.me?.kin && S.kins[S.me.kin.type]?.rare) owned[S.me.kin.type] = S.me.kin.st || 1;
     for (const b of S.kinBox || []) if (S.kins[b.type]?.rare) owned[b.type] = b.st || 1;
     const rare = Object.entries(S.kins).filter(([, k]) => k.rare);
+    const up = S.kins[S.gUp], left = Math.max(0, (S.gUpAt || 0) - Date.now()), pts = S.gpt || 0, need = g.points || 200;
+    if (up) body.append(el('div', { class: 'gup' },
+      el('b', { textContent: `⭐ เรตอัพสัปดาห์นี้: ${up.th} (${up.name})` }),
+      el('small', { textContent: `เมื่อได้ SSR มีโอกาส ${Math.round((g.rateUp || 0.5) * 100)}% เป็นตัวนี้ · เปลี่ยนในอีก ${Math.floor(left / 86400000)} วัน ${Math.floor((left % 86400000) / 3600000)} ชม.` }),
+      el('small', { textContent: `ออร่า: ${auraText(up, owned[S.gUp])} · เวท: ${spellText(up, owned[S.gUp])}` })));
     body.append(
       el('div', { class: 'gbal', textContent: `💎 ${dia} เพชร · สะสมแล้ว ${Object.keys(owned).length}/${rare.length} ตัว` }),
       el('div', { class: 'btns' },
         el('button', { textContent: `อัญเชิญ 1 ครั้ง (💎${g.cost})`, disabled: dia < g.cost, onclick: () => S.send({ t: 'gacha', n: 1 }) }),
         el('button', { textContent: `อัญเชิญ 10 ครั้ง (💎${g.cost10})`, disabled: dia < g.cost10, onclick: () => S.send({ t: 'gacha', n: 10 }) })),
       el('p', { class: 'muted', style: 'font-size:12px', textContent: `โอกาส: UR ${+(g.rates.UR * 100).toFixed(2)}% (ตัวละ 0.07%) · SSR ${g.rates.SSR * 100}% · SR ${g.rates.SR * 100}% · R ${+(g.rates.R * 100).toFixed(2)}% · 10 ครั้งการันตี SR ขึ้นไป 1 ตัว · อีก ${Math.max(1, g.pity - (S.pity || 0))} ครั้งการันตี SSR` }));
+    {
+      const box = el('div', { class: 'gpts' }, el('b', { textContent: `🎟️ แต้มอัญเชิญ ${pts}/${need}` }),
+        el('div', { class: 'bar xp' }, el('i', { style: `width:${Math.min(100, Math.round((100 * pts) / need))}%` })),
+        el('small', { textContent: `อัญเชิญ 1 ครั้งได้ 1 แต้ม ครบ ${need} แต้มเลือก SSR ได้ 1 ตัว · Astral Shard ✴️ ${count('astral_shard')} (ได้จากตัวซ้ำที่ครบ 5 ดาว ใช้ปลุกพลังที่ ผู้ดูแล Kin มายะ)` }));
+      if (pts >= need) {
+        const pick = el('div', { class: 'btns' });
+        for (const [id, k] of rare) if (k.rare === 'SSR' && !k.gift) pick.append(el('button', { textContent: `${k.th}${owned[id] ? ` ★${owned[id]}` : ' (ใหม่)'}`, onclick: () => { if (S.pickAsk !== id) { S.pickAsk = id; renderWin(); return; } S.pickAsk = null; S.send({ t: 'gachaPick', id }); }, class: S.pickAsk === id ? 'primary' : '' }));
+        box.append(el('small', { textContent: S.pickAsk ? 'กดอีกครั้งเพื่อยืนยัน' : 'เลือก SSR ที่ต้องการ:' }), pick);
+      }
+      body.append(box);
+    }
     if (d.res) {
       const grid = el('div', { class: 'gres' });
       const cvs = [];
       for (const r of d.res) {
         const k = S.kins[r.type], cv = el('canvas', { width: 104, height: 96 });
         cvs.push([cv, r.type]);
-        grid.append(el('div', { class: 'gcard ' + r.g }, cv, el('b', { textContent: `${r.g} ${k.th}` }), el('span', { textContent: r.new ? '✨ ใหม่!' : r.back ? `ซ้ำ → 💎${r.back}` : `★${r.st}` })));
+        grid.append(el('div', { class: 'gcard ' + r.g }, cv, el('b', { textContent: `${r.g} ${k.th}` }), el('span', { textContent: r.new ? '✨ ใหม่!' : r.sh ? `ซ้ำ → ✴️×${r.sh}` : `★${r.st}` })));
       }
       body.append(el('h4', { textContent: 'ผลการอัญเชิญ' }), grid);
       const id = ++kinAnim;
@@ -1545,7 +1585,7 @@ const RENDER = {
       if (k.rare !== gr) continue;
       const st = owned[id], e = S.elements[k.el];
       body.append(el('div', { class: 'grow' + (st ? '' : ' no') }, el('span', { class: 'gg ' + gr, textContent: gr }),
-        el('div', {}, el('b', { textContent: `${e ? e.icon : ''} ${k.th} (${k.name}) ${st ? stars(st) : '— ยังไม่มี'}` }),
+        el('div', {}, el('b', { textContent: `${e ? e.icon : ''} ${k.th} (${k.name}) ${st ? stars(st) : k.gift ? '— ของขวัญจาก ผู้ดูแล Kin มายะ (Lv 10)' : '— ยังไม่มี'}${id === S.gUp ? ' ⭐ เรตอัพ' : ''}` }),
           el('small', { textContent: `ออร่า: ${auraText(k, st)}` }), el('small', { textContent: `เวท: ${spellText(k, st)}` }))));
     }
     body.append(el('h4', { textContent: '💎 หาเพชรได้จาก' }),

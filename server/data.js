@@ -137,7 +137,8 @@ export const ITEMS = {
   hi_mp_potion: { name: 'Starlight Tea', type: 'use', icon: '🧋', price: 55, use: { mp: 0.65 }, desc: 'ฟื้นฟู MP 65%' },
   return_scroll:{ name: 'Return Feather', type: 'use', icon: '🪶', price: 30, use: { home: true }, desc: 'พากลับหมู่บ้าน Brightwell ทันที' },
   kin_egg:      { name: 'Kin Egg', type: 'use', icon: '🥚', price: 150, use: { kin: true }, desc: 'ฟักออกมาเป็น Kin คู่หูที่ช่วยต่อสู้ข้างกาย' },
-  kin_treat:    { name: 'Kin Treat', type: 'use', icon: '🍪', price: 40, use: { kinExp: 0.5 }, desc: 'Kin ของคุณเติบโตขึ้นครึ่งเลเวล' },
+  astral_shard: { name: 'Astral Shard', type: 'mat', icon: '✴️', sell: 0, desc: 'เศษดาวจาก Astral Kin ที่ซ้ำ ใช้ปลุกพลัง Astral Kin ที่ผู้ดูแล Kin' },
+  kin_treat:    { name: 'Kin Treat', type: 'use', icon: '🍪', price: 40, use: { kinExp: 0.5 }, desc: 'ให้ Kin กินแล้วโตขึ้น (ครึ่งเลเวลตอน Kin ยังเล็ก ได้น้อยลงเมื่อ Kin เลเวลสูง) · ใช้ตอนจุติ Kin ด้วย' },
   shop_puppet:  { name: 'Shop Puppet', type: 'use', icon: '🎎', price: 800, use: { vendor: true }, desc: 'ตั้งแผงหุ่นขายของในหมู่บ้าน Brightwell ขายของให้แม้คุณออฟไลน์อยู่' },
   jelly_doll:   { name: 'Jelly Doll', type: 'use', icon: '🫧', sell: 30, use: { doll: 'jellopop' }, desc: 'แปลงร่างเป็น Jellopop 5 นาที · HP +40%, DEF +30%, เดินช้าลง' },
   boar_doll:    { name: 'Boar Doll', type: 'use', icon: '🐗', sell: 60, use: { doll: 'thornboar' }, desc: 'แปลงร่างเป็น Thornboar 5 นาที · ATK +25%, เร็วขึ้น' },
@@ -627,20 +628,21 @@ export const DOLL_TIME = 300;
 
 // ---------------------------------------------------------------- Kin
 export const KINS = {
-  fluffkin:   { name: 'Fluffkin',   el: 'light', atk: 5, grow: 1.6, range: 1.4, aspd: 1.3, desc: 'แมวเมฆขนฟู สู้ได้สมดุล',
+  fluffkin:   { name: 'Fluffkin',   el: 'light', atk: 8, grow: 1.9, range: 1.4, aspd: 1.3, desc: 'แมวเมฆขนฟู สู้ได้สมดุล',
     skill: { name: 'Pounce', kind: 'hit', mult: 3, cd: 8 } },
-  emberkit:   { name: 'Emberkit',   el: 'fire', atk: 7, grow: 2.0, range: 3.5, aspd: 1.6, desc: 'จิ้งจอกไฟตัวน้อย พ่นลูกไฟได้',
+  emberkit:   { name: 'Emberkit',   el: 'fire', atk: 9, grow: 2.1, range: 3.5, aspd: 1.6, desc: 'จิ้งจอกไฟตัวน้อย พ่นลูกไฟได้',
     skill: { name: 'Flame Burst', kind: 'aoe', mult: 2, radius: 2, cd: 9 } },
-  sproutling: { name: 'Sproutling', el: 'plant', atk: 3, grow: 1.0, range: 3.0, aspd: 1.5, heal: 0.12, desc: 'ภูตใบไม้ที่คอยฮีลเมื่อคุณบาดเจ็บ',
+  sproutling: { name: 'Sproutling', el: 'plant', atk: 5, grow: 1.3, range: 3.0, aspd: 1.5, heal: 0.12, desc: 'ภูตใบไม้ที่คอยฮีลเมื่อคุณบาดเจ็บ',
     skill: { name: 'Bloom', kind: 'heal', pct: 0.25, cd: 12 } },
 };
 // Every wild monster can be captured with a Seal Crystal and becomes a Kin of its own kind.
+const TAME_CAP = 60; // monster levels above this add nothing: a tamed Kin tops out at ATK 26 / +3.0 a level (boss 30 / +3.3)
 const TAME_SKILL = { water: ['Tidal Splash', 'aoe'], fire: ['Flame Burst', 'aoe'], plant: ['Thorn Lash', 'hit'], light: ['Radiant Strike', 'hit'], dark: ['Shadow Bite', 'hit'] };
 for (const [id, m] of Object.entries(MOBS)) {
   if (m.trial || m.world || m.dungeon || id === 'lantern_wisp') continue;
   const [sn, kind] = TAME_SKILL[m.el] || ['Strike', 'hit'];
   KINS[id] = {
-    name: m.name, el: m.el, mob: true, boss: !!m.boss, atk: Math.round(4 + m.lvl * 0.55 + (m.boss ? 6 : 0)), grow: Math.round((1.3 + m.lvl * 0.05 + (m.boss ? 0.5 : 0)) * 100) / 100,
+    name: m.name, el: m.el, mob: true, boss: !!m.boss, atk: Math.round(5 + Math.min(m.lvl, TAME_CAP) * 0.35 + (m.boss ? 4 : 0)), grow: Math.round((1.5 + Math.min(m.lvl, TAME_CAP) * 0.025 + (m.boss ? 0.3 : 0)) * 100) / 100,
     range: m.flying ? 3 : Math.min(2, m.range), aspd: 1.4, desc: `${m.name} ที่ฝึกเชื่องแล้ว (Lv ป่า ${m.lvl})`,
     skill: kind === 'aoe' ? { name: sn, kind: 'aoe', mult: 2, radius: 2, cd: 9 } : { name: sn, kind: 'hit', mult: 3, cd: 8 },
   };
@@ -667,47 +669,56 @@ export const SUPER_KIN = {
 export const RARE_KINS = {
   // ---- R
   mossling:     { rare: 'R', name: 'Mossling', th: 'มอสลิง', el: 'plant', look: { base: 'capling', hue: 40, sat: 1.2, light: 1.05 }, skill: hitSk('Leaf Slap'),
-    aura: { hp: 0.04 }, spell: { name: 'Verdant Mend', th: 'ฟื้นพลังพฤกษา', heal: 0.1, cd: 24 } },
+    aura: { hp: 0.06 }, spell: { name: 'Verdant Mend', th: 'ฟื้นพลังพฤกษา', heal: 0.1, cd: 24 } },
   pipflare:     { rare: 'R', name: 'Pipflare', th: 'พิพแฟลร์', el: 'fire', look: { base: 'lantern_wisp', hue: -20, sat: 1.3, light: 1.1 }, range: 3, skill: aoeSk('Spark Ring'),
-    aura: { atk: 0.03 }, spell: { name: 'Kindle', th: 'จุดไฟนักสู้', mod: { atk: 1.1 }, dur: 12, cd: 30 } },
+    aura: { atk: 0.04 }, spell: { name: 'Kindle', th: 'จุดไฟนักสู้', mod: { atk: 1.1 }, dur: 12, cd: 30 } },
   brookjelly:   { rare: 'R', name: 'Brookjelly', th: 'บรู๊คเจลลี่', el: 'water', look: { base: 'jellopop', hue: -35, sat: 1.2, light: 1.15 }, skill: aoeSk('Bubble Pop'),
-    aura: { mp: 0.06 }, spell: { name: 'Clear Spring', th: 'น้ำพุใส', mp: 0.15, cd: 24 } },
+    aura: { mp: 0.08, hp: 0.02 }, spell: { name: 'Clear Spring', th: 'น้ำพุใส', mp: 0.15, cd: 24 } },
   glimhop:      { rare: 'R', name: 'Glimhop', th: 'กลิมฮอป', el: 'light', look: { base: 'hopkin', hue: 150, sat: 1.1, light: 1.1 }, skill: hitSk('Star Kick'),
-    aura: { gold: 0.06 }, spell: { name: 'Lucky Step', th: 'ก้าวนำโชค', mod: { aspd: 0.9 }, dur: 15, cd: 32 } },
+    aura: { gold: 0.06, crit: 0.01 }, spell: { name: 'Lucky Step', th: 'ก้าวนำโชค', mod: { aspd: 0.9 }, dur: 15, cd: 32 } },
   shellby:      { rare: 'R', name: 'Shellby', th: 'เชลบี้', el: 'water', look: { base: 'ruin_crab', hue: 120, sat: 1.1, light: 1.15 }, skill: hitSk('Pincer'),
-    aura: { def: 0.05 }, spell: { name: 'Shell Guard', th: 'เกราะเปลือกหอย', mod: { def: 1.2 }, dur: 12, cd: 30 } },
+    aura: { def: 0.06 }, spell: { name: 'Shell Guard', th: 'เกราะเปลือกหอย', mod: { def: 1.2 }, dur: 12, cd: 30 } },
   duskpip:      { rare: 'R', name: 'Duskpip', th: 'ดัสก์พิพ', el: 'dark', look: { base: 'duskwing', hue: 60, sat: 1.3, light: 1.2 }, range: 3, skill: hitSk('Night Dive'),
     aura: { crit: 0.02 }, spell: { name: 'Night Eye', th: 'เนตรรัตติกาล', mod: { aspd: 0.92 }, dur: 12, cd: 30 } },
   pebblit:      { rare: 'R', name: 'Pebblit', th: 'เพบลิต', el: 'light', look: { base: 'pebblor', hue: 200, sat: 1.4, light: 1.1 }, skill: hitSk('Roll Out'),
-    aura: { def: 0.03, hp: 0.02 }, spell: { name: 'Stone Skin', th: 'ผิวศิลา', mod: { def: 1.15 }, dur: 15, cd: 30 } },
+    aura: { def: 0.04, hp: 0.03 }, spell: { name: 'Stone Skin', th: 'ผิวศิลา', mod: { def: 1.15 }, dur: 15, cd: 30 } },
   emberboar:    { rare: 'R', name: 'Emberboar', th: 'เอมเบอร์บอร์', el: 'fire', look: { base: 'thornboar', hue: -25, sat: 1.4, light: 1.05 }, skill: hitSk('Blaze Charge'),
     aura: { atk: 0.04 }, spell: { name: 'War Cry', th: 'เสียงคำรามศึก', mod: { atk: 1.08 }, dur: 15, cd: 30 } },
   sparkmite:    { rare: 'R', name: 'Sparkmite', th: 'สปาร์กไมต์', el: 'light', look: { base: 'glowmite', hue: 170, sat: 1.2, light: 1.2 }, range: 3, skill: aoeSk('Static Pop'),
-    aura: { exp: 0.05 }, spell: { name: 'Bright Idea', th: 'ปิ๊งไอเดีย', mp: 0.1, cd: 22 } },
+    aura: { exp: 0.05, mp: 0.04 }, spell: { name: 'Bright Idea', th: 'ปิ๊งไอเดีย', mp: 0.1, cd: 22 } },
   thornpup:     { rare: 'R', name: 'Thornpup', th: 'ธอร์นพัพ', el: 'plant', look: { base: 'thornboar', hue: 90, sat: 1.1, light: 1.2 }, skill: hitSk('Bramble Bite'),
-    aura: { crit: 0.02, atk: 0.02 }, spell: { name: 'Sap Lick', th: 'เลียยางไม้', heal: 0.07, cd: 20 } },
+    aura: { crit: 0.01, atk: 0.02 }, spell: { name: 'Sap Lick', th: 'เลียยางไม้', heal: 0.07, cd: 20 } },
   // ---- SR
   aurora_fluff: { rare: 'SR', name: 'Aurora Fluff', th: 'ออโรร่าฟลัฟฟ์', el: 'light', look: { base: 'fluffkin', hue: 0, sat: 1, light: 1, wash: 285 }, skill: hitSk('Aurora Pounce'),
     aura: { atk: 0.06, hp: 0.06 }, spell: { name: 'Blessing', th: 'พรแสงเหนือ', mod: { atk: 1.15, def: 1.15 }, dur: 12, cd: 32 } },
   frostveil:    { rare: 'SR', name: 'Frostveil Wyvern', th: 'ไวเวิร์นม่านน้ำแข็ง', el: 'water', look: { base: 'sky_wyvern', hue: 185, sat: 1, light: 1.2 }, range: 3, skill: aoeSk('Frost Breath'),
-    aura: { crit: 0.04 }, spell: { name: 'Frost Focus', th: 'สมาธิเยือกแข็ง', mod: { aspd: 0.85 }, dur: 12, cd: 30 } },
+    aura: { crit: 0.045 }, spell: { name: 'Frost Focus', th: 'สมาธิเยือกแข็ง', mod: { aspd: 0.85 }, dur: 12, cd: 30 } },
   gilded_sprite: { rare: 'SR', name: 'Gilded Sprite', th: 'ภูตทองคำ', el: 'light', look: { base: 'star_sprite', hue: 45, sat: 1.4, light: 1.15 }, range: 3, skill: hitSk('Coin Toss'),
     aura: { gold: 0.12, exp: 0.06 }, spell: { name: 'Fortune Wind', th: 'ลมนำลาภ', mod: { aspd: 0.86 }, dur: 15, cd: 30 } },
   obsidian_knight: { rare: 'SR', name: 'Obsidian Knight', th: 'อัศวินออบซิเดียน', el: 'dark', look: { base: 'drowned_knight', hue: 250, sat: 0.9, light: 0.75 }, skill: hitSk('Black Edge'),
-    aura: { def: 0.1 }, spell: { name: 'Iron Oath', th: 'คำสัตย์เหล็ก', mod: { def: 1.35 }, dur: 12, cd: 30 } },
+    aura: { def: 0.12, hp: 0.03 }, spell: { name: 'Iron Oath', th: 'คำสัตย์เหล็ก', mod: { def: 1.35 }, dur: 12, cd: 30 } },
   verdant_golem: { rare: 'SR', name: 'Verdant Golem', th: 'โกเลมพฤกษา', el: 'plant', look: { base: 'cliff_golem', hue: 95, sat: 1.3, light: 1.1 }, skill: hitSk('Root Slam'),
-    aura: { hp: 0.1 }, spell: { name: 'Life Surge', th: 'คลื่นชีวิต', heal: 0.18, cd: 24 } },
+    aura: { hp: 0.15 }, spell: { name: 'Life Surge', th: 'คลื่นชีวิต', heal: 0.18, cd: 24 } },
   cinder_fox:   { rare: 'SR', name: 'Cinder Fox', th: 'จิ้งจอกถ่านเพลิง', el: 'fire', look: { base: 'emberkit', hue: -18, sat: 1.3, light: 0.9 }, range: 3.5, skill: aoeSk('Cinder Storm'),
-    aura: { atk: 0.08 }, spell: { name: 'Inferno Heart', th: 'หัวใจเพลิง', mod: { atk: 1.22 }, dur: 12, cd: 30 } },
+    aura: { atk: 0.09 }, spell: { name: 'Inferno Heart', th: 'หัวใจเพลิง', mod: { atk: 1.22 }, dur: 12, cd: 30 } },
   tide_oracle:  { rare: 'SR', name: 'Tide Oracle', th: 'โหรแห่งกระแสน้ำ', el: 'water', look: { base: 'tidecaller', hue: 30, sat: 1.1, light: 1.15 }, range: 3, skill: aoeSk('Tide Call'),
-    aura: { mp: 0.12, atk: 0.04 }, spell: { name: 'Sea Hymn', th: 'บทเพลงสมุทร', mp: 0.25, heal: 0.08, cd: 26 } },
+    aura: { mp: 0.12, atk: 0.055 }, spell: { name: 'Sea Hymn', th: 'บทเพลงสมุทร', mp: 0.25, heal: 0.08, cd: 26 } },
+  moon_hare:    { rare: 'SR', name: 'Moonlit Hare', th: 'กระต่ายแสงจันทร์', el: 'light', look: { base: 'hopkin', hue: 215, sat: 0.9, light: 1.25 }, skill: hitSk('Moon Kick'),
+    aura: { crit: 0.03, atk: 0.03 }, spell: { name: 'Moon Dance', th: 'ระบำจันทรา', mod: { aspd: 0.85 }, heal: 0.06, dur: 12, cd: 30 } },
+  storm_roc:    { rare: 'SR', name: 'Storm Roc', th: 'นกสายฟ้า', el: 'light', look: { base: 'thunder_wing', hue: 40, sat: 1.3, light: 1.1 }, range: 3, skill: aoeSk('Gale Wing'),
+    aura: { atk: 0.05, crit: 0.02 }, spell: { name: 'Thunderclap', th: 'อัสนีบาต', nuke: { mult: 4, radius: 3.5, exec: 0 }, cd: 22 } }, // the only SR whose magic hits monsters
   // ---- SSR
+  glacier_titan: { rare: 'SSR', name: 'Glacier Titan', th: 'ไททันธารน้ำแข็ง', el: 'water', look: { base: 'geode_brute', hue: 185, sat: 1.1, light: 1.25 }, skill: hitSk('Ice Hammer'),
+    aura: { def: 0.12, hp: 0.1, atk: 0.03 }, spell: { name: 'Deep Freeze', th: 'แช่แข็งลึก', stop: { radius: 4, dur: 2 }, word: '❄️ แช่แข็ง!', mod: { def: 1.25 }, dur: 12, cd: 32 } },
+  ember_phoenix: { rare: 'SSR', name: 'Ember Phoenix', th: 'วิหคเพลิงนิรันดร์', el: 'fire', look: { base: 'cloudrift_roc', hue: -35, sat: 1.4, light: 1.1 }, range: 3, skill: aoeSk('Ash Wing'),
+    aura: { atk: 0.08, hp: 0.04 }, guard: 300, guardHp: 0.5, guardWord: '🔥 วิหคเพลิงชุบชีวิต!', // brings its owner back at half HP once every 5 minutes
+    spell: { name: 'Rekindle', th: 'จุดไฟอีกครั้ง', mod: { atk: 1.2 }, dur: 12, cd: 30 } },
   solar_drake:  { rare: 'SSR', name: 'Solar Drake', th: 'มังกรสุริยัน', el: 'light', look: { base: 'starfall_drake', hue: 35, sat: 1.4, light: 1.15 }, range: 3, skill: aoeSk('Sunfire'),
-    aura: { atk: 0.1, crit: 0.04 }, spell: { name: 'Solar Flare', th: 'เปลวสุริยะ', mod: { atk: 1.3 }, dur: 14, cd: 32 } },
+    aura: { atk: 0.1, crit: 0.03 }, spell: { name: 'Solar Flare', th: 'เปลวสุริยะ', mod: { atk: 1.3 }, dur: 14, cd: 32 } },
   void_empress: { rare: 'SSR', name: 'Void Empress', th: 'จักรพรรดินีห้วงว่าง', el: 'dark', look: { base: 'matriarch', hue: 255, sat: 1.1, light: 0.8 }, range: 3, skill: aoeSk('Void Swarm'),
-    aura: { atk: 0.08, hp: 0.08 }, spell: { name: 'Eclipse', th: 'สุริยคราส', mod: { aspd: 0.82, atk: 1.12 }, dur: 14, cd: 32 } },
+    aura: { atk: 0.11, hp: 0.08 }, spell: { name: 'Eclipse', th: 'สุริยคราส', mod: { aspd: 0.82, atk: 1.12 }, dur: 14, cd: 32 } },
   worldseed:    { rare: 'SSR', name: 'Worldseed Sprite', th: 'ภูตเมล็ดพันธุ์โลก', el: 'plant', look: { base: 'sproutling', hue: 0, sat: 1.2, light: 1.1, wash: 150 }, range: 3, heal: 0.12, skill: { name: 'Great Bloom', kind: 'heal', pct: 0.25, cd: 12 },
-    aura: { hp: 0.12, def: 0.1, exp: 0.08 }, spell: { name: 'World Canopy', th: 'ร่มเงาพฤกษาโลก', mod: { def: 1.3 }, heal: 0.2, dur: 14, cd: 30 } },
+    aura: { hp: 0.12, def: 0.07, exp: 0.08 }, spell: { name: 'World Canopy', th: 'ร่มเงาพฤกษาโลก', mod: { def: 1.3 }, heal: 0.2, dur: 14, cd: 30 } },
   // ---- UR: 0.07% each. Every one has a power no other Kin has (ur): see kinSpell / hurtPlayer in server.js
   chrono_wyrm:  { rare: 'UR', name: 'Chrono Wyrm', th: 'มังกรกาลเวลา', el: 'light', look: { base: 'starfall_drake', hue: 280, sat: 1.3, light: 1.25 }, range: 3, skill: aoeSk('Time Rend'),
     aura: { atk: 0.15, crit: 0.06, cdr: 0.12 }, ur: 'time',
@@ -720,11 +731,25 @@ export const RARE_KINS = {
     aura: { atk: 0.2, gold: 0.15, exp: 0.1 }, ur: 'devour',
     spell: { name: 'Abyssal Maw', th: 'ปากเหวกลืนกิน', nuke: { mult: 9, radius: 5, exec: 0.25 }, cd: 25 } },
 };
+// น้องอ้วน: a gift from the Kin Keeper, not in the gacha. A weak fighter on purpose; it is loved for two things:
+// its owner walks 10% faster, and once every 5 minutes it jumps in and saves its owner from a fatal blow (HP back to 20%)
+RARE_KINS.nong_uan = { rare: 'UR', gift: true, name: 'Nong Uan', th: 'น้องอ้วน', el: 'light', atk: 10, grow: 1.6, look: { base: 'fluffkin', hue: 25, sat: 1.25, light: 1.12, fat: 1.3 }, skill: hitSk('Belly Flop'),
+  aura: { speed: 0.1 }, ur: 'chubby', guard: 300, guardHp: 0.2, guardWord: '🐾 น้องอ้วนกระโดดมาช่วย!',
+  spell: { name: 'Warm Hug', th: 'กอดอุ่น', heal: 0.05, cd: 30 } };
 const RARE_BASE = { R: [14, 2.2], SR: [20, 2.8], SSR: [28, 3.5], UR: [40, 4.6] }; // attack at Lv 1 and growth a level
 for (const [id, k] of Object.entries(RARE_KINS)) {
   const [atk, grow] = RARE_BASE[k.rare];
-  KINS[id] = { atk, grow, range: 1.6, aspd: 1.3, desc: `${k.rare} · Astral Kin`, ...k };
+  KINS[id] = { atk, grow, range: 1.6, aspd: 1.3, desc: k.gift ? 'ของขวัญจากผู้ดูแล Kin' : `${k.rare} · Astral Kin`, ...k };
 }
+// Kin grow to Lv 100, then can be reborn at the Kin Keeper: back to Lv 1 with +10% power for good, up to five times
+export const KIN_MAX = 100;
+export const KIN_REBIRTH = { max: 5, bonus: 0.1, treats: (n) => 10 * (n + 1), gold: (n) => 20000 * (n + 1), npcLvl: 10 };
+export const kinRbMult = (rb) => 1 + KIN_REBIRTH.bonus * Math.max(0, Math.min(KIN_REBIRTH.max, rb || 0));
+// a Kin Treat is worth half a level for a young Kin and less and less for an old one
+export const treatShare = (lvl) => 0.5 / Math.max(1, lvl / 20);
+// Astral Shards come from gacha duplicates of a Kin that already has five stars. They awaken an Astral Kin:
+// each of the five awakenings adds 5% to its aura and magic
+export const KIN_AWAKEN = { max: 5, bonus: 0.05, cost: { R: 5, SR: 10, SSR: 20, UR: 40 }, shards: { R: 1, SR: 3, SSR: 10, UR: 30 } };
 export const STAR_MAX = 5, STAR_STEP = 0.2;
 export const starMult = (st) => 1 + STAR_STEP * (Math.max(1, Math.min(STAR_MAX, st || 1)) - 1);
 // Diamonds: earned by playing (bosses, dungeons, daily missions, milestones). They cannot be traded or bought.
@@ -754,7 +779,9 @@ export const REFERRAL = {
 };
 export const GACHA = {
   cost: 100, cost10: 900, rates: { UR: 0.0021, SSR: 0.03, SR: 0.17, R: 0.7979 }, pity: 60, // UR: 0.07% for each of the three; the 60th call without an SSR is always an SSR
-  refund: { R: 20, SR: 60, SSR: 200, UR: 600 }, // a duplicate of a 5-star Kin turns back into diamonds
+  refund: { R: 20, SR: 60, SSR: 200, UR: 600 }, // (old) diamonds for a duplicate of a 5-star Kin: now it gives Astral Shards instead
+  rateUp: 0.5, // half of every SSR call is this week's featured SSR (it changes every Monday)
+  points: 200, // every call gives one point; this many points buy one SSR of your choice
 };
 export const DIAMONDS = {
   start: 100, perTen: 20, rebirth: 100, mission: 5, missionBonus: 15, worldBoss: 15, dex: 15,
@@ -896,37 +923,39 @@ export const SKILL_RESET_COST = 500; // gold, from level 10
 export const PASSIVE_MAX = 10;
 // fx per passive level: hp/mp/atk/def multiply (+x), crit adds, aspd makes attacks faster, power adds to skills and heals
 export const PASSIVES = {
+  // rec = the order the "recommend" button fills them in (1 first). Every job gets about the same total worth:
+  // fighters lean on defence, the others on speed and critical hits
   swordsman: [
-    { id: 'p_body', name: 'Iron Body', th: 'กายเหล็ก', icon: '❤️', lvl: 5, fx: { hp: 0.03 }, about: 'HP +3% ต่อเลเวล' },
-    { id: 'p_blade', name: 'Blade Mastery', th: 'ชำนาญดาบ', icon: '⚔️', lvl: 12, fx: { atk: 0.02 }, about: 'ATK +2% ต่อเลเวล' },
-    { id: 'p_skin', name: 'Steel Skin', th: 'ผิวเหล็กกล้า', icon: '🛡️', lvl: 30, fx: { def: 0.03 }, about: 'DEF +3% ต่อเลเวล' },
+    { id: 'p_body', name: 'Iron Body', th: 'กายเหล็ก', icon: '❤️', lvl: 5, rec: 2, fx: { hp: 0.03 }, about: 'HP +3% ต่อเลเวล' },
+    { id: 'p_blade', name: 'Blade Mastery', th: 'ชำนาญดาบ', icon: '⚔️', lvl: 12, rec: 1, fx: { atk: 0.025 }, about: 'ATK +2.5% ต่อเลเวล' },
+    { id: 'p_skin', name: 'Steel Skin', th: 'ผิวเหล็กกล้า', icon: '🛡️', lvl: 30, rec: 4, fx: { def: 0.03 }, about: 'DEF +3% ต่อเลเวล' },
   ],
   archer: [
-    { id: 'p_eye', name: 'Eagle Eye', th: 'ตาเหยี่ยว', icon: '🎯', lvl: 5, fx: { crit: 0.006 }, about: 'คริติคอล +0.6% ต่อเลเวล' },
-    { id: 'p_draw', name: 'Quick Draw', th: 'ง้างไว', icon: '💨', lvl: 12, fx: { aspd: 0.015 }, about: 'ตีเร็วขึ้น 1.5% ต่อเลเวล' },
-    { id: 'p_hunt', name: "Hunter's Mark", th: 'สัญชาตญาณนักล่า', icon: '🏹', lvl: 30, fx: { atk: 0.02 }, about: 'ATK +2% ต่อเลเวล' },
+    { id: 'p_eye', name: 'Eagle Eye', th: 'ตาเหยี่ยว', icon: '🎯', lvl: 5, rec: 2, fx: { crit: 0.01 }, about: 'คริติคอล +1% ต่อเลเวล' },
+    { id: 'p_draw', name: 'Quick Draw', th: 'ง้างไว', icon: '💨', lvl: 12, rec: 1, fx: { aspd: 0.015 }, about: 'ตีเร็วขึ้น 1.5% ต่อเลเวล' },
+    { id: 'p_hunt', name: "Hunter's Mark", th: 'สัญชาตญาณนักล่า', icon: '🏹', lvl: 30, rec: 4, fx: { atk: 0.015, hp: 0.015 }, about: 'ATK และ HP +1.5% ต่อเลเวล' },
   ],
   mage: [
-    { id: 'p_well', name: 'Mana Well', th: 'บ่อมานา', icon: '💧', lvl: 5, fx: { mp: 0.04 }, about: 'MP +4% ต่อเลเวล' },
-    { id: 'p_mind', name: 'Arcane Mind', th: 'จิตเวท', icon: '🔮', lvl: 12, fx: { power: 0.025 }, about: 'พลังสกิล +2.5% ต่อเลเวล' },
-    { id: 'p_ward', name: 'Spell Ward', th: 'ม่านเวท', icon: '🛡️', lvl: 30, fx: { hp: 0.02, def: 0.02 }, about: 'HP และ DEF +2% ต่อเลเวล' },
+    { id: 'p_well', name: 'Mana Well', th: 'บ่อมานา', icon: '💧', lvl: 5, rec: 2, fx: { mp: 0.04, power: 0.01 }, about: 'MP +4% และพลังสกิล +1% ต่อเลเวล' },
+    { id: 'p_mind', name: 'Arcane Mind', th: 'จิตเวท', icon: '🔮', lvl: 12, rec: 1, fx: { power: 0.025 }, about: 'พลังสกิล +2.5% ต่อเลเวล' },
+    { id: 'p_ward', name: 'Spell Ward', th: 'ม่านเวท', icon: '🛡️', lvl: 30, rec: 4, fx: { hp: 0.02, def: 0.02 }, about: 'HP และ DEF +2% ต่อเลเวล' },
   ],
   assassin: [
-    { id: 'p_twin', name: 'Twin Blades', th: 'สองคมดาบ', icon: '🔪', lvl: 5, fx: { aspd: 0.015 }, about: 'ตีเร็วขึ้น 1.5% ต่อเลเวล' },
-    { id: 'p_lethal', name: 'Lethal Edge', th: 'คมมรณะ', icon: '🎯', lvl: 12, fx: { crit: 0.006 }, about: 'คริติคอล +0.6% ต่อเลเวล' },
-    { id: 'p_veil', name: 'Shadow Veil', th: 'ม่านเงา', icon: '🌑', lvl: 30, fx: { hp: 0.02, def: 0.015 }, about: 'HP +2% และ DEF +1.5% ต่อเลเวล' },
+    { id: 'p_twin', name: 'Twin Blades', th: 'สองคมดาบ', icon: '🔪', lvl: 5, rec: 1, fx: { aspd: 0.015 }, about: 'ตีเร็วขึ้น 1.5% ต่อเลเวล' },
+    { id: 'p_lethal', name: 'Lethal Edge', th: 'คมมรณะ', icon: '🎯', lvl: 12, rec: 2, fx: { crit: 0.01 }, about: 'คริติคอล +1% ต่อเลเวล' },
+    { id: 'p_veil', name: 'Shadow Veil', th: 'ม่านเงา', icon: '🌑', lvl: 30, rec: 4, fx: { hp: 0.02, def: 0.02 }, about: 'HP และ DEF +2% ต่อเลเวล' },
   ],
 };
-// passives every job can learn: tricks that make levelling and farming faster
-// exp/gold/drop add a share, kHeal heals that share of max HP and MP on each kill, speed walks faster,
+// passives every job can learn. None of them gives EXP, gold or drop chance: farming speed is the same for everyone.
+// critM adds to the critical multiplier, boss adds damage against bosses, kHeal heals that share of max HP and MP on each kill,
 // echo is the chance a skill costs no MP, combo adds ATK per kill in a chain (5 s window, 5 stacks)
+export const REMOVED_PASSIVES = ['p_scholar', 'p_fortune', 'p_treasure']; // taken out: their points come back on the next login
 export const COMMON_PASSIVES = [
-  { id: 'p_scholar', name: 'Scholar', th: 'นักปราชญ์', icon: '📖', lvl: 8, fx: { exp: 0.02 }, about: 'EXP จากมอนสเตอร์ +2% ต่อเลเวล' },
-  { id: 'p_fortune', name: 'Fortune Finder', th: 'นักหาทอง', icon: '💰', lvl: 15, fx: { gold: 0.03 }, about: 'ทองจากมอนสเตอร์ +3% ต่อเลเวล' },
-  { id: 'p_second', name: 'Second Wind', th: 'ลมหายใจที่สอง', icon: '🍃', lvl: 20, fx: { kHeal: 0.006 }, about: 'ฆ่ามอนสเตอร์แล้วฟื้น HP/MP 0.6% ต่อเลเวล' },
-  { id: 'p_treasure', name: 'Treasure Sense', th: 'จมูกสมบัติ', icon: '🎁', lvl: 25, fx: { drop: 0.025 }, about: 'โอกาสดรอปของ +2.5% ต่อเลเวล' },
-  { id: 'p_echo', name: 'Mana Echo', th: 'เสียงสะท้อนมานา', icon: '🔁', lvl: 40, fx: { echo: 0.015 }, about: 'มีโอกาส 1.5% ต่อเลเวลที่สกิลไม่กิน MP' },
-  { id: 'p_combo', name: 'Hunting Spree', th: 'ล่าต่อเนื่อง', icon: '🔥', lvl: 50, fx: { combo: 0.004 }, about: 'ฆ่าต่อเนื่องภายใน 5 วิ ได้ ATK +0.4% ต่อเลเวลต่อสแตก (สูงสุด 5 สแตก)' },
+  { id: 'p_ruthless', name: 'Ruthless Strike', th: 'คมสังหาร', icon: '💥', lvl: 8, rec: 3, fx: { critM: 0.03 }, about: 'ดาเมจคริติคอล +3% ต่อเลเวล' },
+  { id: 'p_slayer', name: 'Boss Slayer', th: 'นักล่าบอส', icon: '👑', lvl: 15, rec: 5, fx: { boss: 0.02 }, about: 'ดาเมจใส่บอส +2% ต่อเลเวล' },
+  { id: 'p_second', name: 'Second Wind', th: 'ลมหายใจที่สอง', icon: '🍃', lvl: 20, rec: 6, fx: { kHeal: 0.006 }, about: 'ฆ่ามอนสเตอร์แล้วฟื้น HP/MP 0.6% ต่อเลเวล' },
+  { id: 'p_echo', name: 'Mana Echo', th: 'เสียงสะท้อนมานา', icon: '🔁', lvl: 40, rec: 9, fx: { echo: 0.015 }, about: 'มีโอกาส 1.5% ต่อเลเวลที่สกิลไม่กิน MP' },
+  { id: 'p_combo', name: 'Hunting Spree', th: 'ล่าต่อเนื่อง', icon: '🔥', lvl: 50, rec: 7, fx: { combo: 0.004 }, about: 'ฆ่าต่อเนื่องภายใน 5 วิ ได้ ATK +0.4% ต่อเลเวลต่อสแตก (สูงสุด 5 สแตก)' },
 ];
 export const passivesOf = (job) => [...(PASSIVES[job] || []), ...COMMON_PASSIVES];
 // a skill as it is at `lv` (1 = as learned)

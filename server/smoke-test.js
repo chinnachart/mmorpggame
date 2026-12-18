@@ -791,11 +791,28 @@ try {
   check(sm.inv.some((x) => x.id === 'wood_sword') && sm.eq.weapon === 'iron_sword', 'failed items are never destroyed');
   await gm(sm, '/plus 10');
   check(sm.eqp.weapon === 10, 'weapon at +10');
-  sm.last.enhanced = null;
-  sm.send({ t: 'enhance', eq: 'weapon' });
-  await sleep(500);
-  check(!sm.last.enhanced && said(sm, /ถึง \+10 แล้ว/), '+10 is the maximum');
+  await sleep(300);
   check(meOf(sm).wp === 10, '+10 visible to others');
+  { // past +10: very low odds, a failure still drops one level, and a +15 weapon is about 60% stronger than +10
+    const atk10 = sm.snap.me.atk;
+    let up = null, down = null;
+    for (let i = 0; i < 400 && !(up && down); i++) {
+      await gm(sm, '/plus 10');
+      const e = await enhOnce();
+      if (e.r.ok) up = e; else down = e;
+    }
+    check(down && down.r.to === 9, 'a failure at +10 drops to +9');
+    check(!up || up.r.to === 11, '+10 can go to +11');
+    await gm(sm, '/plus 15');
+    check(await wait(() => sm.eqp.weapon === 15), 'weapon at +15');
+    check(await wait(() => sm.snap.me.atk >= atk10 + Math.floor(ITEMS.iron_sword.atk * 1.0), 3000), `+15 weapon is much stronger than +10 (${atk10} → ${sm.snap.me.atk})`);
+    sm.last.enhanced = null;
+    sm.send({ t: 'enhance', eq: 'weapon' });
+    await sleep(500);
+    check(!sm.last.enhanced && said(sm, /ถึง \+15 แล้ว/), '+15 is the maximum');
+    await gm(sm, '/plus 10');
+    await wait(() => sm.eqp.weapon === 10);
+  }
 
   section('enhanced items through trade, stall and save');
   const du = await bot('Duela', 'archer');
@@ -1199,7 +1216,7 @@ try {
     section('runes, auto-sell, merged villagers');
     const R = g4.welcome.runes;
     check(R && R.slots.length === 3 && R.fuse === 3 && g4.welcome.items.rune_atk_1.rune.k === 'atk' && g4.welcome.items.rune_exp_5, 'rune data is sent to the client');
-    check(g4.map.npcs.filter((n) => n.kind !== 'sign').length === 7 && ['n1', 'n3', 'n6', 'n8', 'n10', 'n11', 'n_garrick'].every((id) => g4.map.npcs.some((n) => n.id === id)) && g4.map.npcs.some((n) => n.id === 'n9' && n.kind === 'sign'), 'the village has seven villagers (นายพรานรุก, ช่างตัดชุดมิระ and trainer Garrick included) and the ป้ายประกาศ');
+    check(g4.map.npcs.filter((n) => n.kind !== 'sign').length === 8 && ['n1', 'n3', 'n6', 'n8', 'n10', 'n11', 'n_garrick', 'n_maya'].every((id) => g4.map.npcs.some((n) => n.id === id)) && g4.map.npcs.some((n) => n.id === 'n9' && n.kind === 'sign'), 'the village has eight villagers (ผู้ดูแล Kin มายะ, นายพรานรุก, ช่างตัดชุดมิระ and trainer Garrick included) and the ป้ายประกาศ');
     await gm(g4, '/level 30');
     await gm(g4, '/give rune_atk_1 7'); await gm(g4, '/give rune_hp_1 1'); await gm(g4, '/give rune_atk_2 1');
     const slotOf = (b, id) => b.inv.findIndex((x) => x.id === id);
@@ -1643,6 +1660,17 @@ try {
     await wait(() => g.last.kins && g.last.kins.box.some((k) => (k.st || 1) >= 2), 3000);
     const all = [g.snap.me.kin, ...g.last.kins.box].filter((k) => KINS[k.type].rare);
     check(all.length <= Object.values(KINS).filter((k) => k.rare).length && new Set(all.map((k) => k.type)).size === all.length, `duplicates never make a second copy (${all.length} kinds owned)`);
+    check(!all.some((k) => k.type === 'nong_uan'), 'the gift Kin never comes out of a call');
+    check(g.last.gacha.gpt >= 212 && g.last.kins.up && KINS[g.last.kins.up].rare === 'SSR', `every call gives a call point and one SSR is featured this week (${g.last.gacha.gpt} points, ${g.last.kins.up})`);
+    { // call points buy the SSR you choose
+      const want = Object.keys(KINS).find((id) => KINS[id].rare === 'SSR' && !KINS[id].gift && id !== g.last.kins.up);
+      const had = all.find((k) => k.type === want)?.st || 0, pts = g.last.gacha.gpt;
+      g.last.gacha = null; g.send({ t: 'gachaPick', id: want }); await wait(() => g.last.gacha, 3000);
+      const pk = g.last.gacha?.res?.[0];
+      check(pk && pk.type === want && g.last.gacha.gpt === pts - 200 && (had >= 5 ? pk.sh > 0 : pk.st === had + 1), `200 call points buy the SSR you choose (${want} ${had}★ → ${pk?.st}★)`);
+      g.last.gacha = null; g.send({ t: 'gachaPick', id: 'seraph_lumina' }); await sleep(400);
+      check(!g.last.gacha, 'call points cannot buy a UR');
+    }
     check(all.some((k) => (k.st || 1) >= 2) && all.every((k) => (k.st || 1) <= 5), `duplicates add stars, five at most (${all.map((k) => k.st || 1).join('')})`);
     // a plain Kin still fits: Astral Kin take no room in the box
     await gm(g, '/give kin_egg 1'); g.send({ t: 'use', id: 'kin_egg' });
@@ -1697,7 +1725,7 @@ try {
 
   section('UR Kin: three at 0.07% each, each with a power of its own');
   {
-    const urs = Object.entries(KINS).filter(([, k]) => k.rare === 'UR');
+    const urs = Object.entries(KINS).filter(([, k]) => k.rare === 'UR' && !k.gift); // น้องอ้วน is a gift, never in the gacha
     const sum = Object.values(GACHA.rates).reduce((a, v) => a + v, 0);
     check(urs.length === 3 && Math.abs(GACHA.rates.UR / urs.length - 0.0007) < 1e-9 && Math.abs(sum - 1) < 1e-9, `three UR Kin at 0.07% each, rates add up to 100% (${urs.map(([id]) => id).join(', ')})`);
     check(urs.every(([, k]) => k.atk > Math.max(...Object.values(KINS).filter((x) => x.rare === 'SSR').map((x) => x.atk)) && k.ur), 'UR Kin hit harder than any SSR and each has a special power');
@@ -1741,12 +1769,62 @@ try {
     await gm(u, '/spawn gelatus 2'); await sleep(300);
     const gl = u.snap.m.filter((x) => x.k === 'gelatus').sort((a, b) => Math.hypot(a.x - 31.5, a.y - 15.5) - Math.hypot(b.x - 31.5, b.y - 15.5))[0];
     if (gl) u.send({ t: 'atk', id: gl.id });
-    check(await wait(() => said(u, /Seraph revived you/), 40000), 'Seraph Lumina brings you back to life');
+    check(await wait(() => said(u, /Seraph Lumina revived you/), 40000), 'Seraph Lumina brings you back to life');
     check(!u.snap.me.dead, 'and you are still standing');
     await gm(u, '/god'); await gm(u, '/clear');
     check(await wait(() => u.snap.m.filter((x) => x.k === 'gelatus').length <= 1), 'GM /clear removes the monsters GMs called up');
     await gm(u, '/tp town 12.5 15.5');
-    u.ws.close();
+    // the Kin Keeper: gift Kin at level 10, Kin rebirth at level 100, Astral awakening with shards
+    await gm(u, '/tp town 19.5 14.5'); await sleep(300);
+    await talk(u, 'n_maya');
+    check(/Lv 10/.test(u.dialogs.at(-1).text) && !u.dialogs.at(-1).opts.length, 'the Kin Keeper asks players under level 10 to come back later');
+    await gm(u, '/level 10'); await sleep(200);
+    await talk(u, 'n_maya');
+    check(/น้องอ้วน/.test(u.dialogs.at(-1).text) && await wait(() => u.last.kins?.box.some((k) => k.type === 'nong_uan'), 3000), 'at level 10 her first hello gives the UR Kin น้องอ้วน');
+    await talk(u, 'n_maya');
+    check(!/รับ "น้องอ้วน"/.test(u.dialogs.at(-1).text) && u.last.kins.box.filter((k) => k.type === 'nong_uan').length === 1, 'the gift comes only once');
+    u.send({ t: 'kin', a: 'swap', i: u.last.kins.box.findIndex((k) => k.type === 'nong_uan') });
+    check(await wait(() => u.snap.me.kin?.type === 'nong_uan', 3000), 'น้องอ้วน can walk beside you');
+    check(KINS.nong_uan.aura.speed === 0.1 && KINS.nong_uan.guardHp === 0.2, 'น้องอ้วน: +10% walking speed and a 20% HP save');
+    // the save: 20% HP, once per cooldown
+    await gm(u, '/kcd'); // the Seraph's save above started the shared 5-minute wait
+    await gm(u, '/god'); await gm(u, '/level 3'); await gm(u, '/heal');
+    await gm(u, '/tp town 31.5 15.5'); await sleep(300);
+    await gm(u, '/spawn gelatus 2'); await sleep(300);
+    { const gl2 = u.snap.m.filter((x) => x.k === 'gelatus').sort((a, b) => Math.hypot(a.x - 31.5, a.y - 15.5) - Math.hypot(b.x - 31.5, b.y - 15.5))[0];
+      if (gl2) u.send({ t: 'atk', id: gl2.id });
+      check(await wait(() => said(u, /Nong Uan revived you/), 40000), 'น้องอ้วน jumps in and saves you');
+      check(said(u, /HP 20%/), 'the save brings you back at 20% HP'); }
+    await gm(u, '/god'); await gm(u, '/clear'); await gm(u, '/heal');
+    await gm(u, '/level 10'); await gm(u, '/tp town 19.5 14.5'); await sleep(300);
+    // rebirth
+    await opt(u, 'n_maya', 'krb');
+    check(/Lv 100/.test(u.dialogs.at(-1).text), 'a Kin under level 100 cannot be reborn');
+    await gm(u, '/kinlvl 100'); await wait(() => u.snap.me.kin?.lvl === 100, 3000);
+    await gm(u, '/give kin_treat 1'); u.send({ t: 'use', id: 'kin_treat' }); await sleep(400);
+    check(u.snap.me.kin.lvl === 100 && said(u, /fully grown/), 'a Kin stops growing at level 100 and treats are not eaten');
+    await opt(u, 'n_maya', 'krb!');
+    check(/Not enough treats or gold/.test(u.dialogs.at(-1).text) && u.snap.me.kin.lvl === 100, 'rebirth needs Kin Treats and gold');
+    await gm(u, '/give kin_treat 9'); await gm(u, '/gold 20000'); await sleep(300);
+    const katk0 = u.snap.me.cp;
+    await opt(u, 'n_maya', 'krb');
+    check(u.dialogs.at(-1).opts.some((o) => o.k === 'krb!'), 'the Kin Keeper asks before a rebirth');
+    await opt(u, 'n_maya', 'krb!');
+    check(await wait(() => u.snap.me.kin?.lvl === 1 && u.snap.me.kin?.rb === 1, 3000), 'rebirth: the Kin is level 1 again with one rebirth mark');
+    check(!u.inv.some((x) => x.id === 'kin_treat'), 'the rebirth used 10 Kin Treats'); void katk0;
+    await gm(u, '/kinlvl 100'); await sleep(200);
+    u.ws.close(); await sleep(600);
+    { const u2 = await bot('Urie', 'swordsman', 'uriepass'); await wait(() => u2.snap?.me?.kin, 3000);
+      check(u2.snap.me.kin.type === 'nong_uan' && u2.snap.me.kin.rb === 1, 'a Kin keeps its rebirths after logging in again');
+      await talk(u2, 'n_maya');
+      check(!/รับ "น้องอ้วน"/.test(u2.dialogs.at(-1).text), 'the gift is remembered after logging in again');
+      // awakening with Astral Shards
+      await opt(u2, 'n_maya', 'kaw!');
+      check(/Not enough Astral Shards/.test(u2.dialogs.at(-1).text), 'awakening needs Astral Shards');
+      await gm(u2, '/give astral_shard 40'); await sleep(300);
+      await opt(u2, 'n_maya', 'kaw!');
+      check(await wait(() => u2.snap.me.kin?.aw === 1, 3000) && !u2.inv.some((x) => x.id === 'astral_shard'), 'awakening a UR Kin costs 40 shards and adds one step');
+      u2.ws.close(); }
   }
 
   section('tap to walk: obstacles and straight paths');
@@ -1839,7 +1917,7 @@ try {
     let k = await bot('Skilla', 'swordsman', 'skillapass');
     await gm(k, '/level 30');
     check(await wait(() => k.snap.me.spf === 15 && k.snap.me.spt === 15), `a level-30 character has 15 skill points, one every two levels (${k.snap.me.spf})`);
-    check(k.welcome.passives.length === 9 && !k.welcome.passives.some((x) => x.id === 'p_swift') && k.welcome.skillMax === 10 && k.welcome.passives.some((x) => x.id === 'p_scholar'), 'job passives and the shared farming passives come with the welcome');
+    check(k.welcome.passives.length === 8 && !k.welcome.passives.some((x) => x.id === 'p_swift') && k.welcome.skillMax === 10 && k.welcome.passives.some((x) => x.id === 'p_ruthless') && !k.welcome.passives.some((x) => x.fx.exp || x.fx.gold || x.fx.drop) && k.welcome.passives.every((x) => x.rec > 0), 'job passives and the shared passives come with the welcome; none gives EXP, gold or drop chance');
     { // even at the very top (Lv 200, 10 rebirths) there are more levels to buy than points
       const all = k.welcome.skills.length * 9 + k.welcome.passives.length * k.welcome.passiveMax;
       check(Math.floor(200 / 2) + 2 * 10 < all, `points never cover everything (${Math.floor(200 / 2) + 20} points < ${all} levels)`);
@@ -1860,8 +1938,10 @@ try {
     check(await wait(() => k.snap.me.sk.p_body === 1 && k.snap.me.mh > hp0), `the Iron Body passive raises max HP (${hp0} → ${k.snap.me.mh})`);
     k.send({ t: 'skup', id: 'p_echo' }); await sleep(300);
     check(!k.snap.me.sk.p_echo, 'a passive above your level stays locked (Mana Echo opens at 40)');
-    k.send({ t: 'skup', id: 'p_scholar' });
-    check(await wait(() => k.snap.me.sk.p_scholar === 1), 'the shared Scholar passive can be learned');
+    k.send({ t: 'skup', id: 'p_scholar' }); await sleep(300);
+    check(!k.snap.me.sk.p_scholar, 'the removed Scholar passive cannot be learned');
+    k.send({ t: 'skup', id: 'p_ruthless' });
+    check(await wait(() => k.snap.me.sk.p_ruthless === 1), 'the shared Ruthless Strike passive can be learned');
     k.send({ t: 'skup', id: 'fireball' }); await sleep(300);
     check(!k.snap.me.sk.fireball, "another job's skill is refused");
     k.ws.close(); await sleep(600);

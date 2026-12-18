@@ -1207,7 +1207,7 @@ const hsl2rgb = (h) => { // hue (0–360) at full saturation, as 'r,g,b'
 const ASTRAL = {};
 const GRADE_RGB = { R: '120,200,255', SR: '205,150,255', SSR: '255,214,110', UR: '255,255,255' };
 export function setRareKins(kins) {
-  for (const [id, k] of Object.entries(kins || {})) if (k.rare && k.look) ASTRAL[id] = { base: k.look.base, g: k.rare, v: variant(k.look.hue || 0, k.look.sat ?? 1, k.look.light ?? 1, k.look.wash) };
+  for (const [id, k] of Object.entries(kins || {})) if (k.rare && k.look) ASTRAL[id] = { base: k.look.base, g: k.rare, fat: k.look.fat || 0, v: variant(k.look.hue || 0, k.look.sat ?? 1, k.look.light ?? 1, k.look.wash) };
 }
 function drawAstralRing(ctx, x, y, t, g) {
   // UR: the ring cycles through the rainbow
@@ -1227,6 +1227,21 @@ export function drawKin(ctx, x, y, type, t, dir = 1, evo = false, shiny = false)
   const as = ASTRAL[type];
   if (as) {
     drawAstralRing(ctx, x, y, t, as.g);
+    if (as.fat) { // น้องอ้วน: a round, wide little friend that wobbles as it breathes
+      const wob = 1 + Math.sin(t * 2.4) * 0.04;
+      const fl = Math.sin(t * 3) * 2;
+      ctx.save(); ctx.translate(x, y); ctx.scale(as.fat * wob * 1.15, as.fat / wob);
+      ellipse(ctx, 0, 0, 10, 3.4, 'rgba(0,0,0,.2)');
+      ellipse(ctx, dir * 1, -9 + fl, 12.5, 9.5, '#fff6e2'); // the big round belly
+      drawKin(tintCtx(ctx, as.v), 0, 0, as.base, t, dir, evo, shiny);
+      ellipse(ctx, dir * 1, -5.5 + fl, 7, 4.2, '#ffe9c4'); // tummy patch
+      ellipse(ctx, dir * 0.5, -14 + fl, 2.2, 1.3, 'rgba(255,130,160,.75)'); ellipse(ctx, dir * 9.5, -14 + fl, 2.2, 1.3, 'rgba(255,130,160,.75)'); // rosy cheeks
+      ctx.fillStyle = '#f2b93b'; ctx.beginPath(); // a tiny gold crown
+      ctx.moveTo(dir * -1, -22 + fl); ctx.lineTo(dir * -1, -26 + fl); ctx.lineTo(dir * 1, -24 + fl); ctx.lineTo(dir * 3, -27 + fl); ctx.lineTo(dir * 5, -24 + fl); ctx.lineTo(dir * 7, -26 + fl); ctx.lineTo(dir * 7, -22 + fl); ctx.closePath(); ctx.fill();
+      ctx.restore();
+      drawShiny(ctx, x, y - 8, t, 15);
+      return;
+    }
     if (as.g === 'UR') { // the rarest: drawn larger, floating, with sparkles
       drawMob(tintCtx(ctx, as.v), x, y - 3 - Math.sin(t * 2) * 2, as.base, t, dir, 0, 0.92);
       drawShiny(ctx, x, y - 6, t, 18);

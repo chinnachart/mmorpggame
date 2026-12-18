@@ -632,7 +632,9 @@ function syncEnt(store, list, fields, ts) {
   for (const id of store.keys()) if (!seen.has(id)) store.delete(id);
 }
 
+let lastOnline = null;
 function onSnap(s) {
+  if (typeof s.on === 'number') lastOnline = s.on;
   const nowL = performance.now(), ts = s.ts || nowL;
   // lowest observed (arrival - server time), allowed to creep up slowly so clock drift can't freeze motion
   const est = nowL - ts;
@@ -736,6 +738,10 @@ function onFx(f) {
     if (!p || !p.kin) return;
     if (f.r) effects.push({ k: 'proj', from: { x: p.kin.dx, y: p.kin.dy + 0.3 }, to: { x: f.tx, y: f.ty }, job: p.kin.t === 'emberkit' ? 'fire' : 'leaf', t0: now, life: 260, small: 1 });
     else effects.push({ k: 'slash', x: f.tx, y: f.ty, t0: now, life: 200 });
+  } else if (f.k === 'ksave') { // a guardian Kin jumps in and saves its owner
+    const p = players.get(f.id);
+    if (p) { p.ksaveT = now; effects.push({ k: 'ring', x: p.dx, y: p.dy, t0: now, life: 1100, color: '255,236,150' }); }
+    if (f.id === myId) sfx('hatch');
   } else if (f.k === 'hatch' || f.k === 'klvl') {
     const p = players.get(f.id);
     if (f.id === myId) sfx('hatch');
@@ -853,6 +859,11 @@ function updateHud() {
   $('bXp').style.width = (100 * me.exp / me.need) + '%';
   const short = (n) => n >= 1e9 ? +(n / 1e9).toFixed(2) + 'B' : n >= 1e6 ? +(n / 1e6).toFixed(2) + 'M' : n >= 1e5 ? Math.floor(n / 1e3) + 'K' : String(n);
   $('sGold').textContent = `💰 ${short(me.gold)}`; $('sGold').title = `${me.gold.toLocaleString()} ทอง`;
+  if (lastOnline != null) { // the chip gives way when the row is too full (tiny phones, very large gold numbers)
+    const on = $('sOn'), row = on.parentElement;
+    on.textContent = String(lastOnline); on.classList.remove('hidden');
+    if (row.scrollWidth > row.clientWidth + 1) on.classList.add('hidden');
+  }
   $('sDia').textContent = `💎 ${short(me.dia || 0)}`; $('sDia').title = `${(me.dia || 0).toLocaleString()} เพชร · diamonds`;
   showPower(me);
   $('sPts').classList.toggle('hidden', !me.sfree);
@@ -1012,6 +1023,7 @@ function resetPageZoom() {
 document.addEventListener('focusout', () => setTimeout(resetPageZoom, 120));
 window.visualViewport?.addEventListener('resize', () => setTimeout(resetPageZoom, 200));
 $('btnRotate').onclick = () => turnView(1);
+$('sOn').onclick = () => { sendMsg({ t: 'online' }); openWin('online', { pending: true }); };
 $('btnRecenter').onclick = recenter;
 $('sSp').onclick = () => openWin('skills');
 function openWorld() { sendMsg({ t: 'world' }); openWin('world', { pending: true }); }
@@ -1374,8 +1386,9 @@ function render(dt, t, now) {
         for (let i = 0; i < 4; i++) { const a = (tt * 0.8 + i / 4) % 1; ctx.fillStyle = `rgba(255,236,150,${1 - a})`; ctx.beginPath(); ctx.arc(s.x + Math.sin(i * 2.3 + tt * 2) * 12, s.y - 4 - a * 30, 1.6, 0, Math.PI * 2); ctx.fill(); }
       }
       const kc = cheerOf((d.owner.seed || 0) + 7, now), kh = kc == null ? 0 : Math.abs(Math.sin(Math.min(1, kc / 0.85) * Math.PI * 4)) * 12 * (kc < 0.85 ? 1 : 0);
-      drawKin(ctx, s.x, s.y - kh, d.kin.t, t + d.owner.seed, faceOf(d.kin), d.kin.e, d.kin.s);
-      if (d.owner.id === myId) label(ctx, s.x, s.y - 30, `${d.kin.u ? '🌟 ' : ''}Lv${d.kin.l}`, d.kin.u ? '#ffe08a' : '#ffc8f0');
+      const kj = d.owner.ksaveT && now - d.owner.ksaveT < 900 ? Math.sin(((now - d.owner.ksaveT) / 900) * Math.PI) * 34 : 0; // the life-saving jump
+      drawKin(ctx, s.x, s.y - kh - kj, d.kin.t, t + d.owner.seed, faceOf(d.kin), d.kin.e, d.kin.s);
+      if (d.owner.id === myId) label(ctx, s.x, s.y - 30, `${d.kin.u ? '🌟 ' : ''}${d.kin.r ? '✦'.repeat(d.kin.r) + ' ' : ''}Lv${d.kin.l}`, d.kin.u ? '#ffe08a' : '#ffc8f0');
     } else if (d.npc) {
       const n = d.npc, s = iso(n.x, n.y);
       if (n.kind === 'sign') drawSign(ctx, s.x, s.y, t);

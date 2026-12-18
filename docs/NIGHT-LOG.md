@@ -254,3 +254,19 @@ Night-shift rounds 05:20–08:20 (Bangkok) were queued while the day session abo
 - Guests keep the one-tap start. A guest still called Guest##### gets a "set character name" button in the Gmail window once Gmail is linked.
 - Checked: smoke 1113/1113 (15 new login-ID checks), story 227/227, ui-audit 5 phone sizes TOTAL PROBLEMS 1 (the allowed one); the flow by hand on an iPhone 13 screen with a test Google token. Screenshot: docs/screens/login-two-steps.png.
 - Not checked: the real Google button with the new flow on the live site; real iOS / Android phones.
+
+## 2026-12-18 10:30 UTC — Owner's balance list, part 1 and 2 (shop header, +15, drops, passives, Kin rebirth, gacha)
+
+Owner's answers to 12 questions decided the numbers.
+
+- **Bug from a tester:** in a shop the title, gold and Buy / Sell / Enhance tabs scrolled away with the list. Only the item list scrolls now.
+- **Players online** shown as a green chip in the status panel (tap opens the online list). Hidden GMs are not counted.
+- **Enhancement to +15:** success from +10 is 5 / 3 / 2 / 1 / 0.5%. A failure drops one level; Blessed Stone still protects. A +15 weapon is about 60% stronger than +10 (weapons only; armour and accessories keep +8% a level). Costs: 5 stones and 3x gold from +10.
+- **Drops:** weapons and armour from normal monsters are capped at 0.5% (owner's edited answer; the first message said 1%). Bosses unchanged. Runes from normal monsters and bosses are a quarter of before; rune dungeon rewards and the boss Rune Cache are unchanged.
+- **Passives:** EXP, gold and drop passives removed (points returned at login). Two new shared passives (critical damage, damage to bosses). Job passives evened out. A "recommend" button spends the free points.
+- **Kin:** level cap 100. At 100 the new NPC ผู้ดูแล Kin มายะ (village, right of the hunter) does a Kin rebirth: back to Lv 1, +10% power for good, 5 times at most, costs Kin Treats and gold, ✦ marks on the name. From level 10 her first hello gives the UR Kin น้องอ้วน (+10% walking speed, saves you at 20% HP every 5 minutes; a weak fighter on purpose). Kin Treats give less at high Kin levels. Tamed high-level monsters were lowered and starters / R / SR Astral Kin raised so each grade is close in power.
+- **Gacha:** four new Astral Kin (2 SR, 2 SSR). One SSR is featured each week (half of all SSR calls, changes Monday UTC). Every call gives a call point; 200 points buy an SSR of your choice. A duplicate of a 5-star Kin gives Astral Shards (not diamonds any more), used at the Kin Keeper to awaken an Astral Kin: aura and magic +5% a step, 5 steps.
+- New file docs/AI-COLLAB.md and docs/art/ICON-LIST.md for a second helper AI that will draw the item icons.
+- Screenshot: docs/screens/kin-keeper-gacha-shop.png
+- Not built yet: Ultra Reborn part 2, endless tower, new-player numbers in /admin, cleaning the old referral rewards, painted icons in place of emoji.
+- Not checked: real phones; walking speed with น้องอ้วน measured by hand; the weekly change of the featured Kin over a real Monday.

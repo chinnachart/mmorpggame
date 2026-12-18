@@ -542,7 +542,7 @@ canvas.panning { cursor: grabbing; }
 #buffs { align-items: flex-start; align-content: flex-start; }
 #status .row.small { display: flex; gap: 5px; align-items: center; text-overflow: clip; }
 #status .row.small .pts { padding: 0 4px; margin: 0; font-size: 10.5px; line-height: 15px; flex: none; }
-#status .row.small #sGold, #status .row.small #sDia { flex: none; }
+#status .row.small #sGold, #status .row.small #sDia, #status .row.small #sOn { flex: none; }
 /* the point buttons sit as badges on the bottom of the portrait, so the gold row never runs out of room */
 #status .row.small .pts { position: absolute; top: calc(var(--ph) * .6); z-index: 2; box-shadow: 0 1px 3px rgba(0,0,0,.6); background: linear-gradient(#ffe39a, #e9a13a); color: #3b2412; font-weight: bold; border-color: #8a5a2b; }
 #status .row.small #sPts { left: calc(var(--ph) * -.98); }
@@ -817,3 +817,17 @@ body.duel-on #firstQuest { display: none; }
 #gate .gateLinks { margin: 8px 0 0; font-size: 12px; text-align: center; } #gate .gateLinks a { color: #7a4a12; }
 .selRight .who { margin: 8px 0 2px; font-size: 13px; color: #5a3418; }
 #backGate { margin-top: 6px; }
+/* shop: name, gold, close and the tabs stay in place; only the list scrolls */
+#shop { display: flex; flex-direction: column; overflow: hidden; }
+#shop > * { flex: none; }
+#shop #shopList { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; touch-action: pan-y; }
+/* players online: a green dot and the number, next to the diamonds; tap for the list */
+#sOn { flex: none; margin: 0 0 0 auto; padding: 0 6px; font-size: 10.5px; line-height: 15px; border-radius: 99px; border: 1px solid rgba(120,200,120,.6); background: rgba(40,120,60,.35); color: #d8ffd8; white-space: nowrap; }
+#sOn::before { content: ''; display: inline-block; width: 6px; height: 6px; border-radius: 50%; background: #4fd36a; margin-right: 4px; vertical-align: 1px; }
+html.cream #sOn { background: #eaf6dc; border-color: #9cc27a; color: #3d6a2a; font-weight: 600; }
+
+/* gacha: this week's featured Kin and the call points */
+.gup, .gpts { display: flex; flex-direction: column; gap: 3px; margin: 6px 0; padding: 8px 10px; border-radius: 12px; border: 1px solid #c9a46a; background: linear-gradient(#fff3cf, #f6dfa0); color: #4a3020; }
+.gpts { background: #fbf3df; }
+.gup small, .gpts small { font-size: 12px; color: #6a4a2a; }
+.gpts .btns button { font-size: 12px; }

@@ -71,6 +71,9 @@ function makeTown() {
         text: 'อยากได้ทองกับเพชรใช่ไหม? รับงานล่ามอนสเตอร์จากข้าไป ล้มให้ครบ 50 ตัวแล้วกลับมาส่ง วันละ 10 งาน' },
       { id: 'n11', name: 'ช่างตัดชุดมิระ', kind: 'shop', roles: ['shop'], shop: 'tailor', x: 22.5, y: 13.5, look: { job: 'cleric', hair: '#ff9ac0', body: '#c05a8a' },
         text: 'ยินดีต้อนรับสู่ร้านแฟชั่น! หมวกใส่บนศีรษะ ชุดใส่ทับทั้งตัว ใส่คู่กันได้ ไม่เพิ่มพลังแต่ทำให้คุณโดดเด่นที่สุดในลูมินา · Fashion for every adventurer.' },
+      // ผู้ดูแล Kin มายะ: from level 10 she gives น้องอ้วน, and she handles Kin rebirth and Astral awakening
+      { id: 'n_maya', name: 'ผู้ดูแล Kin มายะ', kind: 'kin', roles: ['kin'], x: 19.5, y: 13.5, look: { job: 'mage', hair: '#f2c46a', body: '#7fae5a' },
+        text: 'Kin ทุกตัวมีดวงดาวของมันเองจ้ะ พา Kin ที่โตเต็มที่มาหาฉัน ฉันจะช่วยให้มันจุติและแข็งแกร่งขึ้นอีก · Bring me a fully grown Kin and I will help it be reborn.' },
       { id: 'n9', name: 'ป้ายประกาศ', kind: 'sign', roles: ['guide'], x: 12.5, y: 13.5,
         text: '📋 ป้ายบทเรียนนักผจญภัย · Adventurer ป้ายประกาศ — ทำบทเรียนทีละข้อเพื่อรู้จักระบบหลักของเกม พร้อมรับของรางวัล' },
       { id: 'n6', name: 'อาจารย์เคล', kind: 'job', roles: ['job'], x: 16.5, y: 11.5, look: { job: 'swordsman', hair: '#f0f0f0', body: '#7a2a3a' },
