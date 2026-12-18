@@ -1,7 +1,7 @@
 // Lumina Tales Online - browser client (desktop + mobile).
 import {
   TW, TH, iso, NPC_FACE, RACE_LOOK, JOB_LOOK, ellipse, drawChar, drawBuffFront, drawMob, drawKin, drawShiny, drawTree, drawRock, drawWall, drawLamp,
-  drawPortal, drawCrystal, onArtReady, paintedMap, drawHouse, houseBox, drawFountain, drawSign, artImage, drawNode, drawPillar, drawFurn, drawCrop, drawStall, prerenderGround, prerenderMini,
+  drawPortal, drawCrystal, onArtReady, paintedMap, drawHouse, houseBox, drawFountain, drawSign, artImage, drawNode, drawPillar, drawFurn, drawCrop, drawStall, prerenderGround, prerenderEdge, mistPuff, prerenderMini,
   attackPose, ATK_RELEASE, ATK_RELEASE_NL, HAIR_COLS, EYE_COLS, OUTFIT_COLS, setMobVariants, setView, viewRot, setRareKins, unIso, depthOf, screenVec, worldDir, viewMatrix,
   charOutline, setCharOutline, charOutlineAuto,
   NEWLOOK,
@@ -49,14 +49,14 @@ function faceV(e) {
 }
 let viewTurn = Number(localStorage.getItem('lto_view')) || 0;
 // painted images load in the background; redraw the ground once they are in
-onArtReady(() => { if (map && paintedMap(map.id)) ground = prerenderGround(map); });
+onArtReady(() => { if (map && paintedMap(map.id)) { ground = prerenderGround(map); edge = prerenderEdge(map); } });
 function turnView(by) {
   viewTurn = (viewTurn + by + 4) % 4;
   recenter();
   try { localStorage.setItem('lto_view', viewTurn); } catch { /* private mode */ }
   if (!map) return;
   setView(viewTurn, map.w, map.h);
-  ground = prerenderGround(map);
+  ground = prerenderGround(map); edge = prerenderEdge(map);
   const mine = players.get(myId);
   if (mine) { const c = iso(mine.dx, mine.dy); camera.x = c.x; camera.y = c.y - 20; }
   if (held.size) sendStep();
@@ -66,7 +66,7 @@ function turnView(by) {
 const canvas = $('game'), ctx = canvas.getContext('2d');
 let W = 0, H = 0, DPR = 1;
 let zoom = Math.min(window.innerWidth, window.innerHeight) < 600 ? 0.85 : 1.15;
-let ws = null, myId = null, map = null, ground = null, mini = null, statics = [];
+let ws = null, myId = null, map = null, ground = null, edge = null, mini = null, statics = [];
 const players = new Map(), mobs = new Map(), bubbles = new Map();
 let effects = [];
 // boss down: everyone on the map jumps for joy for a moment (see the 'cheer' effect)
@@ -469,7 +469,7 @@ function onMsg(m) {
     case 'train': trainingMsg(m, sendMsg); break;
     case 'map':
       if (!String(m.map.id).startsWith('train#')) trainingOff();
-      map = m.map; recenter(); setView(viewTurn, map.w, map.h); ground = prerenderGround(map); mini = prerenderMini(map);
+      map = m.map; recenter(); setView(viewTurn, map.w, map.h); ground = prerenderGround(map); edge = prerenderEdge(map); mini = prerenderMini(map);
       players.clear(); mobs.clear(); effects = []; clickMark = null; cast = null; $('castBar').classList.add('hidden');
       vendors = map.vendors || []; dep = new Set(map.dep || []);
       buildStatics();
@@ -1234,7 +1234,8 @@ function frame(now) {
   lastT = now;
   const t = now / 1000;
   ctx.setTransform(1, 0, 0, 1, 0, 0);
-  ctx.fillStyle = map && (map.isle || map.id === 'highlands') ? '#8cc8f4' : '#1c1628'; ctx.fillRect(0, 0, canvas.width, canvas.height);
+  // beyond the land: open sky over the high places, pale mist over bright lands, darkness under ground
+  ctx.fillStyle = map && (map.isle || map.id === 'highlands') ? '#8cc8f4' : map && edge && !edge.dark ? '#d3e6ef' : '#1c1628'; ctx.fillRect(0, 0, canvas.width, canvas.height);
   requestAnimationFrame(frame);
   if (map) { try { render(dt, t, now); } catch (e) { reportErr(e); } }
   slowWatch(dt);
@@ -1283,6 +1284,7 @@ function render(dt, t, now) {
   shakeT = Math.max(0, shakeT - dt);
   const shx = shakeT > 0 ? (Math.random() - 0.5) * 9 * shakeT / 0.25 : 0, shy = shakeT > 0 ? (Math.random() - 0.5) * 6 * shakeT / 0.25 : 0;
   ctx.setTransform(DPR * zoom, 0, 0, DPR * zoom, DPR * (W / 2 - (camera.x + shx) * zoom), DPR * (H / 2 - (camera.y + shy) * zoom));
+  if (edge) ctx.drawImage(edge.canvas, edge.x, edge.y, edge.canvas.width * edge.scale, edge.canvas.height * edge.scale); // the land runs on past the playfield and melts away
   ctx.drawImage(ground.canvas, -ground.offX, 0);
 
   // visible bounds in iso px
@@ -1452,6 +1454,14 @@ function render(dt, t, now) {
   }
   { const q = labelQ; labelQ = null; for (const f of q) f(); }
   drawEffects(now);
+  if (edge) { // mist drifting over the rim of the land, so no straight edge of the map is ever seen
+    const puff = mistPuff(edge.dark), vx0 = camera.x - W / 2 / zoom, vx1 = camera.x + W / 2 / zoom, vy0 = camera.y - H / 2 / zoom, vy1 = camera.y + H / 2 / zoom;
+    for (const q of edge.puffs) {
+      const x = q.x + Math.sin(t * 0.11 + q.ph) * 26, y = q.y + Math.cos(t * 0.08 + q.ph) * 9;
+      if (x + q.r < vx0 || x - q.r > vx1 || y + q.r * 0.5 < vy0 || y - q.r * 0.5 > vy1) continue;
+      ctx.drawImage(puff, x - q.r, y - q.r * 0.5, q.r * 2, q.r);
+    }
+  }
   if (map.dark && mine) { // cavern darkness with a light around the player
     const s = iso(mine.dx, mine.dy);
     const r = Math.max(W, H) / zoom;

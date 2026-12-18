@@ -51,8 +51,10 @@ const ENH_HIGH = [0, 0.12, 0.29, 0.5, 0.76, 1.08];
 const plusPct = (plus, wpn) => (wpn && plus > 10 ? 0.8 + ENH_HIGH[Math.min(5, plus - 10)] : 0.08 * plus);
 const plusStat = (v, plus, wpn) => (v && plus ? v + Math.max(plus, Math.ceil(v * plusPct(plus, wpn))) : v);
 const ENH_MAX = 15, ENH_RATE = [100, 95, 90, 80, 70, 60, 50, 40, 30, 20, 5, 3, 2, 1, 0.5];
-const enhStones = (plus) => (plus < 4 ? 1 : plus < 7 ? 2 : plus < 10 ? 3 : 5);
-const enhGold = (it, plus) => 40 * (plus + 1) * Math.max(1, it.tier || 1) * (plus >= 10 ? 3 : 1);
+// the same numbers as the server (server/data.js ENH_PAST): past +10 every try costs far more
+const enhStones = (plus) => (plus < 4 ? 1 : plus < 7 ? 2 : plus < 10 ? 3 : [3, 4, 5, 6, 7][plus - 10]);
+const enhGold = (it, plus) => (plus >= 10 ? [1000000, 2000000, 4000000, 7000000, 10000000][plus - 10] : 40 * (plus + 1) * Math.max(1, it.tier || 1));
+const enhBless = (plus) => (plus < 7 ? 0 : plus < 10 ? 1 : plus - 9);
 const MAGIC_JOB = () => S.job === 'mage';
 const plusName = (it, plus) => `${it.name}${plus ? ` +${plus}` : ''}`;
 function statText(it, plus = 0) {
@@ -558,6 +560,7 @@ function renderShop() {
 // ช่างตีเหล็กกาโร่: enhance (+1 … +15) with Upgrade Stones dropped by monsters
 function renderEnhance(list) {
   const stones = count('upgrade_stone');
+  const bless = count('blessed_stone');
   if (S.enhRes) {
     const r = S.enhRes;
     list.append(el('div', { class: 'enh-res ' + (r.ok ? 'ok' : 'bad'), textContent: r.ok ? `✨ สำเร็จ! ${r.name} +${r.to}` : r.to < r.from ? `💥 ล้มเหลว… ${r.name} ลดเหลือ +${r.to}` : `💨 ล้มเหลว… ${r.name} ยังเป็น +${r.to}` }));
@@ -573,7 +576,7 @@ function renderEnhance(list) {
     const max = plus >= ENH_MAX;
     const need = enhStones(plus), gold = enhGold(it, plus);
     const can = !max && stones >= need && S.me && S.me.gold >= gold;
-    const info = max ? `สูงสุดแล้ว +${ENH_MAX} 🌈` : `→ +${plus + 1} · โอกาส ${ENH_RATE[plus]}% · 💠×${need} · ${gold}g${plus >= 7 ? ' · ⚠️ ล้มเหลวลด 1 ขั้น' : ''}${plus >= 10 ? ' · ยากมาก' : ''}`;
+    const info = max ? `สูงสุดแล้ว +${ENH_MAX} 🌈` : `→ +${plus + 1} · โอกาส ${ENH_RATE[plus]}% · 💠×${need} · ${gold.toLocaleString()}g${plus >= 7 ? ` · ⚠️ ล้มเหลวลด 1 ขั้น · 🪬 กันแตกใช้ ×${enhBless(plus)} (มี ${bless})${bless >= enhBless(plus) ? ' ✅' : ''}` : ''}${plus >= 10 ? ' · ยากมาก' : ''}`;
     list.append(el('div', { class: 'item ' + tierClass(it) }, el('span', { class: 'ic' }, iconOf(it)),
       el('span', { class: 'nm' }, `${plusName(it, plus)} ${r.where}`, el('small', {}, `${statText(it, plus)}${max ? '' : ` → ${statText(it, plus + 1)}`}`), el('small', {}, info)),
       btn(max ? 'MAX' : '🔨 ตีบวก', () => { S.enhRes = null; S.send({ t: 'enhance', ...r.msg }); }, can ? 'primary' : 'off')));

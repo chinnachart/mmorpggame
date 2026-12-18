@@ -298,6 +298,21 @@ Owner's answers to 12 questions decided the numbers.
 
 **Not built:** slash-command bot and account linking (levels 2 and 3).
 
+## 2026-12-19 UTC — owner's 11-item list, batches 1 to 3
+
+Owner asked for 11 fixes and answered 8 questions first. Done here: items 1, 2, 3, 4, 5, 8, 9, 10, 11. Item 7 was already live. Item 6 (runes) waits for the owner to approve a number table.
+
+- **Chat (1):** the chat window has a ระบบ tab for the game's own lines; the แชท tab shows only what players say. Each kind keeps its own 60 lines.
+- **Races (2):** each race is born with 15 status points of its own (`RACES[..].st` in server/data.js, mirrored in `RACE_LOOK` in public/art.js). They are added inside `stats()`, so old characters have them too. Shown when picking a race and on the status sheet.
+- **Gold sinks (3):** rebirth costs gold from the 5th on (`REBIRTH.gold`), Ultra Reborn 10/20/30 million, Kin rebirth 50k to 2M; a stall sale or trade of 1M gold or more loses 10% (`TRADE_TAX`); แม่ค้าโนริ has a Gold Exchange for Lv 80+ with weekly limits (`GOLD_SHOP`, counter `p.gs`).
+- **Reborn travel (4):** `routeTo` and quest locks use the best level reached, like portals already did.
+- **Auto-quest (5):** `mapWith` searched only the first seven maps; it now searches `WORLD_ORDER`.
+- **Map edge (8):** `prerenderEdge` (public/art.js) paints the same ground past the playfield as a rounded island with a soft rim; mist puffs drift on the rim. Walkable area unchanged.
+- **+11 to +15 (9):** `ENH_PAST`: 3 to 7 stones, 1 to 10 million gold a try, 1 to 5 Blessed Stones to keep the level. Odds unchanged.
+- **World boss (10):** damage is counted per player; the top three are announced; rare things (equipment in the drop table, the relic) roll at half the old odds, times 3 for rank 1 and times 2 for ranks 2 and 3 (`WB_LOOT`). Below 1% of the boss's HP and outside the top three: gold and EXP only.
+- **EXP boosts (11):** they did work, but the kill line showed the amount before bonuses. It now shows what the player really got and the bonus percent. Jelly Crown 10% to 15%.
+- `tools/test-all.sh` runs smoke, story and the phone audit at the same time.
+
 ## 2026-12-18 night UTC — Codex's painted pictures in the game
 
 **New:** pictures drawn by Codex (branch `gpt/icons`) now replace emoji in the windows.

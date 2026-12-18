@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url';
 import { monitorEventLoopDelay, PerformanceObserver } from 'node:perf_hooks';
 import { WebSocketServer } from 'ws';
 import {
-  TICK_MS, INV_SLOTS, STACK_MAX, PARTY_MAX, GUILD_COST, RACES, JOBS, jobName, jobNames, skillsOf, TIER_MULT, ITEMS, SHOPS, STARTER_WEAPON, RUNE_KINDS, RUNE_MAX, RUNE_FUSE, RUNE_SLOT_LVL, runeFuseCost, runeBonus, relicFx, BANK_SLOTS, REBIRTH, rebirthLvl, SOUL_PERKS, SOUL_RESET_COST, CATCHUP, SEAL_SHOP,
+  TICK_MS, INV_SLOTS, STACK_MAX, PARTY_MAX, GUILD_COST, RACES, JOBS, jobName, jobNames, skillsOf, TIER_MULT, ITEMS, SHOPS, STARTER_WEAPON, RUNE_KINDS, RUNE_MAX, RUNE_FUSE, RUNE_SLOT_LVL, runeFuseCost, runeBonus, relicFx, BANK_SLOTS, REBIRTH, rebirthLvl, SOUL_PERKS, SOUL_RESET_COST, CATCHUP, SEAL_SHOP, GOLD_SHOP, TRADE_TAX, ENH_PAST, WB_LOOT,
   ELEMENTS, elMult, SETS, setBonus, GRADES, GRADE_INFO, BAG_STEP, BAG_COSTS, KIN_BOX, DEX_GROUPS, RARE_KINS, starMult, STAR_MAX, GACHA, DIAMONDS, SHINY_RATE, MISSIONS, MISSION_BONUS, MISSION_IDS, BOUNTY, WORLD_BOSS,
   RECIPES, LIFE, lifeExpToNext, NODES, FISHING, MOBS, DOLLS, DOLL_TIME, KINS, KIN_EVOLVE, KIN_AI_DEFAULT, KIN_MAX, KIN_REBIRTH, KIN_AWAKEN, kinRbMult, treatShare,
   expToNext, kinExpToNext, rebirthExpMult, ULTRA, ultraMark, ULTRA_HUNT, ULTRA_SHOP, MOB_VARIANTS, dungeonStats, EVENTS, DAILY, ITEM_ALIASES, WEAPON_IDS, WEAPON_LOOK, ARMOR_LOOK,
@@ -120,8 +120,9 @@ const dollOf = (p) => (p.doll && p.doll.until > clock() ? DOLLS[p.doll.type] : n
 const ENH_MAX = 15, ENH_SAFE = 7; // below +7 a failure keeps the level; from +7 it drops one
 // chance to go from +n to +n+1. Past +10 it is very hard on purpose: a +15 is meant to be a server legend
 const ENH_RATE = [1, 0.95, 0.9, 0.8, 0.7, 0.6, 0.5, 0.4, 0.3, 0.2, 0.05, 0.03, 0.02, 0.01, 0.005];
-const enhStones = (plus) => (plus < 4 ? 1 : plus < 7 ? 2 : plus < 10 ? 3 : 5);
-const enhGold = (it, plus) => 40 * (plus + 1) * Math.max(1, it.tier || 1) * (plus >= 10 ? 3 : 1);
+const enhStones = (plus) => (plus < 4 ? 1 : plus < 7 ? 2 : plus < 10 ? 3 : ENH_PAST.stones[plus - 10]);
+const enhGold = (it, plus) => (plus >= 10 ? ENH_PAST.gold[plus - 10] : 40 * (plus + 1) * Math.max(1, it.tier || 1));
+const enhBless = (plus) => (plus < ENH_SAFE ? 0 : plus < 10 ? 1 : ENH_PAST.bless[plus - 10]); // Blessed Stones that break in place of the level
 // each + adds 8% of the item's stat, at least +1. A weapon past +10 grows much faster:
 // +11 … +15 add 12 / 17 / 21 / 26 / 32%, so a +15 weapon hits about 60% harder than a +10 one
 const ENH_HIGH = [0, 0.12, 0.29, 0.5, 0.76, 1.08];
@@ -405,7 +406,7 @@ function charRecord(p) {
     inv: p.inv, eq: p.eq,
     kin: p.kin ? { type: p.kin.type, lvl: p.kin.lvl, exp: p.kin.exp, out: p.kin.out, evo: p.kin.evo, ai: p.kin.ai, sh: p.kin.sh ? 1 : 0, ...(p.kin.st ? { st: p.kin.st } : {}), ...(p.kin.sup ? { sup: 1 } : {}), ...kinGrown(p.kin) } : null,
     extra: {
-      dia: p.dia || 0, diaLv: p.diaLv, pity: p.pity || 0, gpt: p.gpt || 0, kgift: p.kgift ? 1 : 0, cp: p.cp || 0,
+      dia: p.dia || 0, diaLv: p.diaLv, pity: p.pity || 0, gpt: p.gpt || 0, gs: p.gs, kgift: p.kgift ? 1 : 0, cp: p.cp || 0,
       branch: p.branch, bagX: p.bagX, kins: p.kins, dex: p.dex, dexR: p.dexR, dm: p.dm,
       tier: p.tier, life: p.life, quests: p.quests, qdone: p.qdone, guild: p.guild, isle: p.isle, bty: p.bty,
       daily: p.daily, muteUntil: p.muteUntil, stp: p.stp, eqp: p.eqp, look: p.look, runes: p.runes, as: p.as, rb: p.rb, ur: p.ur, peak: p.peak, bank: p.bank, dg: p.dg, tw: p.tw, uh: p.uh, soul: p.soul, ta: p.ta, tp: p.tp, dc: p.dc, autoCfg: p.autoCfg, sart: p.sart, refM: p.refM, ref20: p.ref20, ref400: p.ref400, sk: p.sk, seen: p.seen,
@@ -543,7 +544,10 @@ function broadcast(msg, filter = () => true) {
 }
 const sysMsg = (p, text) => send(p, { t: 'chat', sys: true, text });
 // news for everyone in the game and, when a webhook is set, for the Discord channel too (never about a hidden GM)
-function herald(text, who) { broadcast({ t: 'chat', sys: true, text }); if (!who || !gmHidden(who)) discord.say(text); }
+// news for everyone in the game. Owner's call: Discord gets staff announcements only (game news there was noise),
+// so only announce() below posts to the Discord news channel.
+function herald(text) { broadcast({ t: 'chat', sys: true, text }); }
+function announce(text) { herald(text); discord.say(text); }
 const toMap = (mapId, msg) => broadcast(msg, (o) => o.map === mapId);
 const findPlayer = (name) => [...players.values()].find((o) => o.key === String(name || '').toLowerCase());
 
@@ -977,7 +981,7 @@ function damageMob(p, m, mult, opts = {}) {
   if (rf.leech && !p.dead && p.hp < ps.maxHp) p.hp = Math.min(ps.maxHp, p.hp + Math.max(1, Math.round(dmg * rf.leech)));
   if (!m.target) m.target = p.id;
   m.lastCrit = crit;
-  if (def.world) (m.hitters ||= new Set()).add(p.id);
+  if (def.world) { (m.hitters ||= new Set()).add(p.id); (m.dmgBy ||= new Map()).set(p.id, (m.dmgBy.get(p.id) || 0) + dmg); }
   if (opts.slow) { m.slow = opts.slow; m.slowUntil = clock() + opts.slowDur; }
   fx(m.map, { k: 'dmg', x: r1(m.x), y: r1(m.y), v: dmg, c: crit ? 1 : 0, to: 'm', id: m.id, ...(em !== 1 ? { e: em > 1 ? 1 : -1 } : {}) });
   if (m.hp <= 0) killMob(p, m);
@@ -1032,6 +1036,7 @@ function killMob(p, m) {
   for (let [id, chance] of def.drops) {
     if (id.startsWith('@w:')) id = WEAPON_IDS[JOBS[p.job].weapon]?.[id.slice(3)]; // weapon for the killer's job
     if (!ITEMS[id]) continue;
+    if (def.world && ITEMS[id].type === 'equip') continue; // the world boss's rare things go by damage dealt (worldBossFell), not by the last blow
     if (!def.boss && ITEMS[id].type === 'equip' && (ITEMS[id].slot === 'weapon' || ITEMS[id].slot === 'armor')) chance = Math.min(chance, GEAR_DROP_MAX); // gear comes from bosses, the smith and crafting
     const gr = ITEMS[id].grade; // rarer grades drop less often
     if (Math.random() >= chance * (HALF_DROP.has(id) && !def.boss ? 0.5 : 1) * (gr ? GRADE_INFO[gr].drop : 1) * rate('drop') * (1 + (pvk.drop || 0) + (sa.drop || 0) + (sfx.drop || 0))) continue;
@@ -1067,7 +1072,6 @@ function killMob(p, m) {
     sysMsg(p, `ล้ม ${m.sh ? '🌟 Star-touched ' : ''}${def.name}: +${expAfter(p, share * (1 + xb) * catchUp(p))} EXP${xb > 0.0001 ? ` (โบนัส +${Math.round(xb * 100)}%)` : ''}, ${loot.join(', ')}`);
   }
   if (def.boss && !m.sp.tower) broadcast({ t: 'chat', sys: true, text: `🏆 ${p.name} ล้มบอส ${def.name} ได้แล้ว!` });
-  if (def.world && !gmHidden(p)) discord.say(`🌕 บอสโลก ${def.name} ถูกปราบแล้ว! ดาบสุดท้ายโดย ${p.name}`);
   if (def.boss) fx(m.map, { k: 'cheer', x: Math.round(m.x * 10) / 10, y: Math.round(m.y * 10) / 10, id: p.id }); // everyone on the map jumps for joy
   if (def.trial) p.trialMob = null;
   if (def.world) worldBossFell(m, near);
@@ -1347,8 +1351,8 @@ function spawnWorldBoss() {
 }
 const RELIC_RATE = Math.max(0, Number(process.env.RELIC_RATE ?? 1) || 0); // server-wide multiplier, for events and tests
 // Relics fall only from bosses, to anyone who shared the kill. Drop-rate events do not raise the chance.
-function rollRelic(o, def) {
-  if (!def.relic || Math.random() >= def.relic[1] * RELIC_RATE) return;
+function rollRelic(o, def, mult = 1) {
+  if (!def.relic || Math.random() >= def.relic[1] * RELIC_RATE * mult) return;
   const id = def.relic[0], it = ITEMS[id];
   if (!addItem(o, id, 1, 0, 'relic')) return sysMsg(o, `กระเป๋าเต็ม! ${it.icon} ${it.name} หล่นหายไป · Your bag was full — the relic was lost!`);
   sysMsg(o, `✨ คุณได้รับเรลิก ${it.icon} ${it.name}! ${it.desc}`);
@@ -1357,17 +1361,34 @@ function rollRelic(o, def) {
 function worldBossFell(m, near) {
   wb.mob = null;
   const def = m.def || MOBS[m.type];
+  // who dealt the most: the top three are named to everyone, and rare things are rolled by rank
+  const total = Math.max(1, m.maxHp);
+  const board = [...(m.dmgBy || [])].map(([id, d]) => ({ o: players.get(id), d })).filter((r) => r.o).sort((a, b) => b.d - a.d);
+  const medals = ['🥇', '🥈', '🥉'];
+  const shown = board.filter((r) => !gmHidden(r.o)).slice(0, 3);
+  if (shown.length) herald(`🌕 บอสโลก ${def.name} ล้มแล้ว! ดาเมจสูงสุด: ${shown.map((r, i) => `${medals[i]} ${r.o.name} ${Math.min(100, Math.round(100 * r.d / total))}%`).join(' · ')}`);
   for (const id of m.hitters || []) {
     const o = players.get(id);
     if (!o) continue;
+    const rank = board.findIndex((r) => r.o === o), share = (rank >= 0 ? board[rank].d : 0) / total;
+    const helped = (rank >= 0 && rank < 3) || share >= WB_LOOT.min; // a real part in the fight: the top three, or 1% of the boss's HP
+    const mult = WB_LOOT.rare * (WB_LOOT.rank[rank] || 1);
     const gold = 300 + o.lvl * 20;
     addGold(o, gold, 'worldboss');
-    giveOrDrop(o, 'upgrade_stone', 3, 'worldboss'); giveOrDrop(o, 'seal_crystal', 1, 'worldboss');
     if (!near.includes(o)) gainExp(o, Math.ceil(def.exp * 0.5));
-    rollRelic(o, def);
+    if (!helped) { sysMsg(o, `🌕 รางวัลบอสโลก: +${gold} gold · ดาเมจของคุณยังไม่ถึง ${Math.round(WB_LOOT.min * 100)}% ของ HP บอส จึงยังไม่ได้ลุ้นของหายาก · World boss reward!`); markSave(o); continue; }
+    giveOrDrop(o, 'upgrade_stone', 3, 'worldboss'); giveOrDrop(o, 'seal_crystal', 1, 'worldboss');
+    const rare = [];
+    for (const [did, chance] of def.drops) {
+      const it = ITEMS[did];
+      if (!it || it.type !== 'equip' || Math.random() >= chance * mult) continue;
+      if (addItem(o, did, 1, 0, 'worldboss')) { rare.push(`${it.icon} ${it.name}`); herald(`🌕 ${o.name} ได้ ${it.icon} ${it.name} จากบอสโลก ${def.name}!`, o); }
+      else sysMsg(o, `กระเป๋าเต็ม! ${it.name} หล่นหายไป`);
+    }
+    rollRelic(o, def, mult);
     addDia(o, DIAMONDS.worldBoss, 'บอสโลก');
-    sysMsg(o, `🌕 รางวัลบอสโลก: +${gold} gold, 💠 Upgrade Stone ×3, 🔷 Seal Crystal ×1 · World boss reward!`);
-    markSave(o);
+    sysMsg(o, `🌕 รางวัลบอสโลก (อันดับดาเมจ ${rank + 1} · ${Math.max(1, Math.round(share * 100))}% · โอกาสของหายาก ×${WB_LOOT.rank[rank] || 1}): +${gold} gold, 💠 Upgrade Stone ×3, 🔷 Seal Crystal ×1${rare.length ? ', ' + rare.join(', ') : ''} · World boss reward!`);
+    markInv(o); markSave(o);
   }
   setTimeout(() => broadcast(wbInfo()), 100);
 }
@@ -1477,6 +1498,9 @@ function rebirth(p, npc) {
   if (p.trade || p.dead || p.duel) return;
   if ((p.rb || 0) >= REBIRTH.max) return sysMsg(p, 'คุณจุติครบทุกครั้งแล้ว · You have been reborn as many times as one can.');
   if (p.lvl < rebirthLvl(p.rb)) return sysMsg(p, `ต้องถึง Lv ${rebirthLvl(p.rb)} ก่อนจึงจะจุติได้ · Reach level ${rebirthLvl(p.rb)} first.`);
+  const fee = REBIRTH.gold(p.rb || 0);
+  if (p.gold < fee) return sysMsg(p, `จุติครั้งที่ ${(p.rb || 0) + 1} ต้องใช้ ${fee.toLocaleString()} gold (มี ${p.gold.toLocaleString()}) · This rebirth costs ${fee.toLocaleString()} gold.`);
+  if (fee) addGold(p, -fee, 'rebirth');
   const from = p.lvl;
   p.peak = effLvl(p); p.rb = (p.rb || 0) + 1;
   p.lvl = 1; p.exp = 0; p.stp = Object.fromEntries(STAT_KEYS.map((k) => [k, 0]));
@@ -1500,6 +1524,9 @@ function ultraReborn(p, npc) {
   if ((p.rb || 0) < REBIRTH.max) return sysMsg(p, `🐦‍🔥 ต้องจุติครบ ${REBIRTH.max} ครั้งก่อน · Finish every rebirth first.`);
   if ((p.ur || 0) >= ULTRA.max) return sysMsg(p, '🐦‍🔥 คุณ Ultra Reborn ครบทุกรอบแล้ว');
   if (p.lvl < ULTRA.lvl) return sysMsg(p, `🐦‍🔥 ต้องถึง Lv ${ULTRA.lvl} ก่อน · Reach level ${ULTRA.lvl} first.`);
+  const fee = ULTRA.gold(p.ur || 0);
+  if (p.gold < fee) return sysMsg(p, `🐦‍🔥 Ultra Reborn รอบที่ ${(p.ur || 0) + 1} ต้องใช้ ${fee.toLocaleString()} gold (มี ${p.gold.toLocaleString()}) · This round costs ${fee.toLocaleString()} gold.`);
+  addGold(p, -fee, 'ultra');
   const from = p.lvl;
   p.peak = effLvl(p); p.ur = (p.ur || 0) + 1;
   p.lvl = 1; p.exp = 0; p.stp = Object.fromEntries(STAT_KEYS.map((k) => [k, 0]));
@@ -1938,6 +1965,17 @@ function kinKeeperGift(p) {
   audit.add('kin-gift', p.key, { item: 'nong_uan' });
   return true;
 }
+// the Gold Exchange keeps count of this week's buys on the character
+function goldShopState(p) {
+  const wk = gachaWeek();
+  if (!p.gs || p.gs.wk !== wk) p.gs = { wk, n: {} };
+  return p.gs;
+}
+function goldShop(p, npc) {
+  const g = goldShopState(p);
+  const opts = GOLD_SHOP.rows.map(([id, price, n, cap]) => ({ k: 'gsh:' + id, label: `${ITEMS[id].icon} ${ITEMS[id].name}${n > 1 ? ' ×' + n : ''} — ${price.toLocaleString()} gold (${g.n[id] || 0}/${cap})` }));
+  send(p, { t: 'dialog', npc: npc.name, nid: npc.id, text: `🏛️ ห้องแลกทองคำ สำหรับนักผจญภัย Lv ${GOLD_SHOP.lvl} ขึ้นไป · คุณมี ${p.gold.toLocaleString()} gold\nของแต่ละอย่างซื้อได้จำกัดต่อสัปดาห์ (ตัวเลขในวงเล็บ = ซื้อแล้ว/สัปดาห์นี้)`, opts });
+}
 function kinRebirth(p, npc) {
   const k = p.kin, say = (text, opts = []) => send(p, { t: 'dialog', npc: npc.name, nid: npc.id, text, opts });
   if (!k) return say('พา Kin ที่อยากจุติออกมาเป็นตัวหลักก่อนนะ · Make the Kin you want reborn your active Kin first.');
@@ -1946,7 +1984,7 @@ function kinRebirth(p, npc) {
   if (k.lvl < KIN_MAX) return say(`${kinLabel(k)} ยัง Lv ${k.lvl} ต้องโตเต็มที่ถึง Lv ${KIN_MAX} ก่อนจึงจุติได้ · Your Kin must reach level ${KIN_MAX} first.`);
   const treats = KIN_REBIRTH.treats(n), gold = KIN_REBIRTH.gold(n);
   if (countItem(p, 'kin_treat') < treats || p.gold < gold) return say(`จุติครั้งที่ ${n + 1} ต้องใช้ Kin Treat ×${treats} (มี ${countItem(p, 'kin_treat')}) และ ${gold.toLocaleString()} gold (มี ${p.gold.toLocaleString()}) · Not enough treats or gold.`);
-  takeItem(p, 'kin_treat', treats); p.gold -= gold;
+  takeItem(p, 'kin_treat', treats); addGold(p, -gold, 'kin_rebirth');
   k.rb = n + 1; k.lvl = 1; k.exp = 0;
   delete p.buffs.kin;
   fx(p.map, { k: 'hatch', id: p.id });
@@ -2101,13 +2139,13 @@ function enhance(p, msg) {
   if (plus >= ENH_MAX) return sysMsg(p, `${it.name} ตีบวกถึง +${ENH_MAX} แล้ว!`);
   const stones = enhStones(plus), gold = enhGold(it, plus);
   if (countItem(p, 'upgrade_stone') < stones) return sysMsg(p, `ต้องใช้ 💠 Upgrade Stone ${stones} ก้อน (ดรอปจากมอนสเตอร์)`);
-  if (p.gold < gold) return sysMsg(p, `ต้องใช้ ${gold} gold`);
+  if (p.gold < gold) return sysMsg(p, `ต้องใช้ ${gold.toLocaleString()} gold`);
   takeItem(p, 'upgrade_stone', stones);
   addGold(p, -gold, 'enhance');
   const ok = Math.random() < ENH_RATE[plus];
   let res, saved = false;
   if (ok) { setPlus(plus + 1); res = plus + 1; }
-  else if (plus >= ENH_SAFE && countItem(p, 'blessed_stone') > 0) { takeItem(p, 'blessed_stone', 1); res = plus; saved = true; }
+  else if (plus >= ENH_SAFE && countItem(p, 'blessed_stone') >= enhBless(plus)) { takeItem(p, 'blessed_stone', enhBless(plus)); res = plus; saved = true; }
   else if (plus >= ENH_SAFE) { setPlus(plus - 1); res = plus - 1; }
   else res = plus;
   clampVitals(p); markInv(p); markSave(p);
@@ -2116,7 +2154,6 @@ function enhance(p, msg) {
   send(p, { t: 'enhanced', ok, name: it.name, from: plus, to: res });
   sysMsg(p, ok ? `🔨✨ สำเร็จ! ${it.name} เป็น +${res} แล้ว` : saved ? `🔨🪬 พลาด… แต่ Blessed Stone แตกแทน ${it.name} ยังเป็น +${res} · Failed, but the Blessed Stone took the blow.` : plus >= ENH_SAFE ? `🔨💥 ล้มเหลว… ${it.name} ลดลงเหลือ +${res}` : `🔨💨 ล้มเหลว… ${it.name} ยังคงเป็น +${res}`);
   if (ok && res >= 7) broadcast({ t: 'chat', sys: true, text: `🌟 ${p.name} ตีบวก ${it.name} สำเร็จเป็น +${res}!` });
-  if (ok && res >= 10 && !gmHidden(p)) discord.say(`🌟 ${p.name} ตีบวก ${it.name} สำเร็จเป็น +${res}!`);
 }
 
 function sell(p, i, n) {
@@ -2205,6 +2242,7 @@ function talkNpc(p, npc, quiet = false) {
   if (does(npc, 'bank')) opts.push({ k: 'bank', label: '📦 เปิดคลังเก็บของ · Open storage' });
   if (does(npc, 'trainer')) opts.push({ k: 'train', label: p.tp ? '⚔️ เข้าลานประลองฝึกซ้อม (ไม่มีรางวัลซ้ำ) · Train again' : `⚔️ เข้าลานประลอง — ผ่านครั้งแรกได้ 💎 ${TRAIN_DIA} · Training Grounds` });
   if (does(npc, 'travel') && effLvl(p) >= ZONES[0].minLvl) opts.push({ k: 'tv', label: '🧭 เดินทางไปโซนระดับสูง · Travel' });
+  if (does(npc, 'travel') && effLvl(p) >= GOLD_SHOP.lvl) opts.push({ k: 'gsh', label: '🏛️ ห้องแลกทองคำ (Lv 80+) · Gold Exchange' });
   if (does(npc, 'travel') && countItem(p, 'tyrant_seal') > 0) opts.push({ k: 'seal', label: `🔱 แลก Tyrant Seal (มี ${countItem(p, 'tyrant_seal')}) · Trade seals` });
   if (does(npc, 'travel') && effLvl(p) >= 20) opts.push({ k: 'dg', label: '🏰 ดันเจี้ยน (ล่าบอส / หาเงิน / หารูน) · Dungeons' });
   if (does(npc, 'job')) {
@@ -2243,6 +2281,22 @@ function npcOption(p, nid, k) {
   if (k === 'shop' && npc.shop) return openShop(p, npc);
   if (k === 'guide' && does(npc, 'guide')) return send(p, { t: 'openGuide' });
   if (k.startsWith('bty:') && does(npc, 'bounty')) return bountyOpt(p, npc, k.slice(4));
+  if (k === 'gsh' && does(npc, 'travel') && effLvl(p) >= GOLD_SHOP.lvl) return goldShop(p, npc);
+  if (k.startsWith('gsh:') && does(npc, 'travel') && effLvl(p) >= GOLD_SHOP.lvl) {
+    const row = GOLD_SHOP.rows.find(([id]) => id === k.slice(4));
+    if (!row) return;
+    const [id, price, n, cap] = row, g = goldShopState(p);
+    if ((g.n[id] || 0) >= cap) return sysMsg(p, `🏛️ สัปดาห์นี้ซื้อ ${ITEMS[id].name} ครบ ${cap} ครั้งแล้ว · Weekly limit reached.`);
+    if (p.gold < price) return sysMsg(p, `ต้องใช้ ${price.toLocaleString()} gold (มี ${p.gold.toLocaleString()})`);
+    const test = invCopy(p.inv);
+    if (invAdd(test, id, n) < n) return sysMsg(p, 'กระเป๋าเต็ม · Your bag is full.');
+    addGold(p, -price, 'gold_shop', id);
+    addItem(p, id, n, 0, 'gold_shop');
+    g.n[id] = (g.n[id] || 0) + 1;
+    markInv(p); markSave(p);
+    sysMsg(p, `🏛️ ซื้อ ${ITEMS[id].icon} ${ITEMS[id].name}${n > 1 ? ' ×' + n : ''} ด้วย ${price.toLocaleString()} gold`);
+    return goldShop(p, npc);
+  }
   if (k === 'seal' && does(npc, 'travel')) {
     const opts = SEAL_SHOP.map(([id, n]) => ({ k: 'seal:' + id, label: `${ITEMS[id].icon} ${ITEMS[id].name} — 🔱 ×${n}` }));
     return send(p, { t: 'dialog', npc: npc.name, nid: npc.id, text: `คุณมี 🔱 Tyrant Seal ${countItem(p, 'tyrant_seal')} อัน (ได้จากการเคลียร์โถงทรราช)\n` + SEAL_SHOP.map(([id]) => `${ITEMS[id].icon} ${ITEMS[id].name}: ${ITEMS[id].desc}`).join('\n'), opts });
@@ -2312,14 +2366,14 @@ function npcOption(p, nid, k) {
   if (k === 'rb' && does(npc, 'job')) {
     if (p.lvl < rebirthLvl(p.rb)) return send(p, { t: 'dialog', npc: npc.name, nid: npc.id, text: `จุติครั้งที่ ${(p.rb || 0) + 1} ทำได้เมื่อถึง Lv ${rebirthLvl(p.rb)} (ตอนนี้ Lv ${p.lvl}) แต่ละครั้งต้องเลเวลสูงขึ้น ${REBIRTH.step} · Come back at level ${rebirthLvl(p.rb)}.`, opts: [] });
     const pct = Math.round(REBIRTH.bonus * 100);
-    return send(p, { t: 'dialog', npc: npc.name, nid: npc.id, text: `จุติ = กลับไปเริ่ม Lv 1 ใหม่ แต้มสเตตัสถูกรีเซ็ต แลกกับ ATK / DEF / HP / MP +${pct}% ถาวรทุกครั้ง (สะสมได้ ${REBIRTH.max} ครั้ง) อาชีพ อุปกรณ์ ทอง สกิล รูน และ Kin อยู่ครบ · Rebirth returns you to level 1 for a lasting +${pct}% to every power.`, opts: [{ k: 'rb!', label: '🌟 ยืนยันจุติ · Yes, be reborn' }] });
+    return send(p, { t: 'dialog', npc: npc.name, nid: npc.id, text: `จุติ = กลับไปเริ่ม Lv 1 ใหม่ แต้มสเตตัสถูกรีเซ็ต แลกกับ ATK / DEF / HP / MP +${pct}% ถาวรทุกครั้ง (สะสมได้ ${REBIRTH.max} ครั้ง) อาชีพ อุปกรณ์ ทอง สกิล รูน และ Kin อยู่ครบ${REBIRTH.gold(p.rb || 0) ? ` · ครั้งนี้ใช้ ${REBIRTH.gold(p.rb || 0).toLocaleString()} gold (มี ${p.gold.toLocaleString()})` : ''} · Rebirth returns you to level 1 for a lasting +${pct}% to every power.`, opts: [{ k: 'rb!', label: '🌟 ยืนยันจุติ · Yes, be reborn' }] });
   }
   if (k === 'rb!' && does(npc, 'job')) return rebirth(p, npc);
   if (k === 'ur' && does(npc, 'job')) {
     if ((p.rb || 0) < REBIRTH.max || (p.ur || 0) >= ULTRA.max) return;
     const pct = Math.round(ULTRA.bonus * 100);
     if (p.lvl < ULTRA.lvl) return send(p, { t: 'dialog', npc: npc.name, nid: npc.id, text: `🐦‍🔥 Ultra Reborn ทำได้เมื่อจุติครบ ${REBIRTH.max} ครั้งและถึง Lv ${ULTRA.lvl} (ตอนนี้ Lv ${p.lvl}) · Come back at level ${ULTRA.lvl}.`, opts: [] });
-    return send(p, { t: 'dialog', npc: npc.name, nid: npc.id, text: `🐦‍🔥 Ultra Reborn = เกิดใหม่จากเถ้าถ่าน กลับไป Lv 1 อีกครั้ง แต้มสเตตัสและแต้มสกิลถูกรีเซ็ต แลกกับ ATK / DEF / HP / MP +${pct}% ถาวร (มากกว่าจุติปกติ) และสัญลักษณ์ 🐦‍🔥 หน้าชื่อ ทำได้ ${ULTRA.max} รอบ · อาชีพ อุปกรณ์ ทอง รูน และ Kin อยู่ครบ อุปกรณ์เดิมใส่ได้ทันที · ⚠️ หลังจากนี้ EXP จะได้ช้าลง ${ULTRA.expDiv} เท่า (ตั้งใจให้เป็นเส้นทางยาว) และย้อนกลับไม่ได้`, opts: [{ k: 'ur!', label: `🐦‍🔥 ยืนยัน Ultra Reborn รอบที่ ${(p.ur || 0) + 1}` }] });
+    return send(p, { t: 'dialog', npc: npc.name, nid: npc.id, text: `🐦‍🔥 รอบนี้ใช้ ${ULTRA.gold(p.ur || 0).toLocaleString()} gold (มี ${p.gold.toLocaleString()})\n🐦‍🔥 Ultra Reborn = เกิดใหม่จากเถ้าถ่าน กลับไป Lv 1 อีกครั้ง แต้มสเตตัสและแต้มสกิลถูกรีเซ็ต แลกกับ ATK / DEF / HP / MP +${pct}% ถาวร (มากกว่าจุติปกติ) และสัญลักษณ์ 🐦‍🔥 หน้าชื่อ ทำได้ ${ULTRA.max} รอบ · อาชีพ อุปกรณ์ ทอง รูน และ Kin อยู่ครบ อุปกรณ์เดิมใส่ได้ทันที · ⚠️ หลังจากนี้ EXP จะได้ช้าลง ${ULTRA.expDiv} เท่า (ตั้งใจให้เป็นเส้นทางยาว) และย้อนกลับไม่ได้`, opts: [{ k: 'ur!', label: `🐦‍🔥 ยืนยัน Ultra Reborn รอบที่ ${(p.ur || 0) + 1}` }] });
   }
   if (k === 'ur!' && does(npc, 'job')) return ultraReborn(p, npc);
   if (k === 'ush' && does(npc, 'job') && p.ur) {
@@ -2934,13 +2988,14 @@ function vendorBuy(p, owner, k, n) {
   addGold(p, -cost, 'vendor_buy', e.id, { n, from: v.owner });
   e.n -= n;
   if (!e.n) v.items.splice(Number(k), 1);
-  v.earnings += cost;
+  const tax = cost >= TRADE_TAX.from ? Math.floor(cost * TRADE_TAX.rate) : 0; // dear sales lose a tenth: gold leaves the world
+  v.earnings += cost - tax;
   db.tx(() => { db.saveVendor(v); db.saveCharacter(p.key, charRecord(p)); });
   toSave.delete(p);
   log('vendor_buy', p.key, { from: v.owner, id: e.id, n, cost });
   sysMsg(p, `ซื้อ ${ITEMS[e.id].name} ×${n} ราคา ${cost} gold`);
   const o = [...players.values()].find((x) => x.key === v.owner);
-  if (o) sysMsg(o, `🎎 ร้านของคุณขาย ${ITEMS[e.id].name} ×${n} ได้ ${cost} gold!`);
+  if (o) sysMsg(o, `🎎 ร้านของคุณขาย ${ITEMS[e.id].name} ×${n} ได้ ${cost.toLocaleString()} gold!${tax ? ` (หักภาษีการค้า ${Math.round(TRADE_TAX.rate * 100)}% = ${tax.toLocaleString()} เหลือ ${(cost - tax).toLocaleString()})` : ''}`);
   vendorView(p, owner);
 }
 function vendorClose(p) {
@@ -3201,7 +3256,11 @@ function tradeConfirm(p) {
   const okAdd = ob.items.every((e) => invAdd(ia, e.id, e.n, e.p) === e.n) && oa.items.every((e) => invAdd(ib, e.id, e.n, e.p) === e.n);
   if (!okAdd) return cancelTrade(p, 'ยกเลิกการแลกเปลี่ยน: กระเป๋าไม่พอ');
   A.inv = ia; B.inv = ib;
-  addGold(A, ob.gold - oa.gold, 'trade'); addGold(B, oa.gold - ob.gold, 'trade');
+  // a million gold or more changing hands loses a tenth on the way
+  const taxA = oa.gold >= TRADE_TAX.from ? Math.floor(oa.gold * TRADE_TAX.rate) : 0, taxB = ob.gold >= TRADE_TAX.from ? Math.floor(ob.gold * TRADE_TAX.rate) : 0;
+  addGold(A, ob.gold - taxB - oa.gold, 'trade'); addGold(B, oa.gold - taxA - ob.gold, 'trade');
+  if (taxA) sysMsg(B, `🏛️ ภาษีการค้า ${Math.round(TRADE_TAX.rate * 100)}%: ได้รับ ${(oa.gold - taxA).toLocaleString()} จาก ${oa.gold.toLocaleString()} gold`);
+  if (taxB) sysMsg(A, `🏛️ ภาษีการค้า ${Math.round(TRADE_TAX.rate * 100)}%: ได้รับ ${(ob.gold - taxB).toLocaleString()} จาก ${ob.gold.toLocaleString()} gold`);
   markInv(A); markInv(B);
   db.tx(() => { db.saveCharacter(A.key, charRecord(A)); db.saveCharacter(B.key, charRecord(B)); });
   toSave.delete(A); toSave.delete(B);
@@ -3377,7 +3436,7 @@ const adminOps = {
   unban(b, key) { if (!db.getAccount(key)) return { err: 'ไม่พบบัญชีนี้' }; db.ban(key, 0); },
   unstuck: (b, key) => editChar(key, (o) => { if (o.link) breakLink(o); enterMap(o, 'town'); sysMsg(o, 'ผู้ดูแลย้ายคุณกลับหมู่บ้าน · A GM moved you back to the village.'); },
     (c) => { c.map = 'town'; c.x = 16.5; c.y = 19.5; }),
-  announce(b) { const text = String(b.text || '').trim().slice(0, 200); if (!text) return { err: 'ใส่ข้อความก่อน' }; herald(`📢 ${text}`); },
+  announce(b) { const text = String(b.text || '').trim().slice(0, 200); if (!text) return { err: 'ใส่ข้อความก่อน' }; announce(`📢 ${text}`); },
   giveItem(b, key) {
     const id = String(b.id || ''), it = ITEMS[id];
     if (!it) return { err: 'ไม่พบไอเทมนี้' };
@@ -3510,7 +3569,7 @@ function gmCommand(p, cmd, args, rest) {
       return Number.isFinite(x) && Number.isFinite(y) && !m.blocked(x, y) ? enterMap(p, m.id, x, y) : enterMap(p, m.id);
     }
     case 'summon': { const o = target(); if (o) { if (o.link) breakLink(o); enterMap(o, p.map, p.x, p.y); } return; }
-    case 'announce': return herald(`📢 ${args.join(' ')}`);
+    case 'announce': return announce(`📢 ${args.join(' ')}`);
     case 'kick': { const o = target(); if (o) { sysMsg(o, 'คุณถูก GM เตะออกจากเกม'); o.ws.close(); } return; }
     case 'ban': {
       const key = String(args[0] || '').toLowerCase();
@@ -3960,7 +4019,7 @@ function login(conn, msg, gsub = null) {
   const p = {
     id: 'p' + nextId++, key, ws: conn.ws, name: acc.name, race: c.race, job: c.job, tier: x.tier || 1, branch: x.branch === 'b' ? 'b' : 'a', lvl: c.lvl,
     bagX: Math.max(0, Math.min(BAG_COSTS.length, Math.floor(x.bagX) || 0)), kins, dex, dexR: (Array.isArray(x.dexR) ? x.dexR : []).filter((g) => DEX_GROUPS[g]),
-    dm: x.dm && typeof x.dm === 'object' ? x.dm : null, kDirty: true, dia: Math.max(0, Math.floor(x.dia) || 0), diaLv: Number.isInteger(x.diaLv) ? x.diaLv : undefined, pity: Math.max(0, Math.floor(x.pity) || 0), gpt: Math.max(0, Math.floor(x.gpt) || 0), kgift: x.kgift ? 1 : 0, cp: x.cp || 0, sealCd: 0, trialMob: null, exp: c.exp, gold: c.gold,
+    dm: x.dm && typeof x.dm === 'object' ? x.dm : null, kDirty: true, dia: Math.max(0, Math.floor(x.dia) || 0), diaLv: Number.isInteger(x.diaLv) ? x.diaLv : undefined, pity: Math.max(0, Math.floor(x.pity) || 0), gpt: Math.max(0, Math.floor(x.gpt) || 0), gs: x.gs && typeof x.gs === 'object' && x.gs.n && typeof x.gs.n === 'object' ? { wk: Number(x.gs.wk) || 0, n: x.gs.n } : undefined, kgift: x.kgift ? 1 : 0, cp: x.cp || 0, sealCd: 0, trialMob: null, exp: c.exp, gold: c.gold,
     inv: (c.inv || []).map((s) => cleanSlot(fixId(s.id), s.n, s.p)).filter((s) => ITEMS[s.id] && s.n > 0), eq, kin,
     eqp: Object.fromEntries(['weapon', 'armor', 'acc', 'cos', 'fit', 'relic'].map((k) => [k, eq[k] ? clampPlus(x.eqp?.[k]) : 0])), look: cleanLook(x.look),
     life, quests: Object.fromEntries(Object.entries(x.quests || {}).filter(([id]) => QUESTS[id] && !QUESTS[id].retired)), qdone: x.qdone || [], seen: (Array.isArray(x.seen) ? x.seen : []).filter((id) => SCENES[id]), guild: x.guild || null, isle: x.isle || { furn: [], plots: [] },

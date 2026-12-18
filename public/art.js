@@ -1484,6 +1484,75 @@ export function prerenderGround(map) {
   // fountain rim in town
   return { canvas: c, offX };
 }
+// The land beyond the map. The playfield is a straight-edged block; this paints a ring of the same ground around it
+// (nobody can walk there), shaped like a rounded island that melts away, and lists where mist should drift.
+// Drawn at half size: it is only ever seen through haze.
+export function prerenderEdge(map) {
+  // the outline is a rounded shape (between a circle and a block) that clears the playfield's corners by about three squares
+  const P = 2.4, K = Math.pow(2, 1 / P), ax = (map.w / 2 + 3.2) * K, ay = (map.h / 2 + 3.2) * K;
+  const M = Math.ceil(Math.max(ax - map.w / 2, ay - map.h / 2)) + 2, S = 0.4;
+  const pts = [iso(-M, -M), iso(map.w + M, -M), iso(map.w + M, map.h + M), iso(-M, map.h + M)];
+  const x0 = Math.min(...pts.map((q) => q.x)) - 8, x1 = Math.max(...pts.map((q) => q.x)) + 8;
+  const y0 = Math.min(...pts.map((q) => q.y)) - 8, y1 = Math.max(...pts.map((q) => q.y)) + 8;
+  const c = document.createElement('canvas');
+  c.width = Math.ceil((x1 - x0) * S); c.height = Math.ceil((y1 - y0) * S);
+  const g = c.getContext('2d');
+  g.setTransform(S, 0, 0, S, -x0 * S, -y0 * S); // from here on, draw in world pixels
+  let seed = 7;
+  const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+  const pat = {};
+  if (paintedMap(map.id)) for (const [t, k] of [[0, 'grass'], [1, 'dirt'], [4, 'grass'], [3, 'stone']]) {
+    if (!ART[k]) continue;
+    pat[t] = g.createPattern(ART[k], 'repeat');
+    pat[t].setTransform(new DOMMatrix().translate(-(VR % 2 ? map.w : map.h) * TW / 2, 0).scale(0.5, 0.5)); // in step with the map's own ground
+  }
+  const cl = (v, n) => Math.max(0, Math.min(n - 1, v));
+  let lum = 0, cnt = 0;
+  for (let y = -M; y < map.h + M; y++) for (let x = -M; x < map.w + M; x++) {
+    if (x >= 0 && y >= 0 && x < map.w && y < map.h) continue;
+    const t = map.ground[cl(y, map.h)][cl(x, map.w)], cols = GROUND_COL[t] || GROUND_COL[0];
+    const q = iso(x + 0.5, y + 0.5), px = q.x, py = q.y - TH / 2;
+    g.beginPath(); g.moveTo(px, py - 1); g.lineTo(px + TW / 2 + 1, py + TH / 2); g.lineTo(px, py + TH + 1); g.lineTo(px - TW / 2 - 1, py + TH / 2); g.closePath();
+    const col = cols[Math.floor(rnd() * cols.length)];
+    g.fillStyle = pat[t] || col; g.fill();
+    if (cnt < 400 && col[0] === '#') { lum += parseInt(col.slice(1, 3), 16) * 0.3 + parseInt(col.slice(3, 5), 16) * 0.59 + parseInt(col.slice(5, 7), 16) * 0.11; cnt++; }
+  }
+  // the island's outline in map squares: a rounded block a little wider than the playfield, with a wobble
+  const cx = map.w / 2, cy = map.h / 2;
+  const ring = (k, n, grow) => {
+    const a = (k / n) * Math.PI * 2, ca = Math.cos(a), sa = Math.sin(a);
+    const wob = 1 + 0.035 * Math.sin(a * 5 + map.w) + 0.025 * Math.sin(a * 9 + map.h * 2);
+    const rx = ax * grow * wob, ry = ay * grow * wob;
+    return iso(cx + rx * Math.sign(ca) * Math.pow(Math.abs(ca), 2 / P), cy + ry * Math.sign(sa) * Math.pow(Math.abs(sa), 2 / P));
+  };
+  // keep only what lies inside the outline, with a soft rim. The mask is the blurred shadow of the shape, painted
+  // on a canvas of its own (the shape itself sits far off to the left, so only its shadow lands on the picture)
+  const far = (x1 - x0) * 2;
+  const mc = document.createElement('canvas'); mc.width = c.width; mc.height = c.height;
+  const mg = mc.getContext('2d');
+  mg.setTransform(S, 0, 0, S, -x0 * S, -y0 * S);
+  mg.shadowColor = '#000'; mg.shadowBlur = TW * 1.6 * S; mg.shadowOffsetX = far * S; mg.shadowOffsetY = 0;
+  mg.beginPath();
+  for (let k = 0; k < 96; k++) { const q = ring(k, 96, 1); if (k) mg.lineTo(q.x - far, q.y); else mg.moveTo(q.x - far, q.y); }
+  mg.closePath(); mg.fillStyle = '#000'; mg.fill();
+  g.setTransform(1, 0, 0, 1, 0, 0);
+  g.globalCompositeOperation = 'destination-in'; g.drawImage(mc, 0, 0); g.globalCompositeOperation = 'source-over';
+  const puffs = [];
+  for (let k = 0; k < 72; k++) { const q = ring(k + rnd() * 0.6, 72, 0.99 + rnd() * 0.16); puffs.push({ x: q.x, y: q.y, r: TW * (1.9 + rnd() * 1.7), ph: rnd() * 6.28 }); }
+  return { canvas: c, x: x0, y: y0, scale: 1 / S, puffs, dark: !!map.dark || (cnt ? lum / cnt : 200) < 105 };
+}
+// one soft blob of mist, tinted for bright lands or for dark ones
+const PUFF = {};
+export function mistPuff(dark) {
+  const key = dark ? 'd' : 'l';
+  if (PUFF[key]) return PUFF[key];
+  const c = document.createElement('canvas'); c.width = c.height = 128;
+  const g = c.getContext('2d'), gr = g.createRadialGradient(64, 64, 4, 64, 64, 64);
+  const rgb = dark ? '34,26,52' : '238,246,251';
+  gr.addColorStop(0, `rgba(${rgb},.8)`); gr.addColorStop(0.55, `rgba(${rgb},.42)`); gr.addColorStop(1, `rgba(${rgb},0)`);
+  g.fillStyle = gr; g.fillRect(0, 0, 128, 128);
+  return (PUFF[key] = c);
+}
 export function prerenderMini(map) {
   const c = document.createElement('canvas'); c.width = map.w; c.height = map.h;
   const g = c.getContext('2d');

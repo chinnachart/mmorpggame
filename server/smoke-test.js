@@ -8,7 +8,7 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import { WebSocket } from 'ws';
 import { buildMaps, buildRuins, makeIsle, addBlocked, O } from './maps.js';
-import { NODES, ITEMS, RECIPES, MOBS, SHOPS, DAILY, KINS, JOBS, RACES, SETS, DEX_GROUPS, MISSIONS, ELEMENTS, GACHA, elMult, jobName, skillsOf } from './data.js';
+import { GOLD_SHOP, ENH_PAST, REBIRTH, ULTRA, KIN_REBIRTH, TRADE_TAX, NODES, ITEMS, RECIPES, MOBS, SHOPS, DAILY, KINS, JOBS, RACES, SETS, DEX_GROUPS, MISSIONS, ELEMENTS, GACHA, elMult, jobName, skillsOf } from './data.js';
 import { QUESTS, questState } from './quests.js';
 import { SCENES, sceneFor, sceneAssets } from './story.js';
 import { ZONES, WINGS } from './endgame.js';
@@ -821,6 +821,23 @@ try {
     sm.send({ t: 'enhance', eq: 'weapon' });
     await sleep(500);
     check(!sm.last.enhanced && said(sm, /ถึง \+15 แล้ว/), '+15 is the maximum');
+    { // past +10 every try costs millions, more stones, and more Blessed Stones to keep the level
+      await gm(sm, '/gold 100000000'); await gm(sm, '/give upgrade_stone 60');
+      await gm(sm, '/plus 10'); await wait(() => sm.eqp.weapon === 10);
+      const g0 = sm.snap.me.gold, s0 = count(sm, 'upgrade_stone');
+      await enhOnce(); await sleep(300);
+      check(sm.snap.me.gold === g0 - ENH_PAST.gold[0] && count(sm, 'upgrade_stone') === s0 - ENH_PAST.stones[0], `a try at +10 costs ${ENH_PAST.gold[0].toLocaleString()} gold and ${ENH_PAST.stones[0]} stones`);
+      const bl = () => count(sm, 'blessed_stone');
+      while (bl()) { sm.send({ t: 'discard', i: slot(sm, 'blessed_stone'), n: 999 }); await sleep(300); }
+      await gm(sm, `/give blessed_stone ${ENH_PAST.bless[2] - 1}`);
+      let f = null;
+      for (let i = 0; i < 6 && !f; i++) { await gm(sm, '/plus 12'); await wait(() => sm.eqp.weapon === 12); const e = await enhOnce(); if (!e.r.ok) f = e; }
+      const left = bl();
+      check(f && f.r.to === 11 && left === ENH_PAST.bless[2] - 1, `too few Blessed Stones at +12 do not save the level, and none are used (${f && f.r.to}, ${left} left)`);
+      await gm(sm, '/give blessed_stone 1'); f = null;
+      for (let i = 0; i < 6 && !f; i++) { await gm(sm, '/plus 12'); await wait(() => sm.eqp.weapon === 12); const e = await enhOnce(); if (!e.r.ok) f = e; }
+      check(f && f.r.to === 12 && await wait(() => bl() === 0, 2000), `${ENH_PAST.bless[2]} Blessed Stones break in place of a +12 level (${f && f.r.to}, ${bl()} left)`);
+    }
     await gm(sm, '/plus 10');
     await wait(() => sm.eqp.weapon === 10);
   }
@@ -828,16 +845,18 @@ try {
   section('enhanced items through trade, stall and save');
   const du = await bot('Duela', 'archer');
   await walk(du, 13.5, 20.5);
+  await gm(sm, '/gold 2000000'); const duGold0 = du.snap.me.gold;
   sm.send({ t: 'tinvite', id: du.id });
   await wait(() => du.last.invite && du.last.invite.kind === 'trade');
   du.send({ t: 'answer', yes: true });
   await wait(() => sm.last.trade && !sm.last.trade.closed);
-  sm.send({ t: 'toffer', gold: 0, items: [{ i: sm.inv.findIndex((x) => x.id === 'wood_sword' && x.p === 1), n: 1 }] });
+  sm.send({ t: 'toffer', gold: 2000000, items: [{ i: sm.inv.findIndex((x) => x.id === 'wood_sword' && x.p === 1), n: 1 }] });
   await wait(() => du.last.trade && du.last.trade.theirs && du.last.trade.theirs.items.length);
   check(du.last.trade.theirs.items[0].p === 1, 'trade offer shows the + level');
   sm.send({ t: 'tok' }); du.send({ t: 'tok' });
   check(await wait(() => du.inv.some((x) => x.id === 'wood_sword' && x.p === 1)), 'traded weapon keeps +1');
   check(!sm.inv.some((x) => x.id === 'wood_sword'), 'giver no longer has it');
+  check(await wait(() => du.snap.me.gold === duGold0 + 2000000 * (1 - TRADE_TAX.rate), 3000) && said(du, /ภาษีการค้า/), `a trade of a million gold or more loses a tenth on the way (${du.snap.me.gold - duGold0})`);
   await gm(du, '/give shop_puppet 1');
   await walk(du, 9.5, 22.5);
   du.send({ t: 'use', id: 'shop_puppet' });
@@ -1173,6 +1192,7 @@ try {
     await gm(bt, '/slay');
     check(await wait(() => !bt.snap.m.some((m) => m.k === 'titan'), 15000), 'the Titan fell');
     check(await wait(() => said(bt, /World boss reward/)) && count(bt, 'seal_crystal') > sc, 'everyone who helped is rewarded');
+    check(said(bt, /อันดับดาเมจ 1 .*โอกาสของหายาก ×3/), 'the top damage dealer is told the rank and rolls rare things at three times the odds');
     check(await wait(() => bt.last.wb.alive === 0 && bt.last.wb.at > Date.now()), 'the next world boss is scheduled'); }
   await gm(bt, '/quest c1_6');
   await gm(bt, '/tp town 12.5 15.5');
@@ -1384,6 +1404,7 @@ try {
     await wait(() => z.map.id === 'town');
     await talk(z, 'n8');
     check(!z.dialogs.at(-1).opts.some((o) => o.k === 'tv'), 'the travel guide stays hidden below level 40');
+    check(!z.dialogs.at(-1).opts.some((o) => o.k === 'gsh'), 'the Gold Exchange stays hidden below level 80');
     await gm(z, '/level 60');
     await talk(z, 'n8');
     check(z.dialogs.at(-1).opts.some((o) => o.k === 'tv'), 'แม่ค้าโนริ offers travel from level 40');
@@ -1561,7 +1582,7 @@ try {
       check(base && base.exp > 0 && base.non.length >= 5, `a boss fight without a relic: +${base && base.exp} EXP, ${base && base.non.length} plain hits`);
       await wear('relic_crown');
       const crown = await fight();
-      check(crown && crown.exp === Math.round(base.exp * 1.1), `Jelly Crown gives 10% more EXP (${base.exp} -> ${crown && crown.exp})`);
+      check(crown && crown.exp === Math.round(base.exp * 1.15), `Jelly Crown gives 15% more EXP (${base.exp} -> ${crown && crown.exp})`);
       await wear('relic_moon');
       const moon = await fight();
       const ratio = moon ? mean(moon.non) / mean(base.non.concat(crown.non)) : 0;
@@ -1670,6 +1691,14 @@ try {
     check(!z2.dialogs.at(-1).opts.some((o) => o.k === 'ur'), 'อาจารย์เคล does not offer Ultra Reborn before the 10th rebirth');
     z2.send({ t: 'opt', npc: 'n6', k: 'ur!' }); await sleep(600);
     check(!z2.snap.me.ur && z2.snap.me.lvl === 100, 'Ultra Reborn is refused before the 10th rebirth');
+    { // from the 5th on a rebirth costs gold
+      await gm(z2, '/rb 4'); await gm(z2, '/level 100'); await gm(z2, `/gold ${-z2.snap.me.gold}`); await sleep(300);
+      z2.send({ t: 'opt', npc: 'n6', k: 'rb!' }); await sleep(600);
+      check(z2.snap.me.rb === 4 && z2.snap.me.lvl === 100 && said(z2, /This rebirth costs/), 'the 5th rebirth is refused without its gold');
+      await gm(z2, `/gold ${REBIRTH.gold(4)}`); await sleep(300);
+      z2.send({ t: 'opt', npc: 'n6', k: 'rb!' });
+      check(await wait(() => z2.snap.me.rb === 5 && z2.snap.me.lvl === 1, 4000) && z2.snap.me.gold === 0 && REBIRTH.gold(3) === 0, `the 5th rebirth takes ${REBIRTH.gold(4).toLocaleString()} gold; the first four are free`);
+    }
     await gm(z2, '/rb 5'); check(await wait(() => z2.snap.me.xm === 0.85, 3000), `the 5th rebirth earns 85% EXP (${z2.snap.me.xm})`);
     await gm(z2, '/rb 10'); await gm(z2, '/level 99'); await talk(z2, 'n6');
     check(z2.snap.me.xm === 0.6 && z2.dialogs.at(-1).opts.some((o) => o.k === 'ur'), `at 10 rebirths EXP is 60% and อาจารย์เคล offers Ultra Reborn (${z2.snap.me.xm})`);
@@ -1680,7 +1709,12 @@ try {
     await gm(z2, '/level 100'); await sleep(300); const pre = { atk: z2.snap.me.atk, dia: z2.snap.me.dia };
     await talk(z2, 'n6'); await opt(z2, 'n6', 'ur');
     check(z2.dialogs.at(-1).opts.some((o) => o.k === 'ur!'), 'Ultra Reborn asks to confirm first');
+    await gm(z2, `/gold ${-z2.snap.me.gold}`); await sleep(300);
+    z2.send({ t: 'opt', npc: 'n6', k: 'ur!' }); await sleep(600);
+    check(!z2.snap.me.ur && z2.snap.me.lvl === 100 && said(z2, /This round costs/), 'Ultra Reborn is refused without its gold');
+    await gm(z2, `/gold ${ULTRA.gold(0) + pre.dia * 0 + 1000}`); await sleep(300); const ug0 = z2.snap.me.gold;
     z2.send({ t: 'opt', npc: 'n6', k: 'ur!' });
+    check(await wait(() => z2.snap.me.ur === 1, 4000) && z2.snap.me.gold === ug0 - ULTRA.gold(0), `the first Ultra Reborn takes ${ULTRA.gold(0).toLocaleString()} gold`);
     check(await wait(() => z2.snap.me.ur === 1 && z2.snap.me.lvl === 1 && z2.snap.me.elv === 100 && z2.snap.me.rb === 10, 4000), 'Ultra Reborn returns to level 1, keeps the 10 rebirths and the best level');
     check(z2.snap.me.xm === 0.04 && z2.snap.me.cu === 1 && z2.snap.me.dia === pre.dia + 200, `after Ultra Reborn EXP is 15 times slower, no catch-up, 200 diamonds paid (${JSON.stringify([z2.snap.me.xm, z2.snap.me.cu, z2.snap.me.dia - pre.dia])})`);
     // reborn at level 1, yet every road the best level had opened is still open
@@ -1689,6 +1723,16 @@ try {
       `a reborn level-1 character can still walk to every map it had opened (${(z2.last.world?.list || []).filter((m) => m.min <= 100 && !m.here && !m.ok).map((m) => m.id).join(' ') || 'all open'})`);
     await gm(z2, '/level 100'); await sleep(300);
     check(z2.snap.me.atk > pre.atk * 1.1, `the Ultra bonus raises power at the same level (${pre.atk} → ${z2.snap.me.atk})`);
+    { // the Gold Exchange: late-game gold buys a few useful things each week
+      const [gid, gprice, gn, gcap] = GOLD_SHOP.rows[0];
+      await gm(z2, '/tp town 12.5 15.5'); await gm(z2, `/gold ${-z2.snap.me.gold}`); await gm(z2, `/gold ${gprice * (gcap + 2)}`); await talk(z2, 'n8');
+      check(z2.dialogs.at(-1).opts.some((o) => o.k === 'gsh'), 'แม่ค้าโนริ opens the Gold Exchange from level 80');
+      const have = count(z2, gid);
+      for (let i = 0; i < gcap + 1; i++) await opt(z2, 'n8', 'gsh:' + gid);
+      await sleep(400);
+      check(count(z2, gid) === have + gn * gcap && z2.snap.me.gold === gprice * 2, `the Gold Exchange sells ${gcap} a week and no more (${count(z2, gid) - have} bought, ${z2.snap.me.gold} gold left)`);
+    }
+    await gm(z2, '/tp town 16.5 12.5');
     await gm(z2, '/ur 3'); await talk(z2, 'n6');
     check(!z2.dialogs.at(-1).opts.some((o) => o.k === 'ur'), 'no more Ultra Reborn after the third round');
     check(z2.dialogs.at(-1).opts.some((o) => o.k === 'ush'), 'อาจารย์เคล opens the Ultra shop for Ultra Reborn characters');
@@ -1888,7 +1932,7 @@ try {
     check(u.snap.me.kin.lvl === 100 && said(u, /fully grown/), 'a Kin stops growing at level 100 and treats are not eaten');
     await opt(u, 'n_maya', 'krb!');
     check(/Not enough treats or gold/.test(u.dialogs.at(-1).text) && u.snap.me.kin.lvl === 100, 'rebirth needs Kin Treats and gold');
-    await gm(u, '/give kin_treat 9'); await gm(u, '/gold 20000'); await sleep(300);
+    await gm(u, '/give kin_treat 9'); await gm(u, `/gold ${KIN_REBIRTH.gold(0)}`); await sleep(300);
     const katk0 = u.snap.me.cp;
     await opt(u, 'n_maya', 'krb');
     check(u.dialogs.at(-1).opts.some((o) => o.k === 'krb!'), 'the Kin Keeper asks before a rebirth');

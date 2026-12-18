@@ -367,14 +367,15 @@ export const BAG_STEP = 10;
 export const BAG_COSTS = [1000, 3000, 8000, 20000, 40000, 80000];
 export const BANK_SLOTS = 80; // storage at แม่ค้าโนริ
 // rebirth: back to level 1, every power grows by the same share each time
-export const REBIRTH = { lvl: 60, max: 10, bonus: 0.1, step: 5, cap: 100 };
+// gold: what the next rebirth costs when n are already done (free until the 5th; the late ones are a place for late-game gold to go)
+export const REBIRTH = { lvl: 60, max: 10, bonus: 0.1, step: 5, cap: 100, gold: (n) => [0, 0, 0, 0, 200000, 500000, 1000000, 2000000, 3500000, 5000000][n] || 0 };
 // each rebirth asks for five more levels than the last (60, 65 … 100), so the high zones matter
 export const rebirthLvl = (rb) => Math.min(REBIRTH.cap, REBIRTH.lvl + REBIRTH.step * (rb || 0));
 // owner's call: from the 5th rebirth on, levels come slower (all EXP ×0.85 at 5 … ×0.60 at 10)
 export const rebirthExpMult = (rb) => ((rb || 0) >= 5 ? Math.max(0.6, 1 - 0.05 * ((rb || 0) - 2)) : 1);
 // Ultra Reborn 🐦‍🔥: for those with every rebirth done. Back to level 1 once more, a bigger permanent bonus,
 // and EXP that comes far slower (the long road is the content). Three rounds at most.
-export const ULTRA = { max: 3, bonus: 0.25, lvl: 100, expDiv: 15, dia: 200 };
+export const ULTRA = { max: 3, bonus: 0.25, lvl: 100, expDiv: 15, dia: 200, gold: (n) => [10000000, 20000000, 30000000][n] || 0 };
 // Ultra Reborn characters earn Phoenix Feathers: a weekly hunt (monsters near their own level) and boss floors of the Endless Spire.
 export const ULTRA_HUNT = { n: 300, gap: 10, feathers: 5 };
 export const ULTRA_SHOP = [['rune_cache', 2, 1], ['blessed_stone', 3, 1], ['astral_shard', 3, 5], ['prism_shard', 8, 1]]; // item, feathers, how many you get
@@ -557,9 +558,17 @@ for (const z of ZONES) {
 }
 
 // Dungeon monsters: listed here at level 20 strength; inside a dungeon they are rescaled to the dungeon's level (dungeonStats)
-ITEMS.blessed_stone = { name: 'Blessed Stone', type: 'mat', icon: '🪬', sell: 0, desc: 'หายาก · เมื่อตีบวกพลาดที่ +7 ขึ้นไป หินนี้จะแตกแทน ระดับบวกไม่ลด · Rare. Shatters in place of your gear when a high enhancement fails.' };
+ITEMS.blessed_stone = { name: 'Blessed Stone', type: 'mat', icon: '🪬', sell: 0, desc: 'หายาก · เมื่อตีบวกพลาดที่ +7 ขึ้นไป หินนี้จะแตกแทน (ตั้งแต่ +10 ใช้ 1–5 ก้อนต่อครั้ง) ระดับบวกไม่ลด · Rare. Shatters in place of your gear when a high enhancement fails.' };
 ITEMS.rune_cache = { name: 'Rune Cache', type: 'use', icon: '🎁', sell: 0, use: { cache: 'rune' }, desc: 'หายาก · เปิดแล้วได้รูนระดับ III ขึ้นไป (22% ระดับ IV, 3% ระดับ V) · Rare. Holds a rune of level III or better.' };
 ITEMS.prism_shard = { name: 'Prism Shard', type: 'mat', icon: '🌈', sell: 30000, keep: true, desc: 'หายากมาก · ขายได้ราคาสูง หรือใช้แลกของกับไกด์นำทาง · Very rare. Sells for a fortune.' };
+// The Gold Exchange: late-game gold buys useful things, a few each week. item, gold, how many you get, how many buys a week
+export const GOLD_SHOP = { lvl: 80, rows: [['blessed_stone', 3000000, 1, 3], ['rune_cache', 2000000, 1, 3], ['prism_shard', 5000000, 1, 2], ['kin_treat', 600000, 50, 5]] };
+// selling dear things: a stall sale or a trade that moves a million gold or more loses a tenth of the gold
+export const TRADE_TAX = { from: 1000000, rate: 0.1 };
+// enhancing past +10: upgrade stones, gold and (to keep the level on a failure) Blessed Stones for each try from +10, +11 … +14
+export const ENH_PAST = { stones: [3, 4, 5, 6, 7], gold: [1000000, 2000000, 4000000, 7000000, 10000000], bless: [1, 2, 3, 4, 5] };
+// the world boss: rare things go by damage dealt. Base odds are half of what the tables say; rank 1 rolls at 3 times that, ranks 2–3 at twice
+export const WB_LOOT = { rare: 0.5, rank: [3, 2, 2], min: 0.01 };
 export const SEAL_SHOP = [['rune_cache', 2], ['blessed_stone', 3], ['prism_shard', 6]]; // item, Tyrant Seals
 ITEMS.tyrant_seal = { name: 'Tyrant Seal', type: 'mat', icon: '🔱', sell: 0, desc: 'หลักฐานว่าผ่าน Hall of Tyrants นำไปแลกของหายากกับไกด์นำเที่ยว' };
 for (const [id, name, base, hue, el, x] of DUNGEON_MOBS) {
@@ -749,7 +758,7 @@ for (const [id, k] of Object.entries(RARE_KINS)) {
 }
 // Kin grow to Lv 100, then can be reborn at the Kin Keeper: back to Lv 1 with +10% power for good, up to five times
 export const KIN_MAX = 100;
-export const KIN_REBIRTH = { max: 5, bonus: 0.1, treats: (n) => 10 * (n + 1), gold: (n) => 20000 * (n + 1), npcLvl: 10 };
+export const KIN_REBIRTH = { max: 5, bonus: 0.1, treats: (n) => 10 * (n + 1), gold: (n) => [50000, 150000, 400000, 1000000, 2000000][n] || 2000000, npcLvl: 10 };
 export const kinRbMult = (rb) => 1 + KIN_REBIRTH.bonus * Math.max(0, Math.min(KIN_REBIRTH.max, rb || 0));
 // a Kin Treat is worth half a level for a young Kin and less and less for an old one
 export const treatShare = (lvl) => 0.5 / Math.max(1, lvl / 20);
