@@ -863,3 +863,33 @@ html.cream .cell b { text-shadow: 0 0 2px #fff8e8, 0 0 2px #fff8e8, 0 0 3px #fff
 .dgend + .btns { display: flex; justify-content: center; margin-top: 8px; } .dgend + .btns button { min-width: 70%; font-size: 16px; padding: 10px 14px; }
 .dgend b { font-size: 17px; } .dgend .dgLines { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; margin: 6px 0; }
 .dgend .dgLines span { padding: 4px 10px; border-radius: 999px; background: rgba(214,170,90,.22); border: 1px solid rgba(150,105,50,.45); font-size: 13.5px; color: #5a3a1c; font-weight: 600; }
+/* Chat on a phone: the open box sits in the upper half, where the keyboard cannot cover it, with room for the
+   messages and its own close button (at the bottom edge it was a thin bar under the keyboard, over the attack buttons). */
+#chatClose { display: none; }
+@media (max-width: 700px), (max-height: 500px) {
+  #chat.open { bottom: auto; top: calc(150px + env(safe-area-inset-top)); z-index: 30; }
+  #chat.open #chatLog { min-height: 96px; max-height: 30vh; }
+  #chat.open #chatClose { display: block; margin-left: auto; min-width: 34px; font-size: 14px !important; padding: 4px 10px !important; }
+  #chat.open #chatTabs button { font-size: 12px; padding: 5px 9px; }
+}
+@media (max-height: 500px) { #chat.open { top: calc(6px + env(safe-area-inset-top)); } #chat.open #chatLog { min-height: 40px; max-height: 22vh; } }
+
+@media (max-width: 700px), (max-height: 500px) { #chat.open { background: rgba(255, 248, 232, .97) !important; } }
+
+/* ---------- phone walk pad: wooden ring, cream knob (touch screens only) ---------- */
+#joy { display: none; }
+@media (pointer: coarse) {
+  #joy { display: block; position: fixed; left: calc(14px + env(safe-area-inset-left)); bottom: calc(14px + env(safe-area-inset-bottom)); width: 116px; height: 116px; border-radius: 50%; z-index: 8;
+    background: radial-gradient(circle at 50% 45%, rgba(255, 248, 232, .55), rgba(244, 228, 196, .4)); border: 5px solid rgba(150, 100, 52, .75); box-shadow: 0 0 0 3px rgba(255, 244, 220, .55), 0 3px 8px rgba(70, 40, 10, .25);
+    touch-action: none; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; opacity: .8; }
+  #joy.on { opacity: 1; }
+  #joy i { position: absolute; left: 50%; top: 50%; width: 50px; height: 50px; margin: -25px 0 0 -25px; border-radius: 50%; pointer-events: none;
+    background: radial-gradient(circle at 40% 35%, #fffaf0, #f1dfba); border: 3px solid #a8733c; box-shadow: 0 2px 5px rgba(70, 40, 10, .35); }
+  #chat:not(.open) { bottom: calc(142px + env(safe-area-inset-bottom)); }
+  body:has(#gwin:not(.hidden)) #joy, body:has(#dialog:not(.hidden)) #joy, body:has(#scene:not(.hidden)) #joy, body:has(#login:not(.hidden)) #joy { display: none; }
+}
+@media (pointer: coarse) and (max-height: 500px) {
+  #joy { width: 96px; height: 96px; left: calc(10px + env(safe-area-inset-left)); bottom: calc(8px + env(safe-area-inset-bottom)); }
+  #joy i { width: 42px; height: 42px; margin: -21px 0 0 -21px; }
+  #chat:not(.open) { bottom: calc(8px + env(safe-area-inset-bottom)); left: calc(116px + env(safe-area-inset-left)); width: min(300px, 40vw, calc(100vw - 330px)); } /* short screens: the mini chat sits beside the pad, not above it */
+}

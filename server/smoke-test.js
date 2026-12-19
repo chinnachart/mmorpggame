@@ -737,6 +737,17 @@ try {
   check(await wait(() => au.snap.me.auto === 'c1_2', 40000), 'auto walks to NPCs, finishes the first quest and chains to the next');
   check(await wait(() => au.map.id === 'meadow', 40000), 'auto travels through the portal to the hunting map');
   check(await wait(() => au.snap.me.auto && meOf(au) && au.snap.m.some((m) => m.k === 'jellopop'), 5000), 'auto keeps running in the meadow');
+  { // phone walk pad: it only pauses auto, which carries on after the thumb lifts
+    const p0 = meOf(au), x0 = p0.x, y0 = p0.y;
+    for (let i = 0; i < 8; i++) { au.send({ t: 'step', dx: -1, dy: 1, pad: 1 }); await sleep(120); }
+    const p1 = meOf(au);
+    check(au.snap.me.auto && Math.hypot(p1.x - x0, p1.y - y0) > 0.3, `the walk pad moves you and auto stays on (${Math.hypot(p1.x - x0, p1.y - y0).toFixed(1)} tiles)`);
+    au.send({ t: 'step', dx: 0, dy: 0, pad: 1 });
+    await sleep(600);
+    const p2 = meOf(au), x2 = p2.x, y2 = p2.y; await sleep(900); const p3 = meOf(au);
+    check(Math.hypot(p3.x - x2, p3.y - y2) < 0.05, 'auto waits while the walk pad was just used');
+    check(await wait(() => au.snap.me.auto && (meOf(au).mv || Math.hypot(meOf(au).x - x2, meOf(au).y - y2) > 0.2 || au.snap.me.tg), 8000), 'auto picks up again after the walk pad is released');
+  }
   au.send({ t: 'move', x: meOf(au).x + 1, y: meOf(au).y });
   check(await wait(() => !au.snap.me.auto, 3000), 'manual move cancels auto quest');
   { // keyboard walking: hold a direction (the client repeats 'step' while the key is down)

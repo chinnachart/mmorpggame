@@ -68,7 +68,7 @@ function turnView(by) {
   ground = prerenderGround(map); edge = prerenderEdge(map);
   const mine = players.get(myId);
   if (mine) { const c = iso(mine.dx, mine.dy); camera.x = c.x; camera.y = c.y - 20; }
-  if (held.size) sendStep();
+  if (held.size || pad.size) sendStep();
 }
 
 // ------------------------------------------------------------------ state
@@ -925,20 +925,21 @@ function setChatTab(tab) {
   chatTab = tab;
   if (unread[tab] !== undefined) unread[tab] = 0;
   $('chatLog').className = 'f-' + tab;
-  for (const b of document.querySelectorAll('#chatTabs button')) b.classList.toggle('on', b.dataset.tab === tab);
+  for (const b of document.querySelectorAll('#chatTabs button[data-tab]')) b.classList.toggle('on', b.dataset.tab === tab);
   $('chatInput').placeholder = tab === 'w' ? (whisperPeer ? `กระซิบถึง ${whisperPeer}…` : 'แตะผู้เล่น → 💬 เพื่อกระซิบ') : TAB_HINT[tab];
   renderUnread();
   $('chatLog').scrollTop = $('chatLog').scrollHeight;
 }
 function renderUnread() {
-  for (const b of document.querySelectorAll('#chatTabs button')) {
+  for (const b of document.querySelectorAll('#chatTabs button[data-tab]')) {
     const n = unread[b.dataset.tab] || 0;
     b.querySelector('i').textContent = n ? (b.dataset.tab === 's' ? '•' : n > 9 ? '9+' : n) : '';
   }
   const total = unread.p + unread.g + unread.w;
   $('btnChat').dataset.n = total ? (total > 9 ? '9+' : total) : '';
 }
-for (const b of document.querySelectorAll('#chatTabs button')) b.onclick = () => setChatTab(b.dataset.tab);
+for (const b of document.querySelectorAll('#chatTabs button[data-tab]')) b.onclick = () => setChatTab(b.dataset.tab);
+$('chatClose').onclick = () => { $('chatInput').blur(); $('chat').classList.remove('open'); };
 function whisperTo(name) {
   whisperPeer = name;
   setChatTab('w');
@@ -1030,7 +1031,7 @@ $('chatInput').addEventListener('keydown', (e) => { if (e.key === 'Escape') { $(
 $('btnChat').onclick = () => { $('chat').classList.toggle('open'); if ($('chat').classList.contains('open')) $('chatInput').focus(); };
 $('btnTarget').onclick = targetNearest;
 $('btnRespawn').onclick = () => sendMsg({ t: 'respawn' });
-// ---- the page itself must never zoom on a phone: only the game camera zooms (with ＋ / － or a pinch on the map)
+// ---- the page itself must never zoom on a phone: only the game camera zooms (pinch on the map, or the mouse wheel)
 for (const ev of ['gesturestart', 'gesturechange', 'gestureend']) document.addEventListener(ev, (e) => e.preventDefault(), { passive: false });
 document.addEventListener('touchmove', (e) => { if (e.touches.length > 1) e.preventDefault(); }, { passive: false });
 document.addEventListener('dblclick', (e) => e.preventDefault(), { passive: false });
@@ -1050,8 +1051,6 @@ $('btnRecenter').onclick = recenter;
 $('sSp').onclick = () => openWin('skills');
 function openWorld() { sendMsg({ t: 'world' }); openWin('world', { pending: true }); }
 $('minimap').addEventListener('click', openWorld);
-$('btnZoomIn').onclick = () => (zoom = Math.min(2, zoom * 1.15));
-$('btnZoomOut').onclick = () => (zoom = Math.max(0.5, zoom / 1.15));
 
 function targetNearest() {
   const p = players.get(myId);
@@ -1068,17 +1067,55 @@ function targetNearest() {
 // keyboard: actions come from keys.js (changeable in ☰ Menu → ⌨️ Key settings)
 let keyCapture = null;          // set while the key settings window waits for a key
 const held = new Set();         // movement actions currently held
+const pad = new Set();          // directions held on the phone walk pad
 // screen directions → world (isometric) directions
 const MOVE_VEC = { up: [-1, -1], down: [1, 1], left: [-1, 1], right: [1, -1] };
 function sendStep() {
   let dx = 0, dy = 0;
   for (const a of held) { dx += MOVE_VEC[a][0]; dy += MOVE_VEC[a][1]; }
+  for (const a of pad) { dx += MOVE_VEC[a][0]; dy += MOVE_VEC[a][1]; }
   [dx, dy] = worldDir(dx, dy);
-  sendMsg({ t: 'step', dx, dy });
+  sendMsg(pad.size && !held.size ? { t: 'step', dx, dy, pad: 1 } : { t: 'step', dx, dy });
   const mine = players.get(myId), n = Math.hypot(dx, dy);
   if (mine && n > 0.01) setIntent(mine.dx + dx / n * 3, mine.dy + dy / n * 3); else moveIntent = null;
 }
-setInterval(() => { if (held.size && myId) sendStep(); }, 120);
+setInterval(() => { if ((held.size || pad.size) && myId) sendStep(); }, 120);
+
+// ---- phone walk pad: a round stick on the lower left; drag for 8 directions, lift to stop
+{
+  const joy = $('joy'), knob = joy.firstElementChild;
+  let pid = null;
+  const SECT = [['right'], ['right', 'down'], ['down'], ['down', 'left'], ['left'], ['left', 'up'], ['up'], ['up', 'right']];
+  const setPad = (dirs) => {
+    if (dirs.length === pad.size && dirs.every((d) => pad.has(d))) return;
+    pad.clear(); for (const d of dirs) pad.add(d);
+    if (myId) sendStep();
+  };
+  const track = (e) => {
+    const r = joy.getBoundingClientRect(), R = r.width / 2;
+    let x = e.clientX - (r.left + R), y = e.clientY - (r.top + R);
+    const d = Math.hypot(x, y), max = R * 0.55;
+    if (d > max) { x *= max / d; y *= max / d; }
+    knob.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px)`;
+    if (d < R * 0.22) return setPad([]);
+    setPad(SECT[((Math.round(Math.atan2(y, x) / (Math.PI / 4)) % 8) + 8) % 8]);
+  };
+  const drop = (e) => {
+    if (e && e.pointerId !== pid) return;
+    pid = null; joy.classList.remove('on'); knob.style.transform = '';
+    setPad([]);
+  };
+  joy.addEventListener('pointerdown', (e) => {
+    if (pid !== null) return;
+    e.preventDefault(); pid = e.pointerId; joy.classList.add('on');
+    try { joy.setPointerCapture(pid); } catch {}
+    track(e);
+  });
+  joy.addEventListener('pointermove', (e) => { if (e.pointerId === pid) { e.preventDefault(); track(e); } });
+  for (const ev of ['pointerup', 'pointercancel', 'lostpointercapture']) joy.addEventListener(ev, drop);
+  joy.addEventListener('contextmenu', (e) => e.preventDefault());
+  window.addEventListener('blur', () => drop());
+}
 function attackKey() {
   const cur = me && me.tg && mobs.get(me.tg);
   if (cur) sendMsg({ t: 'atk', id: cur.id }); else targetNearest();

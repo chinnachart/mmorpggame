@@ -460,3 +460,5 @@ Owner asked for 11 fixes and answered 8 questions first. Done here: items 1, 2, 
   - Not yet done from that list: separate character page with fashion slots, fashion with stats (no payments in CBT), skill pool with 6 slots, 1v1 arena, pet stats on show.
   - The "auto in a dungeon throws me out in battery saver" report could not be reproduced on a phone-sized page; the owner will ask the player for details.
   Tests: smoke 1243 passed, story 227 passed, phone audit 1 allowed problem.
+
+- Phone chat: opening it now shows a real box in the upper half (tabs, messages, input, ✕ close) instead of a thin strip on the bottom edge. Walk pad added for touch screens (round stick, lower left, 8 directions); using it pauses auto, which resumes 2 s after release. The mini chat moved above the pad (beside it on short landscape screens). The ＋/－ zoom buttons are gone (pinch or mouse wheel still zoom).

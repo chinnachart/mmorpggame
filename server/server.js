@@ -3030,6 +3030,7 @@ function autoSkill(p, m, s) {
 function tickAuto(p, dt) {
   const a = p.auto;
   if (!a || p.dead || p.link) return;
+  if (p.autoHold) { if (p.step || clock() < p.autoHold) return; p.autoHold = 0; }
   if (p.trade || p.gather || p.act) return;
   a.t -= dt;
   if (a.t > 0) return;
@@ -4088,7 +4089,8 @@ function handle(conn, msg) {
       const d = Math.hypot(dx, dy);
       if (d < 0.01) { p.step = null; return; }
       dx /= d; dy /= d;
-      autoStop(p);
+      if (msg.pad && p.auto) p.autoHold = clock() + 2; // the phone walk pad only pauses auto; it picks up again 2 s after the thumb lifts
+      else autoStop(p);
       p.path = []; p.target = null; p.npc = null; p.act = null; stopGather(p);
       p.step = { dx, dy, until: clock() + 0.3 };
       break;

@@ -101,8 +101,10 @@
   <button id="btnRecenter" class="hidden" title="กลับมาที่ตัวละคร · Back to my character (C)">🎯 กลับที่ตัวละคร</button>
   <div id="targetFrame" class="panel hidden"><b id="tgName"></b><div class="bar hp"><i id="tgHp"></i></div><button id="tgSeal" class="hidden">🔷</button></div>
 
+  <div id="joy" aria-label="ปุ่มเดิน"><i></i></div>
+
   <div id="chat">
-    <div id="chatTabs"><button data-tab="all" class="on">แชท<i></i></button><button data-tab="s">ระบบ<i></i></button><button data-tab="p">ปาร์ตี้<i></i></button><button data-tab="g">กิลด์<i></i></button><button data-tab="w">กระซิบ<i></i></button></div>
+    <div id="chatTabs"><button data-tab="all" class="on">แชท<i></i></button><button data-tab="s">ระบบ<i></i></button><button data-tab="p">ปาร์ตี้<i></i></button><button data-tab="g">กิลด์<i></i></button><button data-tab="w">กระซิบ<i></i></button><button id="chatClose" type="button" title="ปิดแชท">✕</button></div>
     <div id="chatLog" class="f-all"></div>
     <form id="chatForm"><input id="chatInput" maxlength="120" placeholder="พิมพ์ข้อความ… (Enter)" autocomplete="off"></form>
   </div>
@@ -118,8 +120,6 @@
     <button id="btnAuto" class="act small" title="ทำเควสอัตโนมัติ (F)">🧭</button>
     <button id="btnHunt" class="act small" title="ล่ามอนอัตโนมัติ (G)">🎯</button>
     <button id="btnChat" class="act small" title="แชท">💬</button>
-    <button id="btnZoomIn" class="act small" title="ซูมเข้า">＋</button>
-    <button id="btnZoomOut" class="act small" title="ซูมออก">－</button>
   </div>
 
   <div id="actions">
