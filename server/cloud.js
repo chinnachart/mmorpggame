@@ -16,7 +16,10 @@ const gzip = promisify(zlib.gzip);
 import pg from 'pg';
 import * as sqlite from 'node:sqlite';
 
-const SAVE_EVERY = 60;    // seconds between backups (each one makes a short GC hiccup on a small host; redeploys still save on the way out)
+const BEAT_EVERY = 60;    // seconds between heartbeats (a few bytes: tells a newer server this one is still alive)
+const SAVE_EVERY = 180;   // seconds between full backups. Each one uploads the whole database (about 2 MB), so every minute
+                          // cost about 2.7 GB of bandwidth a day. A sudden crash can lose up to this much play; redeploys and
+                          // restarts still save on the way out. A backup is skipped while nothing in the database has changed.
 const STALE_AFTER = 150;  // a server that has been silent this long is gone
 const WAIT_MAX = 75;      // longest we wait for the previous server to hand over
 
@@ -33,7 +36,8 @@ export function createCloud(url, dir, log = console.log) {
     enableChannelBinding: binding,
   });
   pool.on('error', (e) => log('cloud db error: ' + e.message));
-  let owner = true, timer = null, saving = false;
+  let owner = true, timer = null, saving = false, savedAt = 0, savedChanges = -1;
+  const changesOf = (db) => { try { return db.prepare('SELECT total_changes() AS n').get().n; } catch { return NaN; } }; // rows written since the server started
   const stat = { copyMs: 0, totalMs: 0, kb: 0, at: 0 }; // last backup, shown on /diag
   const file = path.join(dir, 'game.db');
 
@@ -70,6 +74,15 @@ export function createCloud(url, dir, log = console.log) {
   // Copy the live database into the cloud row. `db` is the node:sqlite handle.
   async function save(db, release = false) {
     if (!owner || saving) return;
+    const changes = changesOf(db);
+    if (!release && (Date.now() - savedAt < SAVE_EVERY * 1000 - 5000 || changes === savedChanges)) { // not due, or nothing new: heartbeat only
+      stat.skipped = (stat.skipped || 0) + 1;
+      try {
+        const res = await pool.query('UPDATE lto_snapshot SET beat = $1 WHERE id = 1 AND owner = $2', [Date.now(), me]);
+        if (!res.rowCount) { owner = false; log('cloud: another server took over; this one stops saving'); }
+      } catch (e) { log('cloud: heartbeat failed: ' + e.message); }
+      return;
+    }
     saving = true;
     const tmp = path.join(dir, `snapshot-${process.pid}.db`);
     try {
@@ -86,6 +99,7 @@ export function createCloud(url, dir, log = console.log) {
         'UPDATE lto_snapshot SET data = $1, saved = $2, beat = $2, released = $3 WHERE id = 1 AND owner = $4',
         [data, Date.now(), release, me]);
       stat.totalMs = Date.now() - t0; stat.at = Date.now();
+      savedAt = Date.now(); savedChanges = changes;
       if (!res.rowCount) { owner = false; log('cloud: another server took over; this one stops saving'); }
     } catch (e) {
       log('cloud: save failed: ' + e.message);
@@ -97,7 +111,7 @@ export function createCloud(url, dir, log = console.log) {
 
   return {
     restore, stat,
-    start(db, before) { timer = setInterval(() => { before?.(); save(db); }, SAVE_EVERY * 1000); },
+    start(db, before) { timer = setInterval(() => { before?.(); save(db); }, BEAT_EVERY * 1000); },
     async finish(db) {
       clearInterval(timer);
       for (let i = 0; i < 50 && saving; i++) await new Promise((res) => setTimeout(res, 100));

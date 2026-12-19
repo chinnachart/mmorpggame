@@ -4043,6 +4043,7 @@ function handle(conn, msg) {
     conn.ws.send(JSON.stringify({ t: 'pong', c: msg.c }));
     const r = Number(msg.rtt);
     if (conn.player && Number.isFinite(r) && r > 0 && r < 30000) conn.player.rtt = Math.round(r);
+    if (conn.player && msg.md) conn.player.mdWs = conn.ws; // this page understands "only the monsters that changed"
     return;
   }
   const p = conn.player;
@@ -5090,7 +5091,11 @@ function tickMob(m, dt) {
 }
 
 const tier = (id) => (id && ITEMS[id] ? ITEMS[id].tier || 0 : 0);
-let last = Date.now(), partyT = 0;
+let last = Date.now(), partyT = 0, snapN = 0;
+// Monsters were three quarters of every snapshot, and most of them stand still most of the time. A page that says
+// it understands (md on its ping) gets only the monsters that changed since the last tick plus the ids that left;
+// every MOB_KEY-th tick, and the first one after it enters a map or reconnects, it gets the whole list.
+const MOB_KEY = 10, mobSent = {}; // mapId -> Map(monster id -> what the last tick said about it)
 // One broken character or monster must never freeze the whole world: errors are
 // caught per entity, logged, and kept for /diag so they can be looked at later.
 const recentErrors = [];
@@ -5162,7 +5167,7 @@ function tickInner() {
   for (const m of mobs.values()) (mobsByMap[m.map] ||= []).push(m);
   for (const mapId of Object.keys(maps)) {
     const ps = byMap[mapId];
-    if (!ps) { fxByMap[mapId] = []; continue; }
+    if (!ps) { fxByMap[mapId] = []; delete mobSent[mapId]; continue; }
     const snapP = ps.map((p) => guard('snapPlayer', p.name, () => ({
       id: p.id, n: p.name, r: p.race, j: p.job, tr: p.tier, br: p.branch === 'b' ? 1 : 0, l: p.lvl, x: r1(p.x), y: r1(p.y), d: p.dir,
       hp: p.hp, mh: stats(p).maxHp, mv: p.path.length || p.step ? 1 : 0, dead: p.dead ? 1 : 0,
@@ -5177,6 +5182,14 @@ function tickInner() {
       id: m.id, k: m.type, ...(m.def ? { l: m.def.lvl } : {}), x: r1(m.x), y: r1(m.y), d: m.dir || 1, hp: m.hp, mh: m.maxHp, sl: m.slowUntil > t || m.frozenUntil > t ? 1 : 0, ...(m.frozenUntil > t ? { fz: 1 } : {}),
       ...(m.sh ? { sh: 1 } : {}), ...(m.owner ? { ow: m.owner } : {}),
     }));
+    const mPrev = mobSent[mapId], mNow = mobSent[mapId] = new Map(), mChanged = [];
+    for (const e of snapM) {
+      const sig = `${e.x},${e.y},${e.d},${e.hp},${e.mh},${e.sl}${e.fz || 0}${e.sh || 0},${e.ow || 0}`;
+      mNow.set(e.id, sig);
+      if (!mPrev || mPrev.get(e.id) !== sig) mChanged.push(e);
+    }
+    const mGone = []; if (mPrev) for (const id of mPrev.keys()) if (!mNow.has(id)) mGone.push(id);
+    const mKey = snapN % MOB_KEY === 0;
     const base = { t: 's', ts: now, on: onlineShown(), p: snapP, m: snapM, fx: fxByMap[mapId] || [] };
     const hidden = new Set(ps.filter(gmHidden).map((o) => o.id));
     const basePub = hidden.size ? { ...base, p: snapP.filter((e) => !hidden.has(e.id)) } : base;
@@ -5189,8 +5202,11 @@ function tickInner() {
       const buffs = Object.entries(p.buffs).map(([id, b]) => ({ id, name: b.name, left: Math.ceil(b.until - t) }));
       if (dollOf(p)) buffs.push({ id: 'doll', name: `ร่าง ${MOBS[p.doll.type].name}`, left: Math.ceil(p.doll.until - t) });
       if (p.linkedBy) buffs.push({ id: 'link', name: 'Soul Link', left: 0 });
+      const mFull = mKey || p.mdWs !== p.ws || p.mMap !== mapId || p.mWs !== p.ws;
+      p.mMap = mapId; p.mWs = p.ws;
       send(p, {
         ...(seesAll(p) ? base : basePub),
+        ...(mFull ? {} : { m: mChanged, md: 1, ...(mGone.length ? { mg: mGone } : {}) }),
         me: {
           hp: p.hp, mh: s.maxHp, mp: p.mp, mm: s.maxMp, lvl: p.lvl, exp: p.exp, need: expToNext(p.lvl), gold: p.gold, tier: p.tier,
           rb: p.rb || 0, ur: p.ur || 0, xm: +(rebirthExpMult(p.rb) / (p.ur ? ULTRA.expDiv : 1)).toFixed(3), ac: p.autoCfg, elv: effLvl(p), soul: p.soul || {}, sof: soulFree(p), rbn: rebirthLvl(p.rb), cu: catchUp(p), stp: p.stp, sfree: statFree(p), sk: p.sk, spf: spFree(p), spu: spSpent(p), spt: spTotal(p), crit: Math.round(s.crit * 100), aspd: r1(s.aspd * BASIC_SPEED), tg: p.target, auto: p.auto ? (p.auto.hunt ? 'hunt:' + p.auto.hunt : p.auto.go ? 'go:' + p.auto.go : p.auto.npc ? 'npc:' + p.auto.npc : p.auto.q || 'train') : null, look: p.look, cds: p.skillCds.map(r1), pcd: r1(p.potCd), dead: p.dead ? 1 : 0, atk: s.atk, def: s.def, buffs,
@@ -5202,6 +5218,7 @@ function tickInner() {
       });
     });
   }
+  snapN++;
   perf.part.send = Math.round(performance.now() - tp);
 }
 setInterval(tick, TICK_MS);

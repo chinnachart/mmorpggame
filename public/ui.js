@@ -133,8 +133,13 @@ export function initUI(send, hooks) {
   $('btnHudEdit').onclick = (e) => { e.stopPropagation(); toggleWin('hud'); };
   $('btnAuto').onclick = () => send(S.me && S.me.auto ? { t: 'auto', q: null } : { t: 'auto' });
   $('btnHunt').onclick = () => (S.me && S.me.auto && S.me.auto.startsWith('hunt:') ? send({ t: 'auto', q: null }) : toggleWin('hunt'));
-  $('btnHp').onclick = () => send({ t: 'use', id: bestPotion('hp') });
-  $('btnMp').onclick = () => send({ t: 'use', id: bestPotion('mp') });
+  for (const [bid, kind] of [['btnHp', 'hp'], ['btnMp', 'mp']]) { // tap drinks; press and hold swaps small / strong
+    const b = $(bid); let hold = 0, swapped = false;
+    b.onclick = () => { if (swapped) { swapped = false; return; } send({ t: 'use', id: bestPotion(kind) }); };
+    b.addEventListener('pointerdown', () => { swapped = false; clearTimeout(hold); hold = setTimeout(() => { if (potSwap(kind)) swapped = true; }, 550); });
+    for (const ev of ['pointerup', 'pointerleave', 'pointercancel']) b.addEventListener(ev, () => clearTimeout(hold));
+    b.addEventListener('contextmenu', (e) => e.preventDefault());
+  }
   for (let i = 0; i < 6; i++) $('btnSkill' + i).onclick = () => send({ t: 'skill', i });
   $('tabBuy').onclick = () => { S.tab = 'buy'; renderShop(); };
   $('tabSell').onclick = () => { S.tab = 'sell'; renderShop(); };
@@ -152,10 +157,36 @@ function potIcon(b, id) {
   sp.dataset.id = id + (it ? '' : '?');
   sp.replaceChildren(it ? iconOf({ ...it, id }) : (id.includes('hp') ? '🍯' : '🍵'));
 }
-// use the small potion first, the strong one when the small one runs out
+// The potion a quick button drinks: the one the player chose (kept on this device), else the small one;
+// when that one runs out, the other.
+const POT_IDS = { hp: ['hp_potion', 'hi_hp_potion'], mp: ['mp_potion', 'hi_mp_potion'] };
+const potPref = (() => { try { return JSON.parse(localStorage.getItem('lto_pot') || '{}') || {}; } catch { return {}; } })();
+export const potKind = (id) => (POT_IDS.hp.includes(id) ? 'hp' : POT_IDS.mp.includes(id) ? 'mp' : null);
 export function bestPotion(kind) {
-  const ids = kind === 'hp' ? ['hp_potion', 'hi_hp_potion'] : ['mp_potion', 'hi_mp_potion'];
-  return ids.find((id) => count(id) > 0) || ids[0];
+  const ids = POT_IDS[kind], pref = ids.includes(potPref[kind]) ? potPref[kind] : ids[0];
+  return count(pref) > 0 ? pref : ids.find((id) => count(id) > 0) || pref;
+}
+export function setPotion(id) {
+  const kind = potKind(id); if (!kind) return;
+  potPref[kind] = id;
+  try { localStorage.setItem('lto_pot', JSON.stringify(potPref)); } catch { /* private mode: lasts this visit */ }
+  refreshPots();
+}
+function potSwap(kind) { // only when both are in the bag: otherwise there is nothing to choose
+  const ids = POT_IDS[kind]; if (!ids.every((id) => count(id) > 0)) return false;
+  setPotion(ids.find((id) => id !== bestPotion(kind)));
+  const b = $(kind === 'hp' ? 'btnHp' : 'btnMp'); b.classList.remove('swapped'); void b.offsetWidth; b.classList.add('swapped');
+  return true;
+}
+function refreshPots() {
+  for (const [bid, cid, kind] of [['btnHp', 'hpCount', 'hp'], ['btnMp', 'mpCount', 'mp']]) {
+    const b = $(bid), id = bestPotion(kind), both = POT_IDS[kind].every((x) => count(x) > 0), it = S.items && S.items[id];
+    $(cid).textContent = count(id); // of the potion the button will drink, so the number matches the picture
+    potIcon(b, id);
+    b.classList.toggle('off', !count(id));
+    b.classList.toggle('two', both);
+    b.title = `${it ? it.name : kind === 'hp' ? 'Honey Potion' : 'Moon Tea'} (${kind === 'hp' ? 'H' : 'J'})` + (both ? ' · กดค้างเพื่อสลับยา' : '');
+  }
 }
 
 export function setGameData(w) {
@@ -293,12 +324,7 @@ export function setInv(inv, eq, eqp, m = {}) {
   S.runes = m.runes || []; S.rslots = m.rslots || 0; S.as = m.as || {};
   if (S.bulk) S.bulk.clear(); // slots moved: choose again
   if (S.sel !== null && S.sel.i !== undefined && !inv[S.sel.i]) S.sel = null;
-  const hp = count('hp_potion') + count('hi_hp_potion'), mp = count('mp_potion') + count('hi_mp_potion');
-  $('hpCount').textContent = hp; $('mpCount').textContent = mp;
-  potIcon($('btnHp'), count('hp_potion') || !count('hi_hp_potion') ? 'hp_potion' : 'hi_hp_potion');
-  potIcon($('btnMp'), count('mp_potion') || !count('hi_mp_potion') ? 'mp_potion' : 'hi_mp_potion');
-  $('btnHp').classList.toggle('off', !hp);
-  $('btnMp').classList.toggle('off', !mp);
+  refreshPots();
   if (isOpen('bag')) renderBag();
   if (isOpen('shop') && S.tab !== 'buy') renderShop();
   if (S.win && ['craft', 'trade', 'vsetup', 'char', 'look', 'runes', 'bank'].includes(S.win.kind)) renderWin();
@@ -543,6 +569,10 @@ function renderItemInfo() {
   if (it.type === 'equip') btns.append(btn('สวมใส่', () => { S.send({ t: 'equip', i }); S.sel = null; }));
   if (it.type === 'rune') btns.append(btn('🔮 ใส่/ย่อยรูน', () => openWin('runes')));
   if (it.type === 'use') btns.append(btn(it.use.kin ? 'ฟักไข่' : it.use.vendor ? 'ตั้งร้าน' : 'ใช้', () => S.send({ t: 'use', i })));
+  if (potKind(s.id)) { // which potion the quick button drinks is the player's choice
+    const on = bestPotion(potKind(s.id)) === s.id;
+    btns.append(el('button', { textContent: on ? '✓ ปุ่มลัดใช้ยานี้' : 'ตั้งเป็นยาปุ่มลัด', disabled: on, onclick: () => { setPotion(s.id); renderBag(); } }));
+  }
   if ((S.shop || (S.map && S.map.safe)) && it.sell) btns.append(btn(`ขาย (${it.sell * s.n}g)`, () => S.send({ t: 'sell', i, n: s.n })));
   btns.append(el('button', {
     class: 'danger', textContent: S.confirmDiscard ? 'ทิ้งจริงไหม?' : 'ทิ้ง',

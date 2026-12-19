@@ -501,3 +501,18 @@ Owner asked for 11 fixes and answered 8 questions first. Done here: items 1, 2, 
   Tests: smoke 1243 passed, story 227 passed, phone audit 1 allowed problem.
 
 - Phone chat: opening it now shows a real box in the upper half (tabs, messages, input, ✕ close) instead of a thin strip on the bottom edge. Walk pad added for touch screens (round stick, lower left, 8 directions); using it pauses auto, which resumes 2 s after release. The mini chat moved above the pad (beside it on short landscape screens). The ＋/－ zoom buttons are gone (pinch or mouse wheel still zoom).
+
+## 2026-12-19 UTC (evening) — less outbound traffic, potion choice, handover page
+
+- **Backup**: the cloud backup uploaded the whole save file every minute (about 2.7 GB a day). It now
+  uploads every 3 minutes and only when something was written; a small heartbeat still goes every minute.
+  A crash can lose up to 3 minutes instead of 1; a normal deploy still saves on the way out.
+- **Snapshots**: monsters were three quarters of each snapshot. A page that declares support (on its
+  ping) gets only the monsters that changed plus the ids that left, and the full list once a second
+  and on entering a map. Measured in the meadow with 37 monsters: 38.5 → 18.4 KB/s before compression.
+  Old pages and test bots still get the full list.
+- **Potion buttons**: the quick button always drank the small potion first, so a player who bought
+  Royal Honey could not find it. Press and hold the button to swap small / strong (a ⇄ mark shows when
+  both are held), or pick "ตั้งเป็นยาปุ่มลัด" on the potion in the bag. The number on the button is now
+  the count of the potion it will drink. The choice is kept on the device.
+- `docs/HANDOVER.md`: one page for a new session (rules, shipping, systems, open work), linked from `CLAUDE.md`.

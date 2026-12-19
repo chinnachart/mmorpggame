@@ -438,7 +438,7 @@ const houseDepth = (o) => Math.max(depthOf(o.tx + 0.5, o.ty + 0.5), depthOf(o.tx
 // ------------------------------------------------------------------ network
 // ping: a round trip every 3 s, shown next to the gold; the last value goes back so the server can report real lag
 let rtt = 0;
-setInterval(() => sendMsg({ t: 'ping', c: performance.now(), rtt }), 3000);
+setInterval(() => sendMsg({ t: 'ping', c: performance.now(), rtt, md: 1 }), 3000); // md: this page reads "only the monsters that changed"
 function showPing() {
   const e = $('sPing'); if (!e) return;
   e.textContent = rtt ? `📶 ${rtt}ms` : '';
@@ -645,7 +645,7 @@ function samplePos(e, rt, lead = 120) {
   const ex = P ? Math.min(rt - L.t, lead) / ((L.t - P.t) || 1) : 0;
   e.dx = L.x + (P ? (L.x - P.x) * ex : 0); e.dy = L.y + (P ? (L.y - P.y) * ex : 0);
 }
-function syncEnt(store, list, fields, ts) {
+function syncEnt(store, list, fields, ts, gone) { // gone: the list holds only what changed, and these ids left
   const seen = new Set();
   for (const d of list) {
     seen.add(d.id);
@@ -663,6 +663,11 @@ function syncEnt(store, list, fields, ts) {
       pushSample(e.kin, ts, d.k.x, d.k.y);
     } else if ('k' in d && store === players) e.kin = null;
   }
+  if (gone) { // not mentioned = unchanged: it still stands where it stood, which is a position sample like any other
+    for (const id of gone) store.delete(id);
+    for (const [id, e] of store) if (!seen.has(id)) pushSample(e, ts, e.x, e.y);
+    return;
+  }
   for (const id of store.keys()) if (!seen.has(id)) store.delete(id);
 }
 
@@ -675,7 +680,7 @@ function onSnap(s) {
   clockOff = clockOff === null || est < clockOff ? est : clockOff + Math.min(2, (est - clockOff) * 0.02);
   netJit = Math.max(netJit * 0.985, Math.min(250, est - clockOff));
   syncEnt(players, s.p, ['x', 'y', 'd', 'hp', 'mh', 'mv', 'dead', 'l', 'n', 'r', 'j', 'w', 'a', 'b', 'bf', 'tr', 'g', 'cs', 'ft', 'fa', 'dl', 'ln', 'pt', 'ga', 'wl', 'wp', 'al', 'lk', 'du', 'rb'], ts);
-  syncEnt(mobs, s.m, ['x', 'y', 'd', 'hp', 'mh', 'k', 'sl', 'fz', 'sh', 'ow', 'l'], ts);
+  syncEnt(mobs, s.m, ['x', 'y', 'd', 'hp', 'mh', 'k', 'sl', 'fz', 'sh', 'ow', 'l'], ts, s.md ? s.mg || [] : null);
   for (const f of s.fx) onFx(f);
   me = s.me;
   { const fq = document.getElementById('firstQuest'), mp0 = players.get(myId), on = !!(me && me.gd && me.gd.first && !map?.training && !(mp0 && Math.hypot(mp0.x - me.gd.x, mp0.y - me.gd.y) < 4));
