@@ -535,3 +535,10 @@ Owner asked for 11 fixes and answered 8 questions first. Done here: items 1, 2, 
 - Job cards on the select screen were drawn once before the sheet arrived: `onHeadLoaded()` draws them again.
 - Body side-on (owner: "เหมือนหันแค่หัวแต่ตัวไม่หัน"): `sd` = how far the body is turned (0 front/back, 1 profile). Side-on the chest is 24% narrower, hips and shoulders close up, the far arm is drawn behind the body, toes point forward, arms swing wider.
 - Not done: the "ตาอ่อนโยน" eye style looks the same as "ตากลม" on painted heads; no blinking; ribbons take a little of the hair tint.
+
+## 2026-12-19 UTC (night, later) — painted weapons in the hand, blinking
+
+- Swords, bows, staffs cost no credits: `tools/bake-weapons.py` stands the bag's own weapon icons upright into `public/art/char/weapons.webp` (18 swords, 18 bows, 18 staffs, 18 daggers). `weaponPic()` / `drawWeaponPic()` in `public/art.js` draw the picture of the weapon line the player wears (`wl` 1..18), so the hand shows the same weapon as the bag.
+- At rest a painted weapon is drawn after the head (sword tilted out 0.8 rad, staff 0.7) so the big head does not hide it; while attacking it keeps the old order. Seen from behind it is hidden by the body as before. Weapon skins (`ws`) and townsfolk keep the code weapons. `?head=0` turns painted weapons off too.
+- Daggers (owner: "วาดมีดในกระเป๋าด้วยเลยครับ"): 2 Higgsfield credits (the first try came back as swords; the second is in use). `tools/patch-daggers.py <daggers.png>` put the 18 daggers over the old mace pictures in `public/art/icons/items-equip-weapon.webp` (cells 54..71, ids `*_mace`) and saved `docs/art/dagger-icons.png` (128 px cells). **If the icon sheets are ever rebuilt with `tools/build-icons.py` from the painter's PNGs, paste those daggers into `items-equip-weapon.png` first, or the maces come back.** The assassin's two daggers in the hand use the same pictures.
+- Painted heads blink (the same 0.1 s every 4 s as the code head); "ตาอ่อนโยน" is left as it is (owner: not needed).

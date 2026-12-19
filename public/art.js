@@ -764,6 +764,18 @@ function drawPaintedHead(ctx, H, yaw, hair, skin, eye, hood, shut) {
   }
   if (hood) ctx.restore();
 }
+// Painted weapons in the hand: the bag's own item pictures stood upright (art/char/weapons.webp, tools/bake-weapons.py).
+// 96 x 128 cells, 9 a row: 18 swords, 18 bows, 18 staffs, 18 daggers, in the order of the weapon lines.
+const WPN = { at: { swordsman: 0, archer: 18, mage: 36, assassin: 54 } };
+function weaponPic(job, line) {
+  if (!PHEAD || typeof Image === 'undefined' || WPN.at[job] == null || !(line >= 1)) return null;
+  if (!WPN.im) { WPN.im = new Image(); WPN.im.onload = () => { WPN.ok = true; figCache.clear(); for (const f of headWaiters) { try { f(-1); } catch {} } }; WPN.im.onerror = () => { setTimeout(() => { if (!WPN.ok) WPN.im = null; }, 5000); }; WPN.im.src = 'art/char/weapons.webp'; }
+  if (!WPN.ok) return null;
+  const n = WPN.at[job] + Math.min(18, line) - 1;
+  return [(n % 9) * 96, Math.floor(n / 9) * 128];
+}
+// the cell's point (ax, ay) lands on (x, y); k = game units per sheet pixel
+function drawWeaponPic(ctx, c, ax, ay, x, y, k) { const sm = ctx.imageSmoothingEnabled; ctx.imageSmoothingEnabled = true; ctx.drawImage(WPN.im, c[0], c[1], 96, 128, x - ax * k, y - ay * k, 96 * k, 128 * k); ctx.imageSmoothingEnabled = sm; }
 const HEAD_EYES = [[[-5.7, -33.8, 3.9], [5.7, -33.3, 3.7]], [[0.6, -34, 4.1], [8.9, -33.7, 2.5]], [[6.8, -34, 2.7]]];
 const CEL_LINE = '#4a3020'; // warm dark brown ink, as on the reference sheets (docs/art/char)
 let outD = null;
@@ -884,11 +896,13 @@ function drawCharRaw(ctx, x, y, o, t) {
   // weapon (held in the front hand, which follows it)
   const hx = 9 - (o.atk ? 0 : 2.5 * sd) + P.wx - (o.atk ? 0 : stride * (1.6 + 1.2 * sd) * wk), hy = -14 + P.wy + (o.atk ? 0 : Math.abs(stride) * 0.8 * wk + breathe * 0.4 * (1 - wk));
   const crit = o.atk && o.atk.c;
-  if (part !== 1) { const ctx = wctx; // weapons of the high zones are drawn in their zone's colours
+  const rctx = ctx, wpic = WSKIN[o.ws] || o.fc ? null : weaponPic(o.job, wraw); // the item's own picture, when it has one
+  const over = wpic && !back && !o.atk; // a painted weapon is drawn last, over the head, so the big head does not hide it
+  if (part === 3 || (part !== 1 && !over)) { const ctx = wctx; // weapons of the high zones are drawn in their zone's colours
   ctx.save();
   ctx.translate(hx, hy);
   if (o.job === 'swordsman') {
-    const ang = (o.atk || !NEWLOOK ? -0.5 : 0.3) + (o.swing || 0) + P.wa; // at rest the blade stands up beside the body
+    const ang = (o.atk || !NEWLOOK ? -0.5 : wpic ? 0.8 : 0.3) + (o.swing || 0) + P.wa; // at rest the blade stands up beside the body
     if (P.trail && FXQ) { const a1 = ang - Math.PI / 2, a0 = a1 - (crit ? 2.2 : 1.5) * (P.sw || 1);
       fxDraw(ctx, (c) => slashArc(c, crit ? 22 : 19, a0, a1, crit ? 'rgba(255,205,90,.62)' : 'rgba(235,245,255,.5)', crit ? 9 : 6)); }
     else if (P.trail && !PIXR) { // motion blur arc behind the blade
@@ -896,6 +910,7 @@ function drawCharRaw(ctx, x, y, o, t) {
       ctx.beginPath(); ctx.arc(0, 0, 18, ang - Math.PI / 2 - (crit ? 1.4 : 0.9), ang - Math.PI / 2); ctx.stroke();
     }
     ctx.rotate(ang);
+    if (wpic) { plusGlow(ctx, o.wp, t, 0, -13, 20); drawWeaponPic(rctx, wpic, 48, 112, 0, 0, 0.27); } else
     drawSword(wctx, wline || 1, o.wp, crit, t);
   } else if (o.job === 'archer') {
     ctx.rotate(P.wa);
@@ -905,12 +920,14 @@ function drawCharRaw(ctx, x, y, o, t) {
     else if (wline >= 3 && WLINE[wline].glow) { ctx.shadowColor = `rgba(${WLINE[wline].glow},.8)`; ctx.shadowBlur = 5; }
     ctx.strokeStyle = bowCol; ctx.lineWidth = wline >= 4 ? 3.2 : 2.5;
     const br = wline >= 4 ? 12.5 : 11;
-    ctx.beginPath(); ctx.arc(0, -4, br, -1.3, 1.3); ctx.stroke();
+    if (wpic) { drawWeaponPic(rctx, wpic, 80, 64, 12, o.atk ? -4 : 1.5, 0.27); ctx.shadowBlur = 0; if (P.pull > 0.05) { const nx = 2.9 - P.pull * 11; ctx.strokeStyle = '#eee'; ctx.lineWidth = 0.8; ctx.beginPath(); ctx.moveTo(2.9, -16); ctx.lineTo(nx, -4); ctx.lineTo(2.9, 8); ctx.stroke(); } }
+    else { ctx.beginPath(); ctx.arc(0, -4, br, -1.3, 1.3); ctx.stroke(); }
+    if (wpic) { /* the picture has its own tips */ } else
     if (wline >= 3) { ctx.fillStyle = WLINE[wline].edge; ellipse(ctx, Math.cos(-1.3) * br, -4 + Math.sin(-1.3) * br, 1.8, 1.8, ctx.fillStyle); ellipse(ctx, Math.cos(1.3) * br, -4 + Math.sin(1.3) * br, 1.8, 1.8, ctx.fillStyle); }
-    if (wline === 7) { ctx.fillStyle = '#2a1010'; ctx.beginPath(); ctx.moveTo(br, -4); ctx.lineTo(br + 4, -6); ctx.lineTo(br + 4, -2); ctx.fill(); }
+    if (wline === 7 && !wpic) { ctx.fillStyle = '#2a1010'; ctx.beginPath(); ctx.moveTo(br, -4); ctx.lineTo(br + 4, -6); ctx.lineTo(br + 4, -2); ctx.fill(); }
     const nx = 2.9 - P.pull * 11; // nocking point pulled back
-    ctx.strokeStyle = '#eee'; ctx.lineWidth = 0.8;
-    ctx.beginPath(); ctx.moveTo(2.9, -14.6); ctx.lineTo(nx, -4); ctx.lineTo(2.9, 6.6); ctx.stroke();
+    if (!wpic) { ctx.strokeStyle = '#eee'; ctx.lineWidth = 0.8;
+    ctx.beginPath(); ctx.moveTo(2.9, -14.6); ctx.lineTo(nx, -4); ctx.lineTo(2.9, 6.6); ctx.stroke(); }
     if (P.pull > 0.05) { // arrow on the string
       ctx.strokeStyle = crit ? '#ffd36b' : '#6a4a2a'; ctx.lineWidth = 1.6;
       ctx.beginPath(); ctx.moveTo(nx, -4); ctx.lineTo(nx + 17, -4); ctx.stroke();
@@ -918,10 +935,12 @@ function drawCharRaw(ctx, x, y, o, t) {
     }
     ctx.shadowBlur = 0;
   } else if (o.job === 'mage') {
-    ctx.rotate(P.wa);
+    ctx.rotate(P.wa + (wpic && !o.atk ? 0.7 : 0));
     plusGlow(ctx, o.wp, t, 0, -24, 16);
+    if (wpic) drawWeaponPic(rctx, wpic, 48, 100, 0, 0, 0.36); else {
     ctx.fillStyle = wline >= 6 ? '#e8b030' : wline === 7 ? '#3a1a1a' : wline >= 3 ? '#c0c8e0' : '#7a5230'; ctx.fillRect(-1.5, -22, 3, 28);
     if (wline >= 3) { ctx.strokeStyle = wline >= 6 ? '#fff0a0' : '#e8eef5'; ctx.lineWidth = 1.2; ctx.beginPath(); ctx.arc(0, -24, 6.5, Math.PI * 0.15, Math.PI * 0.85, true); ctx.stroke(); }
+    }
     const orb = wline >= 3 ? WLINE[wline].blade : wline === 2 ? '#5ad0ff' : '#ff8a3d';
     const r = 3.6 + wline * 0.55;
     if (P.glow && (!PIXR || FXQ)) fxDraw(ctx, (ctx) => {
@@ -929,7 +948,7 @@ function drawCharRaw(ctx, x, y, o, t) {
       g.addColorStop(0, 'rgba(255,255,255,.9)'); g.addColorStop(0.35, crit ? 'rgba(255,200,90,.7)' : 'rgba(150,190,255,.6)'); g.addColorStop(1, 'rgba(150,190,255,0)');
       if (FXQ) { ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = 0.45; } ctx.fillStyle = g; ctx.beginPath(); ctx.arc(0, -24, r * (FXQ ? 1.6 + P.glow : 2 + P.glow * 2), 0, Math.PI * 2); ctx.fill();
     });
-    ellipse(ctx, 0, -24, r, r, orb); ellipse(ctx, -1, -25, 1.5, 1.5, '#fff');
+    if (!wpic) { ellipse(ctx, 0, -24, r, r, orb); ellipse(ctx, -1, -25, 1.5, 1.5, '#fff'); }
   } else if (o.job === 'assassin') {
     const ang = 0.35 + (o.swing || 0) + P.wa;
     if (P.trail && FXQ) { const a1 = ang - Math.PI / 2; fxDraw(ctx, (c) => slashArc(c, crit ? 17 : 14, a1 - (crit ? 2.6 : 1), a1, crit ? 'rgba(255,80,110,.6)' : 'rgba(215,195,255,.5)', crit ? 7 : 4.5)); }
@@ -937,7 +956,7 @@ function drawCharRaw(ctx, x, y, o, t) {
       ctx.beginPath(); ctx.arc(0, 0, 14, ang - Math.PI / 2 - (crit ? 1.6 : 0.7), ang - Math.PI / 2); ctx.stroke(); }
     if (P.glow && !PIXR) { ctx.shadowColor = '#ff4a6a'; ctx.shadowBlur = 10 * P.glow; }
     plusGlow(ctx, o.wp, t, 0, -10, 12);
-    ctx.rotate(ang); drawDagger(wctx, wline || 1, crit);
+    ctx.rotate(ang); if (wpic) drawWeaponPic(rctx, wpic, 48, 108, 0, 0, 0.19); else drawDagger(wctx, wline || 1, crit);
   } else {
     const ang = (o.swing || 0) + P.wa;
     if (P.trail && !PIXR) {
@@ -951,14 +970,15 @@ function drawCharRaw(ctx, x, y, o, t) {
   // arms: the back arm pulls the bowstring, the front hand grips the weapon
   const armSw = o.atk ? 0 : stride * (3.2 + 2.2 * sd) * wk; // free arm swings against the legs
   const sdA = o.atk || ch != null ? sd * 0.45 : sd, shX = 5.5 - 3.6 * sdA, far = -8 + 5.2 * sdA; // side-on the shoulders close up and the far arm hangs behind the body
-  if (o.job === 'assassin' && part !== 2) { const bx = far + P.wx * 0.3 + armSw - 2 * chUp + (P.off ? 6 * (P.wx / 4) : 0), by = -16 - Math.abs(armSw) * 0.25 - 15 * chUp + 3;
-    wctx.save(); wctx.translate(bx, by); wctx.rotate(Math.PI - 0.5 - (P.off ? 0.8 : 0)); drawDagger(wctx, wline || 1, crit, 0.85); wctx.restore(); }
+  if (o.job === 'assassin' && part !== 2 && part !== 3) { const bx = far + P.wx * 0.3 + armSw - 2 * chUp + (P.off ? 6 * (P.wx / 4) : 0), by = -16 - Math.abs(armSw) * 0.25 - 15 * chUp + 3;
+    wctx.save(); wctx.translate(bx, by); wctx.rotate(Math.PI - 0.5 - (P.off ? 0.8 : 0)); if (wpic) drawWeaponPic(rctx, wpic, 48, 108, 0, 0, 0.16); else drawDagger(wctx, wline || 1, crit, 0.85); wctx.restore(); }
   const bhx = (o.job === 'archer' ? far + (hx - 9) - P.pull * 9 : far + P.wx * 0.3 + armSw) - 2 * chUp, bhy = -16 + (o.job === 'archer' ? -P.pull * 2 : 0) - Math.abs(armSw) * 0.25 - 15 * chUp;
   // sleeves join each hand to its shoulder (the hands used to float beside the body)
   const sleeve = (sx, sy, ex, ey, c) => { ctx.strokeStyle = c; ctx.lineWidth = 4.4; ctx.lineCap = 'round'; ctx.beginPath(); ctx.moveTo(sx, sy); ctx.lineTo(sx + (ex - sx) * 0.82, sy + (ey - sy) * 0.82); ctx.stroke(); ctx.lineCap = 'butt'; };
   const lth = NEWLOOK && !fit && !o.fc && o.job !== 'mage' && !!JOB_LOOK[o.job]; // leather sleeves, as on the sheets
   const sbase = lth ? '#a2573a' : fit && fit.legs ? fit.legs : body, slv = shade(sbase, 0.88);
   if (!NEWLOOK) { ellipse(ctx, bhx, bhy, 3, 4, skin); ellipse(ctx, hx - 1, hy - 1, 3, 4, skin); } else {
+  if (part === 3) { ellipse(ctx, hx - 1, hy - 1, 3, 3.6, skin); return; } // the hand closes over the grip
   if (part !== 2) { sleeve(-shX, -21.5, bhx, bhy, shade(sbase, 0.74 - 0.1 * sd)); ellipse(ctx, bhx, bhy, 3, 3.6, sd > 0.4 ? shade(skin, 0.92) : skin); }
   if (part !== 1) { sleeve(shX - 2.4 * sdA, -21.5, hx - 1, hy - 1, slv); ellipse(ctx, hx - 1, hy - 1, 3, 3.6, skin); } }
   };
@@ -1130,7 +1150,7 @@ function drawCharRaw(ctx, x, y, o, t) {
     ctx.beginPath(); ctx.moveTo(-1.4, -49.6); ctx.quadraticCurveTo(-4 + sw, -54, 1.8 + sw, -55.6); ctx.quadraticCurveTo(-0.8 + sw, -53, 1.6, -49.6); ctx.closePath(); ctx.fill(); }
   ctx.restore();
   if (PH) ctx.restore();
-  if (PH) drawPaintedHead(ctx, PH, yaw, hair, skin, eye, !o.cos && NEWLOOK && (o.job === 'assassin' || o.job === 'archer'), !!o.dead); // the painted head takes the code one's place
+  if (PH) drawPaintedHead(ctx, PH, yaw, hair, skin, eye, !o.cos && NEWLOOK && (o.job === 'assassin' || o.job === 'archer'), !!o.dead || blink); // the painted head takes the code one's place
   // race features
   if (o.race === 'sylvan') { // pointed ears, pointing away from the head, the far one hidden
     ctx.fillStyle = skin;
@@ -1213,6 +1233,7 @@ function drawCharRaw(ctx, x, y, o, t) {
   }
   if (o.cos) drawHat(ctx, o.cos, t);
   ctx.restore();
+  if (!back && !o.atk && !o.fc && !WSKIN[o.ws] && weaponPic(o.job, wraw)) drawArms(3);
   ctx.filter = 'none';
   ctx.restore();
   if (o.dead) ctx.restore();
