@@ -253,7 +253,7 @@ const VIEWS = {
       const c = d.char, banned = d.banned_until > Date.now();
       const num = (ph, w = 90) => el('input', { type: 'number', placeholder: ph, style: `width:${w}px` });
       const itemSel = () => el('select', { style: 'max-width:230px' }, Object.values(items).sort((a, b) => a.name.localeCompare(b.name)).map((i) => el('option', { value: i.id, text: `${i.icon} ${i.name}` })));
-      const gSel = itemSel(), gN = num('จำนวน', 80), gP = num('+', 60), tSel = itemSel(), tN = num('จำนวน', 80), tP = num('+', 60), gold = num('ทอง (ติดลบ = หัก)', 160), mins = num('นาที', 80), hours = num('ชั่วโมง (0 = ถาวร)', 150), pass = el('input', { type: 'text', placeholder: 'รหัสผ่านใหม่ (6 ตัวขึ้นไป)', autocomplete: 'off' });
+      const gSel = itemSel(), gN = num('จำนวน', 80), gP = num('+', 60), tSel = itemSel(), tN = num('จำนวน', 80), tP = num('+', 60), gold = num('ทอง (ติดลบ = หัก)', 160), dia = num('เพชร (ติดลบ = หัก)', 160), mins = num('นาที', 80), hours = num('ชั่วโมง (0 = ถาวร)', 150), pass = el('input', { type: 'text', placeholder: 'รหัสผ่านใหม่ (6 ตัวขึ้นไป)', autocomplete: 'off' });
       const a = (name, body, ok, sure) => act(name, { name: d.key, ...body }, ok, sure);
       detail.replaceChildren(el('div', { class: 'card' },
         el('h2', {}, `👤 ${d.name} `, d.online ? el('span', { class: 'tag ok', text: 'ออนไลน์' }) : el('span', { class: 'tag', text: 'ออฟไลน์' }), ' ', banned ? el('span', { class: 'tag bad', text: 'ถูกแบนถึง ' + (d.banned_until - Date.now() > 50 * 365 * 86400000 ? 'ถาวร' : when(d.banned_until)) }) : null, ' ', d.role ? el('span', { class: 'tag warn', text: d.role === 'admin' ? 'Admin' : 'ผู้ช่วยดูแล' }) : null),
@@ -263,6 +263,7 @@ const VIEWS = {
           el('div', { class: 'stats', style: 'margin-top:10px' },
             el('div', { class: 'stat' }, el('b', { text: 'Lv ' + c.lvl }), el('span', { text: c.jobName + ' · ' + c.race })),
             el('div', { class: 'stat' }, el('b', { text: fmt(c.gold) }), el('span', { text: 'ทอง' })),
+            el('div', { class: 'stat' }, el('b', { text: '💎 ' + fmt(c.dia || 0) }), el('span', { text: 'เพชร' })),
             el('div', { class: 'stat' }, el('b', { text: `${c.inv.length}/${c.bag}` }), el('span', { text: 'ช่องกระเป๋า' })),
             el('div', { class: 'stat' }, el('b', { style: 'font-size:15px', text: c.map }), el('span', { text: `แผนที่ · เควสสำเร็จ ${c.quests} · กิลด์ ${c.guild || '-'}` }))),
           el('h3', { text: 'สวมใส่' }), el('div', { class: 'inv' }, c.eq.length ? c.eq.map((e) => el('span', { text: `${e.slot}: ${e.name}${e.p ? ' +' + e.p : ''}` })) : el('span', { class: 'dim', text: 'ไม่มี' }), c.kin ? el('span', { text: `Kin: ${c.kin.sh ? '🌟 ' : ''}${c.kin.name} Lv ${c.kin.lvl} (+${c.kins} ในกล่อง)` }) : null),
@@ -280,6 +281,8 @@ const VIEWS = {
           el('div', { class: 'row' }, el('label', { text: 'มอบไอเทม' }), gSel, gN, gP, el('button', { class: 'pri', text: '🎁 มอบ', onclick: () => a('giveItem', { id: gSel.value, n: gN.value || 1, plus: gP.value || 0 }, (r) => `มอบแล้ว ${r.got} ชิ้น${r.full ? ' (กระเป๋าเต็ม ได้ไม่ครบ)' : ''}`, `มอบ ${itemName(gSel.value)} ×${gN.value || 1} ให้ ${d.name}?`) })),
           el('div', { class: 'row' }, el('label', { text: 'ยึดไอเทม' }), tSel, tN, tP, el('button', { class: 'bad', text: 'ยึดคืน', onclick: () => a('takeItem', { id: tSel.value, n: tN.value || 1, plus: tP.value || 0 }, 'ยึดคืนแล้ว', `ยึด ${itemName(tSel.value)} ×${tN.value || 1} จาก ${d.name}?`) })),
           el('div', { class: 'row' }, el('label', { text: 'ปรับทอง' }), gold, el('button', { class: 'pri', text: 'ปรับ', onclick: () => a('gold', { amount: gold.value }, (r) => `คงเหลือ ${fmt(r.bal)} ทอง`, `ปรับทองของ ${d.name} ${gold.value}?`) })),
+          el('div', { class: 'row' }, el('label', { text: 'มอบเพชร' }), dia, [100, 500, 1000, 5000].map((n) => el('button', { text: '+' + n, onclick: () => { dia.value = n; } })),
+            el('button', { class: 'pri', text: '💎 มอบ/หัก', onclick: () => a('dia', { amount: dia.value }, (r) => `คงเหลือ ${fmt(r.bal)} เพชร`, `${Number(dia.value) < 0 ? 'หัก' : 'มอบ'}เพชร ${dia.value} ${Number(dia.value) < 0 ? 'จาก' : 'ให้'} ${d.name}?`) })),
           el('div', { class: 'row' }, el('label', { text: 'รหัสผ่าน' }), pass, el('button', { text: 'ตั้งรหัสใหม่', onclick: () => a('setPass', { pass: pass.value }, 'เปลี่ยนรหัสผ่านแล้ว', `ตั้งรหัสผ่านใหม่ให้ ${d.name}? ผู้เล่นจะถูกตัดออกจากเกม`) }))) : el('p', { class: 'note', text: 'การมอบ/ยึดไอเทม ปรับทอง และตั้งรหัสผ่าน ทำได้เฉพาะ Admin' }),
         d.alerts.length ? el('div', {}, el('h3', { text: '🚨 แจ้งเตือนของบัญชีนี้' }), d.alerts.map((x) => el('p', { class: 'small', text: `${when(x.ts)} · ${x.text} ${x.status === 'open' ? '(ยังไม่ตรวจ)' : '(ตรวจแล้ว: ' + (x.note || '-') + ')'}` }))) : null,
         el('h3', {}, 'ประวัติล่าสุด ', el('button', { class: 'link', text: 'ดูทั้งหมดในหน้า Log', onclick: () => { logFilter.who = d.key; show('logs'); } })),

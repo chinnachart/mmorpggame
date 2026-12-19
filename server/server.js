@@ -261,7 +261,17 @@ function cleanLook(v) {
 // ---------------------------------------------------------------- status points
 // 3 points per level. STR attack · AGI attack speed · VIT HP/DEF · INT MP/skill power · DEX critical hits
 const STAT_KEYS = ['str', 'agi', 'vit', 'int', 'dex'];
-const STAT_PER_LVL = 3, STAT_RESET_COST = 200;
+const STAT_PER_LVL = 3;
+// Resets: free for a first-life character below Lv 30 (room to try things), diamonds after that so a build is a choice.
+const RESET_DIA = { free: 30, stat: 50, skill: 50, soul: 100 };
+const resetFree = (p) => p.lvl < RESET_DIA.free && !p.rb && !p.ur;
+function resetPay(p, kind, th) {
+  if (kind !== 'soul' && resetFree(p)) return true;
+  const cost = RESET_DIA[kind];
+  if ((p.dia || 0) < cost) { sysMsg(p, `💎 ${th}ใช้ ${cost} เพชร (มี ${p.dia || 0}) · This reset costs ${cost} diamonds.`); return false; }
+  addDia(p, -cost, kind + '_reset');
+  return true;
+}
 const statTotal = (p) => (p.lvl - 1) * STAT_PER_LVL;
 const statSpent = (p) => STAT_KEYS.reduce((a, k) => a + (p.stp[k] || 0), 0);
 // a reborn character keeps what its best level had opened: gear, skills, rune slots and roads
@@ -402,8 +412,7 @@ function skillUp(p, id) {
 }
 function skillReset(p) {
   if (!spSpent(p)) return;
-  if (p.lvl >= 10 && p.gold < SKILL_RESET_COST) return sysMsg(p, `📘 รีเซ็ตสกิลใช้ ${SKILL_RESET_COST} gold ตั้งแต่ Lv 10 · Resetting costs ${SKILL_RESET_COST} gold.`);
-  if (p.lvl >= 10) addGold(p, -SKILL_RESET_COST, 'skill_reset');
+  if (!resetPay(p, 'skill', 'รีเซ็ตสกิล')) return;
   p.sk = {}; p.skVer = (p.skVer || 0) + 1;
   clampVitals(p); send(p, { ...jobMsg(p), quiet: 1 }); markSave(p);
   sysMsg(p, '📘 คืนแต้มสกิลทั้งหมดแล้ว · Skill points refunded.');
@@ -779,6 +788,14 @@ const dgToday = (p) => { const d = dayStr(new Date()); if (!p.dg || p.dg.d !== d
 const dgLeft = (p, kind) => Math.max(0, DUNGEONS[kind].daily - (dgToday(p).n[kind] || 0));
 const dgPlayers = (map) => [...players.values()].filter((o) => o.map === map.id);
 function dgSay(map, text) { for (const o of dgPlayers(map)) sysMsg(o, text); }
+// the end of a run: a result window with one button that takes you back to town
+const dgResult = (o, ok, icon, title, lines) => send(o, { t: 'dgend', ok, icon, title, lines });
+function dgLeave(p) {
+  const m = maps[p.map];
+  if (!m || !m.instance || m.training || p.dead || !(m.dg?.done || m.tw?.done || m.eb?.done)) return;
+  p.auto = null; p.path = []; p.target = null;
+  enterMap(p, 'town');
+}
 function closeDungeon(id) {
   delete maps[id]; delete fxByMap[id];
   for (const mob of [...mobs.values()]) if (mob.map === id) mobs.delete(mob.id);
@@ -887,7 +904,7 @@ function dungeonEnd(map, cleared) {
   if (g.done) return;
   g.done = true;
   for (const mob of [...mobs.values()]) if (mob.map === map.id) { mobs.delete(mob.id); fx(map.id, { k: 'die', id: mob.id }); }
-  if (!cleared) return dgSay(map, `⌛ หมดเวลา! ${d.th} ปิดแล้ว ออกทางประตูทิศใต้ · Time is up. Leave through the south door.`);
+  if (!cleared) { for (const o of dgPlayers(map)) dgResult(o, false, '⌛', `หมดเวลา · ${d.th}`, ['รอบนี้ไม่ผ่าน ลองระดับที่ง่ายลงหรือพาเพื่อนมาด้วย']); return dgSay(map, `⌛ หมดเวลา! ${d.th} ปิดแล้ว ออกทางประตูทิศใต้ · Time is up. Leave through the south door.`); }
   const top = g.lvl + DG_STEP * (d.waves.length - 1), base = dgBase(top);
   for (const o of dgPlayers(map)) {
     const got = [`💎 ${DIAMONDS.dungeon[g.kind]}`];
@@ -909,6 +926,7 @@ function dungeonEnd(map, cleared) {
     }
     mission(o, 'boss');
     sysMsg(o, `🏆 เคลียร์ ${d.th} แล้ว! รางวัล: ${got.join(', ')} · ออกทางประตูทิศใต้ได้เลย`);
+    dgResult(o, true, d.icon, `เคลียร์ ${d.th} แล้ว!`, got);
     audit.add('dungeon_clear', o.key, { item: g.kind, amount: g.lvl });
     markSave(o);
   }
@@ -986,6 +1004,7 @@ function towerEnd(map, why) {
   for (const mob of [...mobs.values()]) if (mob.map === map.id) { mobs.delete(mob.id); fx(map.id, { k: 'die', id: mob.id }); }
   const cleared = g.floor - 1;
   dgSay(map, `${TOWER.icon} ${why === 'time' ? '⌛ หมดเวลา!' : 'คุณล้มลง'} การไต่รอบนี้จบที่ชั้น ${g.floor} (ผ่านแล้ว ${cleared} ชั้น)${why === 'time' ? ' ออกทางประตูทิศใต้ได้เลย' : ''} · Your climb ends on floor ${g.floor}.`);
+  for (const o of dgPlayers(map)) if (!o.dead) dgResult(o, cleared > 0, TOWER.icon, `${TOWER.th} · จบที่ชั้น ${g.floor}`, [`ผ่านแล้ว ${cleared} ชั้น`, 'รางวัลของแต่ละชั้นเข้ากระเป๋าแล้ว']);
   audit.add('tower_end', g.key, { amount: cleared, data: { why } });
 }
 // ---------------------------------------------------------------- The Unbroken (endgame.js): a Lv 1000 boss that cannot die
@@ -1004,11 +1023,12 @@ function ebWeek(p) {
 function ebPay(p) {
   const e = p.eb;
   if (!e || !e.pw || !e.pb || e.pw >= weekNo()) return;
-  const rank = db.eternalAbove(e.pw, e.pb) + 1, [, gold, dust, dia] = eternalPrize(rank);
+  const rank = db.eternalAbove(e.pw, e.pb) + 1, [, gold, dust, dia, cache = 0] = eternalPrize(rank);
   e.pw = 0; e.pb = 0;
   addGold(p, gold, 'eternal'); giveOrDrop(p, 'rune_dust', dust, 'eternal'); addDia(p, dia, ETERNAL.th, false);
-  sysMsg(p, `${ETERNAL.icon} รางวัล ${ETERNAL.th} ของสัปดาห์ที่แล้ว: อันดับ ${rank} — +${gold.toLocaleString()} gold, ✨ Rune Dust ×${dust}, 💎 ${dia} · Last week's prize for rank ${rank}.`);
-  audit.add('eternal_prize', p.key, { amount: rank, data: { gold, dust, dia } });
+  if (cache) giveOrDrop(p, 'rune_cache', cache, 'eternal');
+  sysMsg(p, `${ETERNAL.icon} รางวัล ${ETERNAL.th} ของสัปดาห์ที่แล้ว: อันดับ ${rank} — +${gold.toLocaleString()} gold, ✨ Rune Dust ×${dust}, 💎 ${dia}${cache ? `, 🎁 Rune Cache ×${cache}` : ''} · Last week's prize for rank ${rank}.`);
+  audit.add('eternal_prize', p.key, { amount: rank, data: { gold, dust, dia, cache } });
   markSave(p);
 }
 const ebLeft = (p) => Math.max(0, ETERNAL.daily - (dgToday(p).n.eternal || 0));
@@ -1233,10 +1253,9 @@ function soulSpend(p, k) {
 }
 function soulReset(p) {
   if (!soulSpent(p)) return;
-  if (p.gold < SOUL_RESET_COST) return sysMsg(p, `ต้องใช้ ${SOUL_RESET_COST} gold · You need ${SOUL_RESET_COST} gold.`);
-  addGold(p, -SOUL_RESET_COST, 'soulreset');
+  if (!resetPay(p, 'soul', 'คืนแต้มวิญญาณ')) return;
   p.soul = {};
-  sysMsg(p, `🔄 คืนแต้มวิญญาณทั้งหมดแล้ว (−${SOUL_RESET_COST} gold) · Soul points refunded.`);
+  sysMsg(p, `🔄 คืนแต้มวิญญาณทั้งหมดแล้ว (−${RESET_DIA.soul} 💎) · Soul points refunded.`);
   markInv(p);
 }
 function killMob(p, m) {
@@ -1333,7 +1352,11 @@ function mobGone(m) {
   const def = m.def || MOBS[m.type];
   for (const o of players.values()) if (o.target === m.id) o.target = null;
   for (const o of players.values()) if (o.kin && o.kin.target === m.id) o.kin.target = null;
-  if (!m.sp.noRespawn) setTimeout(() => { const map = maps[m.map]; if (map) spawnMob(map, m.sp); }, (m.sp.respawn || def.respawn || 12) * 1000);
+  if (!m.sp.noRespawn) setTimeout(() => {
+    const map = maps[m.map]; if (!map) return;
+    const nm = spawnMob(map, m.sp);
+    if (nm && def.boss && !map.instance && !map.isle) broadcast({ t: 'chat', sys: true, text: `👹 บอส ${def.name} (Lv ${def.lvl}) กลับมาเกิดที่ ${map.name} แล้ว! · ${def.name} is back in ${map.name}.` });
+  }, (m.sp.respawn || def.respawn || 12) * 1000);
 }
 
 // ---------------------------------------------------------------- Kin box, Kin Dex, capture
@@ -3726,7 +3749,7 @@ const itemLabel = (id) => (ITEMS[id] ? `${ITEMS[id].icon} ${ITEMS[id].name}` : i
 function charView(c) {
   const x = c.extra || {};
   return {
-    race: c.race, job: c.job, jobName: jobName(c.job, x.tier || 1, x.branch), lvl: c.lvl, exp: c.exp, gold: c.gold, map: c.map, hp: c.hp, mp: c.mp,
+    race: c.race, job: c.job, jobName: jobName(c.job, x.tier || 1, x.branch), lvl: c.lvl, exp: c.exp, gold: c.gold, dia: x.dia || 0, map: c.map, hp: c.hp, mp: c.mp,
     inv: c.inv.map((sl) => ({ id: sl.id, n: sl.n, p: sl.p || 0, name: itemLabel(sl.id) })), bag: INV_SLOTS + BAG_STEP * (x.bagX || 0),
     eq: Object.entries(c.eq || {}).filter(([, id]) => id).map(([slot, id]) => ({ slot, id, name: itemLabel(id), p: (x.eqp || {})[slot] || 0 })),
     kin: c.kin ? { name: KINS[c.kin.type]?.name || c.kin.type, lvl: c.kin.lvl, sh: c.kin.sh ? 1 : 0 } : null, kins: (x.kins || []).length,
@@ -3851,6 +3874,15 @@ const adminOps = {
     let bal = 0;
     const r = editChar(key, (o) => { addGold(o, amount, 'admin'); bal = o.gold; sysMsg(o, amount > 0 ? `🎁 ผู้ดูแลมอบ ${amount} gold ให้คุณ` : `ผู้ดูแลหัก ${-amount} gold จากคุณ`); },
       (c) => { c.gold = Math.max(0, c.gold + amount); bal = c.gold; audit.econ('admin', amount); audit.add('gold', key, { amount, data: { src: 'admin', bal, offline: 1 } }); });
+    return r && r.err ? r : { bal };
+  },
+  // diamonds for one character (online or not); a minus amount takes them away
+  dia(b, key) {
+    const amount = Math.max(-1e6, Math.min(1e6, Math.round(Number(b.amount) || 0)));
+    if (!amount) return { err: 'ใส่จำนวนเพชร (ติดลบ = หักออก)' };
+    let bal = 0;
+    const r = editChar(key, (o) => { addDia(o, amount, 'admin', false); bal = o.dia || 0; sysMsg(o, amount > 0 ? `🎁 ผู้ดูแลมอบ 💎 ${amount} เพชรให้คุณ · มี ${bal}` : `ผู้ดูแลหัก 💎 ${-amount} เพชรจากคุณ · เหลือ ${bal}`); },
+      (c) => { c.extra.dia = Math.max(0, (c.extra.dia || 0) + amount); bal = c.extra.dia; audit.add('dia', key, { amount, data: { src: 'admin', bal, offline: 1 } }); });
     return r && r.err ? r : { bal };
   },
   setPass(b, key) {
@@ -4034,8 +4066,7 @@ function handle(conn, msg) {
     case 'stat': { // spend status points: { k: 'str', n: 1 } · reset: { reset: true }
       if (msg.reset) {
         if (!statSpent(p)) return;
-        if (p.lvl >= 10 && p.gold < STAT_RESET_COST) return sysMsg(p, `ตั้งแต่ Lv 10 รีเซ็ตสเตตัสต้องใช้ ${STAT_RESET_COST} gold`);
-        if (p.lvl >= 10) addGold(p, -STAT_RESET_COST, 'stat_reset');
+        if (!resetPay(p, 'stat', 'รีเซ็ตสเตตัส')) return;
         for (const k of STAT_KEYS) p.stp[k] = 0;
         clampVitals(p); markSave(p);
         return sysMsg(p, '💪 รีเซ็ตแต้มสเตตัสแล้ว');
@@ -4102,6 +4133,7 @@ function handle(conn, msg) {
     case 'autoCfg': p.autoCfg = autoCfgOf(msg); markSave(p); return;
     case 'skup': skillUp(p, msg.id); return;
     case 'skreset': skillReset(p); return;
+    case 'dgleave': dgLeave(p); return;
     case 'auto':
       if (typeof msg.hunt === 'string') startHunt(p, msg.hunt);
       else if (msg.q === null || msg.q === false) autoStop(p, p.auto?.hunt ? '🎯 ปิดล่าอัตโนมัติ' : '🧭 ปิดทำเควสอัตโนมัติ');
@@ -4496,7 +4528,7 @@ function login(conn, msg, gsub = null) {
   const okPos = c.map && maps[c.map] && !maps[c.map].instance && !maps[c.map].isle && Number.isFinite(c.x) && !maps[c.map].blocked(c.x, c.y);
   send(p, {
     t: 'welcome', tok: newSession(key, msg.tok), name: p.name, id: p.id, job: p.job, tier: p.tier, branch: p.branch, passives: passivesOf(p.job), skillMax: SKILL_MAX, passiveMax: PASSIVE_MAX, skillReset: SKILL_RESET_COST, jobNames: jobNames(p.job, p.branch), skills: pSkills(p), items: ITEMS, kins: KINS,
-    rebirth: REBIRTH, ultra: ULTRA, soulPerks: SOUL_PERKS, soulReset: SOUL_RESET_COST, expRate: BASE_EXP, elements: ELEMENTS, sets: SETS, grades: GRADE_INFO, bagCosts: BAG_COSTS, bagStep: BAG_STEP, dexGroups: DEX_GROUPS, stampMaps: STAMP_MAPS, stampTiers: STAMP_TIERS, wb: wbInfo(),
+    rebirth: REBIRTH, ultra: ULTRA, soulPerks: SOUL_PERKS, soulReset: SOUL_RESET_COST, resetDia: RESET_DIA, expRate: BASE_EXP, elements: ELEMENTS, sets: SETS, grades: GRADE_INFO, bagCosts: BAG_COSTS, bagStep: BAG_STEP, dexGroups: DEX_GROUPS, stampMaps: STAMP_MAPS, stampTiers: STAMP_TIERS, wb: wbInfo(),
     recipes: RECIPES, life: LIFE, events: activeEvents(), gm: isGm(p), kinEvolve: KIN_EVOLVE, kinMaxLvl: KIN_MAX, kinRb: { max: KIN_REBIRTH.max, bonus: KIN_REBIRTH.bonus }, kinAw: { max: KIN_AWAKEN.max, bonus: KIN_AWAKEN.bonus }, superKin: SUPER_KIN, gacha: GACHA, starMax: STAR_MAX,
     runes: { kinds: RUNE_KINDS, slots: RUNE_SLOT_LVL, max: RUNE_MAX, dust: RUNE_DUST },
     mobs: Object.fromEntries(Object.entries(MOBS).map(([k, v]) => [k, { name: v.name, lvl: v.lvl, boss: !!v.boss, scale: v.scale || 1, flying: !!v.flying, el: v.el || null, tame: !!KINS[k], ...(MOB_VARIANTS[k] || {}) }])),

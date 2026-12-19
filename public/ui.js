@@ -138,6 +138,15 @@ export function initUI(send, hooks) {
   $('inviteYes').onclick = () => { send({ t: 'answer', yes: true }); hide('inviteBox'); };
   $('inviteNo').onclick = () => { send({ t: 'answer', yes: false }); hide('inviteBox'); };
 }
+// the potion buttons show the same painted picture as the bag (the emoji only until the item list has arrived)
+function potIcon(b, id) {
+  let sp = b.querySelector('.pico');
+  if (!sp) { sp = el('span', { class: 'pico' }); b.firstChild.replaceWith(sp); }
+  const it = S.items && S.items[id];
+  if (sp.dataset.id === id + (it ? '' : '?')) return;
+  sp.dataset.id = id + (it ? '' : '?');
+  sp.replaceChildren(it ? iconOf({ ...it, id }) : (id.includes('hp') ? '🍯' : '🍵'));
+}
 // use the small potion first, the strong one when the small one runs out
 export function bestPotion(kind) {
   const ids = kind === 'hp' ? ['hp_potion', 'hi_hp_potion'] : ['mp_potion', 'hi_mp_potion'];
@@ -148,7 +157,7 @@ export function setGameData(w) {
   S.items = w.items; for (const [id, it] of Object.entries(S.items)) it.id ??= id;
   S.kins = w.kins; S.superKin = w.superKin; S.skills = w.skills; S.job = w.job; S.jobNames = w.jobNames; S.recipes = w.recipes; S.life = w.life; S.kinMaxLvl = w.kinMaxLvl || 100; S.kinRb = w.kinRb; S.kinAw = w.kinAw; S.kinEvolve = w.kinEvolve; S.gacha = w.gacha; S.starMax = w.starMax || 5;
   S.elements = w.elements || {}; S.sets = w.sets || {}; S.grades = w.grades || {}; S.bagCosts = w.bagCosts || []; S.bagStep = w.bagStep || 10; S.dexGroups = w.dexGroups || {}; S.stampMaps = w.stampMaps || {}; S.stampTiers = w.stampTiers || [];
-  S.passives = w.passives || []; S.skillMax = w.skillMax || 10; S.passiveMax = w.passiveMax || 10; S.skillReset = w.skillReset || 500;
+  S.passives = w.passives || []; S.skillMax = w.skillMax || 10; S.passiveMax = w.passiveMax || 10; S.skillReset = w.skillReset || 500; S.resetDia = w.resetDia || { free: 30, stat: 50, skill: 50, soul: 100 };
   S.soulPerks = w.soulPerks || {}; S.soulReset = w.soulReset || 0; S.rebirth = w.rebirth || { max: 10 }; S.ultra = w.ultra || null;
   S.runeInfo = w.runes || { kinds: {}, slots: [], max: 6, dust: { grind: [], reroll: [], cache: 0 } };
   setupSkills();
@@ -281,8 +290,8 @@ export function setInv(inv, eq, eqp, m = {}) {
   if (S.sel !== null && S.sel.i !== undefined && !inv[S.sel.i]) S.sel = null;
   const hp = count('hp_potion') + count('hi_hp_potion'), mp = count('mp_potion') + count('hi_mp_potion');
   $('hpCount').textContent = hp; $('mpCount').textContent = mp;
-  $('btnHp').firstChild.textContent = count('hp_potion') || !count('hi_hp_potion') ? '🍯' : '🍮';
-  $('btnMp').firstChild.textContent = count('mp_potion') || !count('hi_mp_potion') ? '🍵' : '🧋';
+  potIcon($('btnHp'), count('hp_potion') || !count('hi_hp_potion') ? 'hp_potion' : 'hi_hp_potion');
+  potIcon($('btnMp'), count('mp_potion') || !count('hi_mp_potion') ? 'mp_potion' : 'hi_mp_potion');
   $('btnHp').classList.toggle('off', !hp);
   $('btnMp').classList.toggle('off', !mp);
   if (isOpen('bag')) renderBag();
@@ -752,7 +761,7 @@ const GUIDE = [
   ['💪 อัปสเตตัส', [
     'ได้ 3 แต้มทุกเลเวล กดปุ่ม 💪 ข้างทอง (หรือ 🧝 Character) เพื่อเพิ่มแต้ม',
     'STR = พลังโจมตี (สายนักรบ) · INT = พลังเวท MP และสกิล/ฮีล (นักเวทใช้ INT แทน STR) · AGI = ตีเร็ว (นักฆ่าได้ ATK เพิ่มด้วย) · VIT = HP และ DEF · DEX = คริติคอล (สายเวทได้พลังเวทด้วย)',
-    'รีเซ็ตแต้มฟรีก่อน Lv 10 หลังจากนั้น 200 ทอง',
+    'รีเซ็ตแต้มฟรีก่อน Lv 30 (ชีวิตแรก) หลังจากนั้น 50 เพชร',
   ]],
   ['🗺️ แผนที่', [
     'Brightwell Village: เมืองปลอดภัย มีร้านค้าและ NPC ทั้งหมด',
@@ -1113,7 +1122,7 @@ const RENDER = {
       el('label', { class: 'srow2' }, el('input', { type: 'checkbox', checked: getPower().wake, onchange: (e) => setPower({ wake: e.target.checked }) }),
         ' 💡 ไม่ให้จอดับเองระหว่างเล่น' + (getPower().wakeOk ? '' : ' (เบราว์เซอร์นี้ไม่รองรับ — ตั้งเวลาปิดจอในเครื่องแทน)')),
       el('label', { class: 'srow2' }, el('input', { type: 'checkbox', checked: getPower().saver, onchange: (e) => setPower({ saver: e.target.checked }) }),
-        ' 🔋 โหมดประหยัดแบตตอนออโต้ (ไม่แตะจอ 1 นาที จอจะมืดลงและวาดภาพช้าลง แตะเพื่อกลับ)'),
+        ' 🔋 โหมดประหยัดแบตตอนออโต้ (ไม่แตะจอ 1 นาที จอจะดำและหยุดวาดภาพ ออโต้ยังทำงาน แตะเพื่อกลับ)'),
       el('p', { class: 'muted', textContent: 'มือถือ: ถ้าไม่มีเสียง ให้ปิดโหมดเงียบ (สวิตช์ข้างเครื่อง) แล้วแตะหน้าจอหนึ่งครั้ง' }));
   },
   keys(body, d, title) {
@@ -1295,7 +1304,7 @@ const RENDER = {
       } }),
       btn('ยกเลิก', () => { S.statPend = {}; renderWin(); })));
     body.append(el('p', { class: 'muted', textContent: `คริติคอล ${me.crit}% · ตีธรรมดาทุก ${me.aspd} วินาที` }),
-      btn(me.lvl >= 10 ? '↺ รีเซ็ตแต้ม (200 ทอง)' : '↺ รีเซ็ตแต้ม (ฟรีจนถึง Lv 10)', () => { S.statPend = {}; S.send({ t: 'stat', reset: true }); setTimeout(() => openWin('char'), 250); }));
+      btn(me.lvl >= S.resetDia.free || me.rb || me.ur ? `↺ รีเซ็ตแต้ม (💎 ${S.resetDia.stat})` : `↺ รีเซ็ตแต้ม (ฟรีก่อน Lv ${S.resetDia.free})`, () => { S.statPend = {}; S.send({ t: 'stat', reset: true }); setTimeout(() => openWin('char'), 250); }));
     body.append(el('h4', { textContent: '🔮 รูน' }), el('p', { class: 'muted', textContent: runeSummary() || 'ยังไม่ได้ใส่รูน' }), btn('🔮 เปิดหน้ารูน', () => openWin('runes')));
     // rebirth: next requirement, catch-up bonus and soul perks
     body.append(el('h4', { textContent: `🌟 จุติ ${me.rb || 0}/${S.rebirth.max}${me.rb ? ` — แต้มวิญญาณเหลือ ${me.sof}` : ''}` }));
@@ -1316,7 +1325,7 @@ const RENDER = {
           el('small', { textContent: `${pk.th} · ${pk.desc}` }),
           el('button', { class: 'plus', textContent: '+1', disabled: me.sof < 1 || lv >= pk.max, onclick: () => { S.send({ t: 'soul', k }); setTimeout(() => openWin('char'), 250); } })));
       }
-      body.append(sbox, btn(`↺ คืนแต้มวิญญาณ (${S.soulReset} ทอง)`, () => { S.send({ t: 'soulReset' }); setTimeout(() => openWin('char'), 250); }));
+      body.append(sbox, btn(`↺ คืนแต้มวิญญาณ (💎 ${S.resetDia.soul})`, () => { S.send({ t: 'soulReset' }); setTimeout(() => openWin('char'), 250); }));
     }
     body.append(el('h4', { textContent: '🌿 สกิลอาชีพเสริม' }));
     const life = el('div', { class: 'life' });
@@ -1432,7 +1441,7 @@ const RENDER = {
       } }),
       btn('ยกเลิก', () => { S.skPend = {}; renderWin(); })));
     const spent = S.skills.reduce((a, x) => a + ((x.lv || 1) - 1), 0) + S.passives.reduce((a, pv) => a + (sk[pv.id] || 0), 0);
-    if (spent) body.append(el('div', { class: 'btns' }, btn(`↩️ คืนแต้มทั้งหมด${lvl >= 10 ? ` (${S.skillReset} gold)` : ' (ฟรีก่อน Lv 10)'}`, () => {
+    if (spent) body.append(el('div', { class: 'btns' }, btn(`↩️ คืนแต้มทั้งหมด${lvl >= S.resetDia.free || S.me?.rb || S.me?.ur ? ` (💎 ${S.resetDia.skill})` : ` (ฟรีก่อน Lv ${S.resetDia.free})`}`, () => {
       if (confirm('คืนแต้มสกิลทั้งหมดแล้วเลือกใหม่?')) { S.skPend = {}; S.send({ t: 'skreset' }); }
     })));
   },
@@ -1586,6 +1595,15 @@ const RENDER = {
     }
     body.append(tb, el('p', { textContent: 'แชทกิลด์: พิมพ์ /g นำหน้าข้อความ', style: 'opacity:.7;font-size:12px' }),
       btn('ออกจากกิลด์', () => { S.send({ t: 'chat', text: '/guild leave' }); closeWin(); }, 'danger'));
+  },
+  // a dungeon, Spire or Unbroken run has ended: what you got, and one button back to town
+  dgend(body, d, title) {
+    title(d.ok ? '🏆 สำเร็จ!' : '⌛ จบรอบ');
+    body.append(el('div', { class: 'dgend' + (d.ok ? ' ok' : '') },
+      el('div', { class: 'dgIcon', textContent: d.icon || '🏆' }),
+      el('b', { textContent: d.title || '' }),
+      el('div', { class: 'dgLines' }, ...(d.lines || []).map((t) => el('span', { textContent: t })))),
+      el('div', { class: 'btns' }, el('button', { class: 'ok', id: 'dgHome', textContent: d.ok ? '🎁 รับรางวัลและกลับเมือง' : '🏠 กลับเมือง', onclick: () => { S.send({ t: 'dgleave' }); closeWin(); } })));
   },
   mentor(body, d, title) {
     title('🎓 พี่เลี้ยงและลูกศิษย์');

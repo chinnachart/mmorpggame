@@ -175,6 +175,10 @@ function audit(scope) {
       await p.keyboard.press('Escape'); await p.evaluate(() => window.__dbg?.closeAll?.());
     }
     await p.keyboard.press('Escape'); await p.evaluate(() => window.__dbg?.closeAll?.());
+    // the result window at the end of a dungeon run (the longest prize list)
+    await p.evaluate(() => window.__dbg.openWin('dgend', { ok: true, icon: '👹', title: 'เคลียร์ โถงทรราช แล้ว!', lines: ['💎 25', '+1,234,567 gold', '🔱 Tyrant Seal ×3', '💠 Upgrade Stone ×7', '🔮 Rune of Might 5★'] }));
+    await p.waitForTimeout(500); await rec('win-dgend');
+    await p.keyboard.press('Escape'); await p.evaluate(() => window.__dbg?.closeAll?.());
     // bag with an item selected
     await click('#btnBag'); await p.waitForTimeout(300);
     await p.evaluate(() => document.querySelector('#bagGrid .slot.full')?.click());

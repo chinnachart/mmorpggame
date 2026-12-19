@@ -18,7 +18,7 @@ import { SKILL_FX } from './skillfx.js';
 import { unlock, sfx, setMusicMood, setBossMusic, musicNow, setMusicTrack } from './sound.js';
 import { playScene } from './story.js';
 import { initHudEdit, closeTop } from './hudedit.js';
-import { powerFrame } from './power.js';
+import { powerFrame, setSaverInfo } from './power.js';
 // audio may only start after the player interacts with the page
 for (const ev of ['pointerdown', 'keydown']) window.addEventListener(ev, unlock, { passive: true });
 document.addEventListener('click', (e) => { if (e.target.closest('button')) sfx('click'); });
@@ -536,6 +536,7 @@ function onMsg(m) {
     case 'titles': if (winKind() === 'titles') openWin('titles', m); break;
     case 'exped': if (winKind() === 'exped') openWin('exped', m); break;
     case 'mentor': if (winKind() === 'mentor') openWin('mentor', m); break;
+    case 'dgend': openWin('dgend', m); break;
     case 'market': if (winKind() === 'market') openWin('market', m); break;
     case 'bp': if (winKind() === 'bp') openWin('bp', m); break;
     case 'guild': if (winKind() === 'guild' || winKind() === 'menu') openWin('guild', m); else openWin('guild', m); break;
@@ -1246,9 +1247,10 @@ function furnMenu(x, y, sx, sy) {
 }
 
 // ------------------------------------------------------------------ render
+setSaverInfo(() => (me ? `Lv ${me.lvl} · EXP ${Math.floor(100 * me.exp / (me.need || 1))}%\n💰 ${short(me.gold)} · 💎 ${short(me.dia || 0)}\n❤️ ${Math.max(0, Math.round(100 * me.hp / (me.mh || 1)))}%${map ? ' · ' + map.name : ''}` : ''));
 let lastT = performance.now();
 function frame(now) {
-  if (powerFrame(now, !!(me && me.auto))) { requestAnimationFrame(frame); return; } // battery saver: draw fewer pictures
+  if (powerFrame(now, !!(me && me.auto))) { if (effects.length > 300) effects.length = 0; requestAnimationFrame(frame); return; } // battery saver: black screen, nothing is drawn
   const dt = Math.min(0.1, (now - lastT) / 1000);
   lastT = now;
   const t = now / 1000;
@@ -1744,7 +1746,7 @@ if (location.search.includes('debug')) {
     toScreen(x, y) { const s = iso(x, y); return { x: (s.x - camera.x) * zoom + W / 2, y: (s.y - camera.y) * zoom + H / 2 }; },
     loot: () => effects.filter((f) => f.k === 'lootdrop').length,
     music: () => musicNow(),
-    openWin: (w) => openWin(w),
+    openWin: (w, d) => openWin(w, d),
     mobs: () => [...mobs.values()].map((m) => ({ id: m.id, k: m.k, x: m.x, y: m.y })),
     effects: () => effects.map((f) => ({ k: f.k })),
     trees: () => statics.filter((o) => o.o === 1).map((o) => ({ x: o.x, y: o.y })),

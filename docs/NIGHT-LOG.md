@@ -449,3 +449,14 @@ Owner asked for 11 fixes and answered 8 questions first. Done here: items 1, 2, 
 ## 2026-12-19 (owner's order)
 - Painted ground is on for everyone (owner: "เปิดพื้นภาพวาดให้ทุกคนเลย"); `?ground=0` turns it off on that device.
   Ideas 1, 3 and 9 are put on hold by the owner.
+- A tester's list (owner passed it on, answered my questions). Done in this round:
+  - Battery saver: the screen goes black and nothing is drawn (it used to draw 10 pictures a second, which felt slow on weak phones); a short status shows; the waking tap is swallowed whole so it cannot walk the character out of a dungeon.
+  - End of a dungeon or Spire run: a result window with the prizes and one button back to town (`dgend`, `dgleave`).
+  - Resets: free for a first-life character below Lv 30, then diamonds (status 50, skills 50, soul points 100) in place of gold.
+  - The Unbroken weekly prizes by rank: 1/2/3 get 100/70/50 diamonds and 3/2/1 Rune Caches; ranks 4-10, 11-20, 21-50, 51-100 step down.
+  - A field boss that comes back is announced in system chat.
+  - Potion buttons use the painted item pictures.
+  - Admin console: give or take diamonds for a chosen character (online or offline, logged).
+  - Not yet done from that list: separate character page with fashion slots, fashion with stats (no payments in CBT), skill pool with 6 slots, 1v1 arena, pet stats on show.
+  - The "auto in a dungeon throws me out in battery saver" report could not be reproduced on a phone-sized page; the owner will ask the player for details.
+  Tests: smoke 1243 passed, story 227 passed, phone audit 1 allowed problem.

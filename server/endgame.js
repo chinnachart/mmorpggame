@@ -263,7 +263,7 @@ export const ETERNAL = {
   hit: 0.1, rage: 20, rageStep: 0.1, // each blow takes 10% of your max HP, and a tenth more of that every 20 seconds
   defLvl: 100, // its armour is that of a Lv 100 monster for everyone, so scores can be compared
   join: { gold: 20, dust: 5 }, // every run: gold (× a monster's gold at your level) and Rune Dust
-  prizes: [[1, 3000000, 300, 50], [3, 1500000, 200, 30], [10, 700000, 120, 15], [Infinity, 200000, 50, 5]], // up to this rank: gold, Rune Dust, diamonds
+  prizes: [[1, 3000000, 300, 100, 3], [2, 2000000, 250, 70, 2], [3, 1500000, 200, 50, 1], [10, 700000, 120, 25, 0], [20, 400000, 80, 15, 0], [50, 250000, 60, 10, 0], [100, 150000, 40, 5, 0], [Infinity, 80000, 20, 2, 0]], // up to this rank: gold, Rune Dust, diamonds, Rune Caches
 };
 export const eternalPrize = (rank) => ETERNAL.prizes.find(([to]) => rank <= to);
 export const towerLvl = (floor) => Math.min(DUNGEON_MAX_LVL, TOWER.baseLvl + floor);

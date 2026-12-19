@@ -196,9 +196,9 @@ export function createWatch(audit, T = {}) {
 const ROLE_OF = { // which role an action needs
   overview: 'mod', feedback: 'mod', feedbackClose: 'mod', players: 'mod', player: 'mod', logs: 'mod', alerts: 'mod', alertClose: 'mod', verify: 'mod', items: 'mod',
   kick: 'mod', mute: 'mod', unmute: 'mod', ban: 'mod', unban: 'mod', unstuck: 'mod', announce: 'mod',
-  giveItem: 'admin', takeItem: 'admin', gold: 'admin', setPass: 'admin', event: 'admin', worldBoss: 'admin', rates: 'admin', giveAll: 'admin',
+  giveItem: 'admin', takeItem: 'admin', gold: 'admin', dia: 'admin', setPass: 'admin', event: 'admin', worldBoss: 'admin', rates: 'admin', giveAll: 'admin',
 };
-const WRITES = new Set(['kick', 'mute', 'unmute', 'ban', 'unban', 'unstuck', 'announce', 'giveItem', 'takeItem', 'gold', 'setPass', 'event', 'worldBoss', 'rates', 'giveAll', 'alertClose', 'feedbackClose']);
+const WRITES = new Set(['kick', 'mute', 'unmute', 'ban', 'unban', 'unstuck', 'announce', 'giveItem', 'takeItem', 'gold', 'dia', 'setPass', 'event', 'worldBoss', 'rates', 'giveAll', 'alertClose', 'feedbackClose']);
 
 export function createAdmin(ctx) {
   const { audit, db } = ctx;

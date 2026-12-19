@@ -110,7 +110,7 @@ const srv = spawn(process.execPath, ['--disable-warning=ExperimentalWarning', 's
 });
 
 // ------------------------------------------------------------------ bot helpers
-const LISTEN = ['scene', 'scenes', 'rename', 'ref', 'bank', 'bosses', 'runes', 'enhanced', 'duel', 'quests', 'invite', 'trade', 'vsetup', 'vshop', 'rank', 'guild', 'daily', 'cast', 'dep', 'tile', 'job', 'craft', 'vendors', 'npcs', 'inspect', 'kins', 'junk', 'wb', 'gacha', 'online', 'world', 'stamps', 'titles', 'exped', 'market', 'mentor', 'bp'];
+const LISTEN = ['dgend', 'scene', 'scenes', 'rename', 'ref', 'bank', 'bosses', 'runes', 'enhanced', 'duel', 'quests', 'invite', 'trade', 'vsetup', 'vshop', 'rank', 'guild', 'daily', 'cast', 'dep', 'tile', 'job', 'craft', 'vendors', 'npcs', 'inspect', 'kins', 'junk', 'wb', 'gacha', 'online', 'world', 'stamps', 'titles', 'exped', 'market', 'mentor', 'bp'];
 // new characters start in the Training Grounds; most tests skip it (keepTraining = stay inside)
 function bot(name, job, pass = 'secret1', race = 'sylvan', look, keepTraining = false) {
   return new Promise((resolve, reject) => {
@@ -1649,6 +1649,9 @@ try {
     check(count(z, 'upgrade_stone') >= stB + 4, `each tyrant floor gives upgrade stones (+${count(z, 'upgrade_stone') - stB})`);
     await gm(z, '/wave');
     check(await wait(() => said(z, /เคลียร์ โถงทรราช/) && count(z, 'tyrant_seal') >= 2, 7000), `five floors down: Tyrant Seals awarded (${count(z, 'tyrant_seal')})`);
+    check(z.last.dgend && z.last.dgend.ok && z.last.dgend.lines.some((t) => /Tyrant Seal/.test(t)) && z.map.id.startsWith('dg'), 'a cleared run shows a result window with the prizes');
+    z.send({ t: 'dgleave' });
+    check(await wait(() => z.map.id === 'town', 4000), 'the result window button takes you back to town');
     section('rare items: seal trade, rune cache, blessed stone, boss doll');
     await toTown(); await talk(z, 'n8');
     check(z.dialogs.at(-1).opts.some((o) => o.k === 'seal'), 'guides trade Tyrant Seals once you hold some');
@@ -1817,9 +1820,10 @@ try {
     await gm(z, '/level 65');
     z.send({ t: 'opt', npc: 'n6', k: 'rb!' });
     check(await wait(() => z.snap.me.rb === 2 && z.snap.me.sof === 1 && z.snap.me.cu === 2 && z.snap.me.rbn === 70, 4000), 'the second rebirth needs level 65 and raises the catch-up bonus');
-    const sg = z.snap.me.gold;
+    await gm(z, '/dia 100'); await sleep(300);
+    const sg = z.snap.me.gold, sd = z.snap.me.dia;
     z.send({ t: 'soulReset' });
-    check(await wait(() => z.snap.me.sof === 2 && !z.snap.me.soul.gold && z.snap.me.gold === sg - 20000, 3000), 'soul points can be refunded for gold');
+    check(await wait(() => z.snap.me.sof === 2 && !z.snap.me.soul.gold, 3000) && z.snap.me.gold === sg && z.snap.me.dia === sd - 100, 'soul points can be refunded for 100 diamonds');
     z.send({ t: 'soul', k: 'crit' });
     await wait(() => z.snap.me.soul.crit === 1, 3000);
     z.ws.close();
@@ -2205,6 +2209,11 @@ try {
   section('skill tree: skill points, skill levels, passives');
   {
     let k = await bot('Skilla', 'swordsman', 'skillapass');
+    await gm(k, '/level 5'); await wait(() => k.snap.me.sfree > 0, 3000);
+    k.send({ t: 'stat', k: 'str', n: 1 }); await wait(() => k.snap.me.stp.str === 1, 3000);
+    const freeDia = k.snap.me.dia;
+    k.send({ t: 'stat', reset: true });
+    check(await wait(() => k.snap.me.stp.str === 0, 3000) && k.snap.me.dia === freeDia, 'a first-life character below Lv 30 resets status points for free');
     await gm(k, '/level 30');
     check(await wait(() => k.snap.me.spf === 15 && k.snap.me.spt === 15), `a level-30 character has 15 skill points, one every two levels (${k.snap.me.spf})`);
     check(k.welcome.passives.length === 8 && !k.welcome.passives.some((x) => x.id === 'p_swift') && k.welcome.skillMax === 10 && k.welcome.passives.some((x) => x.id === 'p_ruthless') && !k.welcome.passives.some((x) => x.fx.exp || x.fx.gold || x.fx.drop) && k.welcome.passives.every((x) => x.rec > 0), 'job passives and the shared passives come with the welcome; none gives EXP, gold or drop chance');
@@ -2238,12 +2247,10 @@ try {
     k = await bot('Skilla', 'swordsman', 'skillapass');
     check(await wait(() => k.snap && k.snap.me.sk && k.snap.me.sk.slash === 9 && k.snap.me.sk.p_body === 1), 'skill levels are kept after logging in again');
     check(k.welcome.skills.find((x) => x.id === 'slash').lv === 10, 'the hotbar gets the levelled skill on login');
-    k.send({ t: 'skreset' }); await sleep(400);
-    check(k.snap.me.sk.slash === 9, 'a reset needs 500 gold from level 10');
-    await gm(k, '/gold 600');
-    const g0 = k.snap.me.gold;
+    await gm(k, '/dia 50'); await sleep(300);
+    const g0 = k.snap.me.gold, d0 = k.snap.me.dia;
     k.send({ t: 'skreset' });
-    check(await wait(() => k.snap.me.spf === 15 && !Object.keys(k.snap.me.sk).length) && k.snap.me.gold === g0 - 500, 'reset gives every point back for 500 gold');
+    check(await wait(() => k.snap.me.spf === 15 && !Object.keys(k.snap.me.sk).length) && k.snap.me.gold === g0 && k.snap.me.dia === d0 - 50, `from Lv 30 a skill reset gives every point back for 50 diamonds (${d0} -> ${k.snap.me.dia})`);
     // a character with more points spent than they have (old saves) gets them all back on login
     for (let i = 0; i < 6; i++) { k.send({ t: 'skup', id: 'slash' }); await sleep(60); }
     await wait(() => k.snap.me.sk.slash === 6);
@@ -2721,6 +2728,9 @@ try {
     const gg = await adm('gold', { name: 'bob', amount: 777 });
     await waitFor(() => b2.snap.me.gold === gold0 + 777, 3000);
     check(gg.bal === gold0 + 777 && b2.snap.me.gold === gold0 + 777, 'admin adds gold to an online player');
+    { const d0 = b2.snap.me.dia || 0, dg = await adm('dia', { name: 'bob', amount: 250 });
+      await waitFor(() => b2.snap.me.dia === d0 + 250, 3000);
+      check(dg.bal === d0 + 250 && b2.snap.me.dia === d0 + 250 && (await mod('dia', { name: 'bob', amount: 5 })).code === 403 && (await adm('dia', { name: 'bob', amount: 0 })).code === 400, 'admin gives diamonds to a chosen character; a moderator may not'); }
     check((await adm('giveItem', { name: 'bob', id: 'no_such_item' })).code === 400 && (await adm('gold', { name: 'nobody-here', amount: 5 })).code === 400, 'admin actions on unknown items or accounts fail cleanly');
     // offline player
     const al0 = (await adm('player', { name: 'alice' })).char;
