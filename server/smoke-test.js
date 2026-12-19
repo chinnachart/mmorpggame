@@ -961,6 +961,49 @@ try {
     check(fb.eq.fit === 'angel_robe' && fb.eq.cos === 'witch_hat', 'the outfit and hat are saved with the character');
     fb.send({ t: 'unequip', slot: 'fit' });
     check(await wait(() => !fb.eq.fit && count(fb, 'angel_robe') === 1), 'the outfit can be taken off');
+    // shoes, fashion wings and weapon skins: three more fashion slots, each piece gives a small stat bonus, 8% at most
+    check(fb.welcome.fashion && fb.welcome.fashion.cap === 0.08 && fb.welcome.fashion.slots.length === 5, 'the welcome carries the fashion slots and the 8% cap');
+    fb.send({ t: 'unequip', slot: 'cos' }); await wait(() => !fb.eq.cos);
+    await gm(fb, '/level 40'); await sleep(300); // enough HP for the percent to show past rounding
+    const fa0 = fb.snap.me.atk, fh0 = fb.snap.me.mh;
+    for (const id of ['star_sneakers', 'fairy_wings', 'skin_frost']) { await gm(fb, `/give ${id} 1`); fb.send({ t: 'equip', i: slot(fb, id) }); await sleep(300); }
+    check(await wait(() => fb.eq.shoe === 'star_sneakers' && fb.eq.wing === 'fairy_wings' && fb.eq.wskin === 'skin_frost'), 'shoes, fashion wings and a weapon skin are worn in their own slots');
+    await sleep(300);
+    const r5 = fb.snap.me.mh / fh0;
+    check(r5 > 1.045 && r5 < 1.055 && fb.snap.me.atk >= fa0, `those three pieces give +5% HP (${fh0} → ${fb.snap.me.mh})`);
+    check(await wait(() => meOf(fb).fa === 3 + 3 * 16 + 3 * 256), `others see the shoes, wings and skin (${meOf(fb).fa})`);
+    fb.send({ t: 'equip', i: slot(fb, 'witch_hat') }); fb.send({ t: 'equip', i: slot(fb, 'angel_robe') });
+    await wait(() => fb.eq.cos === 'witch_hat' && fb.eq.fit === 'angel_robe'); await sleep(300);
+    const r8 = fb.snap.me.mh / fh0;
+    check(r8 > 1.075 && r8 < 1.085, `all five pieces stop at the 8% cap (${fh0} → ${fb.snap.me.mh})`);
+    fb.send({ t: 'unequip', slot: 'wing' });
+    check(await wait(() => !fb.eq.wing && count(fb, 'fairy_wings') === 1), 'fashion wings can be taken off');
+    // the Kin has its own life: only area attacks hurt it, and at zero it rests for 30 s
+    await gm(fb, '/astral mossling 1');
+    check(await wait(() => fb.snap.me.kin?.bs?.mh > 0 && fb.snap.me.kin.bs.hp === fb.snap.me.kin.bs.mh && fb.snap.me.kin.bs.def > 0, 3000), `the Kin shows its own HP, ATK and DEF (${JSON.stringify(fb.snap.me.kin?.bs)})`);
+    await gm(fb, '/tp meadow 20 20'); await wait(() => fb.map.id === 'meadow', 3000);
+    fb.send({ t: 'kin', a: 'ai', mode: 'follow' });
+    await gm(fb, '/spawn jelly_king 1');
+    const kj = () => fb.snap.m.find((m) => m.k === 'jelly_king');
+    check(await wait(() => kj(), 3000), 'a King Jelly to test with');
+    const auraHp = fb.snap.me.mh;
+    let hurt = false, ko = false;
+    for (let i = 0; i < 90 && !ko; i++) {
+      const m = kj(); if (!m) break;
+      if (i % 3 === 0) { fb.send({ t: 'chat', text: '/heal' }); fb.send({ t: 'move', x: m.x + 0.8, y: m.y }); }
+      await sleep(400);
+      const bs = fb.snap.me.kin.bs;
+      if (bs.hp < bs.mh) hurt = true;
+      if (bs.ko) ko = true;
+    }
+    check(hurt, 'a Body Slam hurts the Kin standing in it');
+    check(ko && fb.snap.me.kin.bs.hp === 0, `at zero life the Kin rests (${JSON.stringify(fb.snap.me.kin.bs)})`);
+    check(fb.snap.me.kin.bs.ko > 20 && fb.snap.me.kin.bs.ko <= 30, `for 30 seconds (${fb.snap.me.kin.bs.ko})`);
+    const kk = meOf(fb).k;
+    check(kk && kk.ko === 1 && kk.h === 0, 'others see the Kin resting');
+    await sleep(600);
+    check(fb.snap.me.mh < auraHp, `a resting Kin gives no aura (max HP ${auraHp} → ${fb.snap.me.mh})`);
+    await gm(fb, '/tp town'); await gm(fb, '/level 1'); // back down, so the ranking check further on still finds its own top three
     fb.ws.close();
   }
 

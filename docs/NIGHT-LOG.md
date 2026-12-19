@@ -1,5 +1,21 @@
 # Night log
 
+## 2026-12-19 UTC — character page, three more fashion slots, fashion stats, Kin life
+
+- **Character page.** Worn gear moved out of the bag into the character window: the character in the middle (drawn in
+  code with what it wears), weapon / armor / accessory / relic on the left, the five fashion slots on the right, stats
+  below. Tap a slot to read the piece and take it off. The bag keeps a button that opens this page.
+- **Fashion slots: shoes, fashion wings, weapon skin** (`shoe`, `wing`, `wskin`), three looks each, drawn in code, sold
+  by tailor Mira for gold or diamonds. No payment system (CBT).
+- **Fashion gives stats** (owner chose 1-2% a piece, 8% at most): hat 1%, outfit 2%, shoes 1%, wings 2%, weapon skin
+  2% to ATK, DEF and max HP, capped at 8% together. Numbers: `FASHION` in `server/data.js`. To undo: set `cap` to 0.
+- **Kin life.** A Kin has HP, ATK and DEF from its level, growth and grade, plus a quarter of the owner's max HP
+  (`KIN_BODY`). Only area attacks (Body Slam) hurt it. At zero it rests 30 s (no attacks, no aura), then returns at
+  half life; it mends 3% a second after 5 s without being hit. Life bar above a hurt Kin; numbers in the Kin page.
+- **Fight while walking (phone).** With a thumb on the walk pad, a second finger on a skill, potion or aim button now
+  works: phones send no click for a tap made while another finger is down, so `public/game.js` reads those taps from
+  pointer events (and drops the real click when one does arrive). Checked with two emulated touches; not on a real phone.
+
 ## 2026-12-18 UTC (night) — the owner's 13-item list, painted frames for every Astral Kin, ground trial, first timed events
 
 - **Rebirth and maps.** A reborn character opens maps, travel, dungeons and the tower at half their level

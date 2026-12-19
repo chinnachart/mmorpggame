@@ -11,7 +11,7 @@ import { WebSocketServer } from 'ws';
 import { runeSubs, runeSeed, subText } from '../public/runesub.js';
 import {
   TICK_MS, INV_SLOTS, STACK_MAX, PARTY_MAX, GUILD_COST, RACES, JOBS, jobName, jobNames, skillsOf, TIER_MULT, ITEMS, SHOPS, STARTER_WEAPON, RUNE_KINDS, RUNE_MAX, RUNE_SLOT_LVL, RUNE_DUST, RUNE_STAR_CACHE, pickStar, runeStarFor, runeMain, runeOf, runeBonus, relicFx, BANK_SLOTS, REBIRTH, rebirthLvl, SOUL_PERKS, SOUL_RESET_COST, CATCHUP, SEAL_SHOP, GOLD_SHOP, TRADE_TAX, ENH_PAST, WB_LOOT,
-  ELEMENTS, elMult, SETS, setBonus, GRADES, GRADE_INFO, BAG_STEP, BAG_COSTS, KIN_BOX, DEX_GROUPS, RARE_KINS, starMult, STAR_MAX, GACHA, DIAMONDS, SHINY_RATE, MISSIONS, MISSION_BONUS, MISSION_IDS, BOUNTY, WORLD_BOSS,
+  ELEMENTS, elMult, EQ_SLOTS, FASHION, isFashion, fashionBonus, KIN_BODY, SETS, setBonus, GRADES, GRADE_INFO, BAG_STEP, BAG_COSTS, KIN_BOX, DEX_GROUPS, RARE_KINS, starMult, STAR_MAX, GACHA, DIAMONDS, SHINY_RATE, MISSIONS, MISSION_BONUS, MISSION_IDS, BOUNTY, WORLD_BOSS,
   RECIPES, LIFE, lifeExpToNext, NODES, FISHING, MOBS, DOLLS, DOLL_TIME, KINS, KIN_EVOLVE, KIN_AI_DEFAULT, KIN_MAX, KIN_REBIRTH, KIN_AWAKEN, kinRbMult, treatShare,
   expToNext, kinExpToNext, rebirthExpMult, ULTRA, ultraMark, ULTRA_HUNT, ULTRA_SHOP, MOB_VARIANTS, dungeonStats, EVENTS, DAILY, ITEM_ALIASES, WEAPON_IDS, WEAPON_LOOK, ARMOR_LOOK,
   SKILL_MAX, SKILL_RESET_COST, PASSIVES, PASSIVE_MAX, skillAt, skillPoints, passivesOf, REMOVED_PASSIVES, SUPER_KIN, REFERRAL, HALF_DROP,
@@ -298,14 +298,15 @@ function stats(p, steady = false) { // steady: leave out what comes and goes (bu
   const str = (st.str || 0) + (rs.str || 0) + rb.st.str, agi = (st.agi || 0) + (rs.agi || 0) + rb.st.agi, vit = (st.vit || 0) + (rs.vit || 0) + rb.st.vit, int = (st.int || 0) + (rs.int || 0) + rb.st.int, dex = (st.dex || 0) + (rs.dex || 0) + rb.st.dex;
   for (const k of ['atk', 'def', 'hp', 'mp']) e[k] += rb.f[k]; // plain numbers from rune lines count like gear
   const pv = passiveFx(p);
+  const fb = 1 + fashionBonus(p.eq);
   // mages draw their attack from INT; DEX steadies the spell. Fighters use STR; assassins also a little AGI.
   const mag = j.weapon === 'staff';
   const atkStat = mag ? 1 + 0.01 * int + 0.004 * dex + 0.004 * str : 1 + 0.01 * str + (j.weapon === 'mace' ? 0.003 * agi : 0);
   return {
-    maxHp: Math.round(((j.hp + j.grow.hp * l) * r.hp * tm + e.hp) * (d.hp || 1) * (1 + 0.015 * vit) * sb.hp * (1 + rb.hp) * (1 + (au.hp || 0)) * (1 + (pv.hp || 0)) * rm),
+    maxHp: Math.round(((j.hp + j.grow.hp * l) * r.hp * tm + e.hp) * (d.hp || 1) * (1 + 0.015 * vit) * sb.hp * (1 + rb.hp) * (1 + (au.hp || 0)) * (1 + (pv.hp || 0)) * rm * fb),
     maxMp: Math.round(((j.mp + j.grow.mp * l) * r.mp * tm + e.mp) * (1 + 0.02 * int) * (1 + rb.mp) * (1 + (rf.mp || 0)) * (1 + (au.mp || 0)) * (1 + (pv.mp || 0)) * (1 + (sf.mp || 0)) * rm),
-    atk: Math.round(((j.atk + j.grow.atk * l) * r.atk * tm + e.atk) * bm('atk') * (d.atk || 1) * link * atkStat * sb.atk * (1 + rb.atk) * (1 + (au.atk || 0)) * (1 + (pv.atk || 0) + (steady ? 0 : comboAtk(p, pv))) * rm),
-    def: Math.round(((j.def + j.grow.def * l) * r.def * tm + e.def) * bm('def') * (d.def || 1) * link * (1 + 0.005 * vit) * sb.def * (1 + rb.def) * (1 + (au.def || 0)) * (1 + (pv.def || 0)) * rm),
+    atk: Math.round(((j.atk + j.grow.atk * l) * r.atk * tm + e.atk) * bm('atk') * (d.atk || 1) * link * atkStat * sb.atk * (1 + rb.atk) * (1 + (au.atk || 0)) * (1 + (pv.atk || 0) + (steady ? 0 : comboAtk(p, pv))) * rm * fb),
+    def: Math.round(((j.def + j.grow.def * l) * r.def * tm + e.def) * bm('def') * (d.def || 1) * link * (1 + 0.005 * vit) * sb.def * (1 + rb.def) * (1 + (au.def || 0)) * (1 + (pv.def || 0)) * rm * fb),
     range: j.range,
     aspd: j.aspd * r.aspd * bm('aspd') * (d.aspd || 1) / (1 + 0.015 * agi) / (1 + rb.aspd) / (1 + (pv.aspd || 0)) / (1 + (sf.aspd || 0)),
     speed: 3.6 * Math.min(1, bm('speed')) * (1 + (au.speed || 0)), // น้องอ้วน adds 10%; everyone walks at the same pace; only slowing effects change it (gear may add speed later)
@@ -317,7 +318,7 @@ function stats(p, steady = false) { // steady: leave out what comes and goes (bu
 // what an Astral Kin at your side adds all the time (stronger with every star)
 function kinAura(p, steady = false) {
   const k = p.kin, def = k && RARE_KINS[k.type];
-  if (!def || (!steady && (!k.out || p.link))) return {};
+  if (!def || (!steady && (!k.out || p.link || kinDown(k)))) return {};
   const m = kinPower(k), a = {};
   for (const [key, v] of Object.entries(def.aura)) a[key] = key === 'speed' ? v : v * m; // walking speed never grows
   return a;
@@ -1803,7 +1804,7 @@ function bossInfo(p) {
 // spare gear = not enhanced, and either for another job or no better than what is worn in that slot
 // would this fresh drop be thrown away anyway? (the player's own auto-sell switches decide)
 function isSpareGear(p, it) {
-  if (!it || it.type !== 'equip' || it.slot === 'cos' || it.slot === 'fit' || !it.sell || it.mythic) return false; // mythic set pieces are never junk
+  if (!it || it.type !== 'equip' || isFashion(it) || !it.sell || it.mythic) return false; // mythic set pieces are never junk
   const cur = ITEMS[p.eq[it.slot]];
   return !!((it.wtype && it.wtype !== JOBS[p.job].weapon) || (cur && (it.lvl || 0) <= (cur.lvl || 0) && (it.tier || 0) <= (cur.tier || 0)));
 }
@@ -1872,7 +1873,7 @@ function junkSlots(p) {
   const wt = JOBS[p.job].weapon, out = [];
   p.inv.forEach((sl, i) => {
     const it = ITEMS[sl.id];
-    if (!it || it.type !== 'equip' || it.slot === 'cos' || it.slot === 'fit' || plusOf(sl) || !it.sell) return;
+    if (!it || it.type !== 'equip' || isFashion(it) || plusOf(sl) || !it.sell) return;
     const cur = ITEMS[p.eq[it.slot]];
     if ((it.wtype && it.wtype !== wt) || (cur && (it.lvl || 0) <= (cur.lvl || 0) && (it.tier || 0) <= (cur.tier || 0))) out.push(i);
   });
@@ -2410,7 +2411,7 @@ function enhance(p, msg) {
     it = ITEMS[s.id]; plus = plusOf(s);
     setPlus = (v) => { if (v) s.p = v; else delete s.p; };
   }
-  if (!it || it.type !== 'equip' || it.slot === 'cos' || it.slot === 'fit' || it.slot === 'relic') return sysMsg(p, 'ตีบวกได้เฉพาะอาวุธ ชุดเกราะ และเครื่องประดับ');
+  if (!it || it.type !== 'equip' || isFashion(it) || it.slot === 'relic') return sysMsg(p, 'ตีบวกได้เฉพาะอาวุธ ชุดเกราะ และเครื่องประดับ');
   if (plus >= ENH_MAX) return sysMsg(p, `${it.name} ตีบวกถึง +${ENH_MAX} แล้ว!`);
   const stones = enhStones(plus), gold = enhGold(it, plus);
   if (countItem(p, 'upgrade_stone') < stones) return sysMsg(p, `ต้องใช้ 💠 Upgrade Stone ${stones} ก้อน (ดรอปจากมอนสเตอร์)`);
@@ -4125,7 +4126,7 @@ function handle(conn, msg) {
       break;
     }
     case 'equip': equip(p, idx(msg.i)); break;
-    case 'unequip': if (['weapon', 'armor', 'acc', 'cos', 'fit', 'relic'].includes(msg.slot)) unequip(p, msg.slot); break;
+    case 'unequip': if (EQ_SLOTS.includes(msg.slot)) unequip(p, msg.slot); break;
     case 'discard': if (p.inv[idx(msg.i)] && !p.trade) { const sl = p.inv[idx(msg.i)]; if (notable(sl.id)) audit.add('discard', p.key, { item: sl.id, amount: -sl.n, data: sl.p ? { p: sl.p } : {} }); takeFromSlot(p, idx(msg.i), sl.n); } break;
     case 'buy': if (typeof msg.id === 'string') buy(p, msg.id, msg.n); break;
     case 'sell': if (!p.trade) sell(p, idx(msg.i), msg.n); break;
@@ -4428,12 +4429,12 @@ function login(conn, msg, gsub = null) {
   if (!c) {
     c = {
       race: msg.race, job: msg.job, lvl: 1, exp: 0, gold: 30, map: 'town',
-      inv: [{ id: 'hp_potion', n: 5 }, { id: 'mp_potion', n: 3 }], eq: { weapon: STARTER_WEAPON[msg.job], armor: 'cloth_tunic', acc: null, cos: null, fit: null, relic: null }, kin: null,
+      inv: [{ id: 'hp_potion', n: 5 }, { id: 'mp_potion', n: 3 }], eq: { weapon: STARTER_WEAPON[msg.job], armor: 'cloth_tunic', acc: null, cos: null, fit: null, relic: null, shoe: null, wing: null, wskin: null }, kin: null,
       extra: { ta: 0, ...(cleanLook(msg.look) ? { look: cleanLook(msg.look) } : {}) }, // the look chosen on the character screen; ta 0 = training grounds not done
     };
   }
   const x = c.extra || {};
-  const eq = { weapon: null, armor: null, acc: null, cos: null, fit: null, relic: null };
+  const eq = Object.fromEntries(EQ_SLOTS.map((k) => [k, null]));
   for (const [k, v] of Object.entries(c.eq || {})) if (k in eq && ITEMS[fixId(v)]) eq[k] = fixId(v);
   const wasCleric = c.job === 'cleric'; // the Cleric job became the Assassin: skill points come back
   if (wasCleric) c.job = 'assassin';
@@ -4456,7 +4457,7 @@ function login(conn, msg, gsub = null) {
     bagX: Math.max(0, Math.min(BAG_COSTS.length, Math.floor(x.bagX) || 0)), kins, dex, dexR: (Array.isArray(x.dexR) ? x.dexR : []).filter((g) => DEX_GROUPS[g]),
     dm: x.dm && typeof x.dm === 'object' ? x.dm : null, kDirty: true, dia: Math.max(0, Math.floor(x.dia) || 0), diaLv: Number.isInteger(x.diaLv) ? x.diaLv : undefined, pity: Math.max(0, Math.floor(x.pity) || 0), gpt: Math.max(0, Math.floor(x.gpt) || 0), gs: x.gs && typeof x.gs === 'object' && x.gs.n && typeof x.gs.n === 'object' ? { wk: Number(x.gs.wk) || 0, n: x.gs.n } : undefined, kgift: x.kgift ? 1 : 0, cp: x.cp || 0, sealCd: 0, trialMob: null, exp: c.exp, gold: c.gold,
     inv: (c.inv || []).map((s) => cleanSlot(noCrit(fixId(s.id)), s.n, s.p)).filter((s) => ITEMS[s.id] && s.n > 0), eq, kin,
-    eqp: Object.fromEntries(['weapon', 'armor', 'acc', 'cos', 'fit', 'relic'].map((k) => [k, eq[k] ? clampPlus(x.eqp?.[k]) : 0])), look: cleanLook(x.look),
+    eqp: Object.fromEntries(EQ_SLOTS.map((k) => [k, eq[k] ? clampPlus(x.eqp?.[k]) : 0])), look: cleanLook(x.look),
     life, quests: Object.fromEntries(Object.entries(x.quests || {}).filter(([id]) => QUESTS[id] && !QUESTS[id].retired)), qdone: x.qdone || [], seen: (Array.isArray(x.seen) ? x.seen : []).filter((id) => SCENES[id]), guild: x.guild || null, isle: x.isle || { furn: [], plots: [] },
     daily: x.daily || { last: '', streak: 0 }, muteUntil: x.muteUntil || 0,
     runes: loadRunes(x.runes), as: { gear: !!x.as?.gear, mats: !!x.as?.mats },
@@ -4530,7 +4531,7 @@ function login(conn, msg, gsub = null) {
   const okPos = c.map && maps[c.map] && !maps[c.map].instance && !maps[c.map].isle && Number.isFinite(c.x) && !maps[c.map].blocked(c.x, c.y);
   send(p, {
     t: 'welcome', tok: newSession(key, msg.tok), name: p.name, id: p.id, job: p.job, tier: p.tier, branch: p.branch, passives: passivesOf(p.job), skillMax: SKILL_MAX, passiveMax: PASSIVE_MAX, skillReset: SKILL_RESET_COST, jobNames: jobNames(p.job, p.branch), skills: pSkills(p), items: ITEMS, kins: KINS,
-    rebirth: REBIRTH, ultra: ULTRA, soulPerks: SOUL_PERKS, soulReset: SOUL_RESET_COST, resetDia: RESET_DIA, expRate: BASE_EXP, elements: ELEMENTS, sets: SETS, grades: GRADE_INFO, bagCosts: BAG_COSTS, bagStep: BAG_STEP, dexGroups: DEX_GROUPS, stampMaps: STAMP_MAPS, stampTiers: STAMP_TIERS, wb: wbInfo(),
+    fashion: FASHION, rebirth: REBIRTH, ultra: ULTRA, soulPerks: SOUL_PERKS, soulReset: SOUL_RESET_COST, resetDia: RESET_DIA, expRate: BASE_EXP, elements: ELEMENTS, sets: SETS, grades: GRADE_INFO, bagCosts: BAG_COSTS, bagStep: BAG_STEP, dexGroups: DEX_GROUPS, stampMaps: STAMP_MAPS, stampTiers: STAMP_TIERS, wb: wbInfo(),
     recipes: RECIPES, life: LIFE, events: activeEvents(), gm: isGm(p), kinEvolve: KIN_EVOLVE, kinMaxLvl: KIN_MAX, kinRb: { max: KIN_REBIRTH.max, bonus: KIN_REBIRTH.bonus }, kinAw: { max: KIN_AWAKEN.max, bonus: KIN_AWAKEN.bonus }, superKin: SUPER_KIN, gacha: GACHA, starMax: STAR_MAX,
     runes: { kinds: RUNE_KINDS, slots: RUNE_SLOT_LVL, max: RUNE_MAX, dust: RUNE_DUST },
     mobs: Object.fromEntries(Object.entries(MOBS).map(([k, v]) => [k, { name: v.name, lvl: v.lvl, boss: !!v.boss, scale: v.scale || 1, flying: !!v.flying, el: v.el || null, tame: !!KINS[k], ...(MOB_VARIANTS[k] || {}) }])),
@@ -4653,6 +4654,44 @@ function steer(e, mapId, tx, ty, speed, dt) {
   return d <= step;
 }
 
+// ---- a Kin has a life of its own: monster area attacks hurt it, and at 0 it rests before coming back
+const kinDown = (k) => !!k && (k.ko || 0) > clock();
+const kinStatCache = new WeakMap(); // per Kin, half a second: the snapshot asks for this several times a tick
+function kinStats(p) {
+  const k = p.kin, t = clock(), c = kinStatCache.get(k);
+  if (c && t - c.t < 0.5) return c.v;
+  const v = kinStatsNow(p); kinStatCache.set(k, { t, v }); return v;
+}
+function kinStatsNow(p) {
+  const k = p.kin, B = KIN_BODY;
+  const m = (k.evo ? 1.3 : 1) * (k.sh ? 1.15 : 1) * (k.sup ? SUPER_KIN.atk : 1) * kinPower(k) * (B.rare[RARE_KINS[k.type]?.rare] || 1);
+  return { maxHp: Math.round((B.hp + B.hpGrow * (k.lvl - 1)) * m + stats(p, true).maxHp * B.ownerHp), atk: kinAtk(p), def: Math.round((B.def + B.defGrow * (k.lvl - 1)) * m) };
+}
+const kinHp = (p) => { const k = p.kin, mh = kinStats(p).maxHp; if (k.hp == null || k.hp > mh) k.hp = mh; return k.hp; };
+function hurtKin(p, dmg) {
+  const k = p.kin;
+  if (!k || !k.out || p.link || p.dead || kinDown(k) || (p.god && isGm(p))) return;
+  const ks = kinStats(p);
+  dmg = Math.max(1, Math.round(dmg * 100 / (100 + ks.def)));
+  k.hp = kinHp(p) - dmg; k.hitT = clock();
+  fx(p.map, { k: 'dmg', x: r1(k.x), y: r1(k.y), v: dmg, to: 'p' });
+  if (k.hp <= 0) {
+    k.hp = 0; k.ko = clock() + KIN_BODY.ko; k.target = null;
+    fx(p.map, { k: 'word', x: r1(k.x), y: r1(k.y), text: '💫 Kin หมดแรง!', col: '#ffb0c8' });
+    sysMsg(p, `💫 Kin ของคุณหมดแรง พัก ${KIN_BODY.ko} วินาที (ระหว่างนี้ไม่โจมตีและไม่มีออร่า)`);
+  }
+}
+// called every tick for a Kin that is out: wake after the rest, mend slowly when nothing has hit it for a while
+function kinMend(p, dt) {
+  const k = p.kin, t = clock();
+  if (k.ko) {
+    if (t < k.ko) return false;
+    k.ko = 0; k.hp = Math.round(kinStats(p).maxHp * KIN_BODY.back);
+    sysMsg(p, '🐾 Kin ของคุณฟื้นแล้ว กลับมาช่วยสู้ต่อ');
+  }
+  if (k.hp != null && t - (k.hitT || 0) > KIN_BODY.calm) { const mh = kinStats(p).maxHp; if (k.hp < mh) k.hp = Math.min(mh, k.hp + mh * KIN_BODY.regen * dt); }
+  return true;
+}
 function kinAtk(p) {
   const k = p.kin, def = KINS[k.type];
   return Math.round((def.atk + def.grow * (k.lvl - 1) + stats(p).atk * 0.15) * (k.evo ? 1.3 : 1) * (k.sh ? 1.15 : 1) * (k.sup ? SUPER_KIN.atk : 1) * kinRbMult(k.rb));
@@ -4775,6 +4814,8 @@ function setSuperArt(p, id) {
 function tickKin(p, dt) {
   const k = p.kin;
   if (!k || !k.out || p.dead || p.link) return;
+  if (dist(k, p) > 9 || k.map !== p.map) { k.x = p.x - 0.6; k.y = p.y + 0.6; k.map = p.map; }
+  if (!kinMend(p, dt)) return; // resting after its life ran out
   const def = KINS[k.type], ai = k.ai;
   k.cd = Math.max(0, k.cd - dt);
   k.skCd = Math.max(0, k.skCd - dt);
@@ -5006,6 +5047,10 @@ function tickMob(m, dt) {
       hurtPlayer(o, Math.max(1, Math.round(stats(o).maxHp * sl.pct)), def.name);
       if (!o.dead) sysMsg(o, '💥 โดนท่าทุบ! เลือดเหลือน้อย — รีบกดยา (H) · Slammed! Drink a potion (H).');
     }
+    for (const o of players.values()) { // Kin caught in the blast are hurt too
+      const k = o.kin;
+      if (o.map === m.map && k && k.out && !o.link && !o.dead && dist(k, m) <= sl.radius) hurtKin(o, kinStats(o).maxHp * sl.pct);
+    }
     return;
   }
   if (p && def.slam) {
@@ -5121,10 +5166,10 @@ function tickInner() {
       id: p.id, n: p.name, r: p.race, j: p.job, tr: p.tier, br: p.branch === 'b' ? 1 : 0, l: p.lvl, x: r1(p.x), y: r1(p.y), d: p.dir,
       hp: p.hp, mh: stats(p).maxHp, mv: p.path.length || p.step ? 1 : 0, dead: p.dead ? 1 : 0,
       w: tier(p.eq.weapon), a: tier(p.eq.armor), b: Object.keys(p.buffs).length || p.linkedBy ? 1 : 0, bf: buffBits(p),
-      g: p.guild || 0, cs: p.eq.cos || 0, ft: p.eq.fit || 0, dl: dollOf(p) ? p.doll.type : 0, ln: p.link ? 1 : 0, pt: p.party || 0,
+      g: p.guild || 0, cs: p.eq.cos || 0, ft: p.eq.fit || 0, fa: (ITEMS[p.eq.shoe]?.look || 0) + (ITEMS[p.eq.wing]?.look || 0) * 16 + (ITEMS[p.eq.wskin]?.look || 0) * 256, dl: dollOf(p) ? p.doll.type : 0, ln: p.link ? 1 : 0, pt: p.party || 0,
       ga: p.gather ? 1 : 0, wl: WEAPON_LOOK[p.eq.weapon] || 0, wp: p.eqp.weapon || 0, al: ARMOR_LOOK[p.eq.armor] || 0, lk: p.look || 0,
       du: p.duel ? p.duel.with : 0, rb: p.rb || 0, ur: p.ur || 0, ...(p.title ? { ti: TITLE_NAME[p.title] } : {}),
-      k: p.kin && p.kin.out && !p.link ? { t: p.kin.type, x: r1(p.kin.x), y: r1(p.kin.y), l: p.kin.lvl, d: p.kin.dir, e: p.kin.evo ? 1 : 0, s: p.kin.sh ? 1 : 0, ...(p.kin.sup ? { u: 1 } : {}), ...(p.kin.rb ? { r: p.kin.rb } : {}) } : null,
+      k: p.kin && p.kin.out && !p.link ? { t: p.kin.type, x: r1(p.kin.x), y: r1(p.kin.y), l: p.kin.lvl, d: p.kin.dir, e: p.kin.evo ? 1 : 0, s: p.kin.sh ? 1 : 0, ...(p.kin.sup ? { u: 1 } : {}), ...(p.kin.rb ? { r: p.kin.rb } : {}), h: Math.round(100 * kinHp(p) / kinStats(p).maxHp), ...(kinDown(p.kin) ? { ko: 1 } : {}) } : null,
       cp: cpOf(p),
     }))).filter(Boolean);
     const snapM = (mobsByMap[mapId] || []).map((m) => ({
@@ -5148,7 +5193,7 @@ function tickInner() {
         me: {
           hp: p.hp, mh: s.maxHp, mp: p.mp, mm: s.maxMp, lvl: p.lvl, exp: p.exp, need: expToNext(p.lvl), gold: p.gold, tier: p.tier,
           rb: p.rb || 0, ur: p.ur || 0, xm: +(rebirthExpMult(p.rb) / (p.ur ? ULTRA.expDiv : 1)).toFixed(3), ac: p.autoCfg, elv: effLvl(p), soul: p.soul || {}, sof: soulFree(p), rbn: rebirthLvl(p.rb), cu: catchUp(p), stp: p.stp, sfree: statFree(p), sk: p.sk, spf: spFree(p), spu: spSpent(p), spt: spTotal(p), crit: Math.round(s.crit * 100), aspd: r1(s.aspd * BASIC_SPEED), tg: p.target, auto: p.auto ? (p.auto.hunt ? 'hunt:' + p.auto.hunt : p.auto.go ? 'go:' + p.auto.go : p.auto.npc ? 'npc:' + p.auto.npc : p.auto.q || 'train') : null, look: p.look, cds: p.skillCds.map(r1), pcd: r1(p.potCd), dead: p.dead ? 1 : 0, atk: s.atk, def: s.def, buffs,
-          kin: p.kin ? { type: p.kin.type, lvl: p.kin.lvl, exp: p.kin.exp, need: kinExpToNext(p.kin.lvl), out: p.kin.out, evo: p.kin.evo, ai: p.kin.ai, sh: p.kin.sh ? 1 : 0, ...(p.kin.st ? { st: p.kin.st } : {}), ...(p.kin.sup ? { sup: 1 } : {}), ...kinGrown(p.kin) } : null, sart: p.sart || null,
+          kin: p.kin ? { type: p.kin.type, lvl: p.kin.lvl, exp: p.kin.exp, need: kinExpToNext(p.kin.lvl), out: p.kin.out, evo: p.kin.evo, ai: p.kin.ai, sh: p.kin.sh ? 1 : 0, ...(p.kin.st ? { st: p.kin.st } : {}), ...(p.kin.sup ? { sup: 1 } : {}), ...kinGrown(p.kin), bs: (() => { const ks = kinStats(p); return { hp: Math.round(kinHp(p)), mh: ks.maxHp, atk: ks.atk, def: ks.def, ko: kinDown(p.kin) ? Math.ceil(p.kin.ko - clock()) : 0 }; })() } : null, sart: p.sart || null,
           el: playerEl(p), dia: p.dia || 0, cp: cpOf(p), cpl: liveCp(p), gd: guideNow(p, t),
           life: p.life, guild: p.guild, link: p.link ? players.get(p.link)?.name : null, linked: p.linkedBy ? players.get(p.linkedBy)?.name : null,
           party: sendParty ? partyInfo(p) : undefined, gm: isGm(p) ? 1 : 0, vendor: vendors.has(p.key) ? 1 : 0,

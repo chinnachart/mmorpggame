@@ -898,3 +898,29 @@ html.cream .cell b { text-shadow: 0 0 2px #fff8e8, 0 0 2px #fff8e8, 0 0 3px #fff
   #joy i { width: 40px; height: 40px; margin: -20px 0 0 -20px; }
   #chat:not(.open) { bottom: calc(114px + env(safe-area-inset-bottom)); }
 }
+
+/* ---------- character page: paper doll with gear on the left and fashion on the right ---------- */
+.bagme { display: flex; gap: 8px; align-items: center; justify-content: space-between; margin-bottom: 8px; }
+.bagme #charStats { flex: 1; min-width: 0; }
+.bagme #bagChar { flex: none; white-space: nowrap; font-size: 12px; padding: 6px 10px; }
+.doll { display: grid; grid-template-columns: 58px minmax(0, 1fr) 58px; gap: 8px; align-items: start; margin-bottom: 6px; }
+.doll .dcol { display: flex; flex-direction: column; gap: 5px; }
+.doll .dcol > small { text-align: center; font-size: 10px; font-weight: 700; color: #8a5a2b; }
+.doll .eslot { width: 100%; }
+.doll .eslot.fash { background: rgba(255, 214, 232, .45); border-color: rgba(214, 120, 160, .55); }
+.doll .eslot.fash.full { border-color: #e07ab0; }
+.doll .eslot.sel { outline: 3px solid #ffb030; outline-offset: 1px; }
+.doll .dmid { display: flex; flex-direction: column; align-items: center; gap: 2px; min-width: 0; border-radius: 14px; padding: 6px 4px;
+  background: radial-gradient(ellipse at 50% 82%, rgba(255, 236, 190, .95), rgba(255, 248, 232, .35) 70%); border: 2px solid rgba(190, 140, 80, .45); }
+.doll .dmid b { color: #5a3a1c; font-size: 14px; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.doll .dmid small { color: #8a5a2b; font-size: 11px; }
+.dollcv { width: min(100%, 150px); height: auto; aspect-ratio: 6 / 7; }
+.dstat { display: flex; flex-wrap: wrap; gap: 5px; justify-content: center; }
+.dstat span { background: #fff6e2; border: 1.5px solid #cfa56a; border-radius: 999px; padding: 3px 9px; font-size: 12px; color: #5a3a1c; }
+.dfash { text-align: center; margin: 5px 0; font-size: 11.5px; }
+.dinfo { margin: 4px 0 8px; }
+.kinbs { margin-top: 4px; font-size: 12px; }
+.kinbs .bar { margin-bottom: 2px; }
+.dollcv { width: min(100%, 140px); }
+@media (pointer: coarse) { #chat:not(.open):has(#chatLog:empty), #chat:not(.open):has(#chatLog.f-all):not(:has(#chatLog > div:not(.sys))) { display: none; } } /* no empty pill above the walk pad */
+@media (pointer: coarse) { #actions .act { touch-action: none; } } /* a thumb on the walk pad plus a finger here is not a pinch */

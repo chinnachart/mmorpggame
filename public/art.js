@@ -149,6 +149,32 @@ export function setMobVariants(info) {
 }
 export const mobBase = (k) => MOB_VARIANT[k]?.base || k;
 // gear looks 8 … 13 (high-level zones) use the drake shapes (look 7) in these colours
+// fashion: weapon skins recolour the weapon; shoes and wings are drawn in drawCharRaw
+const WSKIN = [null, variant(330, 1.5, 1.25), variant(18, 1.7, 1.15), variant(195, 1.5, 1.35)]; // sakura, ember, frost
+const SHOES = [null, { shoe: '#f08ab4', cuff: '#fff0f6', bow: '#ffd0e2' }, { shoe: '#f7f4ec', cuff: '#ffffff', fluff: 1 }, { shoe: '#3a5ec8', cuff: '#f4f6ff', star: '#ffd34a' }];
+function drawFashWings(ctx, k, t) {
+  const flap = Math.sin(t * 3.2) * 0.12;
+  for (const sgn of [-1, 1]) {
+    ctx.save(); ctx.translate(sgn * 3, -19); ctx.scale(sgn, 1); ctx.rotate(-0.25 + flap);
+    if (k === 1) { // feather wings: three rows of white feathers
+      ctx.fillStyle = '#fffdf6'; ctx.strokeStyle = '#d8cdb8'; ctx.lineWidth = 0.6;
+      for (const [len, a, w] of [[17, -0.55, 4.6], [14.5, -0.15, 4.2], [11.5, 0.25, 3.8]]) {
+        ctx.save(); ctx.rotate(a); ctx.beginPath(); ctx.ellipse(len / 2, 0, len / 2, w / 2, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke(); ctx.restore();
+      }
+    } else if (k === 2) { // bat wings: dark membrane with three points
+      ctx.fillStyle = '#5a3a86'; ctx.strokeStyle = '#2e1c4a'; ctx.lineWidth = 0.7;
+      ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(15, -11); ctx.lineTo(17, -3); ctx.lineTo(12.5, 0.5); ctx.lineTo(14, 5); ctx.lineTo(8.5, 4); ctx.lineTo(8, 9); ctx.lineTo(2.5, 5); ctx.closePath(); ctx.fill(); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(15, -11); ctx.moveTo(0, 0); ctx.lineTo(12.5, 0.5); ctx.moveTo(0, 0); ctx.lineTo(8.5, 4); ctx.stroke();
+    } else { // fairy wings: two clear petals with a rainbow sheen
+      const g = ctx.createLinearGradient(0, -12, 16, 8);
+      g.addColorStop(0, 'rgba(190,240,255,.85)'); g.addColorStop(0.5, 'rgba(255,200,240,.8)'); g.addColorStop(1, 'rgba(200,255,200,.8)');
+      ctx.fillStyle = g; ctx.strokeStyle = 'rgba(120,170,220,.9)'; ctx.lineWidth = 0.6;
+      ctx.save(); ctx.rotate(-0.5); ctx.beginPath(); ctx.ellipse(9, 0, 9.5, 4.6, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke(); ctx.restore();
+      ctx.save(); ctx.rotate(0.45); ctx.beginPath(); ctx.ellipse(6.5, 0, 6.8, 3.4, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke(); ctx.restore();
+    }
+    ctx.restore();
+  }
+}
 const GEAR_TINT = [variant(15, 1.2, 1.05), variant(185, 1, 1.15), variant(265, 0.9, 0.8), variant(45, 1.2, 1.15), variant(240, 1.1, 0.65), variant(40, 0.7, 1.45),
   variant(270, 0.8, 0.45), variant(0, 1.4, 0.95), variant(195, 0.6, 1.5), variant(110, 1.1, 0.75), variant(50, 1.5, 1.35)];
 
@@ -690,7 +716,7 @@ function drawCharRaw(ctx, x, y, o, t) {
   // gear looks: wl = weapon line 1..7 (falls back to the old tier number), al = armour look 1..7
   const wraw = o.wl || [0, 1, 2, 3, 5, 7][o.weapon || 0] || 0, araw = o.al || 0;
   const wline = Math.min(7, wraw), alook = Math.min(7, araw);
-  const wctx = wraw > 7 ? tintCtx(ctx, GEAR_TINT[Math.min(GEAR_TINT.length - 1, wraw - 8)]) : ctx, actx = araw > 7 ? tintCtx(ctx, GEAR_TINT[Math.min(GEAR_TINT.length - 1, araw - 8)]) : ctx;
+  const wctx = WSKIN[o.ws] ? tintCtx(ctx, WSKIN[o.ws]) : wraw > 7 ? tintCtx(ctx, GEAR_TINT[Math.min(GEAR_TINT.length - 1, wraw - 8)]) : ctx, actx = araw > 7 ? tintCtx(ctx, GEAR_TINT[Math.min(GEAR_TINT.length - 1, araw - 8)]) : ctx;
   const dir = o.dir || 1;
   // 8 directions: dir (left/right) together with fv, how much the character faces the camera:
   // 1 front, 0.5 front three-quarter, 0 side, -0.5 back three-quarter, -1 back
@@ -744,6 +770,7 @@ function drawCharRaw(ctx, x, y, o, t) {
   if (P.spin) { ctx.translate(0, -24); ctx.rotate(P.spin); ctx.translate(0, 24); } // flips turn round the middle of the body
   if (hurt > 0.5) ctx.filter = 'brightness(1.5) saturate(1.4)';
   const drawBackItems = () => {
+  if (o.wg) { ctx.save(); drawFashWings(ctx, o.wg, t + (o.seed || 0)); ctx.restore(); return; } // fashion wings replace the cape and an outfit's own wings
   if (fit && fit.back) { ctx.save(); fit.back(ctx, t); ctx.restore(); return; } // wings or a sack replace the cape
   // wings (sylvan)
   if (o.race === 'sylvan') {
@@ -776,15 +803,17 @@ function drawCharRaw(ctx, x, y, o, t) {
   if (!back) drawBackItems();
   // legs
   // legs: swing from the hip, the foot lifts on the forward half of the step
-  const legBase = fit ? fit.legs : body, nb = NEWLOOK && !fit, legCol = nb ? '#43415b' : shade(legBase, 0.55), shoe = nb ? '#8a4a2e' : shade(legBase, 0.3);
+  const legBase = fit ? fit.legs : body, nb = NEWLOOK && !fit, legCol = nb ? '#43415b' : shade(legBase, 0.55), fsh = SHOES[o.sh], shoe = fsh ? fsh.shoe : nb ? '#8a4a2e' : shade(legBase, 0.3);
   for (const [hipX, sgn] of [[-3.5, -1], [3.5, 1]]) { // far leg first
     // seen from the front or back the legs swing toward the camera: less turn, more lift
     const a = stride * sgn * 0.62 * wk * (1 - Math.abs(fv) * 0.75), lift = Math.max(0, Math.cos(ph) * sgn) * 2.6 * wk * (1 + Math.abs(fv) * 0.6);
     ctx.save(); ctx.translate(hipX + sit * sgn * 0.8, -8.5); ctx.rotate(-a - sit * (1.3 + sgn * 0.12)); // sitting: legs swing forward along the ground
     ctx.fillStyle = sgn < 0 ? (nb ? '#353450' : shade(legBase, 0.45)) : legCol; ctx.fillRect(-2.5, 0, 5, 7.5 - lift);
     ctx.fillStyle = shoe; ctx.fillRect(-2.7, 3.2 - lift * 0.5, 5.4, 4.8 - lift * 0.5); // boot shaft
-    ctx.fillStyle = nb ? trim : shade(legBase, 0.5); ctx.fillRect(-3.1, 2.6 - lift * 0.5, 6.2, 1.5); // turned-down cuff
+    ctx.fillStyle = fsh ? fsh.cuff : nb ? trim : shade(legBase, 0.5); ctx.fillRect(-3.1, 2.6 - lift * 0.5, 6.2, fsh && fsh.fluff ? 2.4 : 1.5); // turned-down cuff
     ctx.fillStyle = shoe; ctx.beginPath(); ctx.ellipse(0.8, 8 - lift, nb ? 4.2 : 3.6, nb ? 2.3 : 1.9, 0, 0, Math.PI * 2); ctx.fill();
+    if (fsh && fsh.bow) { ctx.fillStyle = fsh.bow; ctx.beginPath(); ctx.arc(-0.4, 6.6 - lift, 1.1, 0, Math.PI * 2); ctx.arc(2, 6.6 - lift, 1.1, 0, Math.PI * 2); ctx.fill(); }
+    if (fsh && fsh.star) { ctx.fillStyle = fsh.star; ctx.beginPath(); ctx.arc(1.4, 7.6 - lift, 0.95, 0, Math.PI * 2); ctx.fill(); }
     ctx.restore();
   }
   // weapon and arms: in front of the body, or behind it when the character walks away from the camera

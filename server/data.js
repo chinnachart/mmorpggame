@@ -6,6 +6,13 @@ import { RUNE_SUBS, RUNE_SUB_ROWS, runeSubs } from '../public/runesub.js';
 
 export const TICK_MS = 100;
 export const INV_SLOTS = 40;
+// every slot a character wears. Fashion pieces change the look and each adds a small share of ATK, DEF and HP (8% with all five worn).
+export const EQ_SLOTS = ['weapon', 'armor', 'acc', 'relic', 'cos', 'fit', 'shoe', 'wing', 'wskin'];
+export const FASHION = { slots: ['cos', 'fit', 'shoe', 'wing', 'wskin'], pct: { cos: 0.01, fit: 0.02, shoe: 0.01, wing: 0.02, wskin: 0.02 }, cap: 0.08 };
+export const isFashion = (it) => !!it && FASHION.slots.includes(it.slot);
+export const fashionBonus = (eq) => Math.min(FASHION.cap, FASHION.slots.reduce((n, k) => n + (eq && eq[k] ? FASHION.pct[k] : 0), 0));
+// a Kin's own life and defence (its attack is kinAtk): from its level, then what it has grown into
+export const KIN_BODY = { hp: 90, hpGrow: 38, def: 2, defGrow: 1.1, ownerHp: 0.25, rare: { R: 1.15, SR: 1.3, SSR: 1.5, UR: 1.8 }, ko: 30, back: 0.5, regen: 0.03, calm: 5 };
 export const STACK_MAX = 99;
 export const PARTY_MAX = 4;
 export const GUILD_COST = 500;
@@ -216,6 +223,16 @@ export const ITEMS = {
   angel_robe:    { name: 'Angel Robe',    type: 'equip', slot: 'fit', lvl: 1, dprice: 300, icon: '🪽', desc: 'ชุดแฟชั่น · ชุดนางฟ้าพร้อมปีกขนนก' },
   bat_cloak:     { name: 'Bat Cloak',     type: 'equip', slot: 'fit', lvl: 1, dprice: 300, icon: '🦇', desc: 'ชุดแฟชั่น · ผ้าคลุมแวมไพร์พร้อมปีกค้างคาว' },
   star_gown:     { name: 'Star Gown',     type: 'equip', slot: 'fit', lvl: 1, dprice: 450, icon: '🌌', desc: 'ชุดแฟชั่น · ชุดราตรีห้วงดาวระยิบระยับ' },
+  // fashion shoes, wings and weapon skins: a look (drawn in code) and the same small bonus as any piece in that slot
+  ribbon_shoes:  { name: 'Ribbon Shoes',  type: 'equip', slot: 'shoe', look: 1, lvl: 1, price: 1500, icon: '🥿', desc: 'รองเท้าแฟชั่น · รองเท้าผูกโบว์สีชมพู' },
+  cloud_boots:   { name: 'Cloud Boots',   type: 'equip', slot: 'shoe', look: 2, lvl: 1, price: 4000, icon: '👢', desc: 'รองเท้าแฟชั่น · บูตขาวขอบขนฟูเหมือนก้อนเมฆ' },
+  star_sneakers: { name: 'Star Sneakers', type: 'equip', slot: 'shoe', look: 3, lvl: 1, dprice: 80, icon: '👟', desc: 'รองเท้าแฟชั่น · ผ้าใบสีน้ำเงินติดดาวทอง' },
+  feather_wings: { name: 'Feather Wings', type: 'equip', slot: 'wing', look: 1, lvl: 1, price: 8000, icon: '🪽', desc: 'ปีกแฟชั่น · ปีกขนนกสีขาวนวล' },
+  bat_wings:     { name: 'Bat Wings',     type: 'equip', slot: 'wing', look: 2, lvl: 1, price: 12000, icon: '🦇', desc: 'ปีกแฟชั่น · ปีกค้างคาวสีม่วงเข้ม' },
+  fairy_wings:   { name: 'Fairy Wings',   type: 'equip', slot: 'wing', look: 3, lvl: 1, dprice: 150, icon: '🦋', desc: 'ปีกแฟชั่น · ปีกภูตใสระยิบสีรุ้ง' },
+  skin_sakura:   { name: 'Sakura Weapon Skin', type: 'equip', slot: 'wskin', look: 1, lvl: 1, price: 6000, icon: '🌸', desc: 'สกินอาวุธ · ย้อมอาวุธเป็นสีชมพูซากุระ (ใช้ได้ทุกอาชีพ)' },
+  skin_ember:    { name: 'Ember Weapon Skin',  type: 'equip', slot: 'wskin', look: 2, lvl: 1, price: 10000, icon: '🔥', desc: 'สกินอาวุธ · ย้อมอาวุธเป็นสีเพลิงแดงทอง (ใช้ได้ทุกอาชีพ)' },
+  skin_frost:    { name: 'Frost Weapon Skin',  type: 'equip', slot: 'wskin', look: 3, lvl: 1, dprice: 120, icon: '❄️', desc: 'สกินอาวุธ · ย้อมอาวุธเป็นสีน้ำแข็งฟ้าใส (ใช้ได้ทุกอาชีพ)' },
 
   wood_chair:     { name: 'Wooden Chair',   type: 'furn', obj: 20, icon: '🪑', price: 80, desc: 'เฟอร์นิเจอร์สำหรับเกาะลอยฟ้า' },
   round_table:    { name: 'Round Table',    type: 'furn', obj: 21, icon: '🟫', price: 120, desc: 'เฟอร์นิเจอร์สำหรับเกาะลอยฟ้า' },
@@ -282,7 +299,8 @@ export const SHOPS = {
   camp: ['hi_hp_potion', 'hi_mp_potion', 'return_scroll', 'seal_crystal', 'kin_treat'],
   // ช่างตัดชุดมิระ: fashion for gold, and a few special pieces for diamonds
   tailor: ['cat_ears', 'sakura_pin', 'bunny_ears', 'santa_hat', 'witch_hat', 'pirate_hat', 'angel_halo',
-    'school_blazer', 'snow_parka', 'pirate_coat', 'santa_suit', 'sakura_kimono', 'thai_silk', 'fairy_dress', 'angel_robe', 'bat_cloak', 'star_gown'],
+    'school_blazer', 'snow_parka', 'pirate_coat', 'santa_suit', 'sakura_kimono', 'thai_silk', 'fairy_dress', 'angel_robe', 'bat_cloak', 'star_gown',
+    'ribbon_shoes', 'cloud_boots', 'star_sneakers', 'feather_wings', 'bat_wings', 'fairy_wings', 'skin_sakura', 'skin_ember', 'skin_frost'],
 };
 
 // Gear sets: weapon (any job) + armor + accessory. 2 pieces: HP and DEF +8%. 3 pieces: also ATK +10%.

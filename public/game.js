@@ -641,7 +641,7 @@ function syncEnt(store, list, fields, ts) {
     pushSample(e, ts, d.x, d.y);
     if (d.k && typeof d.k === 'object') { // Kin
       if (!e.kin || e.kin.t !== d.k.t) e.kin = { ...d.k, dx: d.k.x, dy: d.k.y, bornT: performance.now() };
-      Object.assign(e.kin, { x: d.k.x, y: d.k.y, l: d.k.l, d: d.k.d, e: d.k.e, s: d.k.s });
+      Object.assign(e.kin, { x: d.k.x, y: d.k.y, l: d.k.l, d: d.k.d, e: d.k.e, s: d.k.s, h: d.k.h, ko: d.k.ko || 0 });
       pushSample(e.kin, ts, d.k.x, d.k.y);
     } else if ('k' in d && store === players) e.kin = null;
   }
@@ -655,7 +655,7 @@ function onSnap(s) {
   // lowest observed (arrival - server time), allowed to creep up slowly so clock drift can't freeze motion
   const est = nowL - ts;
   clockOff = clockOff === null || est < clockOff ? est : clockOff + Math.min(2, (est - clockOff) * 0.02);
-  syncEnt(players, s.p, ['x', 'y', 'd', 'hp', 'mh', 'mv', 'dead', 'l', 'n', 'r', 'j', 'w', 'a', 'b', 'bf', 'tr', 'g', 'cs', 'ft', 'dl', 'ln', 'pt', 'ga', 'wl', 'wp', 'al', 'lk', 'du', 'rb'], ts);
+  syncEnt(players, s.p, ['x', 'y', 'd', 'hp', 'mh', 'mv', 'dead', 'l', 'n', 'r', 'j', 'w', 'a', 'b', 'bf', 'tr', 'g', 'cs', 'ft', 'fa', 'dl', 'ln', 'pt', 'ga', 'wl', 'wp', 'al', 'lk', 'du', 'rb'], ts);
   syncEnt(mobs, s.m, ['x', 'y', 'd', 'hp', 'mh', 'k', 'sl', 'fz', 'sh', 'ow', 'l'], ts);
   for (const f of s.fx) onFx(f);
   me = s.me;
@@ -1116,6 +1116,29 @@ setInterval(() => { if ((held.size || pad.size) && myId) sendStep(); }, 120);
   joy.addEventListener('contextmenu', (e) => e.preventDefault());
   window.addEventListener('blur', () => drop());
 }
+// ---- fight while walking: with one thumb on the walk pad, a second finger on a skill, potion or aim button must
+// still work. Phones do not send a click for a tap made while another finger is down, so the tap is read from the
+// pointer events here; a real click that does arrive for the same tap is dropped so nothing fires twice.
+{
+  const acts = $('actions'), down = new Map(), fired = new WeakMap();
+  acts.addEventListener('pointerdown', (e) => {
+    const btn = e.pointerType === 'touch' && e.target.closest('button');
+    if (btn && $('joy').classList.contains('on')) down.set(e.pointerId, btn);
+  });
+  acts.addEventListener('pointerup', (e) => {
+    const btn = down.get(e.pointerId); down.delete(e.pointerId);
+    if (!btn || btn.disabled) return;
+    const r = btn.getBoundingClientRect();
+    if (e.clientX < r.left - 8 || e.clientX > r.right + 8 || e.clientY < r.top - 8 || e.clientY > r.bottom + 8) return;
+    fired.set(btn, performance.now()); btn.dataset.syn = '1'; btn.click(); delete btn.dataset.syn;
+  });
+  acts.addEventListener('pointercancel', (e) => down.delete(e.pointerId));
+  acts.addEventListener('click', (e) => {
+    const btn = e.target.closest('button');
+    if (!btn || btn.dataset.syn || performance.now() - (fired.get(btn) || -1e9) > 700) return;
+    e.stopImmediatePropagation(); e.preventDefault();
+  }, true);
+}
 function attackKey() {
   const cur = me && me.tg && mobs.get(me.tg);
   if (cur) sendMsg({ t: 'atk', id: cur.id }); else targetNearest();
@@ -1450,7 +1473,15 @@ function render(dt, t, now) {
       }
       const kc = cheerOf((d.owner.seed || 0) + 7, now), kh = kc == null ? 0 : Math.abs(Math.sin(Math.min(1, kc / 0.85) * Math.PI * 4)) * 12 * (kc < 0.85 ? 1 : 0);
       const kj = d.owner.ksaveT && now - d.owner.ksaveT < 900 ? Math.sin(((now - d.owner.ksaveT) / 900) * Math.PI) * 34 : 0; // the life-saving jump
-      drawKin(ctx, s.x, s.y - kh - kj, d.kin.t, t + d.owner.seed, faceOf(d.kin), d.kin.e, d.kin.s, kinAnim(d.kin, now));
+      if (d.kin.ko) ctx.globalAlpha = 0.45; // resting after its life ran out
+      drawKin(ctx, s.x, s.y - (d.kin.ko ? 0 : kh + kj), d.kin.t, d.kin.ko ? 0 : t + d.owner.seed, faceOf(d.kin), d.kin.e, d.kin.s, d.kin.ko ? null : kinAnim(d.kin, now));
+      ctx.globalAlpha = 1;
+      if (d.kin.ko) label(ctx, s.x, s.y - kinTop(d.kin.t) - 12, '💫 พัก', '#ffb0c8');
+      else if (d.kin.h != null && d.kin.h < 100) { // its life bar shows once it has been hurt
+        const bw = 26, by = s.y - kinTop(d.kin.t) - 16;
+        ctx.fillStyle = 'rgba(40,20,10,.65)'; ctx.fillRect(s.x - bw / 2 - 1, by - 1, bw + 2, 5);
+        ctx.fillStyle = d.kin.h > 40 ? '#6fd36a' : '#f0843c'; ctx.fillRect(s.x - bw / 2, by, bw * Math.max(0, d.kin.h) / 100, 3);
+      }
       if (d.owner.id === myId) label(ctx, s.x, s.y - kinTop(d.kin.t), `${d.kin.u ? '🌟 ' : ''}${d.kin.r ? '✦'.repeat(d.kin.r) + ' ' : ''}Lv${d.kin.l}`, d.kin.u ? '#ffe08a' : '#ffc8f0');
     } else if (d.npc) {
       const n = d.npc, s = iso(n.x, n.y);
@@ -1498,7 +1529,7 @@ function render(dt, t, now) {
       const burst = p.burstT && now - p.burstT < 700 ? (now - p.burstT) / 700 : null;
       if (p.dl) drawMob(ctx, s.x, s.y, p.dl, t + p.seed, pd, 0, p.dl === 'warden' ? 1.2 : 1);
       else drawChar(ctx, s.x, s.y, { race: p.r, job: p.j, dir: atkProg(p, now) != null ? p.atk.dir : pd, face: atkProg(p, now) != null ? Math.max(-0.5, Math.min(0.5, faceV(p))) : faceV(p), walk: { ph: p.walkPh || 0, amt: p.dead ? 0 : p.walkAmt || 0 }, hurt: (p.hurtT || 0) / 0.25, hurtBig: (p.bigT || 0) / 0.6, low: p.mh ? p.hp / p.mh : null, deadAge: p.fallT0 ? (now - p.fallT0) / 1000 : 9, fall: p.fallT0 ? Math.min(1, (now - p.fallT0) / (NEWLOOK ? 1300 : 420)) : 1, dead: p.dead, swing: swing || (p.ga ? Math.sin(t * 10) * 0.8 : 0),
-        atk: atkProg(p, now) != null ? { p: atkProg(p, now), c: p.atk.c, n: p.atk.n } : null, cheer: p.dead ? null : cheerOf(p.seed, now), seed: p.seed, weapon: p.w, armor: p.a, aura: p.b, bf: p.bf, burst, burstBits: p.burstBits, tier: p.tr, cos: p.cs, fit: p.ft, wl: p.wl, wp: p.wp, al: p.al, look: p.lk, sit: p.sitA > 0.02 ? p.sitA : 0 }, t);
+        atk: atkProg(p, now) != null ? { p: atkProg(p, now), c: p.atk.c, n: p.atk.n } : null, cheer: p.dead ? null : cheerOf(p.seed, now), seed: p.seed, weapon: p.w, armor: p.a, aura: p.b, bf: p.bf, burst, burstBits: p.burstBits, tier: p.tr, cos: p.cs, fit: p.ft, sh: (p.fa || 0) & 15, wg: ((p.fa || 0) >> 4) & 15, ws: (p.fa || 0) >> 8, wl: p.wl, wp: p.wp, al: p.al, look: p.lk, sit: p.sitA > 0.02 ? p.sitA : 0 }, t);
       if (!p.dl && !p.dead) drawBuffFront(ctx, s.x, s.y, p.bf || 0, t, p.seed || 0);
       const mineP = players.get(myId);
       const ally = mineP && p.pt && p.pt === mineP.pt && p.id !== myId;

@@ -12,8 +12,11 @@ import { hudCfg, setHide, setSize, resetHud, HUD_HIDE, HUD_SIZE, SIZES, maxScale
 const $ = (id) => document.getElementById(id);
 const WEAPON_JOB = { sword: 'นักดาบ', bow: 'นักธนู', staff: 'นักเวท', mace: 'นักฆ่า' };
 const JOB_WEAPON = { swordsman: 'sword', archer: 'bow', mage: 'staff', assassin: 'mace' };
-const SLOT_SHORT = { weapon: 'อาวุธ', armor: 'เกราะ', acc: 'ประดับ', cos: 'หมวก', fit: 'ชุด', relic: 'เรลิก' }; // fits the small slot boxes
-const SLOT_NAME = { weapon: 'อาวุธ', armor: 'ชุดเกราะ', acc: 'เครื่องประดับ', cos: 'หมวกแฟชั่น', fit: 'ชุดแฟชั่น', relic: 'เรลิก' };
+const SLOT_SHORT = { weapon: 'อาวุธ', armor: 'เกราะ', acc: 'ประดับ', cos: 'หมวก', fit: 'ชุด', relic: 'เรลิก', shoe: 'รองเท้า', wing: 'ปีก', wskin: 'สกิน' }; // fits the small slot boxes
+const SLOT_NAME = { weapon: 'อาวุธ', armor: 'ชุดเกราะ', acc: 'เครื่องประดับ', cos: 'หมวกแฟชั่น', fit: 'ชุดแฟชั่น', relic: 'เรลิก', shoe: 'รองเท้าแฟชั่น', wing: 'ปีกแฟชั่น', wskin: 'สกินอาวุธ' };
+const FASH = () => S.fashion || { slots: ['cos', 'fit', 'shoe', 'wing', 'wskin'], pct: { cos: 0.01, fit: 0.02, shoe: 0.01, wing: 0.02, wskin: 0.02 }, cap: 0.08 };
+const isFash = (it) => !!it && FASH().slots.includes(it.slot);
+const fashNow = () => Math.min(FASH().cap, FASH().slots.reduce((n, k) => n + (S.eq[k] ? FASH().pct[k] : 0), 0));
 const INV_SLOTS = 40;
 const EL_TH = { water: 'น้ำ', fire: 'ไฟ', plant: 'พืช', light: 'แสง', dark: 'มืด' };
 
@@ -60,6 +63,7 @@ const enhBless = (plus) => (plus < 7 ? 0 : plus < 10 ? 1 : plus - 9);
 const MAGIC_JOB = () => S.job === 'mage';
 const plusName = (it, plus) => `${it.name}${plus && !it.rune ? ` +${plus}` : ''}`; // a rune's number is the seed of its extra lines, not a +
 function statText(it, plus = 0) {
+  if (isFash(it)) return `ATK · DEF · HP +${Math.round(FASH().pct[it.slot] * 100)}%`;
   const parts = [];
   for (const [k, lab] of [['atk', 'ATK'], ['def', 'DEF'], ['hp', 'HP'], ['mp', 'MP']]) if (it[k]) parts.push(`${lab} +${plusStat(it[k], plus, it.slot === 'weapon')}`);
   return parts.join(' · ');
@@ -70,6 +74,7 @@ const gearLook = () => ({
   wl: S.eq.weapon ? WEAPON_LINES.indexOf(S.eq.weapon.split('_')[0]) + 1 : 0,
   wp: S.eqp.weapon || 0,
   al: ARMOR_LOOK_IDS.indexOf(S.eq.armor) + 1,
+  sh: S.items[S.eq.shoe]?.look || 0, wg: S.items[S.eq.wing]?.look || 0, ws: S.items[S.eq.wskin]?.look || 0,
 });
 function reqText(it) {
   const me = S.me;
@@ -88,7 +93,7 @@ function describe(it, plus = 0) {
 }
 // how this piece compares with the one worn in the same slot: green ▲ better, red ▼ worse
 function compareRow(it, plus = 0) {
-  if (!it || it.type !== 'equip' || it.slot === 'cos' || it.slot === 'fit') return '';
+  if (!it || it.type !== 'equip' || isFash(it)) return '';
   const curId = S.eq[it.slot], cur = S.items[curId], cp = S.eqp[it.slot] || 0;
   const row = el('div', { class: 'cmp' }, el('i', { textContent: cur ? `เทียบกับที่ใส่อยู่ (${plusName(cur, cp)}):` : 'ช่องนี้ยังว่าง:' }));
   let n = 0;
@@ -157,7 +162,7 @@ export function setGameData(w) {
   S.items = w.items; for (const [id, it] of Object.entries(S.items)) it.id ??= id;
   S.kins = w.kins; S.superKin = w.superKin; S.skills = w.skills; S.job = w.job; S.jobNames = w.jobNames; S.recipes = w.recipes; S.life = w.life; S.kinMaxLvl = w.kinMaxLvl || 100; S.kinRb = w.kinRb; S.kinAw = w.kinAw; S.kinEvolve = w.kinEvolve; S.gacha = w.gacha; S.starMax = w.starMax || 5;
   S.elements = w.elements || {}; S.sets = w.sets || {}; S.grades = w.grades || {}; S.bagCosts = w.bagCosts || []; S.bagStep = w.bagStep || 10; S.dexGroups = w.dexGroups || {}; S.stampMaps = w.stampMaps || {}; S.stampTiers = w.stampTiers || [];
-  S.passives = w.passives || []; S.skillMax = w.skillMax || 10; S.passiveMax = w.passiveMax || 10; S.skillReset = w.skillReset || 500; S.resetDia = w.resetDia || { free: 30, stat: 50, skill: 50, soul: 100 };
+  S.passives = w.passives || []; S.skillMax = w.skillMax || 10; S.passiveMax = w.passiveMax || 10; S.skillReset = w.skillReset || 500; S.fashion = w.fashion || null; S.resetDia = w.resetDia || { free: 30, stat: 50, skill: 50, soul: 100 };
   S.soulPerks = w.soulPerks || {}; S.soulReset = w.soulReset || 0; S.rebirth = w.rebirth || { max: 10 }; S.ultra = w.ultra || null;
   S.runeInfo = w.runes || { kinds: {}, slots: [], max: 6, dust: { grind: [], reroll: [], cache: 0 } };
   setupSkills();
@@ -337,8 +342,9 @@ export function setMe(me) {
   $('bagGold').textContent = `💰 ${me.gold}`;
   $('shopGold').textContent = `💰 ${me.gold}`;
   if (isOpen('bag') && prev && (prev.lvl !== me.lvl || prev.atk !== me.atk || prev.def !== me.def || prev.mh !== me.mh)) renderBag();
-  const kk = JSON.stringify([me.kin, me.sart, me.rb]);
+  const kk = JSON.stringify([me.kin && { ...me.kin, bs: 0 }, me.sart, me.rb]); // life changes every second: patch that block alone
   if (isOpen('kinPanel') && kk !== lastKinKey) { lastKinKey = kk; renderKin(); }
+  else if (isOpen('kinPanel') && me.kin?.bs) kinBsFill(document.querySelector('#kinPanel .kinbs'), me.kin.bs);
   if (me.party !== undefined) {
     const pk = JSON.stringify(me.party);
     if (pk !== lastPartyKey) { lastPartyKey = pk; renderParty(me.party); }
@@ -452,18 +458,12 @@ export function setSceneList(list) { S.sceneList = list; if (S.win && S.win.kind
 // ------------------------------------------------------------------ bag
 function renderBag() {
   const me = S.me;
-  for (const slotEl of document.querySelectorAll('.eslot')) {
-    const slot = slotEl.dataset.slot, id = S.eq[slot], it = id && S.items[id];
-    slotEl.innerHTML = '';
-    slotEl.append(it ? iconOf(it) : '', it ? gradeBadge(it) : '', el('i', { class: 'sl', textContent: SLOT_SHORT[slot] }), it && S.eqp[slot] ? el('span', { class: 'plus', textContent: '+' + S.eqp[slot] }) : '');
-    slotEl.classList.toggle('full', !!it);
-    slotEl.classList.toggle('sel', !!(S.sel && S.sel.slot === slot));
-    slotEl.onclick = () => { S.sel = it ? { slot } : null; S.confirmDiscard = false; renderBag(); };
-  }
+  if (S.win && S.win.kind === 'char') renderWin(); // worn gear lives on the character page
   if (me) {
     const st = S.set;
     const setLine = st ? `<br><span class="setline${st.n >= 2 ? ' on' : ''}">${setNow(st)}</span>` : '';
-    $('charStats').innerHTML = `<b>${jobTitle()}</b><br>ATK <b>${me.atk}</b> · DEF <b>${me.def}</b><br>HP ${me.mh} · MP ${me.mm}${setLine}`;
+    $('charStats').innerHTML = `<b>${jobTitle()}</b> · ATK <b>${me.atk}</b> · DEF <b>${me.def}</b> · HP ${me.mh} · MP ${me.mm}${setLine}`;
+    $('bagChar').onclick = () => { S.sel = null; hide('bag'); openWin('char'); };
   }
   const grid = $('bagGrid');
   grid.innerHTML = '';
@@ -606,7 +606,7 @@ function renderEnhance(list) {
     el('p', { class: 'muted', style: 'font-size:11px', textContent: 'ตีบวก +1 ถึง +6 ล้มเหลวก็ไม่ลด · ตั้งแต่ +7 ถ้าล้มเหลวจะลดลง 1 ขั้น · ของไม่มีวันแตก · ทุก + เพิ่มค่าพลัง 8% · +11 ถึง +15 สำเร็จยากมาก (5% ลงไปถึง 0.5%) แต่อาวุธจะแรงขึ้นทีละมาก: +15 แรงกว่า +10 ราว 60%' }));
   const rows = [];
   for (const slot of ['weapon', 'armor', 'acc']) if (S.eq[slot]) rows.push({ it: S.items[S.eq[slot]], plus: S.eqp[slot] || 0, msg: { eq: slot }, where: '(สวมอยู่)' });
-  S.inv.forEach((s, i) => { const it = S.items[s.id]; if (it && it.type === 'equip' && it.slot !== 'cos' && it.slot !== 'fit' && it.slot !== 'relic') rows.push({ it, plus: s.p || 0, msg: { i }, where: '' }); });
+  S.inv.forEach((s, i) => { const it = S.items[s.id]; if (it && it.type === 'equip' && !isFash(it) && it.slot !== 'relic') rows.push({ it, plus: s.p || 0, msg: { i }, where: '' }); });
   if (!rows.length) list.append(el('p', { textContent: 'ไม่มีอาวุธหรือเกราะให้ตีบวก' }));
   for (const r of rows) {
     const { it, plus } = r;
@@ -626,6 +626,12 @@ export function onEnhanced(m) {
 
 // ------------------------------------------------------------------ Kin
 let kinAnim = 0;
+function kinBsFill(n, bs) {
+  if (!n) return n;
+  n.querySelector('i').style.width = `${Math.max(0, Math.min(100, 100 * bs.hp / bs.mh))}%`;
+  n.querySelector('.kbt').textContent = bs.ko ? `💫 หมดแรง พักอีก ${bs.ko} วินาที` : `HP ${bs.hp.toLocaleString()}/${bs.mh.toLocaleString()} · ATK ${bs.atk.toLocaleString()} · DEF ${bs.def.toLocaleString()}`;
+  return n;
+}
 function renderKin(force) {
   const body = $('kinBody');
   const k = S.me && S.me.kin;
@@ -657,6 +663,8 @@ function renderKin(force) {
       def.rare ? el('div', { style: 'color:#b8860b;font-size:12px;font-weight:600', textContent: `${def.rare} ${stars(k.st)}` }) : '',
       def.rare ? el('div', { style: 'font-size:12px;color:#1f6f9a', textContent: `ออร่า: ${auraText(def, k)}` }) : '',
       def.rare ? el('div', { style: 'font-size:12px;color:#6a3fa0', textContent: `เวท: ${spellText(def, k)}` }) : '',
+      k.bs ? kinBsFill(el('div', { class: 'kinbs' }, el('div', { class: 'bar hp' }, el('i')), el('div', { class: 'kbt' }),
+        el('small', { class: 'muted', textContent: 'Kin โดนท่าโจมตีหมู่ของมอนสเตอร์ได้ · เลือดหมดจะพัก 30 วินาที (ไม่ตี ไม่มีออร่า) แล้วกลับมาเอง' })), k.bs) : '',
       el('div', { textContent: def.desc, style: 'font-size:12px;opacity:.85;margin-top:3px' }),
       el('div', { class: 'kinel', textContent: `ธาตุ ${elOf(k.type)} — ขณะ Kin อยู่ข้างตัว การโจมตีของคุณเป็นธาตุนี้ (ชนะทาง ×1.5 · แพ้ทาง ×0.75)` }),
       el('div', { class: 'bar xp', style: 'margin-top:6px' }, el('i', { style: `width:${pct}%` })),
@@ -859,7 +867,7 @@ function findAdvice() {
   let best = null;
   S.inv.forEach((sl, i) => {
     const it = S.items[sl.id];
-    if (!it || it.type !== 'equip' || it.slot === 'cos' || it.slot === 'fit' || (it.lvl || 0) > myLvl() || (it.wtype && it.wtype !== jw)) return;
+    if (!it || it.type !== 'equip' || isFash(it) || (it.lvl || 0) > myLvl() || (it.wtype && it.wtype !== jw)) return;
     const cur = S.items[S.eq[it.slot]];
     if ((!cur || (it.tier || 0) > (cur.tier || 0)) && (!best || (it.tier || 0) > (S.items[S.inv[best].id].tier || 0))) best = i;
   });
@@ -1246,6 +1254,40 @@ const RENDER = {
   char(body, d, title) {
     const me = S.me;
     title('🧝 ตัวละคร');
+    { // paper doll: the character in the middle, gear on the left, fashion on the right
+      const pick = S.dollSel || null;
+      const box = (slot) => {
+        const id = S.eq[slot], it = id && S.items[id], e = el('div', { class: `eslot${it ? ' full' : ''}${FASH().slots.includes(slot) ? ' fash' : ''}${pick === slot ? ' sel' : ''}` });
+        e.dataset.slot = slot;
+        if (it && gradeCol(it)) { e.style.borderColor = gradeCol(it); e.style.boxShadow = `0 0 0 2px ${gradeCol(it)}33 inset`; }
+        e.append(it ? iconOf(it) : '', it ? gradeBadge(it) : '', el('i', { class: 'sl', textContent: SLOT_SHORT[slot] }), it && S.eqp[slot] ? el('span', { class: 'plus', textContent: '+' + S.eqp[slot] }) : '');
+        e.onclick = () => { S.dollSel = pick === slot ? null : slot; renderWin(); };
+        return e;
+      };
+      const dc = el('canvas', { width: 140, height: 164, class: 'dollcv' });
+      body.append(el('div', { class: 'doll' },
+        el('div', { class: 'dcol' }, el('small', { textContent: 'อุปกรณ์' }), ...['weapon', 'armor', 'acc', 'relic'].map(box)),
+        el('div', { class: 'dmid' }, dc, el('b', { textContent: S.myName }), el('small', { textContent: `Lv ${me.lvl} · ${jobTitle()}` })),
+        el('div', { class: 'dcol' }, el('small', { textContent: 'แฟชั่น' }), ...FASH().slots.map(box))));
+      const dg = dc.getContext('2d');
+      dg.save(); dg.translate(70, 142); dg.scale(2, 2);
+      try { drawChar(dg, 0, 0, { race: S.hooks.myRace(), job: S.job, dir: 1, face: 0.5, tier: me.tier, weapon: S.items[S.eq.weapon]?.tier || 0, armor: S.items[S.eq.armor]?.tier || 0, cos: S.eq.cos, fit: S.eq.fit, look: me.look, ...gearLook() }, 1.3); } catch {}
+      dg.restore();
+      if (pick) {
+        const it = S.items[S.eq[pick]], pl = S.eqp[pick] || 0, info = el('div', { class: 'iteminfo dinfo' });
+        if (it) info.append(el('b', { style: gradeCol(it) ? `color:${gradeCol(it)}` : '' }, iconOf(it), ` ${plusName(it, pl)} `, gradeBadge(it)), el('div', {}, describe(it, pl)),
+          el('div', { class: 'btns' }, btn('ถอด', () => { S.send({ t: 'unequip', slot: pick }); S.dollSel = null; })));
+        else info.append(el('b', { textContent: `ช่อง${SLOT_NAME[pick]} ว่างอยู่` }),
+          el('div', { class: 'muted', textContent: FASH().slots.includes(pick) ? 'ซื้อแฟชั่นได้ที่ ช่างตัดชุดมิระ ในหมู่บ้าน แล้วกด "สวมใส่" จากกระเป๋า' : 'กด "สวมใส่" ที่ของในกระเป๋าเพื่อใส่ช่องนี้' }),
+          el('div', { class: 'btns' }, btn('🎒 เปิดกระเป๋า', () => { closeWin(); toggleBag(); })));
+        body.append(info);
+      } else body.append(el('div', { class: 'btns' }, btn('🎒 เปิดกระเป๋า', () => { closeWin(); toggleBag(); })));
+      const fb = Math.round(fashNow() * 100);
+      body.append(el('div', { class: 'dstat' },
+        el('span', {}, 'ATK ', el('b', { textContent: me.atk })), el('span', {}, 'DEF ', el('b', { textContent: me.def })), el('span', {}, 'HP ', el('b', { textContent: me.mh })), el('span', {}, 'MP ', el('b', { textContent: me.mm })),
+        el('span', {}, '⚡ ', el('b', { textContent: (me.cp || 0).toLocaleString() }))),
+        el('p', { class: 'muted dfash', textContent: `👗 โบนัสแฟชั่นตอนนี้ ATK · DEF · HP +${fb}% (ใส่ครบ 5 ช่องได้สูงสุด +${Math.round(FASH().cap * 100)}%)` }));
+    }
     const cv = el('canvas', { width: 90, height: 100 });
     body.append(el('div', { class: 'kinhead', style: 'display:flex;gap:10px;align-items:center' }, cv,
       el('div', {}, el('b', { textContent: `${S.myName} · ${jobTitle()}` }), el('br'),
