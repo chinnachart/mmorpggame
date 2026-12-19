@@ -445,3 +445,7 @@ Owner asked for 11 fixes and answered 8 questions first. Done here: items 1, 2, 
   as a buyer. Looking at the pictures showed a real fault the script did not flag: painted rune icons grew to about
   90 px in these rows and squeezed the text to one word a line. Fixed with a fixed 38 px icon cell (`.vico`).
   Picture: `docs/screens/2026-12-19-stall-market-320.jpg`. Smoke 1240 passed, story 227 passed, audit 1 known problem.
+
+## 2026-12-19 (owner's order)
+- Painted ground is on for everyone (owner: "เปิดพื้นภาพวาดให้ทุกคนเลย"); `?ground=0` turns it off on that device.
+  Ideas 1, 3 and 9 are put on hold by the owner.

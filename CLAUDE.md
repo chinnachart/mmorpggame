@@ -6,3 +6,4 @@
   round cream floating buttons, wooden ring portrait and minimap, capsule chips). Use it for
   every new window, button and generated picture.
 - Characters are drawn in code (public/art.js). The bold-line look and the cream UI are on for everyone; `?newlook=0` shows the old look.
+- Painted ground textures (grass, sand, dirt, recoloured per map in code) are on for everyone; `?ground=0` shows the flat ground.

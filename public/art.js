@@ -10,8 +10,8 @@ export const viewRot = () => VR;
 // Painted images replace the code-drawn shapes where they exist. Until an image has loaded, and anywhere
 // it is missing, the code art below is drawn instead, so the game never waits on an image.
 const ART = {};
-// Painted ground for every map (grass, sand, earth, recoloured in code for each land). A trial: on with ?ground=1, off with ?ground=0 (remembered).
-export const GROUND_TEX = (() => { try { const q = new URLSearchParams(location.search).get('ground'); if (q != null) localStorage.setItem('groundTex', q); return localStorage.getItem('groundTex') === '1'; } catch { return false; } })();
+// Painted ground for every map (grass, sand, earth, recoloured in code for each land). On for everyone; ?ground=0 turns it off on that device (remembered), ?ground=1 turns it back on.
+export const GROUND_TEX = (() => { try { const q = new URLSearchParams(location.search).get('ground'); if (q != null) localStorage.setItem('groundTex', q); return localStorage.getItem('groundTex') !== '0'; } catch { return true; } })();
 const artWaiters = [];
 const ART_FILES = {
   // the village still uses the painted grass, dirt, trees and rock
