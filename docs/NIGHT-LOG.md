@@ -1,5 +1,12 @@
 # Night log
 
+## 2026-12-19 UTC (afternoon) — boss slams, chat over buff chips, Kin portrait
+
+- Every boss now has a Body Slam (owner asked: stronger boss = faster). `bossSlam(lvl, range)` in `server/data.js`: Lv 8 every 9 s / 1.6 s warning / 18% of max HP, Lv 150+ every 4 s / 1.1 s / 30%. King Jelly keeps its own; the Lv 1000 boss has none. Kin standing close are hurt too.
+- Phones held upright: buff chips sit above the walk pad and the mini chat moves up by their height (`--buffH`), so they no longer cover each other.
+- HUD Kin portrait was drawn once before the painted sheet had loaded and kept the old code picture; it is drawn again when the sheet is ready.
+- Live after the lag fix: the once-a-minute ~100 ms server pause is still there (at the backup second, not a GC). Lighter gzip did not remove it; it looks like the host's CPU share running out. Not changed: backup interval and host size are the owner's call.
+
 ## 2026-12-19 UTC (later) — lag and uneven walking
 
 - **Measured first.** With a phone-like network (each update 0-60 ms late, some 180 ms late) the player's own

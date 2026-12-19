@@ -608,6 +608,14 @@ MOBS.jelly_king = { name: 'King Jelly', el: 'water', lvl: 1, hp: 150, atk: 5, de
   // Body Slam: winds up with a warning, then takes 70% of max HP from everyone close (step away or drink a potion)
   slam: { first: 4, every: 7, wind: 1.6, pct: 0.7, radius: 2.3 } };
 
+// Every other boss slams too (Kin standing close are caught in it). The stronger the boss, the sooner it slams again and the
+// shorter the warning: Lv 8 = every 9 s with a 1.6 s warning, taking 18% of max HP; Lv 150 and above = every 4 s with a 1.1 s
+// warning, taking 30%. (The first bosses a new player meets stay gentle.)
+export function bossSlam(lvl, range = 2) {
+  const k = Math.max(0, Math.min(1, ((lvl || 1) - 8) / 142));
+  return { first: 5, every: Math.round((9 - 5 * k) * 10) / 10, wind: Math.round((1.6 - 0.5 * k) * 100) / 100, pct: Math.round((0.18 + 0.12 * k) * 100) / 100, radius: Math.round(Math.max(2.3, range + 0.4) * 10) / 10 };
+}
+
 // Manual balance overrides: server/monsters.json (made from docs/monsters.xlsx by tools/monsters_xlsx.py import)
 // Each entry may replace any base stat, and its drop list. Values are BEFORE the difficulty scaling below.
 try {

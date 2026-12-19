@@ -924,3 +924,12 @@ html.cream .cell b { text-shadow: 0 0 2px #fff8e8, 0 0 2px #fff8e8, 0 0 3px #fff
 .dollcv { width: min(100%, 140px); }
 @media (pointer: coarse) { #chat:not(.open):has(#chatLog:empty), #chat:not(.open):has(#chatLog.f-all):not(:has(#chatLog > div:not(.sys))) { display: none; } } /* no empty pill above the walk pad */
 @media (pointer: coarse) { #actions .act { touch-action: none; } } /* a thumb on the walk pad plus a finger here is not a pinch */
+/* Phones held upright: buff chips sit just above the walk pad and the mini chat moves up to make room, so neither covers the other. */
+@media (pointer: coarse) and (max-width: 700px) and (min-height: 501px) {
+  #buffs { bottom: calc(136px + env(safe-area-inset-bottom)); max-width: 230px; }
+  #chat:not(.open) { bottom: calc(142px + var(--buffH, 0px) + env(safe-area-inset-bottom)); }
+}
+@media (pointer: coarse) and (max-width: 380px) and (min-height: 501px) {
+  #buffs { bottom: calc(110px + env(safe-area-inset-bottom)); }
+  #chat:not(.open) { bottom: calc(114px + var(--buffH, 0px) + env(safe-area-inset-bottom)); }
+}

@@ -9,7 +9,7 @@ import { fileURLToPath } from 'node:url';
 import { monitorEventLoopDelay, PerformanceObserver } from 'node:perf_hooks';
 import { WebSocketServer } from 'ws';
 import { runeSubs, runeSeed, subText } from '../public/runesub.js';
-import {
+import { bossSlam,
   TICK_MS, INV_SLOTS, STACK_MAX, PARTY_MAX, GUILD_COST, RACES, JOBS, jobName, jobNames, skillsOf, TIER_MULT, ITEMS, SHOPS, STARTER_WEAPON, RUNE_KINDS, RUNE_MAX, RUNE_SLOT_LVL, RUNE_DUST, RUNE_STAR_CACHE, pickStar, runeStarFor, runeMain, runeOf, runeBonus, relicFx, BANK_SLOTS, REBIRTH, rebirthLvl, SOUL_PERKS, SOUL_RESET_COST, CATCHUP, SEAL_SHOP, GOLD_SHOP, TRADE_TAX, ENH_PAST, WB_LOOT,
   ELEMENTS, elMult, EQ_SLOTS, FASHION, isFashion, fashionBonus, KIN_BODY, SETS, setBonus, GRADES, GRADE_INFO, BAG_STEP, BAG_COSTS, KIN_BOX, DEX_GROUPS, RARE_KINS, starMult, STAR_MAX, GACHA, DIAMONDS, SHINY_RATE, MISSIONS, MISSION_BONUS, MISSION_IDS, BOUNTY, WORLD_BOSS,
   RECIPES, LIFE, lifeExpToNext, NODES, FISHING, MOBS, DOLLS, DOLL_TIME, KINS, KIN_EVOLVE, KIN_AI_DEFAULT, KIN_MAX, KIN_REBIRTH, KIN_AWAKEN, kinRbMult, treatShare,
@@ -5038,14 +5038,16 @@ function tickMob(m, dt) {
       if (o.map === m.map && !o.dead && !o.link && !(dollOf(o) && !def.boss) && dist(o, m) < (def.boss ? 6.5 : 5.5)) { m.target = o.id; p = o; break; }
     }
   }
-  if (def.slam && m.slamAt) { // winding up a Body Slam: stand still, then hit everyone close
+  // King Jelly has its own slam; every other boss gets one that comes faster the higher its level (slam: null = never)
+  const sl = def.slam !== undefined ? def.slam : def.boss && !def.training && !def.trial ? bossSlam(def.lvl, def.range) : null;
+  if (sl && m.slamAt) { // winding up a Body Slam: stand still, then hit everyone close
     if (t < m.slamAt) return;
-    const sl = def.slam; m.slamAt = 0; m.slamCd = t + sl.every; m.cd = def.aspd;
+    m.slamAt = 0; m.slamCd = t + sl.every; m.cd = def.aspd;
     fx(m.map, { k: 'slam', x: m.x, y: m.y, r: sl.radius });
     for (const o of [...players.values()]) {
       if (o.map !== m.map || o.dead || dist(o, m) > sl.radius) continue;
       hurtPlayer(o, Math.max(1, Math.round(stats(o).maxHp * sl.pct)), def.name);
-      if (!o.dead) sysMsg(o, '💥 โดนท่าทุบ! เลือดเหลือน้อย — รีบกดยา (H) · Slammed! Drink a potion (H).');
+      if (!o.dead && o.hp < stats(o).maxHp * 0.45) sysMsg(o, '💥 โดนท่าทุบ! เลือดเหลือน้อย — รีบกดยา (H) · Slammed! Drink a potion (H).');
     }
     for (const o of players.values()) { // Kin caught in the blast are hurt too
       const k = o.kin;
@@ -5053,8 +5055,7 @@ function tickMob(m, dt) {
     }
     return;
   }
-  if (p && def.slam) {
-    const sl = def.slam;
+  if (p && sl) {
     if (!m.slamCd) m.slamCd = t + sl.first;
     if (t >= m.slamCd && dist(m, p) <= sl.radius) {
       m.slamAt = t + sl.wind;

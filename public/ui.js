@@ -338,6 +338,7 @@ export function setMe(me) {
       if (b.id === 'link') { span.className = 'click'; span.title = 'แตะเพื่อยกเลิก'; span.onclick = () => S.send({ t: 'unlink' }); }
       bf.append(span);
     }
+    document.body.style.setProperty('--buffH', me.buffs.length ? bf.offsetHeight + 'px' : '0px'); // phones: the mini chat moves up by this much
   }
   $('bagGold').textContent = `💰 ${me.gold}`;
   $('shopGold').textContent = `💰 ${me.gold}`;

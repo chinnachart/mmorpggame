@@ -8,7 +8,7 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import { WebSocket } from 'ws';
 import { buildMaps, buildRuins, makeIsle, addBlocked, O } from './maps.js';
-import { GOLD_SHOP, ENH_PAST, REBIRTH, ULTRA, KIN_REBIRTH, TRADE_TAX, NODES, ITEMS, RECIPES, MOBS, SHOPS, DAILY, KINS, JOBS, RACES, SETS, DEX_GROUPS, MISSIONS, ELEMENTS, GACHA, elMult, jobName, skillsOf } from './data.js';
+import { bossSlam, GOLD_SHOP, ENH_PAST, REBIRTH, ULTRA, KIN_REBIRTH, TRADE_TAX, NODES, ITEMS, RECIPES, MOBS, SHOPS, DAILY, KINS, JOBS, RACES, SETS, DEX_GROUPS, MISSIONS, ELEMENTS, GACHA, elMult, jobName, skillsOf } from './data.js';
 import { QUESTS, questState } from './quests.js';
 import { SCENES, sceneFor, sceneAssets } from './story.js';
 import { ZONES, WINGS } from './endgame.js';
@@ -685,6 +685,11 @@ try {
       const healer = k === 'jelly_king' ? setInterval(() => tb.send({ t: 'chat', text: '/heal' }), 1200) : null; // the King slams hard
       await killNearest(tb, k, 30000);
       if (healer) clearInterval(healer);
+    }
+    { // every other boss slams too, and stronger bosses slam sooner with a shorter warning
+      const lo = bossSlam(15, 1.9), hi = bossSlam(150, 2.6), top = bossSlam(900, 2.6);
+      check(lo.every > hi.every && lo.wind > hi.wind, `a stronger boss slams sooner (${lo.every}s/${lo.wind}s → ${hi.every}s/${hi.wind}s)`);
+      check(hi.every === 4 && top.every === 4 && top.wind === 1.1 && hi.pct === 0.3 && top.pct === 0.3 && lo.pct < 0.2, `the slam never comes faster than every 4 s and takes 18-30% of max HP (${lo.pct} → ${hi.pct})`);
     }
     const tl = tb.train[tb.train.length - 1];
     check(tl.done && tl.left === 0, `all 10 monsters beaten in waves (${waves.join(',')})`);
@@ -2044,7 +2049,9 @@ try {
     await gm(g, '/spawn gelatus 1'); await wait(() => g.snap.m.some((x) => x.k === 'gelatus' && !seen.has(x.id)), 5000);
     const gel = g.snap.m.find((x) => x.k === 'gelatus' && !seen.has(x.id));
     g.send({ t: 'atk', id: gel.id });
+    const gelKeep = setInterval(() => { g.send({ t: 'chat', text: '/heal' }); if (g.snap.m.some((x) => x.id === gel.id)) g.send({ t: 'atk', id: gel.id }); }, 2500); // bosses slam now: stay alive and keep hitting
     await wait(() => !g.snap.m.some((x) => x.id === gel.id), 60000);
+    clearInterval(gelKeep);
     check(dia() === d0 + 2, `a boss within 25 levels gives diamonds (King Gelatus Lv 8 at Lv 30: +${dia() - d0})`);
     await gm(g, '/level 60'); await sleep(300);
     const d1 = dia(), seen2 = new Set(g.snap.m.filter((x) => x.k === 'gelatus').map((x) => x.id));
