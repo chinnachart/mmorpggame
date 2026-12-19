@@ -879,7 +879,7 @@ html.cream .cell b { text-shadow: 0 0 2px #fff8e8, 0 0 2px #fff8e8, 0 0 3px #fff
 /* ---------- phone walk pad: wooden ring, cream knob (touch screens only) ---------- */
 #joy { display: none; }
 @media (pointer: coarse) {
-  #joy { display: block; position: fixed; left: calc(14px + env(safe-area-inset-left)); bottom: calc(14px + env(safe-area-inset-bottom)); width: 116px; height: 116px; border-radius: 50%; z-index: 8;
+  #joy { display: block; position: fixed; left: calc(14px + env(safe-area-inset-left)); bottom: calc(14px + env(safe-area-inset-bottom)); width: 116px; height: 116px; border-radius: 50%; z-index: 4;
     background: radial-gradient(circle at 50% 45%, rgba(255, 248, 232, .55), rgba(244, 228, 196, .4)); border: 5px solid rgba(150, 100, 52, .75); box-shadow: 0 0 0 3px rgba(255, 244, 220, .55), 0 3px 8px rgba(70, 40, 10, .25);
     touch-action: none; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; opacity: .8; }
   #joy.on { opacity: 1; }
@@ -892,4 +892,9 @@ html.cream .cell b { text-shadow: 0 0 2px #fff8e8, 0 0 2px #fff8e8, 0 0 3px #fff
   #joy { width: 96px; height: 96px; left: calc(10px + env(safe-area-inset-left)); bottom: calc(8px + env(safe-area-inset-bottom)); }
   #joy i { width: 42px; height: 42px; margin: -21px 0 0 -21px; }
   #chat:not(.open) { bottom: calc(8px + env(safe-area-inset-bottom)); left: calc(116px + env(safe-area-inset-left)); width: min(300px, 40vw, calc(100vw - 330px)); } /* short screens: the mini chat sits beside the pad, not above it */
+}
+@media (pointer: coarse) and (max-width: 380px) { /* narrow phones: a smaller pad so it never reaches the action buttons */
+  #joy { width: 92px; height: 92px; left: calc(10px + env(safe-area-inset-left)); bottom: calc(12px + env(safe-area-inset-bottom)); }
+  #joy i { width: 40px; height: 40px; margin: -20px 0 0 -20px; }
+  #chat:not(.open) { bottom: calc(114px + env(safe-area-inset-bottom)); }
 }
