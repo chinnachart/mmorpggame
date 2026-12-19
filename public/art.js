@@ -723,6 +723,38 @@ function slashArc(c, r, a0, a1, col, w) {
 }
 let PIXR = false; // true while the new look draws a figure: glows and motion trails stay off it
 export const NEWLOOK = (() => { try { const q = new URLSearchParams(location.search).get('newlook'); if (q != null) localStorage.setItem('newLook', q); return /pixsheet|choices/.test(location.pathname) || localStorage.getItem('newLook') !== '0'; } catch { return true; } })(); // on for everyone (owner approved); ?newlook=0 brings back the old look
+// Painted head (trial, owner is looking at it): on with ?head=1 (remembered), off with ?head=0. One sheet of five
+// views (front, 3/4 front, side, 3/4 back, back; the other three are mirrors), and under it the hair alone in grey
+// so the player's hair colour is tinted in code. Body, clothes and weapon stay drawn from the items.
+export const PHEAD = (() => { try { const q = new URLSearchParams(location.search).get('head'); if (q != null) localStorage.setItem('paintHead', q); return localStorage.getItem('paintHead') === '1'; } catch { return false; } })();
+const HEAD = { f: 'art/char/head0.webp', cw: 224, ch: 208, tint: new Map() };
+function headSheet() {
+  if (!PHEAD || typeof Image === 'undefined') return null;
+  if (!HEAD.im) { HEAD.im = new Image(); HEAD.im.onload = () => { HEAD.ok = true; figCache.clear(); }; HEAD.im.onerror = () => { setTimeout(() => { if (!HEAD.ok) HEAD.im = null; }, 5000); }; HEAD.im.src = HEAD.f; }
+  return HEAD.ok ? HEAD : null;
+}
+function headHair(col) { // the grey hair row in this colour
+  let cv = HEAD.tint.get(col);
+  if (!cv) {
+    if (HEAD.tint.size > 24) HEAD.tint.clear();
+    cv = document.createElement('canvas'); cv.width = HEAD.cw * 5; cv.height = HEAD.ch;
+    const g = cv.getContext('2d'), src = [HEAD.im, 0, HEAD.ch, cv.width, cv.height, 0, 0, cv.width, cv.height];
+    g.drawImage(...src); g.globalCompositeOperation = 'multiply'; g.fillStyle = col; g.fillRect(0, 0, cv.width, cv.height);
+    g.globalCompositeOperation = 'lighter'; g.globalAlpha = 0.18; g.drawImage(...src); g.globalAlpha = 1; // keep a little of the shine
+    g.globalCompositeOperation = 'destination-in'; g.drawImage(...src);
+    HEAD.tint.set(col, cv);
+  }
+  return cv;
+}
+function drawPaintedHead(ctx, H, yaw, hair, hood) {
+  if (hood) { ctx.save(); ctx.beginPath(); ctx.ellipse(0, -36, 13.6, 13.1, 0, 0, Math.PI * 2); ctx.clip(); } // under a hood only what the hood's opening can show
+  const i = Math.max(0, Math.min(4, Math.round(yaw / (Math.PI / 4)))), k = 0.19, w = H.cw * k, h = H.ch * k, x = -w / 2, y = -23.4 - (H.ch - 4) * k;
+  const sm = ctx.imageSmoothingEnabled; ctx.imageSmoothingEnabled = true;
+  ctx.drawImage(H.im, i * H.cw, 0, H.cw, H.ch, x, y, w, h);
+  if (hair && hair !== '#7a4a2a') ctx.drawImage(headHair(hair), i * H.cw, 0, H.cw, H.ch, x, y, w, h);
+  ctx.imageSmoothingEnabled = sm;
+  if (hood) ctx.restore();
+}
 const CEL_LINE = '#4a3020'; // warm dark brown ink, as on the reference sheets (docs/art/char)
 let outD = null;
 function drawCharRaw(ctx, x, y, o, t) {
@@ -1080,6 +1112,7 @@ function drawCharRaw(ctx, x, y, o, t) {
   if (hs === 0 && !o.cos && !(fit && fit.hat) && !(NEWLOOK && !o.fc && ['mage', 'archer', 'assassin'].includes(o.job))) { const sw = Math.sin(t * 2.6 + (o.seed || 0)) * 0.8; ctx.fillStyle = hair;
     ctx.beginPath(); ctx.moveTo(-1.4, -49.6); ctx.quadraticCurveTo(-4 + sw, -54, 1.8 + sw, -55.6); ctx.quadraticCurveTo(-0.8 + sw, -53, 1.6, -49.6); ctx.closePath(); ctx.fill(); }
   ctx.restore();
+  { const H = headSheet(); if (H) drawPaintedHead(ctx, H, yaw, hair, !o.cos && NEWLOOK && !o.fc && (o.job === 'assassin' || o.job === 'archer')); } // the painted head goes over the code one
   // race features
   if (o.race === 'sylvan') { // pointed ears, pointing away from the head, the far one hidden
     ctx.fillStyle = skin;

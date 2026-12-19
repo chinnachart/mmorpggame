@@ -83,6 +83,8 @@ For the repository map and the test commands see `docs/AI-COLLAB.md` (sections 1
 
 - Agreed, not built: a larger skill pool with six slots to choose; 1v1 arena with weekly ranking;
   SR to UR gear box.
+- Trial in progress: painted head on the code body (`?head=1`, see NIGHT-LOG 2026-12-19 late). If the owner
+  likes it: five more hair styles, expressions and eye tint, about 15 to 25 Higgsfield credits (ask first).
 - Waiting on the owner: Astral Kin balance; whether a dungeon really ejects players in battery saver.
 - Shelved by the owner: guild war, house and garden, 3v3, 3D characters.
 - Small leftovers: `/guide/` without a file name gives 404; the old host name is still in

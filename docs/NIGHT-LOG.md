@@ -516,3 +516,12 @@ Owner asked for 11 fixes and answered 8 questions first. Done here: items 1, 2, 
   both are held), or pick "ตั้งเป็นยาปุ่มลัด" on the potion in the bag. The number on the button is now
   the count of the potion it will drink. The choice is kept on the device.
 - `docs/HANDOVER.md`: one page for a new session (rules, shipping, systems, open work), linked from `CLAUDE.md`.
+
+## 2026-12-19 UTC (late) — painted head trial
+
+- Owner asked to try a painted head on the code-drawn body (body, clothes and weapon keep coming from items).
+  One Higgsfield sheet (2 credits, 5 views) became `public/art/char/head0.webp`: top row the heads, bottom row
+  the hair alone in grey, tinted to the player's hair colour in code (`drawPaintedHead` in `public/art.js`).
+- Off for everyone. `?head=1` turns it on for that browser (remembered), `?head=0` turns it off.
+- Known gaps of the trial: one hair style and one expression for every character, no blink, eye colour not
+  tinted, race ears/horns and hats still sit where the code head wants them, hooded jobs show only the face.
