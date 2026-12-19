@@ -199,6 +199,12 @@
   .share .fb { fill: #1877f2; } .share .ln { fill: #06c755; }
   .share small { flex-basis: 100%; text-align: center; color: var(--muted); font-size: 13px; }
 
+  .guides { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; }
+  .guides a { display: block; padding: 14px; text-decoration: none; color: var(--ink); box-shadow: var(--shadow); }
+  .guides b { display: block; font: 700 16.5px/1.35 var(--hfont); color: #5a3413; }
+  .guides span { display: block; font-size: 14px; line-height: 1.5; color: var(--muted); margin-top: 2px; }
+  @media (max-width: 900px) { .guides { grid-template-columns: repeat(2, 1fr); gap: 10px; } }
+
   /* about + faq */
   .about { padding: 20px 18px; }
   .about h2 { font-size: clamp(21px, 5.6vw, 28px); }
@@ -264,6 +270,7 @@
       <a class="l" href="#jobs">อาชีพและเผ่า</a>
       <a class="l" href="#shots">ภาพในเกม</a>
       <a class="l" href="#start">วิธีเริ่มเล่น</a>
+      <a class="l" href="/guide/index.html">คู่มือ</a>
       <a class="l" href="#faq">คำถาม</a>
       <a class="l" href="https://discord.gg/kMUzPZVReU" target="_blank" rel="noopener">Discord</a>
       <a class="btn play sm" href="/play">เล่นเลย</a>
@@ -473,6 +480,21 @@
   </div>
 </section>
 
+<section id="guides">
+  <div class="wrap">
+    <div class="head">
+      <span class="chip">คู่มือ</span>
+      <h2>อ่านก่อนเล่น</h2>
+    </div>
+    <div class="guides">
+      <a class="tile" href="/guide/beginner.html"><b>วิธีเล่นสำหรับมือใหม่</b><span>กดเล่น เลือกอาชีพ ทำเควสแรก ปลดล็อกออโต้</span></a>
+      <a class="tile" href="/guide/jobs.html"><b>เลือกอาชีพไหนดี</b><span>4 อาชีพ 8 สาย 4 เผ่า และสกิลของแต่ละสาย</span></a>
+      <a class="tile" href="/guide/kin.html"><b>วิธีจับ Kin และ Astral Kin</b><span>ผลึกผนึก การเลี้ยง และอัตราอัญเชิญ</span></a>
+      <a class="tile" href="/guide/friends.html"><b>เล่นกับเพื่อน</b><span>ปาร์ตี้ กิลด์ บอสโลก ดันเจี้ยน รางวัลชวนเพื่อน</span></a>
+    </div>
+  </div>
+</section>
+
 <section id="faq">
   <div class="wrap">
     <div class="head">
@@ -506,6 +528,7 @@
     <nav aria-label="ลิงก์ท้ายหน้า">
       <a href="/play">เล่นเกม</a>
       <a href="https://discord.gg/kMUzPZVReU" target="_blank" rel="noopener">Discord ชุมชน Lumina Tales</a>
+      <a href="/guide/index.html">คู่มือ</a>
       <a href="/privacy.html">นโยบายความเป็นส่วนตัว</a>
       <a href="/terms.html">ข้อตกลงการใช้งาน</a>
     </nav>

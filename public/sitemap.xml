@@ -1,7 +1,12 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
-  <url><loc>https://lumina-tales.com/</loc><lastmod>2026-12-18</lastmod><changefreq>weekly</changefreq><priority>1.0</priority></url>
+  <url><loc>https://lumina-tales.com/</loc><lastmod>2026-12-19</lastmod><changefreq>weekly</changefreq><priority>1.0</priority></url>
   <url><loc>https://lumina-tales.com/play</loc><changefreq>weekly</changefreq><priority>0.8</priority></url>
+  <url><loc>https://lumina-tales.com/guide/index.html</loc><lastmod>2026-12-19</lastmod><priority>0.7</priority></url>
+  <url><loc>https://lumina-tales.com/guide/beginner.html</loc><lastmod>2026-12-19</lastmod><priority>0.7</priority></url>
+  <url><loc>https://lumina-tales.com/guide/jobs.html</loc><lastmod>2026-12-19</lastmod><priority>0.7</priority></url>
+  <url><loc>https://lumina-tales.com/guide/kin.html</loc><lastmod>2026-12-19</lastmod><priority>0.7</priority></url>
+  <url><loc>https://lumina-tales.com/guide/friends.html</loc><lastmod>2026-12-19</lastmod><priority>0.7</priority></url>
   <url><loc>https://lumina-tales.com/privacy.html</loc><priority>0.2</priority></url>
   <url><loc>https://lumina-tales.com/terms.html</loc><priority>0.2</priority></url>
 </urlset>
