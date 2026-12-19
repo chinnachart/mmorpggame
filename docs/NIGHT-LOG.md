@@ -525,3 +525,13 @@ Owner asked for 11 fixes and answered 8 questions first. Done here: items 1, 2, 
 - Off for everyone. `?head=1` turns it on for that browser (remembered), `?head=0` turns it off.
 - Known gaps of the trial: one hair style and one expression for every character, no blink, eye colour not
   tinted, race ears/horns and hats still sit where the code head wants them, hooded jobs show only the face.
+
+## 2026-12-19 UTC (night) — painted heads for every hair style, body turns side-on
+
+- Owner approved credits ("ทำต่อเลยครับ ใช้เครดิตเลย"). 5 more Higgsfield pictures (1 credit each; 7 in all for this work): spiky, ponytail, bob, long, twin tails, each made from the classic sheet as reference so face and angles match.
+- `tools/bake-heads.py <dir with h0..h5.png> public/art/char` makes `head0..5.webp`: 5 views x 4 rows (painted head, grey hair, grey skin, eye mask). Every sheet is sized by the distance between its eyes and placed by the chin line, so all styles share one anchor. The source pictures are not in the repo (they are in the Higgsfield account).
+- `public/art.js`: `headSheet(hs)`, `headLook()` (hair = multiply tint, skin = multiply tint for Sylvan / Nocturne / Automa, eyes = `color` blend inside the eye mask; one canvas kept per colour set), `drawPaintedHead()`. The code head is still computed (ears, horns, hats, hoods use its numbers) but clipped away. Dead characters get closed eyes drawn over the painting. Townsfolk (`o.fc`) keep their code faces.
+- **On for everyone now**; `?head=0` turns it off for that browser (remembered), `?head=1` back on.
+- Job cards on the select screen were drawn once before the sheet arrived: `onHeadLoaded()` draws them again.
+- Body side-on (owner: "เหมือนหันแค่หัวแต่ตัวไม่หัน"): `sd` = how far the body is turned (0 front/back, 1 profile). Side-on the chest is 24% narrower, hips and shoulders close up, the far arm is drawn behind the body, toes point forward, arms swing wider.
+- Not done: the "ตาอ่อนโยน" eye style looks the same as "ตากลม" on painted heads; no blinking; ribbons take a little of the hair tint.

@@ -726,35 +726,45 @@ export const NEWLOOK = (() => { try { const q = new URLSearchParams(location.sea
 // Painted head (trial, owner is looking at it): on with ?head=1 (remembered), off with ?head=0. One sheet of five
 // views (front, 3/4 front, side, 3/4 back, back; the other three are mirrors), and under it the hair alone in grey
 // so the player's hair colour is tinted in code. Body, clothes and weapon stay drawn from the items.
-export const PHEAD = (() => { try { const q = new URLSearchParams(location.search).get('head'); if (q != null) localStorage.setItem('paintHead', q); return localStorage.getItem('paintHead') === '1'; } catch { return false; } })();
-const HEAD = { f: 'art/char/head0.webp', cw: 224, ch: 208, tint: new Map() };
-function headSheet() {
-  if (!PHEAD || typeof Image === 'undefined') return null;
-  if (!HEAD.im) { HEAD.im = new Image(); HEAD.im.onload = () => { HEAD.ok = true; figCache.clear(); }; HEAD.im.onerror = () => { setTimeout(() => { if (!HEAD.ok) HEAD.im = null; }, 5000); }; HEAD.im.src = HEAD.f; }
-  return HEAD.ok ? HEAD : null;
+export const PHEAD = (() => { try { const q = new URLSearchParams(location.search).get('head'); if (q != null) localStorage.setItem('paintHead', q); return localStorage.getItem('paintHead') !== '0'; } catch { return true; } })();
+// Painted heads: one sheet per hair style (art/char/head<N>.webp, made by tools/bake-heads.py). Five views in a row
+// (front, 3/4 front, side, 3/4 back, back); rows: the head as painted, the hair in grey, the skin in grey, an eye mask.
+// Hair, skin and eye colours are laid over the painting once per colour set and kept.
+const HEADS = [], HCW = 288, HCH = 256, HEAD_N = 6, headWaiters = [];
+export function onHeadLoaded(fn) { headWaiters.push(fn); } // still pictures drawn before a head sheet arrived are drawn again
+function headSheet(n) {
+  if (!PHEAD || typeof Image === 'undefined' || !(n >= 0 && n < HEAD_N)) return null;
+  const H = HEADS[n] || (HEADS[n] = { made: new Map() });
+  if (!H.im) { H.im = new Image(); H.im.onload = () => { H.ok = true; figCache.clear(); for (const f of headWaiters) { try { f(n); } catch {} } }; H.im.onerror = () => { setTimeout(() => { if (!H.ok) H.im = null; }, 5000); }; H.im.src = `art/char/head${n}.webp`; }
+  return H.ok ? H : null;
 }
-function headHair(col) { // the grey hair row in this colour
-  let cv = HEAD.tint.get(col);
-  if (!cv) {
-    if (HEAD.tint.size > 24) HEAD.tint.clear();
-    cv = document.createElement('canvas'); cv.width = HEAD.cw * 5; cv.height = HEAD.ch;
-    const g = cv.getContext('2d'), src = [HEAD.im, 0, HEAD.ch, cv.width, cv.height, 0, 0, cv.width, cv.height];
-    g.drawImage(...src); g.globalCompositeOperation = 'multiply'; g.fillStyle = col; g.fillRect(0, 0, cv.width, cv.height);
-    g.globalCompositeOperation = 'lighter'; g.globalAlpha = 0.18; g.drawImage(...src); g.globalAlpha = 1; // keep a little of the shine
-    g.globalCompositeOperation = 'destination-in'; g.drawImage(...src);
-    HEAD.tint.set(col, cv);
-  }
-  return cv;
+function headLook(H, hair, skin, eye) {
+  if (hair === '#7a4a2a') hair = ''; if (skin === '#ffdcc0') skin = ''; if (eye === '#5a3424') eye = '';
+  if (!hair && !skin && !eye) return H.im;
+  const key = hair + skin + eye; let c = H.made.get(key); if (c) return c;
+  if (H.made.size > 40) H.made.clear();
+  const W = HCW * 5, mk = () => { const k = document.createElement('canvas'); k.width = W; k.height = HCH; return k; };
+  c = mk(); const g = c.getContext('2d'); g.drawImage(H.im, 0, 0, W, HCH, 0, 0, W, HCH);
+  const row = (r, x, op, a = 1) => { x.globalCompositeOperation = op; x.globalAlpha = a; x.drawImage(H.im, 0, HCH * r, W, HCH, 0, 0, W, HCH); x.globalAlpha = 1; x.globalCompositeOperation = 'source-over'; };
+  const grey = (r, col, lift) => { const k = mk(), x = k.getContext('2d'); row(r, x, 'source-over'); x.globalCompositeOperation = 'multiply'; x.fillStyle = col; x.fillRect(0, 0, W, HCH); if (lift) row(r, x, 'lighter', lift); row(r, x, 'destination-in'); g.drawImage(k, 0, 0); };
+  if (skin) grey(2, skin, 0);
+  if (hair) grey(1, hair, 0.18);
+  if (eye) { const k = mk(), x = k.getContext('2d'); row(0, x, 'source-over'); x.globalCompositeOperation = 'color'; x.fillStyle = eye; x.fillRect(0, 0, W, HCH); row(3, x, 'destination-in'); g.drawImage(k, 0, 0); }
+  H.made.set(key, c); return c;
 }
-function drawPaintedHead(ctx, H, yaw, hair, hood) {
-  if (hood) { ctx.save(); ctx.beginPath(); ctx.ellipse(0, -36, 13.6, 13.1, 0, 0, Math.PI * 2); ctx.clip(); } // under a hood only what the hood's opening can show
-  const i = Math.max(0, Math.min(4, Math.round(yaw / (Math.PI / 4)))), k = 0.19, w = H.cw * k, h = H.ch * k, x = -w / 2, y = -23.4 - (H.ch - 4) * k;
+function drawPaintedHead(ctx, H, yaw, hair, skin, eye, hood, shut) {
+  if (hood) { ctx.save(); ctx.beginPath(); ctx.ellipse(0, -36, 13.6, 13.1, 0, 0, Math.PI * 2); ctx.clip(); } // inside a hood only the face shows
+  const i = Math.max(0, Math.min(4, Math.round(yaw / (Math.PI / 4)))), k = 0.19, w = HCW * k, h = HCH * k;
   const sm = ctx.imageSmoothingEnabled; ctx.imageSmoothingEnabled = true;
-  ctx.drawImage(H.im, i * H.cw, 0, H.cw, H.ch, x, y, w, h);
-  if (hair && hair !== '#7a4a2a') ctx.drawImage(headHair(hair), i * H.cw, 0, H.cw, H.ch, x, y, w, h);
+  ctx.drawImage(headLook(H, hair, skin, eye), i * HCW, 0, HCW, HCH, -w / 2, -23.4 - 208 * k, w, h);
   ctx.imageSmoothingEnabled = sm;
+  if (shut && i < 3) for (const [ex, ey, rx] of HEAD_EYES[i]) { // eyes closed: skin over the eye and a lash line
+    ctx.fillStyle = skin; ctx.beginPath(); ctx.ellipse(ex, ey, rx, 4.6, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = '#5a3424'; ctx.lineWidth = 0.9; ctx.lineCap = 'round'; ctx.beginPath(); ctx.arc(ex, ey - 1.2, rx * 0.8, 0.15 * Math.PI, 0.85 * Math.PI); ctx.stroke(); ctx.lineCap = 'butt';
+  }
   if (hood) ctx.restore();
 }
+const HEAD_EYES = [[[-5.7, -33.8, 3.9], [5.7, -33.3, 3.7]], [[0.6, -34, 4.1], [8.9, -33.7, 2.5]], [[6.8, -34, 2.7]]];
 const CEL_LINE = '#4a3020'; // warm dark brown ink, as on the reference sheets (docs/art/char)
 let outD = null;
 function drawCharRaw(ctx, x, y, o, t) {
@@ -776,6 +786,7 @@ function drawCharRaw(ctx, x, y, o, t) {
   // locomotion: wk = 0..1 how much the character is walking, ph = stride phase (advances with distance)
   const wk = o.walk ? o.walk.amt : o.moving ? 1 : 0, ph = o.walk ? o.walk.ph : t * 12;
   const stride = Math.sin(ph), breathe = Math.sin(t * 2.5 + (o.seed || 0));
+  const sd = NEWLOOK ? Math.max(0, 1 - Math.abs(o.face ?? 0)) : 0; // how far the body is turned side-on: 0 facing us or away, 1 a full profile
   const bob = Math.abs(Math.cos(ph)) * 2.2 * wk + breathe * 0.6 * (1 - wk);
   const hurt = o.hurt || 0; // 1 -> 0 right after being hit
   if (!o._off) { // the outlined path draws these on the main canvas itself
@@ -856,24 +867,24 @@ function drawCharRaw(ctx, x, y, o, t) {
   // legs
   // legs: swing from the hip, the foot lifts on the forward half of the step
   const legBase = fit ? fit.legs : body, nb = NEWLOOK && !fit, legCol = nb ? '#43415b' : shade(legBase, 0.55), fsh = SHOES[o.sh], shoe = fsh ? fsh.shoe : nb ? '#8a4a2e' : shade(legBase, 0.3);
-  for (const [hipX, sgn] of [[-3.5, -1], [3.5, 1]]) { // far leg first
+  for (const [hipX, sgn] of [[-3.5 + 2.5 * sd, -1], [3.5 - 2.5 * sd, 1]]) { // far leg first; side-on the legs stand one behind the other
     // seen from the front or back the legs swing toward the camera: less turn, more lift
     const a = stride * sgn * 0.62 * wk * (1 - Math.abs(fv) * 0.75), lift = Math.max(0, Math.cos(ph) * sgn) * 2.6 * wk * (1 + Math.abs(fv) * 0.6);
     ctx.save(); ctx.translate(hipX + sit * sgn * 0.8, -8.5); ctx.rotate(-a - sit * (1.3 + sgn * 0.12)); // sitting: legs swing forward along the ground
     ctx.fillStyle = sgn < 0 ? (nb ? '#353450' : shade(legBase, 0.45)) : legCol; ctx.fillRect(-2.5, 0, 5, 7.5 - lift);
     ctx.fillStyle = shoe; ctx.fillRect(-2.7, 3.2 - lift * 0.5, 5.4, 4.8 - lift * 0.5); // boot shaft
     ctx.fillStyle = fsh ? fsh.cuff : nb ? trim : shade(legBase, 0.5); ctx.fillRect(-3.1, 2.6 - lift * 0.5, 6.2, fsh && fsh.fluff ? 2.4 : 1.5); // turned-down cuff
-    ctx.fillStyle = shoe; ctx.beginPath(); ctx.ellipse(0.8, 8 - lift, nb ? 4.2 : 3.6, nb ? 2.3 : 1.9, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = shoe; ctx.beginPath(); ctx.ellipse(0.8 + 0.9 * sd - 0.8 * (1 - sd) * (NEWLOOK ? 1 : 0), 8 - lift, (nb ? 4.2 : 3.6) - 0.5 * (1 - sd) * (NEWLOOK ? 1 : 0), nb ? 2.3 : 1.9, 0, 0, Math.PI * 2); ctx.fill(); // toes forward side-on, straight at us from the front
     if (fsh && fsh.bow) { ctx.fillStyle = fsh.bow; ctx.beginPath(); ctx.arc(-0.4, 6.6 - lift, 1.1, 0, Math.PI * 2); ctx.arc(2, 6.6 - lift, 1.1, 0, Math.PI * 2); ctx.fill(); }
     if (fsh && fsh.star) { ctx.fillStyle = fsh.star; ctx.beginPath(); ctx.arc(1.4, 7.6 - lift, 0.95, 0, Math.PI * 2); ctx.fill(); }
     ctx.restore();
   }
   // weapon and arms: in front of the body, or behind it when the character walks away from the camera
-  const drawArms = () => {
+  const drawArms = (part = 0) => { // 0 everything, 1 the far arm alone, 2 the weapon and the near arm
   // weapon (held in the front hand, which follows it)
-  const hx = 9 + P.wx - (o.atk ? 0 : stride * 1.6 * wk), hy = -14 + P.wy + (o.atk ? 0 : Math.abs(stride) * 0.8 * wk + breathe * 0.4 * (1 - wk));
+  const hx = 9 - (o.atk ? 0 : 2.5 * sd) + P.wx - (o.atk ? 0 : stride * (1.6 + 1.2 * sd) * wk), hy = -14 + P.wy + (o.atk ? 0 : Math.abs(stride) * 0.8 * wk + breathe * 0.4 * (1 - wk));
   const crit = o.atk && o.atk.c;
-  { const ctx = wctx; // weapons of the high zones are drawn in their zone's colours
+  if (part !== 1) { const ctx = wctx; // weapons of the high zones are drawn in their zone's colours
   ctx.save();
   ctx.translate(hx, hy);
   if (o.job === 'swordsman') {
@@ -938,26 +949,30 @@ function drawCharRaw(ctx, x, y, o, t) {
   }
   ctx.restore(); }
   // arms: the back arm pulls the bowstring, the front hand grips the weapon
-  const armSw = o.atk ? 0 : stride * 3.2 * wk; // free arm swings against the legs
-  if (o.job === 'assassin') { const bx = -8 + P.wx * 0.3 + armSw - 2 * chUp + (P.off ? 6 * (P.wx / 4) : 0), by = -16 - Math.abs(armSw) * 0.25 - 15 * chUp + 3;
+  const armSw = o.atk ? 0 : stride * (3.2 + 2.2 * sd) * wk; // free arm swings against the legs
+  const sdA = o.atk || ch != null ? sd * 0.45 : sd, shX = 5.5 - 3.6 * sdA, far = -8 + 5.2 * sdA; // side-on the shoulders close up and the far arm hangs behind the body
+  if (o.job === 'assassin' && part !== 2) { const bx = far + P.wx * 0.3 + armSw - 2 * chUp + (P.off ? 6 * (P.wx / 4) : 0), by = -16 - Math.abs(armSw) * 0.25 - 15 * chUp + 3;
     wctx.save(); wctx.translate(bx, by); wctx.rotate(Math.PI - 0.5 - (P.off ? 0.8 : 0)); drawDagger(wctx, wline || 1, crit, 0.85); wctx.restore(); }
-  const bhx = (o.job === 'archer' ? -8 + (hx - 9) - P.pull * 9 : -8 + P.wx * 0.3 + armSw) - 2 * chUp, bhy = -16 + (o.job === 'archer' ? -P.pull * 2 : 0) - Math.abs(armSw) * 0.25 - 15 * chUp;
+  const bhx = (o.job === 'archer' ? far + (hx - 9) - P.pull * 9 : far + P.wx * 0.3 + armSw) - 2 * chUp, bhy = -16 + (o.job === 'archer' ? -P.pull * 2 : 0) - Math.abs(armSw) * 0.25 - 15 * chUp;
   // sleeves join each hand to its shoulder (the hands used to float beside the body)
   const sleeve = (sx, sy, ex, ey, c) => { ctx.strokeStyle = c; ctx.lineWidth = 4.4; ctx.lineCap = 'round'; ctx.beginPath(); ctx.moveTo(sx, sy); ctx.lineTo(sx + (ex - sx) * 0.82, sy + (ey - sy) * 0.82); ctx.stroke(); ctx.lineCap = 'butt'; };
   const lth = NEWLOOK && !fit && !o.fc && o.job !== 'mage' && !!JOB_LOOK[o.job]; // leather sleeves, as on the sheets
   const sbase = lth ? '#a2573a' : fit && fit.legs ? fit.legs : body, slv = shade(sbase, 0.88);
   if (!NEWLOOK) { ellipse(ctx, bhx, bhy, 3, 4, skin); ellipse(ctx, hx - 1, hy - 1, 3, 4, skin); } else {
-  sleeve(-5.5, -21.5, bhx, bhy, shade(sbase, 0.74)); ellipse(ctx, bhx, bhy, 3, 3.6, skin);
-  sleeve(5.5, -21.5, hx - 1, hy - 1, slv); ellipse(ctx, hx - 1, hy - 1, 3, 3.6, skin); }
+  if (part !== 2) { sleeve(-shX, -21.5, bhx, bhy, shade(sbase, 0.74 - 0.1 * sd)); ellipse(ctx, bhx, bhy, 3, 3.6, sd > 0.4 ? shade(skin, 0.92) : skin); }
+  if (part !== 1) { sleeve(shX - 2.4 * sdA, -21.5, hx - 1, hy - 1, slv); ellipse(ctx, hx - 1, hy - 1, 3, 3.6, skin); } }
   };
-  if (back) drawArms();
+  const split = sd > 0.4 && !back && NEWLOOK; // side-on the far arm goes behind the body
+  if (back) drawArms(); else if (split) drawArms(1);
   // body + armour
+  if (sd) { ctx.save(); ctx.scale(1 - 0.24 * sd, 1); } // side-on the chest is narrower than the shoulders seen from the front
   if (fit) { ctx.save(); fit.body(ctx, t); ctx.restore(); }
   else { const al0 = alook || (o.armor >= 2 ? Math.min(7, o.armor + 1) : 0); drawOutfit(actx, al0, body, trim, t); const ov = o.ov ?? (NEWLOOK && !o.fc ? 1 : 0); if (!al0 && ov) jobWear(actx, o.job, ov, body, trim, t, back); }
+  if (sd) ctx.restore();
   if (back) { // back of the tunic: a darker seam, and the wings or cape over it
     ctx.fillStyle = 'rgba(0,0,0,.12)'; ctx.fillRect(-0.8, -23, 1.6, 16);
     drawBackItems();
-  } else drawArms();
+  } else drawArms(split ? 2 : 0);
   // head (lags a little behind the body's bounce, nods when hit)
   ctx.save(); ctx.translate(wk * 0.8, Math.abs(Math.sin(ph)) * 0.9 * wk + hurt * 1.5); ctx.rotate(-0.04 * wk + hurt * 0.12);
   ctx.translate(0, -24); ctx.scale(1.1, 1.1); ctx.translate(0, 24); // chibi: the head is a little bigger than the body asks for
@@ -965,6 +980,8 @@ function drawCharRaw(ctx, x, y, o, t) {
   // Face and hair are two halves of that ball, so eyes, mouth and cheeks slide round it together.
   const yaw = (1 - Math.max(-1, Math.min(1, fv))) * Math.PI / 2, HR = 13, HY = -36;
   const cy = Math.cos(yaw), sy = Math.sin(yaw);
+  const PH = o.fc ? null : headSheet(hs); // players only: townsfolk keep their own drawn faces
+  if (PH) { ctx.save(); ctx.beginPath(); ctx.rect(0, 0, 0, 0); ctx.clip(); } // the code head below still works out where ears and hats go, but none of it shows
   if (hs === 0) { // classic: short tousled hair behind the head, tufts pointing out
     ctx.fillStyle = shade(hair, 0.88);
     ctx.beginPath(); ctx.ellipse(0, HY - 1, HR + 2.4, 13.6, 0, Math.PI, 0);
@@ -1112,7 +1129,8 @@ function drawCharRaw(ctx, x, y, o, t) {
   if (hs === 0 && !o.cos && !(fit && fit.hat) && !(NEWLOOK && !o.fc && ['mage', 'archer', 'assassin'].includes(o.job))) { const sw = Math.sin(t * 2.6 + (o.seed || 0)) * 0.8; ctx.fillStyle = hair;
     ctx.beginPath(); ctx.moveTo(-1.4, -49.6); ctx.quadraticCurveTo(-4 + sw, -54, 1.8 + sw, -55.6); ctx.quadraticCurveTo(-0.8 + sw, -53, 1.6, -49.6); ctx.closePath(); ctx.fill(); }
   ctx.restore();
-  { const H = headSheet(); if (H) drawPaintedHead(ctx, H, yaw, hair, !o.cos && NEWLOOK && !o.fc && (o.job === 'assassin' || o.job === 'archer')); } // the painted head goes over the code one
+  if (PH) ctx.restore();
+  if (PH) drawPaintedHead(ctx, PH, yaw, hair, skin, eye, !o.cos && NEWLOOK && (o.job === 'assassin' || o.job === 'archer'), !!o.dead); // the painted head takes the code one's place
   // race features
   if (o.race === 'sylvan') { // pointed ears, pointing away from the head, the far one hidden
     ctx.fillStyle = skin;

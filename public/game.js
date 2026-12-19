@@ -1,6 +1,6 @@
 // Lumina Tales Online - browser client (desktop + mobile).
 import {
-  TW, TH, iso, NPC_FACE, RACE_LOOK, JOB_LOOK, ellipse, drawChar, drawBuffFront, drawMob, drawKin, drawShiny, drawTree, drawRock, drawWall, drawLamp,
+  TW, TH, iso, NPC_FACE, RACE_LOOK, JOB_LOOK, ellipse, drawChar, onHeadLoaded, drawBuffFront, drawMob, drawKin, drawShiny, drawTree, drawRock, drawWall, drawLamp,
   drawPortal, drawCrystal, onArtReady, paintedMap, GROUND_TEX, drawHouse, houseBox, drawFountain, drawSign, artImage, drawNode, drawPillar, drawFurn, drawCrop, drawStall, prerenderGround, prerenderEdge, mistPuff, prerenderMini,
   attackPose, ATK_RELEASE, ATK_RELEASE_NL, HAIR_COLS, EYE_COLS, OUTFIT_COLS, setMobVariants, setView, viewRot, setRareKins, kinTop, kinPainted, unIso, depthOf, screenVec, worldDir, viewMatrix,
   charOutline, setCharOutline, charOutlineAuto,
@@ -128,6 +128,7 @@ function codePortrait(k) {
   drawChar(x, 0, 0, { race: 'human', job: k, look: L, dir: 1, face: 0.9, weapon: 3, wl: 3, seed: 2 }, 0.4);
   return (portraits[k] = c.toDataURL());
 }
+onHeadLoaded(() => { for (const k in portraits) delete portraits[k]; for (const im of document.querySelectorAll('img[data-jp]')) im.src = codePortrait(im.dataset.jp); });
 const STAT_MAX = { HP: 110, MP: 70, ATK: 13, DEF: 5, ระยะ: 5 };
 // eight facings for the ◀ ▶ buttons: front, front-right, right, back-right, back, back-left, left, front-left
 const FACINGS = [[1, 1], [1, 0.5], [1, 0], [1, -0.5], [1, -1], [-1, -0.5], [-1, 0], [-1, 0.5]];
@@ -144,7 +145,7 @@ function buildPicks() {
   for (const [k, v] of Object.entries(JOB_LOOK)) {
     const b = document.createElement('button'); b.type = 'button';
     if (k === job) b.className = 'on';
-    const img = document.createElement('img'); img.src = codePortrait(k); img.alt = '';
+    const img = document.createElement('img'); img.src = codePortrait(k); img.alt = ''; img.dataset.jp = k;
     const cap = document.createElement('span'); cap.textContent = `${JOB_CARD[k].th}\n${v.label}`;
     b.append(img, cap);
     b.onclick = () => { job = k; buildPicks(); };
