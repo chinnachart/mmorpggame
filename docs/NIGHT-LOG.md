@@ -1,5 +1,21 @@
 # Night log
 
+## 2026-12-19 UTC (later) — lag and uneven walking
+
+- **Measured first.** With a phone-like network (each update 0-60 ms late, some 180 ms late) the player's own
+  character stalled and jumped: its on-screen speed varied by 95% (7% on a steady network). Game code itself is under
+  10% of a frame; the rest is painting.
+- **Own character glides** (`easeSelf` in `public/game.js`): it keeps walking at the last speed the server showed and
+  steers onto the true position; late updates are bridged for up to 450 ms. Same test after: 9-12%, no stalls.
+- **Others are drawn further in the past when the network is uneven** (`netJit`, up to +170 ms), so they always have a
+  next position to move toward.
+- **Outlined figures are cached** (`figCache` in `public/art.js`): a standing character is redrawn 10 times a second,
+  a walking one 22, anything attacking or hurt every frame. Position still updates every frame.
+- **Resolution.** Phones start at 2x at most (was 2.5x). When frames stay under about 42 a second for 2.5 s the game
+  draws 20% fewer pixels a side, twice at most (`resScale`). The outline still turns itself off below about 33.
+- **Server backup** gzip level 6 -> 1 (`server/cloud.js`): the once-a-minute backup lined up with a ~100 ms freeze on
+  the live host (seen in `/diag` at second 31 of each minute). Not confirmed as the cause until seen live.
+
 ## 2026-12-19 UTC — character page, three more fashion slots, fashion stats, Kin life
 
 - **Character page.** Worn gear moved out of the bag into the character window: the character in the middle (drawn in

@@ -2,7 +2,7 @@
 import {
   TW, TH, iso, NPC_FACE, RACE_LOOK, JOB_LOOK, ellipse, drawChar, drawBuffFront, drawMob, drawKin, drawShiny, drawTree, drawRock, drawWall, drawLamp,
   drawPortal, drawCrystal, onArtReady, paintedMap, GROUND_TEX, drawHouse, houseBox, drawFountain, drawSign, artImage, drawNode, drawPillar, drawFurn, drawCrop, drawStall, prerenderGround, prerenderEdge, mistPuff, prerenderMini,
-  attackPose, ATK_RELEASE, ATK_RELEASE_NL, HAIR_COLS, EYE_COLS, OUTFIT_COLS, setMobVariants, setView, viewRot, setRareKins, kinTop, unIso, depthOf, screenVec, worldDir, viewMatrix,
+  attackPose, ATK_RELEASE, ATK_RELEASE_NL, HAIR_COLS, EYE_COLS, OUTFIT_COLS, setMobVariants, setView, viewRot, setRareKins, kinTop, kinPainted, unIso, depthOf, screenVec, worldDir, viewMatrix,
   charOutline, setCharOutline, charOutlineAuto,
   NEWLOOK,
 } from './art.js';
@@ -86,10 +86,11 @@ let me = null, mobInfo = {}, items = {}, kinInfo = {};
 let clickMark = null, placing = null, cast = null, myRace = 'human', events = [];
 let vendors = [], dep = new Set();
 
+let resScale = 1; // lowered by slowWatch when the device cannot keep up
 function resize() {
   W = window.innerWidth; H = window.innerHeight;
   // sharper on phones (up to 2.5×), but keep huge screens under about 8 million pixels
-  DPR = Math.min(window.devicePixelRatio || 1, 2.5, Math.max(1, Math.sqrt(8e6 / Math.max(1, W * H))));
+  DPR = Math.min(window.devicePixelRatio || 1, matchMedia('(pointer: coarse)').matches ? 2 : 2.5, Math.max(1, Math.sqrt(8e6 / Math.max(1, W * H)))) * resScale;
   canvas.width = W * DPR; canvas.height = H * DPR;
 }
 window.addEventListener('resize', resize);
@@ -569,6 +570,10 @@ function onMsg(m) {
 // little in the past (INTERP_MS) and interpolate between samples, so motion is even at any frame
 // rate instead of jumping 10 times a second.
 const INTERP_MS = 110;
+// A phone network delivers updates unevenly. netJit is how late the worst recent update came; everything
+// but our own character is drawn that much further in the past, so there is always a next position to
+// move toward instead of a stall and a jump.
+let netJit = 0, interpNow = INTERP_MS;
 let clockOff = null; // local performance.now() minus server time, tracking the fastest arrival
 function pushSample(e, t, x, y) {
   const buf = (e.buf ||= []);
@@ -611,7 +616,20 @@ function predictSelf(e, now, dt) {
   if (Math.abs(e.ox) + Math.abs(e.oy) > 3) e.ox = e.oy = 0; // never drift far from the truth
   e.dx += e.ox; e.dy += e.oy;
 }
-function samplePos(e, rt) {
+// Our own character (and the camera that follows it) must glide even when updates arrive in bursts:
+// keep walking at the speed the server last showed and steer gently onto the true position.
+function easeSelf(e, dt) {
+  const tx = e.dx, ty = e.dy, b = e.buf;
+  let vx = 0, vy = 0;
+  if (b && b.length >= 2) { const L = b[b.length - 1], P = b[b.length - 2], st = (L.t - P.t) / 1000; if (st > 0.02) { vx = (L.x - P.x) / st; vy = (L.y - P.y) / st; } }
+  if (e.sx == null || Math.hypot(tx - e.sx, ty - e.sy) > 2.5 || e.dead) { e.sx = tx; e.sy = ty; e.svx = vx; e.svy = vy; return; }
+  const kv = Math.min(1, dt * 10);
+  e.svx += (vx - e.svx) * kv; e.svy += (vy - e.svy) * kv;
+  const px = e.sx + e.svx * dt, py = e.sy + e.svy * dt, k = 1 - Math.exp(-dt * 9);
+  e.sx = px + (tx - px) * k; e.sy = py + (ty - py) * k;
+  e.dx = e.sx; e.dy = e.sy;
+}
+function samplePos(e, rt, lead = 120) {
   const b = e.buf;
   if (!b || !b.length) return;
   if (rt <= b[0].t) { e.dx = b[0].x; e.dy = b[0].y; return; }
@@ -624,7 +642,7 @@ function samplePos(e, rt) {
   }
   // newer than the last sample (a late packet): keep moving briefly at the last speed
   const L = b[b.length - 1], P = b[b.length - 2];
-  const ex = P ? Math.min(rt - L.t, 120) / ((L.t - P.t) || 1) : 0;
+  const ex = P ? Math.min(rt - L.t, lead) / ((L.t - P.t) || 1) : 0;
   e.dx = L.x + (P ? (L.x - P.x) * ex : 0); e.dy = L.y + (P ? (L.y - P.y) * ex : 0);
 }
 function syncEnt(store, list, fields, ts) {
@@ -655,6 +673,7 @@ function onSnap(s) {
   // lowest observed (arrival - server time), allowed to creep up slowly so clock drift can't freeze motion
   const est = nowL - ts;
   clockOff = clockOff === null || est < clockOff ? est : clockOff + Math.min(2, (est - clockOff) * 0.02);
+  netJit = Math.max(netJit * 0.985, Math.min(250, est - clockOff));
   syncEnt(players, s.p, ['x', 'y', 'd', 'hp', 'mh', 'mv', 'dead', 'l', 'n', 'r', 'j', 'w', 'a', 'b', 'bf', 'tr', 'g', 'cs', 'ft', 'fa', 'dl', 'ln', 'pt', 'ga', 'wl', 'wp', 'al', 'lk', 'du', 'rb'], ts);
   syncEnt(mobs, s.m, ['x', 'y', 'd', 'hp', 'mh', 'k', 'sl', 'fz', 'sh', 'ow', 'l'], ts);
   for (const f of s.fx) onFx(f);
@@ -1314,6 +1333,7 @@ function frame(now) {
   const dt = Math.min(0.1, (now - lastT) / 1000);
   lastT = now;
   const t = now / 1000;
+  if (resPending) { resPending = false; resize(); } // at the top of a frame, so the cleared canvas is never shown
   ctx.setTransform(1, 0, 0, 1, 0, 0);
   // beyond the land: open sky over the high places, pale mist over bright lands, darkness under ground
   ctx.fillStyle = map && (map.isle || map.id === 'highlands') ? '#8cc8f4' : map && edge && !edge.dark ? '#d3e6ef' : '#1c1628'; ctx.fillRect(0, 0, canvas.width, canvas.height);
@@ -1323,8 +1343,14 @@ function frame(now) {
 }
 // the cartoon outline costs a little per character: if the game runs slow for a few seconds and the
 // player never chose a setting, turn it off once and say where to turn it back on
-let slowEma = 0.016, slowFor = 0;
+let slowEma = 0.016, slowFor = 0, resEma = 0.016, resFor = 0, resPending = false;
 function slowWatch(dt) {
+  // first the cheap, almost invisible step: draw fewer pixels (down to 60%) while frames stay under ~42 a second
+  if (!document.hidden && map) {
+    resEma += (dt - resEma) * 0.05;
+    resFor = resEma > 0.024 ? resFor + dt : 0;
+    if (resFor > 2.5 && resScale > 0.61) { resScale = Math.max(0.6, resScale - 0.2); resFor = 0; resEma = 0.016; resPending = true; }
+  }
   if (!charOutline || !charOutlineAuto() || document.hidden || !map) return;
   slowEma += (dt - slowEma) * 0.05;
   slowFor = slowEma > 0.03 ? slowFor + dt : 0;
@@ -1345,9 +1371,10 @@ function stride(e, dt, perTile) {
 }
 
 function render(dt, t, now) {
-  const rt = now - (clockOff || 0) - INTERP_MS; // render time on the server's clock
+  interpNow += (INTERP_MS + Math.min(170, netJit) - interpNow) * Math.min(1, dt * 1.5); // changes slowly, so time never visibly speeds up
+  const rt = now - (clockOff || 0) - interpNow; // render time on the server's clock
   for (const e of players.values()) {
-    if (e.id === myId) { samplePos(e, now - (clockOff || 0) - SELF_MS); predictSelf(e, now, dt); } else samplePos(e, rt); e.swingT = Math.max(0, (e.swingT || 0) - dt); e.hurtT = Math.max(0, (e.hurtT || 0) - dt); e.bigT = Math.max(0, (e.bigT || 0) - dt);
+    if (e.id === myId) { samplePos(e, now - (clockOff || 0) - SELF_MS, 450); predictSelf(e, now, dt); easeSelf(e, dt); } else samplePos(e, rt); e.swingT = Math.max(0, (e.swingT || 0) - dt); e.hurtT = Math.max(0, (e.hurtT || 0) - dt); e.bigT = Math.max(0, (e.bigT || 0) - dt);
     if (stride(e, dt, 5.2) && !e.dead && !e.ln) effects.push({ k: 'dust', x: e.dx, y: e.dy, t0: now, life: 380, seed: Math.random() });
     if (e.kin) { samplePos(e.kin, rt); stride(e.kin, dt, 7); }
   }
@@ -1486,7 +1513,7 @@ function render(dt, t, now) {
     } else if (d.npc) {
       const n = d.npc, s = iso(n.x, n.y);
       if (n.kind === 'sign') drawSign(ctx, s.x, s.y, t);
-      else drawChar(ctx, s.x, s.y, { race: 'human', job: n.look?.job || 'cleric', hair: n.look?.hair, body: n.look?.body, fc: NPC_FACE[n.id], dir: -1, face: 1, weapon: 2, cheer: cheerOf(n.x * 31 + n.y, now) }, t);
+      else drawChar(ctx, s.x, s.y, { race: 'human', job: n.look?.job || 'cleric', hair: n.look?.hair, body: n.look?.body, fc: NPC_FACE[n.id], dir: -1, face: 1, weapon: 2, cheer: cheerOf(n.x * 31 + n.y, now), ck: 'n' + n.id, cf: cheerOf(n.x * 31 + n.y, now) ? 0.04 : 0.11 }, t);
       label(ctx, s.x, s.y - 74, n.name, '#ffe48a');
       const bob = Math.sin(t * 3) * 3;
       const mark = questMarks()[n.id];
@@ -1529,7 +1556,9 @@ function render(dt, t, now) {
       const burst = p.burstT && now - p.burstT < 700 ? (now - p.burstT) / 700 : null;
       if (p.dl) drawMob(ctx, s.x, s.y, p.dl, t + p.seed, pd, 0, p.dl === 'warden' ? 1.2 : 1);
       else drawChar(ctx, s.x, s.y, { race: p.r, job: p.j, dir: atkProg(p, now) != null ? p.atk.dir : pd, face: atkProg(p, now) != null ? Math.max(-0.5, Math.min(0.5, faceV(p))) : faceV(p), walk: { ph: p.walkPh || 0, amt: p.dead ? 0 : p.walkAmt || 0 }, hurt: (p.hurtT || 0) / 0.25, hurtBig: (p.bigT || 0) / 0.6, low: p.mh ? p.hp / p.mh : null, deadAge: p.fallT0 ? (now - p.fallT0) / 1000 : 9, fall: p.fallT0 ? Math.min(1, (now - p.fallT0) / (NEWLOOK ? 1300 : 420)) : 1, dead: p.dead, swing: swing || (p.ga ? Math.sin(t * 10) * 0.8 : 0),
-        atk: atkProg(p, now) != null ? { p: atkProg(p, now), c: p.atk.c, n: p.atk.n } : null, cheer: p.dead ? null : cheerOf(p.seed, now), seed: p.seed, weapon: p.w, armor: p.a, aura: p.b, bf: p.bf, burst, burstBits: p.burstBits, tier: p.tr, cos: p.cs, fit: p.ft, sh: (p.fa || 0) & 15, wg: ((p.fa || 0) >> 4) & 15, ws: (p.fa || 0) >> 8, wl: p.wl, wp: p.wp, al: p.al, look: p.lk, sit: p.sitA > 0.02 ? p.sitA : 0 }, t);
+        atk: atkProg(p, now) != null ? { p: atkProg(p, now), c: p.atk.c, n: p.atk.n } : null, cheer: p.dead ? null : cheerOf(p.seed, now), seed: p.seed, weapon: p.w, armor: p.a, aura: p.b, bf: p.bf, burst, burstBits: p.burstBits, tier: p.tr, cos: p.cs, fit: p.ft, sh: (p.fa || 0) & 15, wg: ((p.fa || 0) >> 4) & 15, ws: (p.fa || 0) >> 8, wl: p.wl, wp: p.wp, al: p.al, look: p.lk, sit: p.sitA > 0.02 ? p.sitA : 0,
+        // quiet figures are redrawn 10-22 times a second; anything in action is drawn every frame
+        ck: p.id, cf: atkProg(p, now) != null || swing || p.hurtT > 0 || p.bigT > 0 || burst != null || p.ga || (p.sitA > 0.02 && p.sitA < 0.98) || (p.fallT0 && now - p.fallT0 < 1500) || (!p.dead && cheerOf(p.seed, now)) ? 0 : (p.walkAmt || 0) > 0.08 ? 0.045 : 0.1 }, t);
       if (!p.dl && !p.dead) drawBuffFront(ctx, s.x, s.y, p.bf || 0, t, p.seed || 0);
       const mineP = players.get(myId);
       const ally = mineP && p.pt && p.pt === mineP.pt && p.id !== myId;
@@ -1895,7 +1924,7 @@ function drawFace() {
   if (!mine || !cv) return;
   const kin = me && me.kin, kc = $('sKin');
   if (kc) {
-    const kk = kin ? [kin.type, kin.evo, kin.sh, kin.out ? 1 : 0, kin.sup ? 1 : 0].join('|') : '';
+    const kk = kin ? [kin.type, kin.evo, kin.sh, kin.out ? 1 : 0, kin.sup ? 1 : 0, kinPainted(kin.type)].join('|') : ''; // drawn again once the painted sheet has loaded
     if (kk !== kinFaceKey) {
       kinFaceKey = kk; kc.classList.toggle('hidden', !kin); kc.classList.toggle('away', !!kin && !kin.out); kc.classList.toggle('sup', !!kin && !!kin.sup);
       if (kin) {

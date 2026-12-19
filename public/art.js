@@ -633,6 +633,8 @@ function celFinish(ctx, x, y, W, H, sc, a, b, c) {
   c.drawImage(outA, 0, 0);
   ctx.drawImage(outC, x - OUT_X, y - OUT_Y, W / sc, H / sc);
 }
+const figCache = new Map();
+function figTrim(t) { for (const [k, e] of figCache) if (t - e.used > 2 || t < e.used) { e.cv.width = e.cv.height = 0; figCache.delete(k); } if (figCache.size > 70) figCache.clear(); }
 export function drawChar(ctx, x, y, o, t) {
   if (!charOutline || typeof document === 'undefined') return drawCharRaw(ctx, x, y, o, t);
   // ground shadow and aura stay on the main canvas, under the outline
@@ -648,6 +650,17 @@ export function drawChar(ctx, x, y, o, t) {
   // render at the screen's real resolution (capped at 2x: sharper than that costs more than it shows)
   const m = ctx.getTransform(), sc = Math.min(4, Math.max(1, Math.hypot(m.a, m.b))); // big close-ups (podium, cards) stay sharp
   const W = Math.ceil(OUT_W * sc), H = Math.ceil(OUT_H * sc);
+  // The outlined figure costs many passes. In the world each character keeps its finished picture and redraws
+  // it a limited number of times a second (o.cf = how old it may get, in seconds); between redraws only its
+  // place on the screen changes, so walking stays smooth while the drawing work drops several times over.
+  const ce = NEWLOOK && o.ck != null && o.cf > 0 ? figCache.get(o.ck) : null;
+  if (ce && ce.W === W && ce.H === H && ce.sig === (o.dir > 0 ? 1 : 0) + (o.dead ? 2 : 0) && t - ce.t < o.cf && t >= ce.t) {
+    ce.used = t;
+    ctx.drawImage(ce.cv, x - OUT_X, y - OUT_Y, W / sc, H / sc);
+    if (ce.q.length) { const keep = FXM; FXM = ctx.getTransform().translate(x - OUT_X, y - OUT_Y).scale(1 / sc); for (const f of ce.q) f(ctx); FXM = keep; }
+    lifeFx(ctx, x, y, o, t);
+    return;
+  }
   if (!outA) { outA = outCanvas(); outB = outCanvas(); outC = outCanvas(); }
   for (const c of [outA, outB, outC]) if (c.width !== W || c.height !== H) { c.width = W; c.height = H; }
   const a = outA.getContext('2d'), b = outB.getContext('2d'), c = outC.getContext('2d');
@@ -661,6 +674,13 @@ export function drawChar(ctx, x, y, o, t) {
   if (NEWLOOK) {
     celFinish(ctx, x, y, W, H, sc, a, b, c);
     const q = FXQ; FXQ = null; for (const f of q) f(ctx);
+    if (o.ck != null && o.cf > 0) { // keep the finished figure for the next frames
+      let e = figCache.get(o.ck);
+      if (!e) { if (figCache.size > 70) figTrim(t); e = { cv: outCanvas(), q: [] }; figCache.set(o.ck, e); }
+      if (e.cv.width !== W || e.cv.height !== H) { e.cv.width = W; e.cv.height = H; }
+      const g = e.cv.getContext('2d'); g.globalCompositeOperation = 'copy'; g.drawImage(outC, 0, 0);
+      e.W = W; e.H = H; e.t = e.used = t; e.q = q; e.sig = (o.dir > 0 ? 1 : 0) + (o.dead ? 2 : 0);
+    }
     lifeFx(ctx, x, y, o, t);
     return;
   }
@@ -1312,9 +1332,11 @@ export const kinTop = (type) => (KIN_SHEETS[type] ? 50 : 30);
 function kinSheet(type) {
   const k = KIN_SHEETS[type];
   if (!k || typeof Image === 'undefined') return null;
-  if (!k.im) { k.im = new Image(); k.im.onload = () => { k.ok = true; }; k.im.src = 'art/' + k.f; }
+  if (!k.im) { k.im = new Image(); k.im.onload = () => { k.ok = true; }; k.im.onerror = () => { setTimeout(() => { if (!k.ok) k.im = null; }, 5000); }; k.im.src = 'art/' + k.f; } // a failed load is tried again
   return k.ok ? k : null;
 }
+/** 0 = this Kin has no painted sheet, 1 = its sheet is still loading, 2 = ready. A picture drawn once should be drawn again when this changes. */
+export const kinPainted = (type) => (KIN_SHEETS[type] ? (kinSheet(type) ? 2 : 1) : 0);
 /** an = { a: 'move' | 'attack' | 'skill' | 'summon', p: 0..1 } for a one-off or looping action; none = standing and blinking. */
 function drawKinSheet(ctx, k, x, y, t, dir, an) {
   let row = 0, fr = 0, sx = 1, sy = 1, ox = 0;

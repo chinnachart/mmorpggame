@@ -79,8 +79,8 @@ export function createCloud(url, dir, log = console.log) {
       // older Node without sqlite.backup falls back to the one-shot VACUUM INTO
       if (typeof sqlite.backup === 'function') await sqlite.backup(db, tmp, { rate: 64 });
       else db.exec(`VACUUM INTO '${tmp.replace(/'/g, "''")}'`);
-      // gzip off the main thread: a smaller row is quicker to send and to encode for Postgres
-      const data = await gzip(await fs.promises.readFile(tmp), { level: 6 });
+      // gzip off the main thread, at the lightest level: on a small host the heavier levels used up the CPU share and froze the game for a moment each backup
+      const data = await gzip(await fs.promises.readFile(tmp), { level: 1 });
       stat.copyMs = Date.now() - t0; stat.kb = Math.round(data.length / 1024);
       const res = await pool.query(
         'UPDATE lto_snapshot SET data = $1, saved = $2, beat = $2, released = $3 WHERE id = 1 AND owner = $4',
